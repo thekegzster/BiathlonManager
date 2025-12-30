@@ -12,6 +12,8 @@ library(tidyr)
 library(purrr)
 library(httr2)
 library(janitor)
+library(jsonlite)
+
 
 url_start <- "https://www.realbiathlon.com/races.html?raceId=BT2526SWRLCP0"
 url_middle <- "S"
@@ -56,7 +58,7 @@ is_valid_url <- function(url, wait_sec = 3) {
 }
 
 
-build_valid_urls <- function(venues = 1:9, genders = c("W", "M"), 
+build_valid_urls <- function(venues = 1:3, genders = c("W", "M"), 
                              races = c("IN","SP","PU","MS","SI"), years = 2026, check = TRUE) {
 
   combos <- expand_grid(
@@ -80,31 +82,105 @@ valid_urls_df <- build_valid_urls(check = TRUE)
 ```
 
 ```{r}
-scrape_results_table <- function(url, wait_sec = 3) {
+wait_for_wide_thistable <- function(b, min_tds = 6, timeout_sec = 25) {
+  js <- "
+  (() => {
+    const tables = Array.from(document.querySelectorAll('table#thistable'));
+    if (tables.length === 0) return {max: 0, idx: -1, nTables: 0};
+
+    let best = {max: 0, idx: -1, nTables: tables.length};
+
+    tables.forEach((tbl, i) => {
+      const tr = tbl.querySelector('tbody tr');
+      const n = tr ? tr.querySelectorAll('td').length : 0;
+      if (n > best.max) best = {max: n, idx: i, nTables: tables.length};
+    });
+
+    return best;
+  })()
+  "
+
+  t0 <- Sys.time()
+  repeat {
+    best <- b$Runtime$evaluate(expression = js, returnByValue = TRUE)$result$value
+    if (is.list(best) && best$max >= min_tds && best$idx >= 0) return(invisible(best))
+    if (as.numeric(difftime(Sys.time(), t0, units = "secs")) > timeout_sec) {
+      stop(sprintf(
+        "Timed out waiting for a wide #thistable (>= %d td). Found %s table(s); widest first-row td count = %s.",
+        min_tds,
+        best$nTables %||% "0",
+        best$max %||% "0"
+      ))
+    }
+    Sys.sleep(0.25)
+  }
+}
+
+`%||%` <- function(a, b) if (!is.null(a) && length(a) && !is.na(a) && a != "") a else b
+
+
+scrape_results_table <- function(url, min_tds = 6, timeout_sec = 25) {
   b <- ChromoteSession$new()
   on.exit(try(b$close(), silent = TRUE), add = TRUE)
 
   b$Page$navigate(url)
   b$Page$loadEventFired()
-  Sys.sleep(wait_sec)
 
-  doc  <- b$DOM$getDocument()
-  resp <- b$DOM$getOuterHTML(nodeId = doc$root$nodeId)
+  best <- wait_for_wide_thistable(b, min_tds = min_tds, timeout_sec = timeout_sec)
+  idx  <- best$idx
 
-  page <- read_html(resp$outerHTML)
+  js <- sprintf("
+  (() => {
+    const tables = Array.from(document.querySelectorAll('table#thistable'));
+    const tbl = tables[%d];
+    if (!tbl) return {error: 'No table at idx', idx: %d, nTables: tables.length};
 
-  df <- page |> 
-    html_element("#thistable") |> 
-    html_table(fill = TRUE)
-  
-  names(df) <- make.unique(names(df), sep = "_")
-  
+    const rows = Array.from(tbl.querySelectorAll('tbody tr'));
+    const out = rows.map(tr => {
+      const obj = {};
+      const tds = Array.from(tr.querySelectorAll('td'));
+      tds.forEach(td => {
+        const key = td.getAttribute('data-th') || '';
+        const txt  = (td.innerText || '').replace(/\\s+/g,' ').trim();
+        const ttl  = (td.getAttribute('title') || '').replace(/\\s+/g,' ').trim();
+        const aria = (td.getAttribute('aria-label') || '').replace(/\\s+/g,' ').trim();
+        const val = txt || ttl || aria || null;
+
+        if (key) obj[key] = val;
+      });
+      return obj;
+    });
+
+    return {nRows: out.length, rows: out, idx: %d, nTables: tables.length};
+  })()
+  ", idx, idx, idx)
+
+  res <- b$Runtime$evaluate(expression = js, returnByValue = TRUE)$result$value
+  if (!is.null(res$error)) stop(res$error)
+
+  df <- fromJSON(toJSON(res$rows, auto_unbox = TRUE), flatten = TRUE) |>
+    as_tibble()
+
   df
 }
 
 scrape_results_table("https://www.realbiathlon.com/races.html?raceId=BT2526SWRLCP01SWIN&year=2026&level=1&discipline=Total&category=shooting&relative=total&overview=false&min=120&chart=false&stat=&rank=false&movingavg=none&localtime=false&compare=total")
 ```
-
+Helper Function
+```{r}
+to_chr_safe <- function(x) {
+  if (is.list(x)) {
+    # turn each row's list into a single string
+    map_chr(x, \(v) {
+      if (is.null(v) || length(v) == 0) return(NA_character_)
+      paste(as.character(unlist(v, recursive = TRUE, use.names = FALSE)),
+            collapse = " | ")
+    })
+  } else {
+    as.character(x)
+  }
+}
+```
 
 
 ```{r}
@@ -114,7 +190,7 @@ valid_urls_df <- valid_urls_df |>
   mutate(shooting_url = str_replace(url, "category=results", "category=shooting"))
 
 all_results <- valid_urls_df |> 
-  mutate(results = map(url, ~scrape_results_table(.x, wait_sec = 3))) |> 
+  mutate(results = map(url, ~scrape_results_table(.x))) |> 
   unnest(results) |> 
   relocate(venue, gender, race, year, .before = 1) |> 
   mutate(Rank = as.integer(Rank)) |> 
@@ -128,11 +204,16 @@ women_results_df <- all_results |>  filter(gender == "W")
 
 #SHOOTING
 all_shooting <- valid_urls_df |> 
-  mutate(results = map(shooting_url, ~scrape_results_table(.x, wait_sec = 3))) |> 
+  mutate(
+    results = map(shooting_url, \(u) {
+      scrape_results_table(u) %>%
+        mutate(across(everything(), to_chr_safe))
+    })
+  ) |> 
   unnest(results) |> 
   relocate(venue, gender, race, year, .before = 1) |> 
-  mutate(Rank = as.integer(Rank)) |> 
-  filter(!is.na(Rank)) |> 
+  mutate(rank = as.integer(rank)) |> 
+  filter(!is.na(rank)) |> 
   select(-url, -shooting_url, -analysis_url) |> 
   clean_names() |> 
   mutate(fullName = paste(given_name, family_name, sep = " "))
@@ -142,11 +223,11 @@ women_shooting_df <- all_shooting |>  filter(gender == "W")
 
 #SKIING
 all_skiing <- valid_urls_df |> 
-  mutate(results = map(analysis_url, ~scrape_results_table(.x, wait_sec = 3))) |> 
+  mutate(results = map(analysis_url, ~scrape_results_table(.x))) |> 
   unnest(results) |> 
   relocate(venue, gender, race, year, .before = 1) |> 
-  mutate(Rank = as.integer(Rank)) |> 
-  filter(!is.na(Rank)) |> 
+  mutate(raceRank = as.integer(raceRank)) |> 
+  filter(!is.na(raceRank)) |> 
   select(-url, -shooting_url, -analysis_url) |> 
   clean_names() |> 
   mutate(fullName = paste(given_name, family_name, sep = " "))
@@ -155,27 +236,97 @@ men_skiing_df <- all_skiing |>  filter(gender == "M")
 women_skiing_df <- all_skiing |>  filter(gender == "W")
 ```
 
-
+Skiing work
 ```{r}
 men_skiing_avg_df <- men_skiing_df |> 
-  mutate(back_fromaverage_in_percent = as.numeric(back_fromaverage_in_percent)) |> 
+  mutate(average_back = as.numeric(average_back)) |> 
   group_by(fullName) |> 
-  summarize(avgSkiTime = mean(back_fromaverage_in_percent, na.rm = TRUE),
-            sdSkiTime = sd(back_fromaverage_in_percent, na.rm = TRUE)) |> 
+  summarize(avgSkiTime = mean(average_back, na.rm = TRUE),
+            sdSkiTime = sd(average_back, na.rm = TRUE)) |> 
   mutate(skiSpeedKPH = 25.75 * (1 + -.01 * avgSkiTime))
 
-men_skiing_df |> 
-  filter(fullName == "Sebastian Stalder" |
-           fullName == "Vladislav Kireyev" |
-           fullName == "Olli Hiidensalo") |> 
+women_skiing_avg_df <- women_skiing_df |> 
+  mutate(average_back = as.numeric(average_back)) |> 
+  group_by(fullName) |> 
+  summarize(avgSkiTime = mean(average_back, na.rm = TRUE),
+            sdSkiTime = sd(average_back, na.rm = TRUE)) |> 
+  mutate(skiSpeedKPH = 22.9 * (1 + -.01 * avgSkiTime))
+
+#Find average kph for average skiiers
+women_skiing_df |> 
+  filter(fullName == "Samuela Comola" |
+           fullName == "Hannah Auchentaller" |
+           fullName == "Venla Lehtonen" |
+           fullName == "Rebecca Passler") |> 
   mutate(km_h = as.numeric(km_h)) |>
-  summarize(avg_ski = median(km_h, na.rm = TRUE))
+  summarize(avg_ski = mean(km_h, na.rm = TRUE))
 
 ```
 
-
+Shooting work
 ```{r}
+determineShootPosition <- function(stage_num, race_num) {
+  shooting_stage <- rep("stand", length(stage_num))
 
+  shooting_stage[race_num %in% c("IN", "SI") & stage_num %in% c(1, 3)] <- "prone"
+  shooting_stage[race_num == "SP" & stage_num == 1] <- "prone"
+  shooting_stage[race_num %in% c("PU", "MS") & stage_num %in% c(1, 2)] <- "prone"
+
+  shooting_stage
+}
+
+men_shooting_split_df <- men_shooting_df |> 
+  separate_wider_delim(
+    cols = c(shooting_1, shooting_2, shooting_3, shooting_4),
+    delim = " ",
+    names = c("1", "2", "3", "4", "5", "delete"),
+    names_sep = "_",
+    too_few = "debug",
+    too_many = "merge"
+  ) |> 
+  select(race, fullName, nat, shooting_1_1, shooting_1_2, shooting_1_3, shooting_1_4, shooting_1_5, sh_time_1,
+         shooting_2_1, shooting_2_2, shooting_2_3, shooting_2_4, shooting_2_5, sh_time_2,
+         shooting_3_1, shooting_3_2, shooting_3_3, shooting_3_4, shooting_3_5, sh_time_3,
+         shooting_4_1, shooting_4_2, shooting_4_3, shooting_4_4, shooting_4_5, sh_time_4) |> 
+  mutate(
+    shooting_1_1 = as.numeric(str_replace(shooting_1_1, "s", "")),
+    shooting_1_2 = as.numeric(str_replace(shooting_1_2, "s", "")),
+    shooting_1_3 = as.numeric(str_replace(shooting_1_3, "s", "")),
+    shooting_1_4 = as.numeric(str_replace(shooting_1_4, "s", "")),
+    shooting_1_5 = as.numeric(str_replace(shooting_1_5, "s", "")),
+    shooting_2_1 = as.numeric(str_replace(shooting_2_1, "s", "")),
+    shooting_2_2 = as.numeric(str_replace(shooting_2_2, "s", "")),
+    shooting_2_3 = as.numeric(str_replace(shooting_2_3, "s", "")),
+    shooting_2_4 = as.numeric(str_replace(shooting_2_4, "s", "")),
+    shooting_2_5 = as.numeric(str_replace(shooting_2_5, "s", "")),
+    shooting_3_1 = as.numeric(str_replace(shooting_3_1, "s", "")),
+    shooting_3_2 = as.numeric(str_replace(shooting_3_2, "s", "")),
+    shooting_3_3 = as.numeric(str_replace(shooting_3_3, "s", "")),
+    shooting_3_4 = as.numeric(str_replace(shooting_3_4, "s", "")),
+    shooting_3_5 = as.numeric(str_replace(shooting_3_5, "s", "")),
+    shooting_4_1 = as.numeric(str_replace(shooting_4_1, "s", "")),
+    shooting_4_2 = as.numeric(str_replace(shooting_4_2, "s", "")),
+    shooting_4_3 = as.numeric(str_replace(shooting_4_3, "s", "")),
+    shooting_4_4 = as.numeric(str_replace(shooting_4_4, "s", "")),
+    shooting_4_5 = as.numeric(str_replace(shooting_4_5, "s", "")),
+    sh_time_1 = as.numeric(sh_time_1),
+    sh_time_2 = as.numeric(sh_time_2),
+    sh_time_3 = as.numeric(sh_time_3),
+    sh_time_4 = as.numeric(sh_time_4)
+  )
+
+men_shooting_split_long <- men_shooting_split_df |> 
+  pivot_longer(
+    cols = matches("^shooting_\\d+_\\d+$"),
+    names_to = c("stage", "shot"),
+    names_pattern = "^shooting_(\\d+)_(\\d+)$",
+    values_to = "shot_time"
+  ) |> 
+  mutate(
+    stage = as.integer(stage),
+    shot  = as.integer(shot)
+  ) |> 
+  mutate(shooting_stage = determineShootPosition(stage, race))
 
 ```
 
