@@ -1,0 +1,182 @@
+---
+title: "WebscrapeBiathlon"
+format: html
+---
+Build the url for each race
+```{r}
+library(chromote)
+library(rvest)
+library(tidyverse)
+library(stringr)
+library(tidyr)
+library(purrr)
+library(httr2)
+library(janitor)
+
+url_start <- "https://www.realbiathlon.com/races.html?raceId=BT2526SWRLCP0"
+url_middle <- "S"
+url_middle_end <- "&year="
+url_end <- "&level=1&discipline=Total&category=results&relative=total&overview=false&min=120&chart=false&stat=&rank=false&movingavg=none&localtime=false&compare=total"
+
+
+create_url <- function(venue, gender, race, year){
+  venue <- as.integer(venue)
+  year <- as.integer(year)
+  
+  paste0(
+    url_start,
+    venue,
+    url_middle,
+    gender,
+    race,
+    url_middle_end,
+    year,
+    url_end
+  )
+  
+}
+
+is_valid_url <- function(url, wait_sec = 3) {
+
+  b <- ChromoteSession$new()
+  on.exit(try(b$close(), silent = TRUE), add = TRUE)
+
+  b$Page$navigate(url)
+  b$Page$loadEventFired()
+  Sys.sleep(wait_sec)
+
+  doc  <- b$DOM$getDocument()
+  resp <- b$DOM$getOuterHTML(nodeId = doc$root$nodeId)
+
+  page <- read_html(resp$outerHTML)
+
+  n_rows <- length(html_elements(page, "#thistable tbody tr"))
+
+  n_rows > 0
+}
+
+
+build_valid_urls <- function(venues = 1:9, genders = c("W", "M"), 
+                             races = c("IN","SP","PU","MS","SI"), years = 2026, check = TRUE) {
+
+  combos <- expand_grid(
+    venue = venues,
+    gender = genders,
+    race = races,
+    year = years
+  ) |> 
+    mutate(url = pmap_chr(list(venue, gender, race, year), create_url))
+
+  if (!check) return(combos)
+
+  combos |> 
+    mutate(valid = map_lgl(url, is_valid_url))  |> 
+    filter(valid) |> 
+    select(-valid)
+}
+
+valid_urls_df <- build_valid_urls(check = TRUE)
+
+```
+
+```{r}
+scrape_results_table <- function(url, wait_sec = 3) {
+  b <- ChromoteSession$new()
+  on.exit(try(b$close(), silent = TRUE), add = TRUE)
+
+  b$Page$navigate(url)
+  b$Page$loadEventFired()
+  Sys.sleep(wait_sec)
+
+  doc  <- b$DOM$getDocument()
+  resp <- b$DOM$getOuterHTML(nodeId = doc$root$nodeId)
+
+  page <- read_html(resp$outerHTML)
+
+  df <- page |> 
+    html_element("#thistable") |> 
+    html_table(fill = TRUE)
+  
+  names(df) <- make.unique(names(df), sep = "_")
+  
+  df
+}
+
+scrape_results_table("https://www.realbiathlon.com/races.html?raceId=BT2526SWRLCP01SWIN&year=2026&level=1&discipline=Total&category=shooting&relative=total&overview=false&min=120&chart=false&stat=&rank=false&movingavg=none&localtime=false&compare=total")
+```
+
+
+
+```{r}
+#RESULTS
+valid_urls_df <- valid_urls_df |> 
+  mutate(analysis_url = str_replace(url, "category=results", "category=analysis")) |> 
+  mutate(shooting_url = str_replace(url, "category=results", "category=shooting"))
+
+all_results <- valid_urls_df |> 
+  mutate(results = map(url, ~scrape_results_table(.x, wait_sec = 3))) |> 
+  unnest(results) |> 
+  relocate(venue, gender, race, year, .before = 1) |> 
+  mutate(Rank = as.integer(Rank)) |> 
+  filter(!is.na(Rank)) |> 
+  select(-url, -shooting_url, -analysis_url) |> 
+  clean_names() |> 
+  mutate(fullName = paste(given_name, family_name, sep = " "))
+
+men_results_df <- all_results |>  filter(gender == "M")
+women_results_df <- all_results |>  filter(gender == "W")
+
+#SHOOTING
+all_shooting <- valid_urls_df |> 
+  mutate(results = map(shooting_url, ~scrape_results_table(.x, wait_sec = 3))) |> 
+  unnest(results) |> 
+  relocate(venue, gender, race, year, .before = 1) |> 
+  mutate(Rank = as.integer(Rank)) |> 
+  filter(!is.na(Rank)) |> 
+  select(-url, -shooting_url, -analysis_url) |> 
+  clean_names() |> 
+  mutate(fullName = paste(given_name, family_name, sep = " "))
+
+men_shooting_df <- all_shooting |>  filter(gender == "M")
+women_shooting_df <- all_shooting |>  filter(gender == "W")
+
+#SKIING
+all_skiing <- valid_urls_df |> 
+  mutate(results = map(analysis_url, ~scrape_results_table(.x, wait_sec = 3))) |> 
+  unnest(results) |> 
+  relocate(venue, gender, race, year, .before = 1) |> 
+  mutate(Rank = as.integer(Rank)) |> 
+  filter(!is.na(Rank)) |> 
+  select(-url, -shooting_url, -analysis_url) |> 
+  clean_names() |> 
+  mutate(fullName = paste(given_name, family_name, sep = " "))
+
+men_skiing_df <- all_skiing |>  filter(gender == "M")
+women_skiing_df <- all_skiing |>  filter(gender == "W")
+```
+
+
+```{r}
+men_skiing_avg_df <- men_skiing_df |> 
+  mutate(back_fromaverage_in_percent = as.numeric(back_fromaverage_in_percent)) |> 
+  group_by(fullName) |> 
+  summarize(avgSkiTime = mean(back_fromaverage_in_percent, na.rm = TRUE),
+            sdSkiTime = sd(back_fromaverage_in_percent, na.rm = TRUE)) |> 
+  mutate(skiSpeedKPH = 25.75 * (1 + -.01 * avgSkiTime))
+
+men_skiing_df |> 
+  filter(fullName == "Sebastian Stalder" |
+           fullName == "Vladislav Kireyev" |
+           fullName == "Olli Hiidensalo") |> 
+  mutate(km_h = as.numeric(km_h)) |>
+  summarize(avg_ski = median(km_h, na.rm = TRUE))
+
+```
+
+
+```{r}
+
+
+```
+
+
