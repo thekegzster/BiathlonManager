@@ -247,15 +247,19 @@ men_skiing_avg_df <- men_skiing_df |>
   mutate(average_back = as.numeric(average_back)) |> 
   group_by(fullName) |> 
   summarize(avgSkiTime = mean(average_back, na.rm = TRUE),
-            sdSkiTime = sd(average_back, na.rm = TRUE)) |> 
-  mutate(skiSpeedKPH = 25.75 * (1 + -.01 * avgSkiTime))
+            sdSkiTime = sd(average_back, na.rm = TRUE),
+            nation = first(nat)) |> 
+  mutate(skiSpeedKPH = 25.75 * (1 + -.01 * avgSkiTime)) |> 
+  select(fullName, nation, skiSpeedKPH)
 
 women_skiing_avg_df <- women_skiing_df |> 
   mutate(average_back = as.numeric(average_back)) |> 
   group_by(fullName) |> 
   summarize(avgSkiTime = mean(average_back, na.rm = TRUE),
-            sdSkiTime = sd(average_back, na.rm = TRUE)) |> 
-  mutate(skiSpeedKPH = 22.9 * (1 + -.01 * avgSkiTime))
+            sdSkiTime = sd(average_back, na.rm = TRUE),
+            nation = first(nat)) |> 
+  mutate(skiSpeedKPH = 22.9 * (1 + -.01 * avgSkiTime)) |>
+  select(fullName, nation, skiSpeedKPH)
 
 #Find average kph for average skiiers
 women_skiing_df |> 
@@ -344,6 +348,12 @@ men_shooting_speed <- men_shooting_split_long |>
   summarize(
     avgSpeed = mean(shot_time, na.rm = TRUE),
     sdSpeed = sd(shot_time, na.rm = TRUE)
+  ) |> 
+  pivot_wider(
+    id_cols = fullName,
+    names_from = c(shooting_stage, shot),
+    values_from = c(avgSpeed, sdSpeed),
+    names_glue = "{shooting_stage}_shot{shot}_{.value}"
   )
 
 #WOMEN
@@ -410,6 +420,12 @@ women_shooting_speed <- women_shooting_split_long |>
   summarize(
     avgSpeed = mean(shot_time, na.rm = TRUE),
     sdSpeed = sd(shot_time, na.rm = TRUE)
+  ) |> 
+  pivot_wider(
+    id_cols = fullName,
+    names_from = c(shooting_stage, shot),
+    values_from = c(avgSpeed, sdSpeed),
+    names_glue = "{shooting_stage}_shot{shot}_{.value}"
   )
 
 ```
@@ -470,6 +486,14 @@ women_shooting_accuracy <- women_results_df |>
   pivot_wider(names_from = shooting_stage,
               values_from = accuracy)
 ```
+
+Combine Data
+```{r}
+mens_data <- men_skiing_avg_df |> 
+  left_join(men_shooting_speed, by = join_by(fullName)) |> 
+  left_join(men_shooting_accuracy, by = join_by(fullName))
+```
+
 
 
 
