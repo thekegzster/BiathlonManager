@@ -492,6 +492,17 @@ Combine Data
 mens_data <- men_skiing_avg_df |> 
   left_join(men_shooting_speed, by = join_by(fullName)) |> 
   left_join(men_shooting_accuracy, by = join_by(fullName))
+
+womens_data <- women_skiing_avg_df |> 
+  left_join(women_shooting_speed, by = join_by(fullName)) |> 
+  left_join(women_shooting_accuracy, by = join_by(fullName))
+
+```
+
+```{r}
+write_csv(mens_data, "mens_data_2526.csv")
+write_csv(womens_data, "womens_data_2526.csv")
+
 ```
 
 
