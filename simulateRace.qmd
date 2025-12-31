@@ -1,0 +1,114 @@
+---
+title: "SimulateRace"
+format: html
+---
+
+
+Load in Data
+```{r}
+library(tidyverse)
+mens_df <- read_csv("mens_data_2526.csv")
+womens_df <- read_csv("womens_data_2526.csv")
+combined_df <- read_csv("combined_data_2526.csv")
+
+```
+
+```{r}
+getRaceDetails <- function(race_type, gender){
+  #Individual
+  if(race_type == "IN"){
+    ski_length <- 4
+    ski_laps <- 5
+    num_shoot <- 4
+    shoot_1 <- "prone"
+    shoot_2 <- "stand"
+    shoot_3 <- "prone"
+    shoot_4 <- "stand"
+    penalty <- 60
+  }
+  if(race_type == "IN" & gender == "W"){
+    ski_length <- 3
+  }
+  
+  #Short Individual
+  if(race_type == "SI"){
+    ski_length <- 3
+    ski_laps <- 5
+    num_shoot <- 4
+    shoot_1 <- "prone"
+    shoot_2 <- "stand"
+    shoot_3 <- "prone"
+    shoot_4 <- "stand"
+    penalty <- 45
+  }
+  if(race_type == "SI" & gender == "W"){
+    ski_length <- 2.5
+  }
+  
+  #Sprint
+  if(race_type == "SP"){
+    ski_length <- 3.33
+    ski_laps <- 3
+    num_shoot <- 2
+    shoot_1 <- "prone"
+    shoot_2 <- "stand"
+    penalty <- 25
+  }
+  if(race_type == "SP" & gender == "W"){
+    ski_length <- 2.5
+  }
+  
+  #Pursuit
+  if(race_type == "PU"){
+    ski_length <- 2.5
+    ski_laps <- 5
+    num_shoot <- 4
+    shoot_1 <- "prone"
+    shoot_2 <- "prone"
+    shoot_3 <- "stand"
+    shoot_4 <- "stand"
+    penalty <- 25
+  }
+  if(race_type == "PU" & gender == "W"){
+    ski_length <- 2
+  }
+  
+  #Mass Start
+  if(race_type == "MS"){
+    ski_length <- 3
+    ski_laps <- 5
+    num_shoot <- 4
+    shoot_1 <- "prone"
+    shoot_2 <- "prone"
+    shoot_3 <- "stand"
+    shoot_4 <- "stand"
+    penalty <- 25
+  }
+  if(race_type == "MS" & gender == "W"){
+    ski_length <- 2.5
+  }
+  
+  return(c(ski_length, ski_laps, num_shoot, shoot_1, shoot_2, shoot_3, shoot_4, penalty))
+}
+
+
+simulateRace <- function(df, name, race){
+  #Gather Athlete and Race Data
+  athlete_data <- df |> 
+    filter(fullName == name)
+  athlete_gender <- athlete_data$gender
+  raceDetails <- getRaceDetails(race, athlete_gender)
+  ski_length <- as.numeric(raceDetails[1])
+  ski_laps <- as.numeric(raceDetails[2])
+  num_shoot <- as.numeric(raceDetails[3])
+  shoots <- c(raceDetails[4], raceDetails[5], raceDetails[6], raceDetails[7])
+  penalty <- as.numeric(raceDetails[8])
+  
+  
+}
+
+simulateRace(combined_df, "Maxime Germain", "IN")
+
+```
+
+

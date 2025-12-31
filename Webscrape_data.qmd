@@ -249,8 +249,10 @@ men_skiing_avg_df <- men_skiing_df |>
   summarize(avgSkiTime = mean(average_back, na.rm = TRUE),
             sdSkiTime = sd(average_back, na.rm = TRUE),
             nation = first(nat)) |> 
+  mutate(sdSkiTime = replace_na(sdSkiTime, 2)) |> 
   mutate(skiSpeedKPH = 25.75 * (1 + -.01 * avgSkiTime)) |> 
-  select(fullName, nation, skiSpeedKPH)
+  mutate(sdSkiSpeedKPH = 25.75 * 0.01 * sdSkiTime) |> 
+  select(fullName, nation, skiSpeedKPH, sdSkiSpeedKPH)
 
 women_skiing_avg_df <- women_skiing_df |> 
   mutate(average_back = as.numeric(average_back)) |> 
@@ -258,8 +260,10 @@ women_skiing_avg_df <- women_skiing_df |>
   summarize(avgSkiTime = mean(average_back, na.rm = TRUE),
             sdSkiTime = sd(average_back, na.rm = TRUE),
             nation = first(nat)) |> 
-  mutate(skiSpeedKPH = 22.9 * (1 + -.01 * avgSkiTime)) |>
-  select(fullName, nation, skiSpeedKPH)
+  mutate(sdSkiTime = replace_na(sdSkiTime, 2)) |> 
+  mutate(skiSpeedKPH = 22.9 * (1 + -.01 * avgSkiTime)) |> 
+  mutate(sdSkiSpeedKPH = 22.9 * 0.01 * sdSkiTime) |> 
+  select(fullName, nation, skiSpeedKPH, sdSkiSpeedKPH)
 
 #Find average kph for average skiiers
 women_skiing_df |> 
@@ -491,17 +495,22 @@ Combine Data
 ```{r}
 mens_data <- men_skiing_avg_df |> 
   left_join(men_shooting_speed, by = join_by(fullName)) |> 
-  left_join(men_shooting_accuracy, by = join_by(fullName))
+  left_join(men_shooting_accuracy, by = join_by(fullName)) |> 
+  mutate(gender = "M")
 
 womens_data <- women_skiing_avg_df |> 
   left_join(women_shooting_speed, by = join_by(fullName)) |> 
-  left_join(women_shooting_accuracy, by = join_by(fullName))
+  left_join(women_shooting_accuracy, by = join_by(fullName)) |> 
+  mutate(gender = "W")
+
+combined_data <- bind_rows(mens_data, womens_data)
 
 ```
 
 ```{r}
 write_csv(mens_data, "mens_data_2526.csv")
 write_csv(womens_data, "womens_data_2526.csv")
+write_csv(combined_data, "combined_data_2526.csv")
 
 ```
 
