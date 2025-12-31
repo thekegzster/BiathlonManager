@@ -91,6 +91,11 @@ getRaceDetails <- function(race_type, gender){
   return(c(ski_length, ski_laps, num_shoot, shoot_1, shoot_2, shoot_3, shoot_4, penalty))
 }
 
+getCheckpointTime <- function(speed, distance){
+  segmentSpeed <- rnorm(1, speed, .05)
+  time <- distance / segmentSpeed * 60 * 60 #second *60 to convert to seconds
+  return(time)
+}
 
 simulateRace <- function(df, name, race){
   #Gather Athlete and Race Data
@@ -102,8 +107,75 @@ simulateRace <- function(df, name, race){
   ski_laps <- as.numeric(raceDetails[2])
   num_shoot <- as.numeric(raceDetails[3])
   shoots <- c(raceDetails[4], raceDetails[5], raceDetails[6], raceDetails[7])
-  penalty <- as.numeric(raceDetails[8])
+  penaltyLength <- as.numeric(raceDetails[8])
   
+  skiSpeed <- rnorm(1, athlete_data$skiSpeedKPH, athlete_data$sdSkiSpeedKPH)
+  
+  ski_times <- c()
+  shoot_times <- c()
+  penalty_times <- c()
+  
+  #Ski Time
+  for(i in seq_len(ski_laps)){
+    ski_times <- c(ski_times, getCheckpointTime(skiSpeed, ski_length))
+  }
+  
+  #Shoot Time
+  for(i in seq_len(num_shoot)){
+    #Shoot Speed Time
+    shootType <- shoots[i]
+    if(shootType == "prone"){
+      timeToFirst <- rnorm(1, athlete_data$prone_shot1_avgSpeed, athlete_data$prone_shot1_sdSpeed)
+      timeToSecond <- rnorm(1, athlete_data$prone_shot2_avgSpeed, athlete_data$prone_shot2_sdSpeed)
+      timeToThird <- rnorm(1, athlete_data$prone_shot3_avgSpeed, athlete_data$prone_shot3_sdSpeed)
+      timeToFourth <- rnorm(1, athlete_data$prone_shot4_avgSpeed, athlete_data$prone_shot4_sdSpeed)
+      timeToFifth <- rnorm(1, athlete_data$prone_shot5_avgSpeed, athlete_data$prone_shot5_sdSpeed)
+      timeToExit <- 5
+      shootSpeed <- timeToFirst + timeToSecond + timeToThird + timeToFourth + timeToFifth + timeToExit
+    }
+    
+    if(shootType == "stand"){
+      timeToFirst <- rnorm(1, athlete_data$stand_shot1_avgSpeed, athlete_data$stand_shot1_sdSpeed)
+      timeToSecond <- rnorm(1, athlete_data$stand_shot2_avgSpeed, athlete_data$stand_shot2_sdSpeed)
+      timeToThird <- rnorm(1, athlete_data$stand_shot3_avgSpeed, athlete_data$stand_shot3_sdSpeed)
+      timeToFourth <- rnorm(1, athlete_data$stand_shot4_avgSpeed, athlete_data$stand_shot4_sdSpeed)
+      timeToFifth <- rnorm(1, athlete_data$stand_shot5_avgSpeed, athlete_data$stand_shot5_sdSpeed)
+      timeToExit <- 5
+      shootSpeed <- timeToFirst + timeToSecond + timeToThird + timeToFourth + timeToFifth + timeToExit
+    }
+    
+    shoot_times <- c(shoot_times, shootSpeed)
+    
+    #Shoot Accuracy Time
+    hits <- 0
+    for(i in seq_len(5)){
+      #prone
+      if(shootType == "prone"){
+        rand <- runif(1)
+        if(rand < athlete_data$prone){
+          hits <- hits + 1
+        }
+      }
+      #stand
+      if(shootType == "stand"){
+        rand <- runif(1)
+        if(rand < athlete_data$stand){
+          hits <- hits + 1
+        }
+      }
+    }
+    numMisses <- 5 - hits
+    penalty <- penaltyLength * numMisses
+    
+    penalty_times <- c(penalty_times, penalty)
+
+  }
+  
+  print(ski_times)
+  print(shoot_times)
+  print(penalty_times)
+  total_time <- sum(ski_times) + sum(shoot_times) + sum(penalty_times)
+  total_time
   
 }
 
