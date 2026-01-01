@@ -27,6 +27,13 @@ formatHMS <- function(seconds){
   )
 }
 
+formatMS <- function(seconds) {
+  seconds <- round(seconds)
+  mins <- seconds %/% 60
+  secs <- seconds %% 60
+  sprintf("%d:%02d", mins, secs)
+}
+
 # ----------------------------
 # Core helpers
 # ----------------------------
@@ -245,7 +252,7 @@ deriveState <- function(field_events, sim_time){
 # UI
 # ----------------------------
 ui <- fluidPage(
-  titlePanel("Biathlon Real-Time Race Simulator"),
+  titlePanel("Biathlon Manager"),
   
   tabsetPanel(id = "tabs",
               tabPanel("Setup",
@@ -259,15 +266,15 @@ ui <- fluidPage(
                                                    "Pursuit (PU)" = "PU",
                                                    "Mass Start (MS)" = "MS"),
                                        selected = "IN"),
-                           numericInput("field_n", "Number of athletes to simulate", value = 40, min = 5, step = 5),
+                           numericInput("field_n", "Number of athletes", value = 80, min = 5, step = 5),
                            numericInput("start_interval", "Start interval (seconds)", value = 30, min = 0, step = 5),
                            actionButton("go", "GO", class = "btn-primary")
                          ),
                          mainPanel(
                            h4("Notes"),
                            tags$ul(
-                             tags$li("This app simulates the full event log at GO, then plays it back."),
-                             tags$li("Option A leaderboards: finishers official; on-course ranked at latest checkpoint reached.")
+                             tags$li("Press GO after filling out options to race"),
+                             tags$li("Yay Biathlon!")
                            )
                          )
                        )
@@ -428,7 +435,7 @@ server <- function(input, output, session){
       mutate(segment_seconds = as.numeric(segment_seconds))
     
     # CUMULATIVE time through checkpoint k (only athletes who have completed k by time t)
-    cum <- ev2 |>
+    cumulativeTime <- ev2 |>
       filter(checkpoint_index <= k, t_end <= t) |>
       group_by(fullName, nation) |>
       summarise(
@@ -453,7 +460,7 @@ server <- function(input, output, session){
         misses_cp = tidyr::replace_na(misses, 0L)
       )
     
-    if (nrow(cum) == 0 || nrow(split) == 0) {
+    if (nrow(cumulativeTime) == 0 || nrow(split) == 0) {
       return(
         tibble(
           rank = "—",
@@ -476,7 +483,7 @@ server <- function(input, output, session){
       summarise(misses_total = sum(tidyr::replace_na(misses, 0L)), .groups = "drop")
     
     lb <- split |>
-      inner_join(cum, by = c("fullName", "nation")) |>
+      inner_join(cumulativeTime, by = c("fullName", "nation")) |>
       left_join(misses_total, by = "fullName") |>
       mutate(misses_total = tidyr::replace_na(misses_total, 0L)) |>
       arrange(cum_seconds)
@@ -486,7 +493,7 @@ server <- function(input, output, session){
     lb |>
       mutate(
         rank = row_number(),
-        gap = ifelse(rank == 1, "—", sprintf("+%.1fs", cum_seconds - leader_cum)),
+        gap = ifelse(rank == 1, "—", paste0("+", formatMS(cum_seconds - leader_cum))),
         split = formatHMS(split_seconds),
         cumulative = formatHMS(cum_seconds)
       ) |>
