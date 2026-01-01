@@ -11,6 +11,8 @@ mens_df <- read_csv("mens_data_2526.csv")
 womens_df <- read_csv("womens_data_2526.csv")
 combined_df <- read_csv("combined_data_2526.csv")
 
+combined_df[sample(nrow(combined_df)), ]
+
 ```
 
 ```{r}
@@ -171,11 +173,9 @@ simulateRace <- function(df, name, race){
 
   }
   
-  print(ski_times)
-  print(shoot_times)
-  print(penalty_times)
   total_time <- sum(ski_times) + sum(shoot_times) + sum(penalty_times)
-  total_time
+  total_times <- c(ski_times, shoot_times, penalty_times, total_time)
+  total_times
   
 }
 

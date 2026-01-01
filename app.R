@@ -1,0 +1,504 @@
+library(shiny)
+library(tidyverse)
+library(DT)
+
+# ----------------------------
+# Data
+# ----------------------------
+mens_df <- read_csv("mens_data_2526.csv", show_col_types = FALSE)
+womens_df <- read_csv("womens_data_2526.csv", show_col_types = FALSE)
+combined_df <- read_csv("combined_data_2526.csv", show_col_types = FALSE)
+
+# ----------------------------
+# Utility
+# ----------------------------
+`%||%` <- function(a, b) if(!is.null(a)) a else b
+
+formatHMS <- function(seconds){
+  ifelse(
+    is.na(seconds),
+    NA_character_,
+    sprintf(
+      "%02d:%02d:%02d",
+      as.integer(seconds %/% 3600),
+      as.integer((seconds %% 3600) %/% 60),
+      as.integer(seconds %% 60)
+    )
+  )
+}
+
+# ----------------------------
+# Core helpers
+# ----------------------------
+getRaceDetails <- function(race_type, gender){
+  if(race_type == "IN"){
+    details <- list(ski_length = 4, ski_laps = 5, num_shoot = 4,
+                    shoots = c("prone","stand","prone","stand"), penalty = 60)
+    if(gender == "W") details$ski_length <- 3
+    return(details)
+  }
+  
+  if(race_type == "SI"){
+    details <- list(ski_length = 3, ski_laps = 5, num_shoot = 4,
+                    shoots = c("prone","stand","prone","stand"), penalty = 45)
+    if(gender == "W") details$ski_length <- 2.5
+    return(details)
+  }
+  
+  if(race_type == "SP"){
+    details <- list(ski_length = 3.33, ski_laps = 3, num_shoot = 2,
+                    shoots = c("prone","stand"), penalty = 25)
+    if(gender == "W") details$ski_length <- 2.5
+    return(details)
+  }
+  
+  if(race_type == "PU"){
+    details <- list(ski_length = 2.5, ski_laps = 5, num_shoot = 4,
+                    shoots = c("prone","prone","stand","stand"), penalty = 25)
+    if(gender == "W") details$ski_length <- 2
+    return(details)
+  }
+  
+  if(race_type == "MS"){
+    details <- list(ski_length = 3, ski_laps = 5, num_shoot = 4,
+                    shoots = c("prone","prone","stand","stand"), penalty = 25)
+    if(gender == "W") details$ski_length <- 2.5
+    return(details)
+  }
+  
+  stop("Unknown race_type")
+}
+
+# speed in KPH, distance in KM -> seconds
+getCheckpointTimeSeconds <- function(speed_kph, distance_km){
+  segmentSpeed <- rnorm(1, mean = speed_kph, sd = 0.05)
+  segmentSpeed <- max(segmentSpeed, 0.1)            # prevent <=0
+  time_seconds <- (distance_km / segmentSpeed) * 3600
+  max(time_seconds, 0)
+}
+
+simulateOneShootSeconds <- function(athlete_row, shootType){
+  # Clamp each draw to avoid negative micro-splits
+  draw <- function(mu, sd, fallback = 2.5) {
+    if (is.na(mu) || is.na(sd) || sd <= 0) {
+      return(fallback)  # reasonable default seconds per shot
+    }
+    max(rnorm(1, mu, sd), 0)
+  }
+  
+  if(shootType == "prone"){
+    t <- draw(athlete_row$prone_shot1_avgSpeed, athlete_row$prone_shot1_sdSpeed) +
+      draw(athlete_row$prone_shot2_avgSpeed, athlete_row$prone_shot2_sdSpeed) +
+      draw(athlete_row$prone_shot3_avgSpeed, athlete_row$prone_shot3_sdSpeed) +
+      draw(athlete_row$prone_shot4_avgSpeed, athlete_row$prone_shot4_sdSpeed) +
+      draw(athlete_row$prone_shot5_avgSpeed, athlete_row$prone_shot5_sdSpeed) +
+      5
+    return(max(t, 0))
+  }
+  
+  if(shootType == "stand"){
+    t <- draw(athlete_row$stand_shot1_avgSpeed, athlete_row$stand_shot1_sdSpeed) +
+      draw(athlete_row$stand_shot2_avgSpeed, athlete_row$stand_shot2_sdSpeed) +
+      draw(athlete_row$stand_shot3_avgSpeed, athlete_row$stand_shot3_sdSpeed) +
+      draw(athlete_row$stand_shot4_avgSpeed, athlete_row$stand_shot4_sdSpeed) +
+      draw(athlete_row$stand_shot5_avgSpeed, athlete_row$stand_shot5_sdSpeed) +
+      5
+    return(max(t, 0))
+  }
+  
+  stop("Unknown shoot type")
+}
+
+simulateMisses <- function(p_hit){
+  p_hit <- suppressWarnings(as.numeric(p_hit))
+  if(is.na(p_hit)) p_hit <- 0.8
+  p_hit <- min(max(p_hit, 0), 1)
+  hits <- sum(runif(5) < p_hit)
+  5 - hits
+}
+
+# ----------------------------
+# Event log for one athlete
+# ----------------------------
+simulateAthleteEvents <- function(df, name, race_type, start_offset_sec = 0){
+  athlete_row <- df |> filter(fullName == name) |> slice(1)
+  if(nrow(athlete_row) == 0) stop("Athlete not found")
+  
+  details <- getRaceDetails(race_type, athlete_row$gender)
+  
+  skiSpeed <- rnorm(1, athlete_row$skiSpeedKPH, athlete_row$sdSkiSpeedKPH)
+  skiSpeed <- max(skiSpeed, 0.1)
+  
+  lap_times <- map_dbl(seq_len(details$ski_laps), ~ getCheckpointTimeSeconds(skiSpeed, details$ski_length))
+  
+  shoot_total_times <- numeric(details$num_shoot)
+  shoot_misses <- integer(details$num_shoot)
+  
+  for(s in seq_len(details$num_shoot)){
+    stype <- details$shoots[s]
+    shoot_sec <- simulateOneShootSeconds(athlete_row, stype)
+    p_hit <- if(stype == "prone") athlete_row$prone else athlete_row$stand
+    misses <- simulateMisses(p_hit)
+    penalty_sec <- details$penalty * misses
+    shoot_total_times[s] <- shoot_sec + penalty_sec
+    shoot_misses[s] <- misses
+  }
+  
+  checkpoints <- list()
+  idx <- 1
+  for(i in seq_len(details$ski_laps)){
+    checkpoints[[idx]] <- tibble(
+      checkpoint_index = idx,
+      checkpoint_type  = "LAP",
+      checkpoint_label = paste0("Lap ", i),
+      segment_seconds  = lap_times[i],
+      misses           = NA_integer_
+    )
+    idx <- idx + 1
+    
+    if(i <= details$num_shoot){
+      checkpoints[[idx]] <- tibble(
+        checkpoint_index = idx,
+        checkpoint_type  = "SHOOT",
+        checkpoint_label = paste0("Shoot ", i, " (", details$shoots[i], ")"),
+        segment_seconds  = shoot_total_times[i],
+        misses           = shoot_misses[i]
+      )
+      idx <- idx + 1
+    }
+  }
+  
+  events <- bind_rows(checkpoints) |>
+    mutate(
+      fullName = athlete_row$fullName,
+      nation   = athlete_row$nation %||% athlete_row$nat %||% NA_character_,
+      gender   = athlete_row$gender,
+      start_offset = start_offset_sec,
+      t_end    = start_offset_sec + cumsum(segment_seconds),
+      t_start  = lag(t_end, default = start_offset_sec),
+      is_finish = checkpoint_index == max(checkpoint_index)
+    )
+  
+  events
+}
+
+# ----------------------------
+# Field event log
+# ----------------------------
+simulateFieldEvents <- function(df, race_type, start_interval_sec = 30, field_n = 80){
+  
+  all_names <- unique(df$fullName)
+  
+  names <- sample(
+    all_names,
+    size = min(field_n, length(all_names)),
+    replace = FALSE
+  )
+  
+  map2_dfr(
+    names,
+    seq_along(names),
+    ~ simulateAthleteEvents(
+      df,
+      .x,
+      race_type,
+      start_offset_sec = (.y - 1) * start_interval_sec
+    )
+  )
+}
+
+
+# ----------------------------
+# Derive state at sim_time (Option A)
+# ----------------------------
+deriveState <- function(field_events, sim_time){
+  last_completed <- field_events |>
+    filter(t_end <= sim_time) |>
+    group_by(fullName) |>
+    slice_max(order_by = checkpoint_index, n = 1, with_ties = FALSE) |>
+    ungroup()
+  
+  all_athletes <- field_events |> distinct(fullName, nation, gender, start_offset)
+  
+  state <- all_athletes |>
+    left_join(last_completed |> select(fullName, checkpoint_index, checkpoint_label, t_end, is_finish),
+              by = "fullName") |>
+    mutate(
+      checkpoint_index = tidyr::replace_na(checkpoint_index, 0L),
+      checkpoint_label = tidyr::replace_na(checkpoint_label, "Not started / No checkpoint"),
+      time_so_far = dplyr::coalesce(t_end - start_offset, 0),
+      status = case_when(
+        sim_time < start_offset ~ "Not started",
+        !is.na(is_finish) & is_finish ~ "Finished",
+        TRUE ~ "On course"
+      )
+    )
+  
+  finishers <- field_events |>
+    group_by(fullName) |>
+    summarise(finish_time = max(t_end), .groups = "drop")
+  
+  left_join(state, finishers, by = "fullName")
+}
+
+# ----------------------------
+# UI
+# ----------------------------
+ui <- fluidPage(
+  titlePanel("Biathlon Real-Time Race Simulator"),
+  
+  tabsetPanel(id = "tabs",
+              tabPanel("Setup",
+                       sidebarLayout(
+                         sidebarPanel(
+                           selectInput("gender", "Field", choices = c("Men" = "M", "Women" = "W"), selected = "M"),
+                           selectInput("race_type", "Race type",
+                                       choices = c("Individual (IN)" = "IN",
+                                                   "Short Individual (SI)" = "SI",
+                                                   "Sprint (SP)" = "SP",
+                                                   "Pursuit (PU)" = "PU",
+                                                   "Mass Start (MS)" = "MS"),
+                                       selected = "IN"),
+                           numericInput("field_n", "Number of athletes to simulate", value = 40, min = 5, step = 5),
+                           numericInput("start_interval", "Start interval (seconds)", value = 30, min = 0, step = 5),
+                           actionButton("go", "GO", class = "btn-primary")
+                         ),
+                         mainPanel(
+                           h4("Notes"),
+                           tags$ul(
+                             tags$li("This app simulates the full event log at GO, then plays it back."),
+                             tags$li("Option A leaderboards: finishers official; on-course ranked at latest checkpoint reached.")
+                           )
+                         )
+                       )
+              ),
+              
+              tabPanel(
+                "Race",
+                fluidRow(
+                  # LEFT: startlist
+                  column(
+                    3,
+                    h4("Startlist / Live Status"),
+                    div(style = "max-height: 85vh; overflow-y: auto;",
+                        tableOutput("startlist")
+                    )
+                  ),
+                  
+                  # RIGHT: controls + leaderboard + range feed
+                  column(
+                    9,
+                    
+                    # Controls
+                    div(
+                      style = "display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom: 10px;",
+                      actionButton("start_pause", "Start"),
+                      actionButton("reset", "Reset"),
+                      sliderInput("speed", "Playback speed", min = 0.5, max = 10, value = 1, step = 0.5),
+                      verbatimTextOutput("clock", placeholder = TRUE)
+                    ),
+                    
+                    # Leaderboard panel
+                    div(
+                      style = "margin-bottom: 20px;",
+                      h4("Leaderboard"),
+                      selectInput("checkpoint_view", "Leaderboard at:", choices = NULL),
+                      div(style = "max-height: 40vh; overflow-y: auto;",
+                          tableOutput("leaderboard")
+                      )
+                    ),
+                    
+                    # Range feed panel
+                    div(
+                      h4("Range Feed (Shooting)"),
+                      div(style = "max-height: 30vh; overflow-y: auto;",
+                          tableOutput("range_feed")
+                      )
+                    )
+                  )
+                )
+              )
+  )
+)
+
+# ----------------------------
+# Server
+# ----------------------------
+server <- function(input, output, session){
+  
+  field_df <- reactive({
+    req(input$gender)
+    combined_df |> filter(gender == input$gender)
+  })
+  
+  field_events <- reactiveVal(NULL)
+  
+  sim_time <- reactiveVal(0)
+  running <- reactiveVal(FALSE)
+  
+  observeEvent(input$go, {
+    start_int <- if (input$race_type == "MS") 0 else input$start_interval
+    
+    ev <- simulateFieldEvents(
+      field_df(),
+      input$race_type,
+      start_interval_sec = start_int,
+      field_n = input$field_n
+    )
+    
+    field_events(ev)
+    sim_time(0)
+    running(FALSE)
+    
+    updateActionButton(session, "start_pause", label = "Start")
+    updateTabsetPanel(session, "tabs", selected = "Race")
+  })
+  
+  observeEvent(field_events(), {
+    ev <- field_events()
+    req(ev)
+    
+    checkpoints <- ev |>
+      distinct(checkpoint_index, checkpoint_label) |>
+      arrange(checkpoint_index)
+    
+    choices <- setNames(
+      checkpoints$checkpoint_index,
+      checkpoints$checkpoint_label
+    )
+    
+    updateSelectInput(
+      session,
+      "checkpoint_view",
+      choices = choices,
+      selected = max(checkpoints$checkpoint_index)
+    )
+  })
+  
+  observeEvent(input$start_pause, {
+    running(!running())
+    updateActionButton(
+      session,
+      "start_pause",
+      label = if (running()) "Pause" else "Start"
+    )
+  })
+  
+  observeEvent(input$reset, {
+    sim_time(0)
+    running(FALSE)
+    updateActionButton(session, "start_pause", label = "Start")
+  })
+  
+  # ONE simple timer
+  observe({
+    invalidateLater(500, session)
+    req(field_events())
+    
+    if (running()) {
+      sim_time(isolate(sim_time()) + .5 * input$speed)
+    }
+  })
+  
+  state <- reactive({
+    req(field_events())
+    deriveState(field_events(), sim_time())
+  })
+  
+  output$clock <- renderText({
+    paste0("Clock: ", formatHMS(sim_time()))
+  })
+  
+  output$startlist <- renderTable({
+    st <- state()
+    st |>
+      mutate(time_so_far = formatHMS(time_so_far)) |>
+      select(fullName, nation, status, checkpoint_label, time_so_far)
+  })
+  
+  output$leaderboard <- renderTable({
+    ev <- field_events()
+    req(ev, input$checkpoint_view)
+    
+    t <- sim_time()
+    k <- as.integer(input$checkpoint_view)
+    
+    # Ensure segment_seconds is numeric
+    ev2 <- ev |>
+      mutate(segment_seconds = as.numeric(segment_seconds))
+    
+    # CUMULATIVE time through checkpoint k (only athletes who have completed k by time t)
+    cum <- ev2 |>
+      filter(checkpoint_index <= k, t_end <= t) |>
+      group_by(fullName, nation) |>
+      summarise(
+        cum_seconds = sum(segment_seconds, na.rm = TRUE),
+        completed_k = any(checkpoint_index == k),
+        .groups = "drop"
+      ) |>
+      filter(completed_k) |>
+      select(-completed_k)
+    
+    # SPLIT time at checkpoint k (first completion if duplicates exist)
+    split <- ev2 |>
+      filter(checkpoint_index == k, t_end <= t) |>
+      group_by(fullName, nation) |>
+      slice_min(order_by = t_end, n = 1, with_ties = FALSE) |>
+      ungroup() |>
+      transmute(
+        fullName,
+        nation,
+        checkpoint_label,
+        split_seconds = segment_seconds,
+        misses_cp = tidyr::replace_na(misses, 0L)
+      )
+    
+    if (nrow(cum) == 0 || nrow(split) == 0) {
+      return(
+        tibble(
+          rank = "—",
+          fullName = "No athletes yet",
+          nation = "—",
+          checkpoint_label = "—",
+          split = "—",
+          cumulative = "—",
+          gap = "—",
+          misses_cp = "—",
+          misses_total = "—"
+        )
+      )
+    }
+    
+    # Cumulative misses through checkpoint k (shoots only)
+    misses_total <- ev2 |>
+      filter(checkpoint_type == "SHOOT", checkpoint_index <= k, t_end <= t) |>
+      group_by(fullName) |>
+      summarise(misses_total = sum(tidyr::replace_na(misses, 0L)), .groups = "drop")
+    
+    lb <- split |>
+      inner_join(cum, by = c("fullName", "nation")) |>
+      left_join(misses_total, by = "fullName") |>
+      mutate(misses_total = tidyr::replace_na(misses_total, 0L)) |>
+      arrange(cum_seconds)
+    
+    leader_cum <- min(lb$cum_seconds, na.rm = TRUE)
+    
+    lb |>
+      mutate(
+        rank = row_number(),
+        gap = ifelse(rank == 1, "—", sprintf("+%.1fs", cum_seconds - leader_cum)),
+        split = formatHMS(split_seconds),
+        cumulative = formatHMS(cum_seconds)
+      ) |>
+      select(rank, fullName, nation, checkpoint_label, split, cumulative, gap, misses_cp, misses_total)
+  })
+  
+  
+  
+  
+  
+}
+
+
+shinyApp(ui, server)
+
