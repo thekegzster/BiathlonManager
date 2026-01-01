@@ -44,13 +44,21 @@ shot_dot_class <- function(x){
 }
 
 make_range_row <- function(name, nation, shot_states){
-  # shot_states: length-5 vector of "pending"/TRUE/FALSE
+  flag_path <- paste0("CountryFlags/", nation, ".png")
   tags$div(
     class = "range-row",
     tags$div(
       class = "range-left",
       tags$div(class = "range-name", name),
-      tags$div(class = "range-nation", nation %||% "—")
+      tags$div(
+        style = "display:flex; align-items:center; gap:6px;",
+        tags$img(
+          src = flag_path,
+          height = "16px",
+          title = nation,
+          style = "border:1px solid #ccc;"
+        )
+      )
     ),
     tags$div(
       class = "dot-wrap",
@@ -61,6 +69,20 @@ make_range_row <- function(name, nation, shot_states){
   )
 }
 
+flag_img <- function(nation, height = 16){
+  if (length(nation) == 0) return(character(0))
+  out <- ifelse(
+    is.na(nation) | nation == "",
+    "",
+    paste0(
+      "<img src='CountryFlags/", nation, ".png' ",
+      "height='", height, "px' ",
+      "title='", nation, "' ",
+      "style='border:1px solid #ccc;'>"
+    )
+  )
+  out
+}
 
 # ----------------------------
 # Core helpers
@@ -293,8 +315,8 @@ deriveState <- function(field_events, sim_time){
     left_join(last_completed |> select(fullName, checkpoint_index, checkpoint_label, t_end, is_finish),
               by = "fullName") |>
     mutate(
-      checkpoint_index = tidyr::replace_na(checkpoint_index, 0L),
-      checkpoint_label = tidyr::replace_na(checkpoint_label, "Not started / No checkpoint"),
+      checkpoint_index = replace_na(checkpoint_index, 0L),
+      checkpoint_label = replace_na(checkpoint_label, "No checkpoint"),
       time_so_far = dplyr::coalesce(t_end - start_offset, 0),
       status = case_when(
         sim_time < start_offset ~ "Not started",
@@ -380,9 +402,9 @@ ui <- fluidPage(
                   # LEFT: startlist
                   column(
                     3,
-                    h4("Startlist / Live Status"),
+                    h4("Startlist"),
                     div(style = "max-height: 85vh; overflow-y: auto;",
-                        tableOutput("startlist")
+                        DTOutput("startlist")
                     )
                   ),
                   
@@ -395,7 +417,7 @@ ui <- fluidPage(
                       style = "display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom: 10px;",
                       actionButton("start_pause", "Start"),
                       actionButton("reset", "Reset"),
-                      sliderInput("speed", "Playback speed", min = 0.5, max = 10, value = 1, step = 0.5),
+                      sliderInput("speed", "Playback speed", min = 1, max = 20, value = 1, step = 1),
                       verbatimTextOutput("clock", placeholder = TRUE)
                     ),
                     
@@ -405,7 +427,7 @@ ui <- fluidPage(
                       h4("Leaderboard"),
                       selectInput("checkpoint_view", "Leaderboard at:", choices = NULL),
                       div(style = "max-height: 40vh; overflow-y: auto;",
-                          tableOutput("leaderboard")
+                          DTOutput("leaderboard")
                       )
                     ),
                     
@@ -436,7 +458,102 @@ server <- function(input, output, session){
   
   sim_time <- reactiveVal(0)
   running <- reactiveVal(FALSE)
+  startlist_proxy <- DT::dataTableProxy("startlist")
+  leaderboard_proxy <- DT::dataTableProxy("leaderboard")
   
+  #Observe for startlist
+  observe({
+    req(field_events())
+    st <- state() |>
+      mutate(nation = flag_img(nation, height = 14)) |>
+      select(nation, fullName, status, checkpoint_label)
+    
+    DT::replaceData(
+      startlist_proxy,
+      st,
+      resetPaging = FALSE,
+      rownames = FALSE
+    )
+  })
+  
+  #Observe for Leaderboard
+  observe({
+    ev <- field_events()
+    req(ev, input$checkpoint_view)
+    
+    t <- sim_time()
+    k <- as.integer(input$checkpoint_view)
+    
+    ev2 <- ev |> mutate(segment_seconds = as.numeric(segment_seconds))
+    
+    cumulativeTime <- ev2 |>
+      filter(checkpoint_type %in% c("LAP","SHOOT"), checkpoint_index <= k, t_end <= t) |>
+      group_by(fullName, nation) |>
+      summarise(
+        cum_seconds = sum(segment_seconds, na.rm = TRUE),
+        completed_k = any(checkpoint_index == k),
+        .groups = "drop"
+      ) |>
+      filter(completed_k) |>
+      select(-completed_k)
+    
+    split <- ev2 |>
+      filter(checkpoint_type %in% c("LAP","SHOOT"), checkpoint_index == k, t_end <= t) |>
+      group_by(fullName, nation) |>
+      slice_min(order_by = t_end, n = 1, with_ties = FALSE) |>
+      ungroup() |>
+      transmute(
+        fullName,
+        nation,
+        checkpoint_label,
+        split_seconds = segment_seconds,
+        misses_cp = tidyr::replace_na(misses, 0L)
+      )
+    
+    if (nrow(cumulativeTime) == 0 || nrow(split) == 0) {
+      lb_out <- tibble(
+        rank = "—",
+        fullName = "No athletes yet",
+        nation = "—",
+        checkpoint_label = "—",
+        split = "—",
+        cumulative = "—",
+        gap = "—",
+        misses_cp = "—",
+        misses_total = "—"
+      )
+      
+      DT::replaceData(leaderboard_proxy, lb_out, resetPaging = FALSE, rownames = FALSE)
+      return()
+    }
+    
+    misses_total <- ev2 |>
+      filter(checkpoint_type == "SHOOT", checkpoint_index <= k, t_end <= t) |>
+      group_by(fullName) |>
+      summarise(misses_total = sum(tidyr::replace_na(misses, 0L)), .groups = "drop")
+    
+    lb <- split |>
+      inner_join(cumulativeTime, by = c("fullName", "nation")) |>
+      left_join(misses_total, by = "fullName") |>
+      mutate(misses_total = tidyr::replace_na(misses_total, 0L)) |>
+      arrange(cum_seconds)
+    
+    leader_cum <- min(lb$cum_seconds, na.rm = TRUE)
+    
+    lb_out <- lb |>
+      mutate(
+        rank = row_number(),
+        gap = ifelse(rank == 1, "—", paste0("+", formatMS(cum_seconds - leader_cum))),
+        split = formatHMS(split_seconds),
+        cumulative = formatHMS(cum_seconds),
+        nation = flag_img(nation, height = 14)
+      ) |>
+      select(rank, fullName, nation, checkpoint_label, split, cumulative, gap, misses_cp, misses_total)
+    
+    DT::replaceData(leaderboard_proxy, lb_out, resetPaging = FALSE, rownames = FALSE)
+  })
+  
+  #Observe for pressing GO
   observeEvent(input$go, {
     start_int <- if (input$race_type == "MS") 0 else input$start_interval
     
@@ -510,11 +627,26 @@ server <- function(input, output, session){
     paste0("Clock: ", formatHMS(sim_time()))
   })
   
-  output$startlist <- renderTable({
-    st <- state()
-    st |>
-      mutate(time_so_far = formatHMS(time_so_far)) |>
-      select(fullName, nation, status, checkpoint_label, time_so_far)
+  output$startlist <- DT::renderDT({
+    # Render ONCE with an empty shell (or a first snapshot if available)
+    empty <- tibble(
+      nation = character(),
+      fullName = character(),
+      status = character(),
+      checkpoint_label = character()
+    )
+    
+    DT::datatable(
+      empty,
+      rownames = FALSE,
+      escape = FALSE,
+      colnames = c("", "Name", "Status", "Checkpoint"),
+      options = list(
+        dom = "t",
+        paging = FALSE,
+        ordering = FALSE
+      )
+    )
   })
   
   output$range_feed <- renderUI({
@@ -564,86 +696,30 @@ server <- function(input, output, session){
     tags$div(rows)
   })
   
-  
-  output$leaderboard <- renderTable({
-    ev <- field_events()
-    req(ev, input$checkpoint_view)
+  output$leaderboard <- DT::renderDT({
+    empty <- tibble(
+      rank = character(),
+      fullName = character(),
+      nation = character(),
+      checkpoint_label = character(),
+      split = character(),
+      cumulative = character(),
+      gap = character(),
+      misses_cp = character(),
+      misses_total = character()
+    )
     
-    t <- sim_time()
-    k <- as.integer(input$checkpoint_view)
-    
-    # Ensure segment_seconds is numeric
-    ev2 <- ev |>
-      mutate(segment_seconds = as.numeric(segment_seconds))
-    
-    # CUMULATIVE time through checkpoint k (only athletes who have completed k by time t)
-    cumulativeTime <- ev2 |>
-      filter(checkpoint_type %in% c("LAP","SHOOT"), checkpoint_index <= k, t_end <= t) |>
-      group_by(fullName, nation) |>
-      summarise(
-        cum_seconds = sum(segment_seconds, na.rm = TRUE),
-        completed_k = any(checkpoint_index == k),
-        .groups = "drop"
-      ) |>
-      filter(completed_k) |>
-      select(-completed_k)
-    
-    # SPLIT time at checkpoint k (first completion if duplicates exist)
-    split <- ev2 |>
-      filter(checkpoint_type %in% c("LAP","SHOOT"), checkpoint_index == k, t_end <= t) |>
-      group_by(fullName, nation) |>
-      slice_min(order_by = t_end, n = 1, with_ties = FALSE) |>
-      ungroup() |>
-      transmute(
-        fullName,
-        nation,
-        checkpoint_label,
-        split_seconds = segment_seconds,
-        misses_cp = tidyr::replace_na(misses, 0L)
+    DT::datatable(
+      empty,
+      rownames = FALSE,
+      escape = FALSE,
+      options = list(
+        dom = "t",
+        paging = FALSE,
+        ordering = FALSE
       )
-    
-    if (nrow(cumulativeTime) == 0 || nrow(split) == 0) {
-      return(
-        tibble(
-          rank = "—",
-          fullName = "No athletes yet",
-          nation = "—",
-          checkpoint_label = "—",
-          split = "—",
-          cumulative = "—",
-          gap = "—",
-          misses_cp = "—",
-          misses_total = "—"
-        )
-      )
-    }
-    
-    # Cumulative misses through checkpoint k (shoots only)
-    misses_total <- ev2 |>
-      filter(checkpoint_type == "SHOOT", checkpoint_index <= k, t_end <= t) |>
-      group_by(fullName) |>
-      summarise(misses_total = sum(tidyr::replace_na(misses, 0L)), .groups = "drop")
-    
-    lb <- split |>
-      inner_join(cumulativeTime, by = c("fullName", "nation")) |>
-      left_join(misses_total, by = "fullName") |>
-      mutate(misses_total = tidyr::replace_na(misses_total, 0L)) |>
-      arrange(cum_seconds)
-    
-    leader_cum <- min(lb$cum_seconds, na.rm = TRUE)
-    
-    lb |>
-      mutate(
-        rank = row_number(),
-        gap = ifelse(rank == 1, "—", paste0("+", formatMS(cum_seconds - leader_cum))),
-        split = formatHMS(split_seconds),
-        cumulative = formatHMS(cum_seconds)
-      ) |>
-      select(rank, fullName, nation, checkpoint_label, split, cumulative, gap, misses_cp, misses_total)
+    )
   })
-  
-  
-  
   
   
 }
