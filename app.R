@@ -27,12 +27,40 @@ formatHMS <- function(seconds){
   )
 }
 
+#Format seconds to #:##
 formatMS <- function(seconds) {
   seconds <- round(seconds)
   mins <- seconds %/% 60
   secs <- seconds %% 60
   sprintf("%d:%02d", mins, secs)
 }
+
+shot_dot_class <- function(x){
+  # x can be "pending", TRUE (hit), FALSE (miss)
+  if (is.character(x) && x == "pending") return("dot")
+  if (isTRUE(x)) return("dot hit")
+  if (identical(x, FALSE)) return("dot miss")
+  "dot"
+}
+
+make_range_row <- function(name, nation, shot_states){
+  # shot_states: length-5 vector of "pending"/TRUE/FALSE
+  tags$div(
+    class = "range-row",
+    tags$div(
+      class = "range-left",
+      tags$div(class = "range-name", name),
+      tags$div(class = "range-nation", nation %||% "—")
+    ),
+    tags$div(
+      class = "dot-wrap",
+      lapply(shot_states, function(s){
+        tags$span(class = shot_dot_class(s))
+      })
+    )
+  )
+}
+
 
 # ----------------------------
 # Core helpers
@@ -84,37 +112,51 @@ getCheckpointTimeSeconds <- function(speed_kph, distance_km){
   max(time_seconds, 0)
 }
 
-simulateOneShootSeconds <- function(athlete_row, shootType){
+simulateOneShootDetail <- function(athlete_row, shootType){
   # Clamp each draw to avoid negative micro-splits
   draw <- function(mu, sd, fallback = 2.5) {
     if (is.na(mu) || is.na(sd) || sd <= 0) {
-      return(fallback)  # reasonable default seconds per shot
+      return(fallback)
     }
     max(rnorm(1, mu, sd), 0)
   }
   
   if(shootType == "prone"){
-    t <- draw(athlete_row$prone_shot1_avgSpeed, athlete_row$prone_shot1_sdSpeed) +
-      draw(athlete_row$prone_shot2_avgSpeed, athlete_row$prone_shot2_sdSpeed) +
-      draw(athlete_row$prone_shot3_avgSpeed, athlete_row$prone_shot3_sdSpeed) +
-      draw(athlete_row$prone_shot4_avgSpeed, athlete_row$prone_shot4_sdSpeed) +
-      draw(athlete_row$prone_shot5_avgSpeed, athlete_row$prone_shot5_sdSpeed) +
-      5
-    return(max(t, 0))
+    shot_times <- c(
+      draw(athlete_row$prone_shot1_avgSpeed, athlete_row$prone_shot1_sdSpeed),
+      draw(athlete_row$prone_shot2_avgSpeed, athlete_row$prone_shot2_sdSpeed),
+      draw(athlete_row$prone_shot3_avgSpeed, athlete_row$prone_shot3_sdSpeed),
+      draw(athlete_row$prone_shot4_avgSpeed, athlete_row$prone_shot4_sdSpeed),
+      draw(athlete_row$prone_shot5_avgSpeed, athlete_row$prone_shot5_sdSpeed)
+    )
+  } else if (shootType == "stand"){
+    shot_times <- c(
+      draw(athlete_row$stand_shot1_avgSpeed, athlete_row$stand_shot1_sdSpeed),
+      draw(athlete_row$stand_shot2_avgSpeed, athlete_row$stand_shot2_sdSpeed),
+      draw(athlete_row$stand_shot3_avgSpeed, athlete_row$stand_shot3_sdSpeed),
+      draw(athlete_row$stand_shot4_avgSpeed, athlete_row$stand_shot4_sdSpeed),
+      draw(athlete_row$stand_shot5_avgSpeed, athlete_row$stand_shot5_sdSpeed)
+    )
+  } else {
+    stop("Unknown shoot type")
   }
   
-  if(shootType == "stand"){
-    t <- draw(athlete_row$stand_shot1_avgSpeed, athlete_row$stand_shot1_sdSpeed) +
-      draw(athlete_row$stand_shot2_avgSpeed, athlete_row$stand_shot2_sdSpeed) +
-      draw(athlete_row$stand_shot3_avgSpeed, athlete_row$stand_shot3_sdSpeed) +
-      draw(athlete_row$stand_shot4_avgSpeed, athlete_row$stand_shot4_sdSpeed) +
-      draw(athlete_row$stand_shot5_avgSpeed, athlete_row$stand_shot5_sdSpeed) +
-      5
-    return(max(t, 0))
-  }
+  # Keep your existing "range overhead" concept (formerly +5)
+  overhead_sec <- 5
   
-  stop("Unknown shoot type")
+  list(
+    shot_times = shot_times,
+    total_sec  = sum(shot_times) + overhead_sec
+  )
 }
+
+simulateShotHits <- function(p_hit){
+  p_hit <- suppressWarnings(as.numeric(p_hit))
+  if(is.na(p_hit)) p_hit <- 0.8
+  p_hit <- min(max(p_hit, 0), 1)
+  runif(5) < p_hit  # TRUE = hit, FALSE = miss
+}
+
 
 simulateMisses <- function(p_hit){
   p_hit <- suppressWarnings(as.numeric(p_hit))
@@ -141,15 +183,31 @@ simulateAthleteEvents <- function(df, name, race_type, start_offset_sec = 0){
   shoot_total_times <- numeric(details$num_shoot)
   shoot_misses <- integer(details$num_shoot)
   
+  shoot_total_times <- numeric(details$num_shoot)
+  shoot_misses <- integer(details$num_shoot)
+  shoot_shot_times <- vector("list", details$num_shoot)
+  shoot_shot_hits  <- vector("list", details$num_shoot)
+  
   for(s in seq_len(details$num_shoot)){
     stype <- details$shoots[s]
-    shoot_sec <- simulateOneShootSeconds(athlete_row, stype)
+    
+    # per-shot timing
+    detail <- simulateOneShootDetail(athlete_row, stype)
+    
+    # per-shot hit/miss
     p_hit <- if(stype == "prone") athlete_row$prone else athlete_row$stand
-    misses <- simulateMisses(p_hit)
+    hits_vec <- simulateShotHits(p_hit)
+    misses <- sum(!hits_vec)
+    
     penalty_sec <- details$penalty * misses
-    shoot_total_times[s] <- shoot_sec + penalty_sec
+    
+    shoot_total_times[s] <- detail$total_sec + penalty_sec
     shoot_misses[s] <- misses
+    
+    shoot_shot_times[[s]] <- detail$shot_times
+    shoot_shot_hits[[s]]  <- hits_vec
   }
+  
   
   checkpoints <- list()
   idx <- 1
@@ -159,7 +217,9 @@ simulateAthleteEvents <- function(df, name, race_type, start_offset_sec = 0){
       checkpoint_type  = "LAP",
       checkpoint_label = paste0("Lap ", i),
       segment_seconds  = lap_times[i],
-      misses           = NA_integer_
+      misses           = NA_integer_,
+      shot_times       = list(NULL),
+      shot_hits        = list(NULL)
     )
     idx <- idx + 1
     
@@ -169,7 +229,9 @@ simulateAthleteEvents <- function(df, name, race_type, start_offset_sec = 0){
         checkpoint_type  = "SHOOT",
         checkpoint_label = paste0("Shoot ", i, " (", details$shoots[i], ")"),
         segment_seconds  = shoot_total_times[i],
-        misses           = shoot_misses[i]
+        misses           = shoot_misses[i],
+        shot_times       = list(shoot_shot_times[[i]]),  # length 5 numeric
+        shot_hits        = list(shoot_shot_hits[[i]])    # length 5 logical
       )
       idx <- idx + 1
     }
@@ -220,7 +282,7 @@ simulateFieldEvents <- function(df, race_type, start_interval_sec = 30, field_n 
 # ----------------------------
 deriveState <- function(field_events, sim_time){
   last_completed <- field_events |>
-    filter(t_end <= sim_time) |>
+    filter(checkpoint_type %in% c("LAP","SHOOT"), t_end <= sim_time) |>
     group_by(fullName) |>
     slice_max(order_by = checkpoint_index, n = 1, with_ties = FALSE) |>
     ungroup()
@@ -253,6 +315,38 @@ deriveState <- function(field_events, sim_time){
 # ----------------------------
 ui <- fluidPage(
   titlePanel("Biathlon Manager"),
+  
+  tags$head(
+    tags$style(HTML("
+    .range-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px 10px;
+      border-bottom: 1px solid #eee;
+    }
+    .range-left {
+      display: flex;
+      flex-direction: column;
+      min-width: 220px;
+    }
+    .range-name { font-weight: 600; }
+    .range-nation { font-size: 12px; color: #666; }
+    .dot-wrap { display: flex; gap: 8px; align-items: center; }
+    .dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #111; /* black default */
+      display: inline-block;
+      border: 1px solid #000;
+    }
+    .dot.hit { background: #fff; border: 1px solid #000; }
+    .dot.miss { background: #c00; border: 1px solid #700; }
+  "))
+  ),
+  
   
   tabsetPanel(id = "tabs",
               tabPanel("Setup",
@@ -317,9 +411,9 @@ ui <- fluidPage(
                     
                     # Range feed panel
                     div(
-                      h4("Range Feed (Shooting)"),
+                      h4("Range Feed"),
                       div(style = "max-height: 30vh; overflow-y: auto;",
-                          tableOutput("range_feed")
+                          uiOutput("range_feed")
                       )
                     )
                   )
@@ -423,6 +517,54 @@ server <- function(input, output, session){
       select(fullName, nation, status, checkpoint_label, time_so_far)
   })
   
+  output$range_feed <- renderUI({
+    ev <- field_events()
+    req(ev)
+    
+    t <- sim_time()
+    
+    # Who is currently in a SHOOT segment?
+    active <- ev |>
+      filter(checkpoint_type == "SHOOT", t_start <= t, t_end >= t) |>
+      arrange(t_start)
+    
+    if (nrow(active) == 0) {
+      return(tags$div(style="padding:10px; color:#666;", "No athletes currently on the range."))
+    }
+    
+    rows <- lapply(seq_len(nrow(active)), function(i){
+      a <- active[i, ]
+      
+      # Shot timing within the shooting segment:
+      # Use a small "settle-in" offset so the first dot doesn't flip immediately.
+      entry_offset <- 1.5
+      
+      stimes <- a$shot_times[[1]]
+      shits  <- a$shot_hits[[1]]
+      
+      # Safety fallback (should not happen if simulation is correct)
+      if (is.null(stimes) || is.null(shits) || length(stimes) != 5 || length(shits) != 5) {
+        shot_states <- rep("pending", 5)
+        return(make_range_row(a$fullName, a$nation, shot_states))
+      }
+      
+      shot_end_times <- a$t_start + entry_offset + cumsum(stimes)
+      
+      shot_states <- lapply(seq_len(5), function(j){
+        if (t >= shot_end_times[j]) {
+          isTRUE(shits[j])   # logical
+        } else {
+          "pending"          # character
+        }
+      })
+      
+      make_range_row(a$fullName, a$nation, shot_states)
+    })
+    
+    tags$div(rows)
+  })
+  
+  
   output$leaderboard <- renderTable({
     ev <- field_events()
     req(ev, input$checkpoint_view)
@@ -436,7 +578,7 @@ server <- function(input, output, session){
     
     # CUMULATIVE time through checkpoint k (only athletes who have completed k by time t)
     cumulativeTime <- ev2 |>
-      filter(checkpoint_index <= k, t_end <= t) |>
+      filter(checkpoint_type %in% c("LAP","SHOOT"), checkpoint_index <= k, t_end <= t) |>
       group_by(fullName, nation) |>
       summarise(
         cum_seconds = sum(segment_seconds, na.rm = TRUE),
@@ -448,7 +590,7 @@ server <- function(input, output, session){
     
     # SPLIT time at checkpoint k (first completion if duplicates exist)
     split <- ev2 |>
-      filter(checkpoint_index == k, t_end <= t) |>
+      filter(checkpoint_type %in% c("LAP","SHOOT"), checkpoint_index == k, t_end <= t) |>
       group_by(fullName, nation) |>
       slice_min(order_by = t_end, n = 1, with_ties = FALSE) |>
       ungroup() |>
