@@ -5,8 +5,6 @@ library(DT)
 # ----------------------------
 # Data
 # ----------------------------
-mens_df <- read_csv("mens_data_2526.csv", show_col_types = FALSE)
-womens_df <- read_csv("womens_data_2526.csv", show_col_types = FALSE)
 combined_df <- read_csv("combined_data_2526.csv", show_col_types = FALSE)
 
 # ----------------------------
@@ -459,8 +457,16 @@ server <- function(input, output, session){
   
   sim_time <- reactiveVal(0)
   running <- reactiveVal(FALSE)
+  
+  results_shown <- reactiveVal(FALSE)
+  
   startlist_proxy <- DT::dataTableProxy("startlist")
   leaderboard_proxy <- DT::dataTableProxy("leaderboard")
+  
+  #Close the end results
+  observeEvent(input$close_results, {
+    removeModal()
+  })
   
   #Observe for startlist
   observe({
@@ -569,6 +575,9 @@ server <- function(input, output, session){
     sim_time(0)
     running(FALSE)
     
+    results_shown(FALSE)
+    removeModal()
+    
     updateActionButton(session, "start_pause", label = "Start")
     updateTabsetPanel(session, "tabs", selected = "Race")
   })
@@ -619,10 +628,96 @@ server <- function(input, output, session){
     }
   })
   
+  #Observe for when race ends
+  observe({
+    req(field_events())
+    
+    if (results_shown()) return()
+    
+    # Race is complete when all athletes are Finished (and none are Not started / On course)
+    st <- state()
+    if (nrow(st) == 0) return()
+    
+    all_done <- all(st$status == "Finished")
+    
+    if (all_done) {
+      results_shown(TRUE)
+      running(FALSE)
+      updateActionButton(session, "start_pause", label = "Start")
+      
+      showModal(
+        modalDialog(
+          title = tags$div(
+            style = "display:flex; align-items:center; justify-content:space-between;",
+            tags$span("Results"),
+            actionButton(
+              "close_results",
+              label = "\u00D7",
+              class = "btn btn-link",
+              style = "font-size:22px; line-height:22px; text-decoration:none; padding:0 6px;"
+            )
+          ),
+          size = "l",
+          easyClose = FALSE,
+          footer = NULL,
+          DTOutput("results_table")
+        )
+      )
+    }
+  })
+  
+  
   state <- reactive({
     req(field_events())
     deriveState(field_events(), sim_time())
   })
+  
+  #Results at the end of a race
+  final_results <- reactive({
+    ev <- field_events()
+    req(ev)
+    
+    # finish time per athlete (absolute sim clock), then race time (remove start offset)
+    finishers <- ev |>
+      group_by(fullName, nation, start_offset) |>
+      summarise(
+        finish_time_abs = max(t_end),
+        .groups = "drop"
+      ) |>
+      mutate(race_seconds = finish_time_abs - start_offset)
+    
+    # shooting misses per stage in chronological order
+    shoot_misses <- ev |>
+      filter(checkpoint_type == "SHOOT") |>
+      arrange(fullName, checkpoint_index) |>
+      group_by(fullName) |>
+      summarise(
+        misses_vec = list(tidyr::replace_na(misses, 0L)),
+        total_misses = sum(tidyr::replace_na(misses, 0L)),
+        .groups = "drop"
+      )
+    
+    out <- finishers |>
+      left_join(shoot_misses, by = "fullName") |>
+      mutate(
+        misses_vec = purrr::map(misses_vec, ~ .x %||% integer(0)),
+        shooting = purrr::map_chr(misses_vec, ~ paste(.x, collapse = "+"))
+      ) |>
+      arrange(race_seconds)
+    
+    leader_time <- min(out$race_seconds, na.rm = TRUE)
+    
+    out |>
+      mutate(
+        rank = dplyr::row_number(),
+        gap_seconds = race_seconds - leader_time,
+        gap = ifelse(rank == 1, "—", paste0("+", formatMS(gap_seconds))),
+        country = flag_img(nation, height = 16),
+        total_misses = tidyr::replace_na(total_misses, 0L)
+      ) |>
+      select(rank, country, nation, fullName, shooting, total_misses, gap, race_seconds)
+  })
+  
   
   output$clock <- renderText({
     paste0("Clock: ", formatHMS(sim_time()))
@@ -656,9 +751,17 @@ server <- function(input, output, session){
     
     t <- sim_time()
     
+    time_leaving_range <- 5
+    freeze_after_finish <- 10
+    
     # Who is currently in a SHOOT segment?
     active <- ev |>
-      filter(checkpoint_type == "SHOOT", t_start <= t, t_end >= t) |>
+      filter(checkpoint_type == "SHOOT") |>
+      mutate(
+        shoot_end = t_start + purrr::map_dbl(shot_times, sum) + time_leaving_range,
+        display_end = pmin(t_end, shoot_end + freeze_after_finish)
+      ) |> 
+      filter(t_start <= t, t <= display_end) |>
       arrange(t_start)
     
     if (nrow(active) == 0) {
@@ -673,12 +776,13 @@ server <- function(input, output, session){
       shits  <- a$shot_hits[[1]]
       
       shot_end_times <- a$t_start + cumsum(stimes)
+      finished_shooting <- t >= (a$shoot_end)
       
       shot_states <- lapply(seq_len(5), function(j){
-        if (t >= shot_end_times[j]) {
-          isTRUE(shits[j])   # logical
+        if (finished_shooting || t >= shot_end_times[j]) {
+          isTRUE(shits[j])   # TRUE hit / FALSE miss
         } else {
-          "pending"          # character
+          "pending"
         }
       })
       
@@ -688,7 +792,7 @@ server <- function(input, output, session){
     tags$div(rows)
   })
   
-  output$leaderboard <- DT::renderDT({
+  output$leaderboard <- renderDT({
     empty <- tibble(
       rank = character(),
       fullName = character(),
@@ -713,6 +817,33 @@ server <- function(input, output, session){
       )
     )
   })
+  
+  output$results_table <- renderDT({
+    df <- final_results()
+    
+    df_out <- df |>
+      transmute(
+        rank = rank,
+        country = country,
+        name = fullName,
+        shooting = shooting,
+        total_misses = total_misses,
+        gap = gap
+      )
+    
+    DT::datatable(
+      df_out,
+      rownames = FALSE,
+      escape = FALSE,
+      colnames = c("Rank", "Country", "Name", "Shooting", "Total Misses", "Gap"),
+      options = list(
+        dom = "t",
+        paging = FALSE,
+        ordering = FALSE
+      )
+    )
+  })
+  
   
   
 }
