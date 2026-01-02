@@ -135,7 +135,7 @@ getCheckpointTimeSeconds <- function(speed_kph, distance_km){
 }
 
 simulateOneShootDetail <- function(athlete_row, shootType){
-  # Clamp each draw to avoid negative micro-splits
+  # Clamp each draw to avoid negative splits
   draw <- function(mu, sd, fallback = 2.5) {
     if (is.na(mu) || is.na(sd) || sd <= 0) {
       return(fallback)
@@ -399,48 +399,56 @@ ui <- fluidPage(
               tabPanel(
                 "Race",
                 fluidRow(
-                  # LEFT: startlist
+                  # LEFT: Startlist (unchanged, fixed)
                   column(
                     3,
                     h4("Startlist"),
-                    div(style = "max-height: 85vh; overflow-y: auto;",
-                        DTOutput("startlist")
+                    div(
+                      style = "max-height: 85vh; overflow-y: auto;",
+                      DTOutput("startlist")
                     )
                   ),
                   
-                  # RIGHT: controls + leaderboard + range feed
+                  # MIDDLE: Leaderboard + controls
                   column(
-                    9,
+                    6,
                     
                     # Controls
                     div(
-                      style = "display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom: 10px;",
+                      style = "
+                        display:flex;
+                        gap:12px;
+                        align-items:center;
+                        flex-wrap:wrap;
+                        margin-bottom:10px;
+                      ",
                       actionButton("start_pause", "Start"),
                       actionButton("reset", "Reset"),
-                      sliderInput("speed", "Playback speed", min = 1, max = 20, value = 1, step = 1),
+                      sliderInput("speed", "Playback speed", min = 1, max = 20, value = 1),
                       verbatimTextOutput("clock", placeholder = TRUE)
                     ),
                     
-                    # Leaderboard panel
+                    # Leaderboard
+                    h4("Leaderboard"),
+                    selectInput("checkpoint_view", "Leaderboard at:", choices = NULL),
                     div(
-                      style = "margin-bottom: 20px;",
-                      h4("Leaderboard"),
-                      selectInput("checkpoint_view", "Leaderboard at:", choices = NULL),
-                      div(style = "max-height: 40vh; overflow-y: auto;",
-                          DTOutput("leaderboard")
-                      )
-                    ),
-                    
-                    # Range feed panel
+                      style = "max-height: 75vh; overflow-y: auto;",
+                      DTOutput("leaderboard")
+                    )
+                  ),
+                  
+                  # RIGHT: Range Feed
+                  column(
+                    3,
+                    h4("Range Feed"),
                     div(
-                      h4("Range Feed"),
-                      div(style = "max-height: 30vh; overflow-y: auto;",
-                          uiOutput("range_feed")
-                      )
+                      style = "max-height: 85vh; overflow-y: auto;",
+                      uiOutput("range_feed")
                     )
                   )
                 )
               )
+              
   )
 )
 
@@ -661,7 +669,7 @@ server <- function(input, output, session){
       arrange(t_start)
     
     if (nrow(active) == 0) {
-      return(tags$div(style="padding:10px; color:#666;", "No athletes currently on the range."))
+      return(tags$div(style="padding:10px; color:#666;", "No athletes currently on the range"))
     }
     
     rows <- lapply(seq_len(nrow(active)), function(i){
