@@ -163,27 +163,21 @@ simulateOneShootDetail <- function(athlete_row, shootType){
     stop("Unknown shoot type")
   }
   
-  # Keep your existing "range overhead" concept (formerly +5)
-  overhead_sec <- 5
+  time_leaving_range <- 5
   
   list(
     shot_times = shot_times,
-    total_sec  = sum(shot_times) + overhead_sec
+    total_sec  = sum(shot_times) + time_leaving_range
   )
 }
 
 simulateShotHits <- function(p_hit){
   p_hit <- suppressWarnings(as.numeric(p_hit))
-  if(is.na(p_hit)) p_hit <- 0.8
-  p_hit <- min(max(p_hit, 0), 1)
   runif(5) < p_hit  # TRUE = hit, FALSE = miss
 }
 
-
 simulateMisses <- function(p_hit){
   p_hit <- suppressWarnings(as.numeric(p_hit))
-  if(is.na(p_hit)) p_hit <- 0.8
-  p_hit <- min(max(p_hit, 0), 1)
   hits <- sum(runif(5) < p_hit)
   5 - hits
 }
@@ -230,7 +224,6 @@ simulateAthleteEvents <- function(df, name, race_type, start_offset_sec = 0){
     shoot_shot_hits[[s]]  <- hits_vec
   }
   
-  
   checkpoints <- list()
   idx <- 1
   for(i in seq_len(details$ski_laps)){
@@ -262,11 +255,11 @@ simulateAthleteEvents <- function(df, name, race_type, start_offset_sec = 0){
   events <- bind_rows(checkpoints) |>
     mutate(
       fullName = athlete_row$fullName,
-      nation   = athlete_row$nation %||% athlete_row$nat %||% NA_character_,
-      gender   = athlete_row$gender,
+      nation = athlete_row$nation,
+      gender = athlete_row$gender,
       start_offset = start_offset_sec,
-      t_end    = start_offset_sec + cumsum(segment_seconds),
-      t_start  = lag(t_end, default = start_offset_sec),
+      t_end = start_offset_sec + cumsum(segment_seconds),
+      t_start = lag(t_end, default = start_offset_sec),
       is_finish = checkpoint_index == max(checkpoint_index)
     )
   
@@ -300,7 +293,7 @@ simulateFieldEvents <- function(df, race_type, start_interval_sec = 30, field_n 
 
 
 # ----------------------------
-# Derive state at sim_time (Option A)
+# Derive state at sim_time
 # ----------------------------
 deriveState <- function(field_events, sim_time){
   last_completed <- field_events |>
@@ -315,9 +308,9 @@ deriveState <- function(field_events, sim_time){
     left_join(last_completed |> select(fullName, checkpoint_index, checkpoint_label, t_end, is_finish),
               by = "fullName") |>
     mutate(
-      checkpoint_index = replace_na(checkpoint_index, 0L),
+      checkpoint_index = replace_na(checkpoint_index, 0),
       checkpoint_label = replace_na(checkpoint_label, "No checkpoint"),
-      time_so_far = dplyr::coalesce(t_end - start_offset, 0),
+      time_so_far = coalesce(t_end - start_offset, 0),
       status = case_when(
         sim_time < start_offset ~ "Not started",
         !is.na(is_finish) & is_finish ~ "Finished",
@@ -360,7 +353,7 @@ ui <- fluidPage(
       width: 14px;
       height: 14px;
       border-radius: 50%;
-      background: #111; /* black default */
+      background: #111;
       display: inline-block;
       border: 1px solid #000;
     }
@@ -376,11 +369,11 @@ ui <- fluidPage(
                          sidebarPanel(
                            selectInput("gender", "Field", choices = c("Men" = "M", "Women" = "W"), selected = "M"),
                            selectInput("race_type", "Race type",
-                                       choices = c("Individual (IN)" = "IN",
-                                                   "Short Individual (SI)" = "SI",
-                                                   "Sprint (SP)" = "SP",
-                                                   "Pursuit (PU)" = "PU",
-                                                   "Mass Start (MS)" = "MS"),
+                                       choices = c("Individual" = "IN",
+                                                   "Short Individual" = "SI",
+                                                   "Sprint" = "SP",
+                                                   "Pursuit" = "PU",
+                                                   "Mass Start" = "MS"),
                                        selected = "IN"),
                            numericInput("field_n", "Number of athletes", value = 80, min = 5, step = 5),
                            numericInput("start_interval", "Start interval (seconds)", value = 30, min = 0, step = 5),
@@ -399,7 +392,7 @@ ui <- fluidPage(
               tabPanel(
                 "Race",
                 fluidRow(
-                  # LEFT: Startlist (unchanged, fixed)
+                  # LEFT: Startlist
                   column(
                     3,
                     h4("Startlist"),
@@ -616,7 +609,7 @@ server <- function(input, output, session){
     updateActionButton(session, "start_pause", label = "Start")
   })
   
-  # ONE simple timer
+  #Simple timer
   observe({
     invalidateLater(500, session)
     req(field_events())
@@ -636,7 +629,7 @@ server <- function(input, output, session){
   })
   
   output$startlist <- DT::renderDT({
-    # Render ONCE with an empty shell (or a first snapshot if available)
+    # Render ONCE with an empty shell
     empty <- tibble(
       nation = character(),
       fullName = character(),
@@ -676,19 +669,10 @@ server <- function(input, output, session){
       a <- active[i, ]
       
       # Shot timing within the shooting segment:
-      # Use a small "settle-in" offset so the first dot doesn't flip immediately.
-      entry_offset <- 1.5
-      
       stimes <- a$shot_times[[1]]
       shits  <- a$shot_hits[[1]]
       
-      # Safety fallback (should not happen if simulation is correct)
-      if (is.null(stimes) || is.null(shits) || length(stimes) != 5 || length(shits) != 5) {
-        shot_states <- rep("pending", 5)
-        return(make_range_row(a$fullName, a$nation, shot_states))
-      }
-      
-      shot_end_times <- a$t_start + entry_offset + cumsum(stimes)
+      shot_end_times <- a$t_start + cumsum(stimes)
       
       shot_states <- lapply(seq_len(5), function(j){
         if (t >= shot_end_times[j]) {
@@ -720,6 +704,7 @@ server <- function(input, output, session){
     DT::datatable(
       empty,
       rownames = FALSE,
+      colnames = c("Rank", "Name", "Checkpoint", "Split", "Cumulative Time", "Gap", "Misses", "Total Misses"),
       escape = FALSE,
       options = list(
         dom = "t",
