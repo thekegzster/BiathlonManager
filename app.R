@@ -41,10 +41,10 @@ shot_dot_class <- function(x){
   "dot"
 }
 
-make_range_row <- function(name, nation, shot_states){
+make_range_row <- function(name, nation, shot_states, highlight = FALSE){
   flag_path <- paste0("CountryFlags/", nation, ".png")
   tags$div(
-    class = "range-row",
+    class = paste("range-row", if (highlight) "highlight" else ""),
     tags$div(
       class = "range-left",
       tags$div(class = "range-name", name),
@@ -66,6 +66,7 @@ make_range_row <- function(name, nation, shot_states){
     )
   )
 }
+
 
 flag_img <- function(nation, height = 16){
   if (length(nation) == 0) return(character(0))
@@ -357,6 +358,21 @@ ui <- fluidPage(
     }
     .dot.hit { background: #fff; border: 1px solid #000; }
     .dot.miss { background: #c00; border: 1px solid #700; }
+    
+    /* Highlight rows in DT tables */
+    table.dataTable tbody tr.highlight-row td {
+      background-color: #fff3cd !important;
+      font-weight: 700;
+    }
+    table.dataTable tbody tr.highlight-row td:first-child {
+      border-left: 4px solid #f0ad4e;
+    }
+  
+    /* Highlight rows in range feed */
+    .range-row.highlight {
+      background: #fff3cd;
+      border-left: 4px solid #f0ad4e;
+    }
   "))
   ),
   
@@ -378,11 +394,34 @@ ui <- fluidPage(
                            actionButton("go", "GO", class = "btn-primary")
                          ),
                          mainPanel(
-                           h4("Notes"),
-                           tags$ul(
-                             tags$li("Press GO after filling out options to race"),
-                             tags$li("Yay Biathlon!")
+                           h4("Choose Your Nation"),
+                           selectizeInput(
+                             "fav_nation",
+                             "Highlight athletes from:",
+                             choices = NULL,
+                             options = list(
+                               valueField = "value",
+                               labelField = "label",
+                               searchField = "label",
+                               allowEmptyOption = TRUE,
+                               placeholder = "Select a nation",
+                               render = I("{
+                                option: function(item, escape) {
+                                  if (!item.value) return '<div>— None —</div>';
+                                  return '<div style=\"display:flex;align-items:center;gap:8px;\">' +
+                                         '<img src=\"CountryFlags/' + escape(item.value) + '.png\" height=\"14\" style=\"border:1px solid #ccc;\">' +
+                                         '<span>' + escape(item.value) + '</span></div>';
+                                },
+                                item: function(item, escape) {
+                                  if (!item.value) return '<div>— None —</div>';
+                                  return '<div style=\"display:flex;align-items:center;gap:8px;\">' +
+                                         '<img src=\"CountryFlags/' + escape(item.value) + '.png\" height=\"14\" style=\"border:1px solid #ccc;\">' +
+                                         '<span>' + escape(item.value) + '</span></div>';
+                                }
+                              }")
+                             )
                            )
+                           
                          )
                        )
               ),
@@ -468,12 +507,39 @@ server <- function(input, output, session){
     removeModal()
   })
   
+  #Observe favorite nation
+  observe({
+    nations <- combined_df |>
+      distinct(nation) |>
+      filter(!is.na(nation), nation != "") |>
+      arrange(nation) |>
+      pull(nation)
+    
+    # names = what shows in the dropdown (text)
+    # values = what input$fav_nation becomes (value)
+    choices <- c("— None —" = "", stats::setNames(nations, nations))
+    
+    updateSelectizeInput(
+      session,
+      "fav_nation",
+      choices = choices,
+      selected = ""
+    )
+  })
+  
+  
   #Observe for startlist
   observe({
     req(field_events())
+    sel <- input$fav_nation %||% ""
+    
     st <- state() |>
-      mutate(nation = flag_img(nation, height = 14)) |>
-      select(nation, fullName, status, checkpoint_label)
+      mutate(
+        nation_code = nation,
+        nation = flag_img(nation, height = 14),
+        highlight = (sel != "" & nation_code == sel)
+      ) |>
+      select(nation, fullName, status, checkpoint_label, highlight)
     
     DT::replaceData(
       startlist_proxy,
@@ -547,15 +613,19 @@ server <- function(input, output, session){
     
     leader_cum <- min(lb$cum_seconds, na.rm = TRUE)
     
+    sel <- input$fav_nation %||% ""
+    
     lb_out <- lb |>
       mutate(
         rank = row_number(),
         gap = ifelse(rank == 1, "—", paste0("+", formatMS(cum_seconds - leader_cum))),
         split = formatHMS(split_seconds),
         cumulative = formatHMS(cum_seconds),
-        nation = flag_img(nation, height = 14)
+        nation_code = nation,
+        nation = flag_img(nation, height = 14),
+        highlight = (sel != "" & nation_code == sel)
       ) |>
-      select(rank, fullName, nation, checkpoint_label, split, cumulative, gap, misses_cp, misses_total)
+      select(rank, fullName, nation, checkpoint_label, split, cumulative, gap, misses_cp, misses_total, highlight)
     
     DT::replaceData(leaderboard_proxy, lb_out, resetPaging = FALSE, rownames = FALSE)
   })
@@ -724,26 +794,37 @@ server <- function(input, output, session){
   })
   
   output$startlist <- DT::renderDT({
-    # Render ONCE with an empty shell
     empty <- tibble(
       nation = character(),
       fullName = character(),
       status = character(),
-      checkpoint_label = character()
+      checkpoint_label = character(),
+      highlight = logical()
     )
     
     DT::datatable(
       empty,
       rownames = FALSE,
       escape = FALSE,
-      colnames = c("", "Name", "Status", "Checkpoint"),
+      colnames = c("", "Name", "Status", "Checkpoint", "highlight"),
       options = list(
         dom = "t",
         paging = FALSE,
-        ordering = FALSE
+        ordering = FALSE,
+        columnDefs = list(
+          list(targets = 4, visible = FALSE)  # hide highlight
+        ),
+        rowCallback = JS(
+          "function(row, data) {",
+          "  if (data[4] === true) {",
+          "    $(row).addClass('highlight-row');",
+          "  }",
+          "}"
+        )
       )
     )
   })
+  
   
   output$range_feed <- renderUI({
     ev <- field_events()
@@ -786,7 +867,13 @@ server <- function(input, output, session){
         }
       })
       
-      make_range_row(a$fullName, a$nation, shot_states)
+      sel <- input$fav_nation %||% ""
+      make_range_row(
+        a$fullName,
+        a$nation,
+        shot_states,
+        highlight = (sel != "" && a$nation == sel)
+      )
     })
     
     tags$div(rows)
@@ -802,21 +889,33 @@ server <- function(input, output, session){
       cumulative = character(),
       gap = character(),
       misses_cp = character(),
-      misses_total = character()
+      misses_total = character(),
+      highlight = logical()
     )
     
     DT::datatable(
       empty,
       rownames = FALSE,
-      colnames = c("Rank", "Name", "Checkpoint", "Split", "Cumulative Time", "Gap", "Misses", "Total Misses"),
       escape = FALSE,
+      colnames = c("Rank", "Name", "Country", "Checkpoint", "Split", "Cumulative Time", "Gap", "Misses", "Total Misses", "highlight"),
       options = list(
         dom = "t",
         paging = FALSE,
-        ordering = FALSE
+        ordering = FALSE,
+        columnDefs = list(
+          list(targets = 9, visible = FALSE)  # hide highlight
+        ),
+        rowCallback = JS(
+          "function(row, data) {",
+          "  if (data[9] === true) {",
+          "    $(row).addClass('highlight-row');",
+          "  }",
+          "}"
+        )
       )
     )
   })
+  
   
   output$results_table <- renderDT({
     df <- final_results()
@@ -843,8 +942,6 @@ server <- function(input, output, session){
       )
     )
   })
-  
-  
   
 }
 
