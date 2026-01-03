@@ -896,20 +896,28 @@ server <- function(input, output, session){
   #Startlist editor on home page
   output$startlist_editor <- DT::renderDT({
     roster <- startlist_roster()
+    sel <- input$fav_nation %||% ""
     
     if (nrow(roster) == 0) {
       roster <- tibble(
         order = integer(),
         nation = character(),
-        fullName = character()
+        fullName = character(),
+        highlight = logical()
       )
     } else {
       roster <- roster |>
         arrange(order) |>
+        mutate(
+          nation_code = nation,
+          nation = flag_img(nation, height = 14),
+          highlight = (sel != "" & nation_code == sel)
+        ) |>
         transmute(
           order = order,
-          nation = flag_img(nation, height = 14),
-          fullName = fullName
+          nation = nation,
+          fullName = fullName,
+          highlight = highlight
         )
     }
     
@@ -918,14 +926,25 @@ server <- function(input, output, session){
       rownames = FALSE,
       escape = FALSE,
       selection = "multiple",
+      colnames = c("#", "Nation", "Name", "highlight"),
       options = list(
         dom = "t",
         paging = FALSE,
-        ordering = FALSE
-      ),
-      colnames = c("#", "Nation", "Name")
+        ordering = FALSE,
+        columnDefs = list(
+          list(targets = 3, visible = FALSE)  # hide highlight
+        ),
+        rowCallback = JS(
+          "function(row, data) {",
+          "  if (data[3] === true) {",
+          "    $(row).addClass('highlight-row');",
+          "  }",
+          "}"
+        )
+      )
     )
   })
+  
   
   #Add athlete button on home page
   output$add_athlete_ui <- renderUI({
@@ -1068,32 +1087,49 @@ server <- function(input, output, session){
     )
   })
   
-  
+  #Results table at the end of a race
   output$results_table <- renderDT({
     df <- final_results()
+    sel <- input$fav_nation %||% ""
     
     df_out <- df |>
+      mutate(
+        nation_code = nation,
+        highlight = (sel != "" & nation_code == sel)
+      ) |>
       transmute(
         rank = rank,
         country = country,
         name = fullName,
         shooting = shooting,
         total_misses = total_misses,
-        gap = gap
+        gap = gap,
+        highlight = highlight
       )
     
     DT::datatable(
       df_out,
       rownames = FALSE,
       escape = FALSE,
-      colnames = c("Rank", "Country", "Name", "Shooting", "Total Misses", "Gap"),
+      colnames = c("Rank", "Country", "Name", "Shooting", "Total Misses", "Gap", "highlight"),
       options = list(
         dom = "t",
         paging = FALSE,
-        ordering = FALSE
+        ordering = FALSE,
+        columnDefs = list(
+          list(targets = 6, visible = FALSE)  # hide highlight
+        ),
+        rowCallback = JS(
+          "function(row, data) {",
+          "  if (data[6] === true) {",
+          "    $(row).addClass('highlight-row');",
+          "  }",
+          "}"
+        )
       )
     )
   })
+  
   
 }
 
