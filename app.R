@@ -41,13 +41,16 @@ shot_dot_class <- function(x){
   "dot"
 }
 
-make_range_row <- function(name, nation, shot_states, highlight = FALSE){
+make_range_row <- function(name, nation, shot_states, shoot_stage, highlight = FALSE){
   flag_path <- paste0("CountryFlags/", nation, ".png")
   tags$div(
     class = paste("range-row", if (highlight) "highlight" else ""),
     tags$div(
       class = "range-left",
-      tags$div(class = "range-name", name),
+      tags$div(
+        class = "range-name",
+        paste0(name, "  •  S", shoot_stage)
+      ),
       tags$div(
         style = "display:flex; align-items:center; gap:6px;",
         tags$img(
@@ -838,12 +841,17 @@ server <- function(input, output, session){
     # Who is currently in a SHOOT segment?
     active <- ev |>
       filter(checkpoint_type == "SHOOT") |>
+      arrange(fullName, checkpoint_index) |>
+      group_by(fullName) |>
+      mutate(shoot_stage = row_number()) |>   # 1, 2, 3, 4
+      ungroup() |>
       mutate(
         shoot_end = t_start + purrr::map_dbl(shot_times, sum) + time_leaving_range,
         display_end = pmin(t_end, shoot_end + freeze_after_finish)
-      ) |> 
+      ) |>
       filter(t_start <= t, t <= display_end) |>
       arrange(t_start)
+    
     
     if (nrow(active) == 0) {
       return(tags$div(style="padding:10px; color:#666;", "No athletes currently on the range"))
@@ -872,6 +880,7 @@ server <- function(input, output, session){
         a$fullName,
         a$nation,
         shot_states,
+        shoot_stage = a$shoot_stage,
         highlight = (sel != "" && a$nation == sel)
       )
     })
