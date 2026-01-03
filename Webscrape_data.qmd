@@ -507,13 +507,86 @@ combined_data <- bind_rows(mens_data, womens_data)
 
 ```
 
+Calculate Nation Scores
 ```{r}
-write_csv(mens_data, "mens_data_2526.csv")
-write_csv(womens_data, "womens_data_2526.csv")
-write_csv(combined_data, "combined_data_2526.csv")
+men_nation_scores <- men_results_df |> 
+  select(nat, rank) |> 
+  filter(rank <= 60) |> 
+  mutate(
+    points = case_when(
+      rank >= 41            ~ 1,
+      rank >= 31 & rank < 41 ~ 2,
+      rank >= 21 & rank < 31 ~ 3,
+      rank >= 11 & rank < 21 ~ 4,
+      rank >= 6  & rank < 11 ~ 5,
+      rank >= 1  & rank < 6  ~ 6,
+      TRUE                   ~ 0
+    )
+  ) |> 
+  group_by(nat) |> 
+  summarize(
+    score = sum(points)
+  ) |> 
+  arrange(desc(score)) |> 
+  mutate(rank = rank(desc(score))) |> 
+  mutate(
+    spots = case_when(
+      rank == 1 ~ 6,
+      rank >= 2 & rank <= 3 ~ 5,
+      rank >= 4 & rank <= 10 ~ 4,
+      rank >= 11 & rank <= 18 ~ 3,
+      rank > 18 ~ 2,
+    )
+  ) |> 
+  mutate(
+    gender = "M"
+  ) |> 
+  select(nat, spots, gender)
 
+women_nation_scores <- women_results_df |> 
+  select(nat, rank) |> 
+  filter(rank <= 60) |> 
+  mutate(
+    points = case_when(
+      rank >= 41            ~ 1,
+      rank >= 31 & rank < 41 ~ 2,
+      rank >= 21 & rank < 31 ~ 3,
+      rank >= 11 & rank < 21 ~ 4,
+      rank >= 6  & rank < 11 ~ 5,
+      rank >= 1  & rank < 6  ~ 6,
+      TRUE                   ~ 0
+    )
+  ) |> 
+  group_by(nat) |> 
+  summarize(
+    score = sum(points)
+  ) |> 
+  arrange(desc(score)) |> 
+  mutate(rank = rank(desc(score))) |> 
+  mutate(
+    spots = case_when(
+      rank == 1 ~ 6,
+      rank >= 2 & rank <= 3 ~ 5,
+      rank >= 4 & rank <= 10 ~ 4,
+      rank >= 11 & rank <= 18 ~ 3,
+      rank > 18 ~ 2,
+    )
+  ) |> 
+  mutate(
+    gender = "W"
+  ) |> 
+  select(nat, spots, gender)
+
+nation_scores <- men_nation_scores |> 
+  bind_rows(women_nation_scores)
 ```
 
+
+```{r}
+write_csv(combined_data, "combined_data_2526.csv")
+write_csv(nation_scores, "nation_scores_2526.csv")
+
+```
 
 
 
