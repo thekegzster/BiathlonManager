@@ -461,7 +461,11 @@ men_shooting_accuracy <- men_results_df |>
     accuracy = sum(shots_hit, na.rm = TRUE) / (sum(!is.na(shots_hit)) * 5)
   ) |> 
   pivot_wider(names_from = shooting_stage,
-              values_from = accuracy)
+              values_from = accuracy) |> 
+  mutate(prone = min(prone, .97),
+         prone = max(prone, .3),
+         stand = min(stand, .97),
+         stand = max(stand, .3))
 
 women_shooting_accuracy <- women_results_df |> 
   select(race, fullName, shootings) |> 
@@ -488,7 +492,11 @@ women_shooting_accuracy <- women_results_df |>
     accuracy = sum(shots_hit, na.rm = TRUE) / (sum(!is.na(shots_hit)) * 5)
   ) |> 
   pivot_wider(names_from = shooting_stage,
-              values_from = accuracy)
+              values_from = accuracy) |> 
+  mutate(prone = min(prone, .97),
+         prone = max(prone, .3),
+         stand = min(stand, .97),
+         stand = max(stand, .3))
 ```
 
 Combine Data
