@@ -6,6 +6,7 @@ library(DT)
 # Data
 # ----------------------------
 combined_df <- read_csv("combined_data_2526.csv", show_col_types = FALSE)
+nations_df <- read_csv("nation_scores_2526.csv")
 
 # ----------------------------
 # Utility
@@ -184,6 +185,36 @@ simulateMisses <- function(p_hit){
   5 - hits
 }
 
+build_base_startlist <- function(athletes_df, nation_spots_df){
+  spots <- nation_spots_df |>
+    transmute(
+      nation = as.character(nat),
+      max_spots = as.integer(spots)
+    ) |>
+    filter(!is.na(nation), nation != "", !is.na(max_spots), max_spots > 0) |>
+    distinct(nation, max_spots)
+  
+  purrr::map_dfr(seq_len(nrow(spots)), function(i){
+    nat  <- spots$nation[i]
+    nmax <- spots$max_spots[i]
+    
+    pool <- athletes_df |>
+      filter(nation == nat) |>
+      distinct(fullName, nation, gender)
+    
+    if (nrow(pool) == 0) {
+      return(tibble(fullName = character(), nation = character(), gender = character(), order = integer()))
+    }
+    
+    pool |>
+      slice_sample(n = min(nmax, nrow(pool)))
+  }) |>
+    distinct(fullName, nation, gender) |>
+    mutate(order = row_number())
+}
+
+
+
 # ----------------------------
 # Event log for one athlete
 # ----------------------------
@@ -271,15 +302,22 @@ simulateAthleteEvents <- function(df, name, race_type, start_offset_sec = 0){
 # ----------------------------
 # Field event log
 # ----------------------------
-simulateFieldEvents <- function(df, race_type, start_interval_sec = 30, field_n = 80){
+simulateFieldEvents <- function(df, race_type, start_interval_sec = 30, field_n = 80, names = NULL){
   
   all_names <- unique(df$fullName)
   
-  names <- sample(
-    all_names,
-    size = min(field_n, length(all_names)),
-    replace = FALSE
-  )
+  if (!is.null(names)) {
+    # Use the exact roster provided
+    names <- unique(names)
+    names <- names[names %in% all_names]
+  } else {
+    # Fallback to random field_n
+    names <- sample(
+      all_names,
+      size = min(field_n, length(all_names)),
+      replace = FALSE
+    )
+  }
   
   map2_dfr(
     names,
@@ -292,6 +330,7 @@ simulateFieldEvents <- function(df, race_type, start_interval_sec = 30, field_n 
     )
   )
 }
+
 
 
 # ----------------------------
@@ -392,7 +431,8 @@ ui <- fluidPage(
                                                    "Pursuit" = "PU",
                                                    "Mass Start" = "MS"),
                                        selected = "IN"),
-                           numericInput("field_n", "Number of athletes", value = 80, min = 5, step = 5),
+                           actionButton("regen_startlist", "Regenerate Startlist"),
+                           actionButton("clear_startlist", "Clear Startlist"),
                            numericInput("start_interval", "Start interval (seconds)", value = 30, min = 0, step = 5),
                            actionButton("go", "GO", class = "btn-primary")
                          ),
@@ -423,7 +463,15 @@ ui <- fluidPage(
                                 }
                               }")
                              )
-                           )
+                           ),
+                           h4("Startlist Builder"),
+                           div(
+                             style="display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:8px;",
+                             actionButton("remove_selected", "Remove selected"),
+                             uiOutput("add_athlete_ui"),
+                             actionButton("add_athlete_btn", "Add")
+                           ),
+                           DTOutput("startlist_editor")
                            
                          )
                        )
@@ -496,6 +544,7 @@ server <- function(input, output, session){
   })
   
   field_events <- reactiveVal(NULL)
+  startlist_roster <- reactiveVal(tibble(fullName = character(), nation = character(), gender = character(), order = integer()))
   
   sim_time <- reactiveVal(0)
   running <- reactiveVal(FALSE)
@@ -528,6 +577,53 @@ server <- function(input, output, session){
       choices = choices,
       selected = ""
     )
+  })
+  
+  #Observe for regenerate startlist
+  observeEvent(input$regen_startlist, {
+    req(field_df())          # gender-filtered athletes
+    req(nation_scores)     # your spots table
+    
+    base <- build_base_startlist(field_df(), nation_scores)
+    
+    # Randomize start order (optional; remove if you want stable ordering)
+    base <- base |> slice_sample(n = nrow(base)) |> mutate(order = row_number())
+    
+    startlist_roster(base)
+  })
+  
+  #Observe for clear startlist
+  observeEvent(input$clear_startlist, {
+    startlist_roster(tibble(fullName = character(), nation = character(), gender = character(), order = integer()))
+  })
+  
+  observeEvent(input$remove_selected, {
+    sel <- input$startlist_editor_rows_selected
+    roster <- startlist_roster()
+    if (length(sel) == 0 || nrow(roster) == 0) return()
+    
+    roster2 <- roster |> arrange(order)
+    roster2 <- roster2[-sel, , drop = FALSE] |> mutate(order = row_number())
+    startlist_roster(roster2)
+  })
+  
+  #Observe for add athlete
+  observeEvent(input$add_athlete_btn, {
+    req(input$add_athlete)
+    roster <- startlist_roster()
+    df <- field_df() |> filter(fullName == input$add_athlete) |> slice(1)
+    if (nrow(df) == 0) return()
+    
+    # prevent duplicates
+    if (df$fullName %in% roster$fullName) return()
+    
+    new_row <- tibble(fullName = df$fullName, nation = df$nation, gender = df$gender, order = nrow(roster) + 1L)
+    startlist_roster(bind_rows(roster, new_row))
+  })
+  
+  #Clear startlist if gender input changes
+  observeEvent(input$gender, {
+    startlist_roster(tibble(fullName = character(), nation = character(), gender = character(), order = integer()))
   })
   
   
@@ -637,11 +733,14 @@ server <- function(input, output, session){
   observeEvent(input$go, {
     start_int <- if (input$race_type == "MS") 0 else input$start_interval
     
+    roster <- startlist_roster()
+    req(nrow(roster) > 0)   # must have a roster
+    
     ev <- simulateFieldEvents(
       field_df(),
       input$race_type,
       start_interval_sec = start_int,
-      field_n = input$field_n
+      names = roster |> arrange(order) |> pull(fullName)
     )
     
     field_events(ev)
@@ -654,6 +753,7 @@ server <- function(input, output, session){
     updateActionButton(session, "start_pause", label = "Start")
     updateTabsetPanel(session, "tabs", selected = "Race")
   })
+  
   
   observeEvent(field_events(), {
     ev <- field_events()
@@ -676,6 +776,7 @@ server <- function(input, output, session){
     )
   })
   
+  #Start and Pause Button
   observeEvent(input$start_pause, {
     running(!running())
     updateActionButton(
@@ -685,6 +786,7 @@ server <- function(input, output, session){
     )
   })
   
+  #Reset Button
   observeEvent(input$reset, {
     sim_time(0)
     running(FALSE)
@@ -791,6 +893,47 @@ server <- function(input, output, session){
       select(rank, country, nation, fullName, shooting, total_misses, gap, race_seconds)
   })
   
+  #Startlist editor on home page
+  output$startlist_editor <- DT::renderDT({
+    roster <- startlist_roster()
+    
+    if (nrow(roster) == 0) {
+      roster <- tibble(
+        order = integer(),
+        nation = character(),
+        fullName = character()
+      )
+    } else {
+      roster <- roster |>
+        arrange(order) |>
+        transmute(
+          order = order,
+          nation = flag_img(nation, height = 14),
+          fullName = fullName
+        )
+    }
+    
+    DT::datatable(
+      roster,
+      rownames = FALSE,
+      escape = FALSE,
+      selection = "multiple",
+      options = list(
+        dom = "t",
+        paging = FALSE,
+        ordering = FALSE
+      ),
+      colnames = c("#", "Nation", "Name")
+    )
+  })
+  
+  #Add athlete button on home page
+  output$add_athlete_ui <- renderUI({
+    req(field_df())
+    choices <- field_df() |> arrange(nation, fullName) |> transmute(label = paste0(nation, " — ", fullName), value = fullName)
+    selectizeInput("add_athlete", "Add athlete:", choices = stats::setNames(choices$value, choices$label), selected = NULL,
+                   options = list(placeholder = "Search athlete..."))
+  })
   
   output$clock <- renderText({
     paste0("Clock: ", formatHMS(sim_time()))
