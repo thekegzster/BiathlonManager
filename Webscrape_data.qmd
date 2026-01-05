@@ -59,7 +59,7 @@ is_valid_url <- function(url, wait_sec = 3) {
 
 
 build_valid_urls <- function(venues = 1:3, genders = c("W", "M"), 
-                             races = c("IN","SP","PU","MS","SI"), years = 2026, check = TRUE) {
+                             races = c("IN","SP","PU","MS","SI", "M6"), years = 2026, check = TRUE) {
 
   combos <- expand_grid(
     venue = venues,
@@ -591,10 +591,366 @@ nation_scores <- men_nation_scores |>
 
 
 ```{r}
-write_csv(combined_data, "combined_data_2526.csv")
-write_csv(nation_scores, "nation_scores_2526.csv")
+#write_csv(combined_data, "combined_data_2526.csv")
+write_csv(nation_scores, "data/nation_scores_2526.csv")
+
+```
+
+########## WEBSCRAPE IBU CUP ################
+
+```{r}
+url_start <- "https://www.realbiathlon.com/races.html?raceId=BT2526SIBUCP0"
+url_middle <- "S"
+url_middle_end <- "&year="
+url_end <- "&level=2&discipline=Total&category=results&relative=total&overview=false&min=120&chart=false&stat=&rank=false&movingavg=none&localtime=false&compare=total"
+
+valid_IBU_urls_df <- build_valid_urls(check = TRUE)
 
 ```
 
 
+```{r}
+#RESULTS
+valid_IBU_urls_df <- valid_IBU_urls_df |> 
+  mutate(analysis_url = str_replace(url, "category=results", "category=analysis")) |> 
+  mutate(shooting_url = str_replace(url, "category=results", "category=shooting"))
 
+all_IBU_results <- valid_IBU_urls_df |> 
+  mutate(
+    results = map(url, \(u) {
+      scrape_results_table(u) |> 
+        mutate(across(everything(), to_chr_safe))
+    })
+  ) |> 
+  unnest(results) |> 
+  relocate(venue, gender, race, year, .before = 1) |> 
+  mutate(rank = as.integer(rank)) |> 
+  filter(!is.na(rank)) |> 
+  select(-url, -shooting_url, -analysis_url) |> 
+  clean_names() |> 
+  mutate(fullName = paste(given_name, family_name, sep = " "))
+
+men_IBU_results_df <- all_IBU_results |>  filter(gender == "M")
+women_IBU_results_df <- all_IBU_results |>  filter(gender == "W")
+
+#SHOOTING
+all_IBU_shooting <- valid_IBU_urls_df |> 
+  mutate(
+    results = map(shooting_url, \(u) {
+      scrape_results_table(u) |> 
+        mutate(across(everything(), to_chr_safe))
+    })
+  ) |> 
+  unnest(results) |> 
+  relocate(venue, gender, race, year, .before = 1) |> 
+  mutate(rank = as.integer(rank)) |> 
+  filter(!is.na(rank)) |> 
+  select(-url, -shooting_url, -analysis_url) |> 
+  clean_names() |> 
+  mutate(fullName = paste(given_name, family_name, sep = " "))
+
+men_IBU_shooting_df <- all_IBU_shooting |>  filter(gender == "M")
+women_IBU_shooting_df <- all_IBU_shooting |>  filter(gender == "W")
+
+#SKIING
+all_IBU_skiing <- valid_IBU_urls_df |> 
+  mutate(results = map(analysis_url, ~scrape_results_table(.x))) |> 
+  unnest(results) |> 
+  relocate(venue, gender, race, year, .before = 1) |> 
+  mutate(raceRank = as.integer(raceRank)) |> 
+  filter(!is.na(raceRank)) |> 
+  select(-url, -shooting_url, -analysis_url) |> 
+  clean_names() |> 
+  mutate(fullName = paste(given_name, family_name, sep = " "))
+
+men_IBU_skiing_df <- all_IBU_skiing |>  filter(gender == "M")
+women_IBU_skiing_df <- all_IBU_skiing |>  filter(gender == "W")
+```
+
+Skiing work
+```{r}
+men_IBU_skiing_avg_df <- men_IBU_skiing_df |> 
+  mutate(average_back = as.numeric(average_back)) |> 
+  group_by(fullName) |> 
+  summarize(avgSkiTime = mean(average_back, na.rm = TRUE),
+            sdSkiTime = sd(average_back, na.rm = TRUE),
+            nation = first(nat)) |> 
+  mutate(sdSkiTime = replace_na(sdSkiTime, 2)) |> 
+  mutate(skiSpeedKPH = 24.4 * (1 + -.01 * avgSkiTime)) |> 
+  mutate(sdSkiSpeedKPH = 24.4 * 0.01 * sdSkiTime) |> 
+  select(fullName, nation, skiSpeedKPH, sdSkiSpeedKPH)
+
+women_IBU_skiing_avg_df <- women_IBU_skiing_df |> 
+  mutate(average_back = as.numeric(average_back)) |> 
+  group_by(fullName) |> 
+  summarize(avgSkiTime = mean(average_back, na.rm = TRUE),
+            sdSkiTime = sd(average_back, na.rm = TRUE),
+            nation = first(nat)) |> 
+  mutate(sdSkiTime = replace_na(sdSkiTime, 2)) |> 
+  mutate(skiSpeedKPH = 21.5 * (1 + -.01 * avgSkiTime)) |> 
+  mutate(sdSkiSpeedKPH = 21.5 * 0.01 * sdSkiTime) |> 
+  select(fullName, nation, skiSpeedKPH, sdSkiSpeedKPH)
+
+#Find average kph for average skiiers
+men_IBU_skiing_df |> 
+  filter(fullName == "Linda Zingerle" |
+           fullName == "Miroslava Cervena" |
+           fullName == "Anna Nedza-Kubiniec" |
+           fullName == "Quinn Morgan") |> 
+  mutate(km_h = as.numeric(km_h)) |>
+  summarize(avg_ski = mean(km_h, na.rm = TRUE))
+
+
+test <- men_IBU_skiing_avg_df |> 
+  left_join(men_skiing_avg_df, by = "fullName") |> 
+  filter(!is.na(`nation.y`)) |> 
+  summarize(
+    IBU_avg = mean(`skiSpeedKPH.x`),
+    WORLD_avg = mean(`skiSpeedKPH.y`),
+    IBU_sd = mean(`sdSkiSpeedKPH.x`),
+    WORLD_sd = mean(`sdSkiSpeedKPH.y`)
+  )
+```
+
+Shooting speed work
+```{r}
+#MEN
+men_IBU_shooting_split_df <- men_IBU_shooting_df |> 
+  separate_wider_delim(
+    cols = c(shooting_1, shooting_2, shooting_3, shooting_4),
+    delim = " ",
+    names = c("1", "2", "3", "4", "5", "delete"),
+    names_sep = "_",
+    too_few = "debug",
+    too_many = "merge"
+  ) |> 
+  select(race, fullName, nat, shooting_1_1, shooting_1_2, shooting_1_3, shooting_1_4, shooting_1_5, sh_time_1,
+         shooting_2_1, shooting_2_2, shooting_2_3, shooting_2_4, shooting_2_5, sh_time_2,
+         shooting_3_1, shooting_3_2, shooting_3_3, shooting_3_4, shooting_3_5, sh_time_3,
+         shooting_4_1, shooting_4_2, shooting_4_3, shooting_4_4, shooting_4_5, sh_time_4) |> 
+  mutate(
+    shooting_1_1 = as.numeric(str_replace(shooting_1_1, "s", "")),
+    shooting_1_2 = as.numeric(str_replace(shooting_1_2, "s", "")),
+    shooting_1_3 = as.numeric(str_replace(shooting_1_3, "s", "")),
+    shooting_1_4 = as.numeric(str_replace(shooting_1_4, "s", "")),
+    shooting_1_5 = as.numeric(str_replace(shooting_1_5, "s", "")),
+    shooting_2_1 = as.numeric(str_replace(shooting_2_1, "s", "")),
+    shooting_2_2 = as.numeric(str_replace(shooting_2_2, "s", "")),
+    shooting_2_3 = as.numeric(str_replace(shooting_2_3, "s", "")),
+    shooting_2_4 = as.numeric(str_replace(shooting_2_4, "s", "")),
+    shooting_2_5 = as.numeric(str_replace(shooting_2_5, "s", "")),
+    shooting_3_1 = as.numeric(str_replace(shooting_3_1, "s", "")),
+    shooting_3_2 = as.numeric(str_replace(shooting_3_2, "s", "")),
+    shooting_3_3 = as.numeric(str_replace(shooting_3_3, "s", "")),
+    shooting_3_4 = as.numeric(str_replace(shooting_3_4, "s", "")),
+    shooting_3_5 = as.numeric(str_replace(shooting_3_5, "s", "")),
+    shooting_4_1 = as.numeric(str_replace(shooting_4_1, "s", "")),
+    shooting_4_2 = as.numeric(str_replace(shooting_4_2, "s", "")),
+    shooting_4_3 = as.numeric(str_replace(shooting_4_3, "s", "")),
+    shooting_4_4 = as.numeric(str_replace(shooting_4_4, "s", "")),
+    shooting_4_5 = as.numeric(str_replace(shooting_4_5, "s", "")),
+    sh_time_1 = as.numeric(sh_time_1),
+    sh_time_2 = as.numeric(sh_time_2),
+    sh_time_3 = as.numeric(sh_time_3),
+    sh_time_4 = as.numeric(sh_time_4)
+  )
+
+men_IBU_shooting_split_long <- men_IBU_shooting_split_df |> 
+  pivot_longer(
+    cols = matches("^shooting_\\d+_\\d+$"),
+    names_to = c("stage", "shot"),
+    names_pattern = "^shooting_(\\d+)_(\\d+)$",
+    values_to = "shot_time"
+  ) |> 
+  mutate(
+    stage = as.integer(stage),
+    shot  = as.integer(shot)
+  ) |> 
+  mutate(shooting_stage = determineShootPosition(stage, race)) |> 
+  filter(
+    shot_time > 1,
+    shot_time < 40,
+    !is.na(shot_time)
+  )
+
+men_IBU_shooting_speed <- men_IBU_shooting_split_long |> 
+  group_by(fullName, shooting_stage, shot) |> 
+  summarize(
+    avgSpeed = mean(shot_time, na.rm = TRUE),
+    sdSpeed = sd(shot_time, na.rm = TRUE)
+  ) |> 
+  pivot_wider(
+    id_cols = fullName,
+    names_from = c(shooting_stage, shot),
+    values_from = c(avgSpeed, sdSpeed),
+    names_glue = "{shooting_stage}_shot{shot}_{.value}"
+  )
+
+#WOMEN
+women_IBU_shooting_split_df <- women_IBU_shooting_df |> 
+  separate_wider_delim(
+    cols = c(shooting_1, shooting_2, shooting_3, shooting_4),
+    delim = " ",
+    names = c("1", "2", "3", "4", "5", "delete"),
+    names_sep = "_",
+    too_few = "debug",
+    too_many = "merge"
+  ) |> 
+  select(race, fullName, nat, shooting_1_1, shooting_1_2, shooting_1_3, shooting_1_4, shooting_1_5, sh_time_1,
+         shooting_2_1, shooting_2_2, shooting_2_3, shooting_2_4, shooting_2_5, sh_time_2,
+         shooting_3_1, shooting_3_2, shooting_3_3, shooting_3_4, shooting_3_5, sh_time_3,
+         shooting_4_1, shooting_4_2, shooting_4_3, shooting_4_4, shooting_4_5, sh_time_4) |> 
+  mutate(
+    shooting_1_1 = as.numeric(str_replace(shooting_1_1, "s", "")),
+    shooting_1_2 = as.numeric(str_replace(shooting_1_2, "s", "")),
+    shooting_1_3 = as.numeric(str_replace(shooting_1_3, "s", "")),
+    shooting_1_4 = as.numeric(str_replace(shooting_1_4, "s", "")),
+    shooting_1_5 = as.numeric(str_replace(shooting_1_5, "s", "")),
+    shooting_2_1 = as.numeric(str_replace(shooting_2_1, "s", "")),
+    shooting_2_2 = as.numeric(str_replace(shooting_2_2, "s", "")),
+    shooting_2_3 = as.numeric(str_replace(shooting_2_3, "s", "")),
+    shooting_2_4 = as.numeric(str_replace(shooting_2_4, "s", "")),
+    shooting_2_5 = as.numeric(str_replace(shooting_2_5, "s", "")),
+    shooting_3_1 = as.numeric(str_replace(shooting_3_1, "s", "")),
+    shooting_3_2 = as.numeric(str_replace(shooting_3_2, "s", "")),
+    shooting_3_3 = as.numeric(str_replace(shooting_3_3, "s", "")),
+    shooting_3_4 = as.numeric(str_replace(shooting_3_4, "s", "")),
+    shooting_3_5 = as.numeric(str_replace(shooting_3_5, "s", "")),
+    shooting_4_1 = as.numeric(str_replace(shooting_4_1, "s", "")),
+    shooting_4_2 = as.numeric(str_replace(shooting_4_2, "s", "")),
+    shooting_4_3 = as.numeric(str_replace(shooting_4_3, "s", "")),
+    shooting_4_4 = as.numeric(str_replace(shooting_4_4, "s", "")),
+    shooting_4_5 = as.numeric(str_replace(shooting_4_5, "s", "")),
+    sh_time_1 = as.numeric(sh_time_1),
+    sh_time_2 = as.numeric(sh_time_2),
+    sh_time_3 = as.numeric(sh_time_3),
+    sh_time_4 = as.numeric(sh_time_4)
+  )
+
+women_IBU_shooting_split_long <- women_IBU_shooting_split_df |> 
+  pivot_longer(
+    cols = matches("^shooting_\\d+_\\d+$"),
+    names_to = c("stage", "shot"),
+    names_pattern = "^shooting_(\\d+)_(\\d+)$",
+    values_to = "shot_time"
+  ) |> 
+  mutate(
+    stage = as.integer(stage),
+    shot  = as.integer(shot)
+  ) |> 
+  mutate(shooting_stage = determineShootPosition(stage, race)) |> 
+  filter(
+    shot_time > 1,
+    shot_time < 40,
+    !is.na(shot_time)
+  )
+
+women_IBU_shooting_speed <- women_IBU_shooting_split_long |> 
+  group_by(fullName, shooting_stage, shot) |> 
+  summarize(
+    avgSpeed = mean(shot_time, na.rm = TRUE),
+    sdSpeed = sd(shot_time, na.rm = TRUE)
+  ) |> 
+  pivot_wider(
+    id_cols = fullName,
+    names_from = c(shooting_stage, shot),
+    values_from = c(avgSpeed, sdSpeed),
+    names_glue = "{shooting_stage}_shot{shot}_{.value}"
+  )
+
+```
+
+Shooting accuracy work
+```{r}
+men_IBU_shooting_accuracy <- men_IBU_results_df |> 
+  select(race, fullName, shootings) |> 
+  separate_wider_delim(
+    cols = shootings,
+    delim = "+",
+    names = c("1", "2", "3", "4"),
+    names_sep = "_",
+    too_few = "debug",
+    too_many = "merge"
+  ) |> 
+  select(race, fullName, shootings_1, shootings_2, shootings_3, shootings_4) |> 
+  pivot_longer(
+    cols = matches("^shootings_\\d+$"),
+    names_to = "stage",
+    names_pattern = "^shootings_(\\d+)$",
+    values_to = "shots_hit"
+  ) |> 
+  mutate(shots_hit = as.numeric(shots_hit),
+         shots_hit = 5 - shots_hit) |> 
+  mutate(shooting_stage = determineShootPosition(stage, race)) |> 
+  group_by(fullName, shooting_stage) |> 
+  summarize(
+    accuracy = sum(shots_hit, na.rm = TRUE) / (sum(!is.na(shots_hit)) * 5)
+  ) |> 
+  pivot_wider(names_from = shooting_stage,
+              values_from = accuracy) |> 
+  mutate(prone = min(prone, .97),
+         prone = max(prone, .3),
+         stand = min(stand, .97),
+         stand = max(stand, .3))
+
+women_IBU_shooting_accuracy <- women_IBU_results_df |> 
+  select(race, fullName, shootings) |> 
+  separate_wider_delim(
+    cols = shootings,
+    delim = "+",
+    names = c("1", "2", "3", "4"),
+    names_sep = "_",
+    too_few = "debug",
+    too_many = "merge"
+  ) |> 
+  select(race, fullName, shootings_1, shootings_2, shootings_3, shootings_4) |> 
+  pivot_longer(
+    cols = matches("^shootings_\\d+$"),
+    names_to = "stage",
+    names_pattern = "^shootings_(\\d+)$",
+    values_to = "shots_hit"
+  ) |> 
+  mutate(shots_hit = as.numeric(shots_hit),
+         shots_hit = 5 - shots_hit) |> 
+  mutate(shooting_stage = determineShootPosition(stage, race)) |> 
+  group_by(fullName, shooting_stage) |> 
+  summarize(
+    accuracy = sum(shots_hit, na.rm = TRUE) / (sum(!is.na(shots_hit)) * 5)
+  ) |> 
+  pivot_wider(names_from = shooting_stage,
+              values_from = accuracy) |> 
+  mutate(prone = min(prone, .97),
+         prone = max(prone, .3),
+         stand = min(stand, .97),
+         stand = max(stand, .3))
+```
+
+Combine All Data
+```{r}
+mens_IBU_data <- men_IBU_skiing_avg_df |> 
+  left_join(men_IBU_shooting_speed, by = join_by(fullName)) |> 
+  left_join(men_IBU_shooting_accuracy, by = join_by(fullName)) |> 
+  mutate(gender = "M")
+
+mens_data <- bind_rows(
+  mens_data,
+  mens_IBU_data |> 
+    anti_join(mens_data, by = "fullName")
+)
+
+womens_IBU_data <- women_IBU_skiing_avg_df |> 
+  left_join(women_IBU_shooting_speed, by = join_by(fullName)) |> 
+  left_join(women_IBU_shooting_accuracy, by = join_by(fullName)) |> 
+  mutate(gender = "W")
+
+womens_data <- bind_rows(
+  womens_data,
+  womens_IBU_data |> 
+    anti_join(womens_data, by = "fullName")
+)
+
+combined_data <- bind_rows(mens_data, womens_data)
+write_csv(combined_data, "data/combined_data_2526.csv")
+
+
+```

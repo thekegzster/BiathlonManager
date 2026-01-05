@@ -4,7 +4,7 @@ source("R/globals.R")
 
 server <- function(input, output, session) {
   
-  # ---- Shared reactive state (created ONCE) ----
+  # ---- Shared reactive state ----
   field_events     <- reactiveVal(NULL)
   startlist_roster <- reactiveVal(tibble())
   sim_time         <- reactiveVal(0)
@@ -21,7 +21,7 @@ server <- function(input, output, session) {
     results_shown    = results_shown
   )
   
-  # ---- Race tab logic (THIS is the call you asked about) ----
+  # ---- Race tab logic ----
   server_race(
     input, output, session,
     field_events     = field_events,
