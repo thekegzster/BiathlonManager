@@ -1,6 +1,6 @@
 #R/simulate.R
 getCheckpointTimeSeconds <- function(speed_kph, distance_km){
-  segmentSpeed <- rnorm(1, mean = speed_kph, sd = 0.05)
+  segmentSpeed <- rnorm(1, mean = speed_kph, sd = 0.5)
   segmentSpeed <- max(segmentSpeed, 0.1)
   time_seconds <- (distance_km / segmentSpeed) * 3600
   max(time_seconds, 0)
@@ -9,7 +9,7 @@ getCheckpointTimeSeconds <- function(speed_kph, distance_km){
 simulateOneShootDetail <- function(athlete_row, shootType){
   draw <- function(mu, sd, fallback = 2.5) {
     if (is.na(mu) || is.na(sd) || sd <= 0) return(fallback)
-    max(rnorm(1, mu, sd), 0)
+    max(rnorm(1, mu, sd), 0.3)
   }
   
   if (shootType == "prone") {
