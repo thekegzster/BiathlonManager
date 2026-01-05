@@ -1,0 +1,176 @@
+#R/server_setup.R
+server_setup <- function(input, output, session,
+                         field_events,
+                         startlist_roster,
+                         sim_time,
+                         running,
+                         results_shown) {
+  
+  field_df <- reactive({
+    req(input$gender)
+    combined_df |> filter(gender == input$gender)
+  })
+  
+  # export these reactives to the global server environment via parent frame
+  .state <- environment()
+  assign("field_df", field_df, envir = parent.frame())
+  assign("field_events", field_events, envir = parent.frame())
+  assign("startlist_roster", startlist_roster, envir = parent.frame())
+  assign("sim_time", sim_time, envir = parent.frame())
+  assign("running", running, envir = parent.frame())
+  assign("results_shown", results_shown, envir = parent.frame())
+  
+  observeEvent(input$close_results, removeModal())
+  
+  observe({
+    nations <- combined_df |>
+      distinct(nation) |>
+      filter(!is.na(nation), nation != "") |>
+      arrange(nation) |>
+      pull(nation)
+    
+    choices <- c("— None —" = "", stats::setNames(nations, nations))
+    
+    updateSelectizeInput(session, "fav_nation", choices = choices, selected = "")
+  })
+  
+  output$startlist_editor <- DT::renderDT({
+    roster <- startlist_roster()
+    sel <- input$fav_nation %||% ""
+    
+    if (nrow(roster) == 0) {
+      return(
+        DT::datatable(
+          tibble(
+            Country = character(),
+            Name = character(),
+            highlight = logical()
+          ),
+          rownames = FALSE,
+          escape = FALSE,
+          options = list(
+            dom = "t",
+            paging = FALSE,
+            ordering = FALSE,
+            columnDefs = list(list(targets = 2, visible = FALSE)),
+            rowCallback = JS(
+              "function(row, data) {",
+              "  if (data[2] === true) {",
+              "    $(row).addClass('highlight-row');",
+              "  }",
+              "}"
+            )
+          )
+        )
+      )
+    }
+    
+    out <- roster |>
+      arrange(order) |>
+      mutate(
+        nation_code = nation,
+        Country = flag_img(nation, height = 14),
+        Name = fullName,
+        highlight = (sel != "" & nation_code == sel)
+      ) |>
+      select(Country, Name, highlight)
+    
+    DT::datatable(
+      out,
+      rownames = FALSE,
+      escape = FALSE,
+      selection = "multiple",
+      options = list(
+        dom = "t",
+        paging = FALSE,
+        ordering = FALSE,
+        columnDefs = list(
+          list(targets = 2, visible = FALSE)  # hide highlight column
+        ),
+        rowCallback = JS(
+          "function(row, data) {",
+          "  if (data[2] === true) {",
+          "    $(row).addClass('highlight-row');",
+          "  }",
+          "}"
+        )
+      )
+    )
+  })
+  
+  
+  observeEvent(input$regen_startlist, {
+    req(field_df())
+    req(nation_scores)
+    
+    base <- build_base_startlist(field_df(), nation_scores)
+    base <- base |> slice_sample(n = nrow(base)) |> mutate(order = row_number())
+    startlist_roster(base)
+  })
+  
+  observeEvent(input$clear_startlist, {
+    startlist_roster(tibble(fullName = character(), nation = character(), gender = character(), order = integer()))
+  })
+  
+  observeEvent(input$remove_selected, {
+    sel <- input$startlist_editor_rows_selected
+    roster <- startlist_roster()
+    if (length(sel) == 0 || nrow(roster) == 0) return()
+    
+    roster2 <- roster |> arrange(order)
+    roster2 <- roster2[-sel, , drop = FALSE] |> mutate(order = row_number())
+    startlist_roster(roster2)
+  })
+  
+  observeEvent(input$add_athlete_btn, {
+    req(input$add_athlete)
+    roster <- startlist_roster()
+    df1 <- field_df() |> filter(fullName == input$add_athlete) |> slice(1)
+    if (nrow(df1) == 0) return()
+    if (df1$fullName %in% roster$fullName) return()
+    
+    new_row <- tibble(fullName = df1$fullName, nation = df1$nation, gender = df1$gender, order = nrow(roster) + 1L)
+    startlist_roster(bind_rows(roster, new_row))
+  })
+  
+  observeEvent(input$gender, {
+    startlist_roster(tibble(fullName = character(), nation = character(), gender = character(), order = integer()))
+  })
+  
+  observeEvent(input$go, {
+    start_int <- if (input$race_type == "MS") 0 else input$start_interval
+    roster <- startlist_roster()
+    req(nrow(roster) > 0)
+    
+    ev <- simulateFieldEvents(
+      field_df(),
+      input$race_type,
+      start_interval_sec = start_int,
+      names = roster |> arrange(order) |> pull(fullName)
+    )
+    
+    field_events(ev)
+    sim_time(0)
+    running(FALSE)
+    results_shown(FALSE)
+    removeModal()
+    
+    updateActionButton(session, "start_pause", label = "Start")
+    updateTabsetPanel(session, "tabs", selected = "Race")
+  })
+  
+  output$add_athlete_ui <- renderUI({
+    req(field_df())
+    choices <- field_df() |>
+      arrange(nation, fullName) |>
+      transmute(label = paste0(nation, " — ", fullName), value = fullName)
+    
+    selectizeInput(
+      "add_athlete",
+      "Add athlete:",
+      choices = stats::setNames(choices$value, choices$label),
+      selected = NULL,
+      options = list(placeholder = "Search athlete...")
+    )
+  })
+}

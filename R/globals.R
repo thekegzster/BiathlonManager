@@ -1,0 +1,26 @@
+# R/globals.R
+library(shiny)
+library(tidyverse)
+library(DT)
+
+# Data
+combined_df <- read_csv("data/combined_data_2526.csv", show_col_types = FALSE)
+nation_scores <- read_csv("data/nation_scores_2526.csv")
+
+# Source helpers / modules
+source("R/utils_format.R")
+source("R/utils_flags_range.R")
+source("R/race_details.R")
+source("R/simulate.R")
+source("R/state.R")
+
+# UI sections
+source("R/ui_setup.R")
+source("R/ui_race.R")
+
+# Server sections
+source("R/server_setup.R")
+source("R/server_race.R")
+
+# Build ui & server
+ui <- build_ui()
