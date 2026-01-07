@@ -163,10 +163,8 @@ scrape_results_table <- function(url, min_tds = 6, timeout_sec = 25) {
 
   df
 }
-
-scrape_results_table("https://www.realbiathlon.com/races.html?raceId=BT2526SWRLCP01SWIN&year=2026&level=1&discipline=Total&category=shooting&relative=total&overview=false&min=120&chart=false&stat=&rank=false&movingavg=none&localtime=false&compare=total")
 ```
-Helper Function
+Helper Functions
 ```{r}
 to_chr_safe <- function(x) {
   if (is.list(x)) {
@@ -180,9 +178,21 @@ to_chr_safe <- function(x) {
     as.character(x)
   }
 }
+
+# weighted mean
+wmean <- function(x, w) {
+  sum(x * w, na.rm = TRUE) / sum(w, na.rm = TRUE)
+}
+
+# pooled SD
+pooled_sd <- function(mu_i, sd_i, w, mu) {
+  sqrt(
+    sum(w * (sd_i^2 + (mu_i - mu)^2), na.rm = TRUE) / sum(w, na.rm = TRUE)
+  )
+}
 ```
 
-
+### WORLD CUP SCRAPING
 ```{r}
 #RESULTS
 valid_urls_df <- valid_urls_df |> 
@@ -282,14 +292,14 @@ determineShootPosition <- function(stage_num, race_num) {
   shooting_stage <- rep("stand", length(stage_num))
 
   shooting_stage[race_num %in% c("IN", "SI") & stage_num %in% c(1, 3)] <- "prone"
-  shooting_stage[race_num == "SP" & stage_num == 1] <- "prone"
-  shooting_stage[race_num %in% c("PU", "MS") & stage_num %in% c(1, 2)] <- "prone"
+  shooting_stage[race_num == "SP" & stage_num %in% c(1, 3)] <- "prone"
+  shooting_stage[race_num %in% c("PU", "MS", "M6") & stage_num %in% c(1, 2)] <- "prone"
 
   shooting_stage
 }
 
 #MEN
-men_shooting_split_df <- men_shooting_df |> 
+men_shooting_speed <- men_shooting_df |> 
   separate_wider_delim(
     cols = c(shooting_1, shooting_2, shooting_3, shooting_4),
     delim = " ",
@@ -327,9 +337,7 @@ men_shooting_split_df <- men_shooting_df |>
     sh_time_2 = as.numeric(sh_time_2),
     sh_time_3 = as.numeric(sh_time_3),
     sh_time_4 = as.numeric(sh_time_4)
-  )
-
-men_shooting_split_long <- men_shooting_split_df |> 
+  ) |> 
   pivot_longer(
     cols = matches("^shooting_\\d+_\\d+$"),
     names_to = c("stage", "shot"),
@@ -345,9 +353,7 @@ men_shooting_split_long <- men_shooting_split_df |>
     shot_time > 1,
     shot_time < 40,
     !is.na(shot_time)
-  )
-
-men_shooting_speed <- men_shooting_split_long |> 
+  ) |> 
   group_by(fullName, shooting_stage, shot) |> 
   summarize(
     avgSpeed = mean(shot_time, na.rm = TRUE),
@@ -358,10 +364,11 @@ men_shooting_speed <- men_shooting_split_long |>
     names_from = c(shooting_stage, shot),
     values_from = c(avgSpeed, sdSpeed),
     names_glue = "{shooting_stage}_shot{shot}_{.value}"
-  )
+  ) |> 
+  mutate(across(everything(), ~ replace_na(.x, 2)))
 
 #WOMEN
-women_shooting_split_df <- women_shooting_df |> 
+women_shooting_speed <- women_shooting_df |> 
   separate_wider_delim(
     cols = c(shooting_1, shooting_2, shooting_3, shooting_4),
     delim = " ",
@@ -399,9 +406,7 @@ women_shooting_split_df <- women_shooting_df |>
     sh_time_2 = as.numeric(sh_time_2),
     sh_time_3 = as.numeric(sh_time_3),
     sh_time_4 = as.numeric(sh_time_4)
-  )
-
-women_shooting_split_long <- women_shooting_split_df |> 
+  ) |> 
   pivot_longer(
     cols = matches("^shooting_\\d+_\\d+$"),
     names_to = c("stage", "shot"),
@@ -417,9 +422,7 @@ women_shooting_split_long <- women_shooting_split_df |>
     shot_time > 1,
     shot_time < 40,
     !is.na(shot_time)
-  )
-
-women_shooting_speed <- women_shooting_split_long |> 
+  ) |> 
   group_by(fullName, shooting_stage, shot) |> 
   summarize(
     avgSpeed = mean(shot_time, na.rm = TRUE),
@@ -430,7 +433,8 @@ women_shooting_speed <- women_shooting_split_long |>
     names_from = c(shooting_stage, shot),
     values_from = c(avgSpeed, sdSpeed),
     names_glue = "{shooting_stage}_shot{shot}_{.value}"
-  )
+  ) |> 
+  mutate(across(everything(), ~ replace_na(.x, 2)))
 
 ```
 
@@ -458,14 +462,12 @@ men_shooting_accuracy <- men_results_df |>
   mutate(shooting_stage = determineShootPosition(stage, race)) |> 
   group_by(fullName, shooting_stage) |> 
   summarize(
-    accuracy = sum(shots_hit, na.rm = TRUE) / (sum(!is.na(shots_hit)) * 5)
+    shots = sum(!is.na(shots_hit)) * 5,
+    accuracy = sum(shots_hit, na.rm = TRUE) / (sum(!is.na(shots_hit)) * 5),
+    races = n() / 2
   ) |> 
   pivot_wider(names_from = shooting_stage,
-              values_from = accuracy) |> 
-  mutate(prone = min(prone, .97),
-         prone = max(prone, .3),
-         stand = min(stand, .97),
-         stand = max(stand, .3))
+              values_from = accuracy)
 
 women_shooting_accuracy <- women_results_df |> 
   select(race, fullName, shootings) |> 
@@ -489,14 +491,12 @@ women_shooting_accuracy <- women_results_df |>
   mutate(shooting_stage = determineShootPosition(stage, race)) |> 
   group_by(fullName, shooting_stage) |> 
   summarize(
-    accuracy = sum(shots_hit, na.rm = TRUE) / (sum(!is.na(shots_hit)) * 5)
+    shots = sum(!is.na(shots_hit)) * 5,
+    accuracy = sum(shots_hit, na.rm = TRUE) / (sum(!is.na(shots_hit)) * 5),
+    races = n() / 2
   ) |> 
   pivot_wider(names_from = shooting_stage,
-              values_from = accuracy) |> 
-  mutate(prone = min(prone, .97),
-         prone = max(prone, .3),
-         stand = min(stand, .97),
-         stand = max(stand, .3))
+              values_from = accuracy)
 ```
 
 Combine Data
@@ -504,12 +504,14 @@ Combine Data
 mens_data <- men_skiing_avg_df |> 
   left_join(men_shooting_speed, by = join_by(fullName)) |> 
   left_join(men_shooting_accuracy, by = join_by(fullName)) |> 
-  mutate(gender = "M")
+  mutate(gender = "M") |> 
+  mutate(level = "WRL")
 
 womens_data <- women_skiing_avg_df |> 
   left_join(women_shooting_speed, by = join_by(fullName)) |> 
   left_join(women_shooting_accuracy, by = join_by(fullName)) |> 
-  mutate(gender = "W")
+  mutate(gender = "W") |> 
+  mutate(level = "WRL")
 
 combined_data <- bind_rows(mens_data, womens_data)
 
@@ -701,21 +703,21 @@ men_IBU_skiing_df |>
   summarize(avg_ski = mean(km_h, na.rm = TRUE))
 
 
-test <- men_IBU_skiing_avg_df |> 
-  left_join(men_skiing_avg_df, by = "fullName") |> 
-  filter(!is.na(`nation.y`)) |> 
-  summarize(
-    IBU_avg = mean(`skiSpeedKPH.x`),
-    WORLD_avg = mean(`skiSpeedKPH.y`),
-    IBU_sd = mean(`sdSkiSpeedKPH.x`),
-    WORLD_sd = mean(`sdSkiSpeedKPH.y`)
-  )
+#test <- men_IBU_skiing_avg_df |> 
+#  left_join(men_skiing_avg_df, by = "fullName") |> 
+#  filter(!is.na(`nation.y`)) |> 
+#  summarize(
+#    IBU_avg = mean(`skiSpeedKPH.x`),
+#    WORLD_avg = mean(`skiSpeedKPH.y`),
+#    IBU_sd = mean(`sdSkiSpeedKPH.x`),
+#    WORLD_sd = mean(`sdSkiSpeedKPH.y`)
+#  )
 ```
 
 Shooting speed work
 ```{r}
 #MEN
-men_IBU_shooting_split_df <- men_IBU_shooting_df |> 
+men_IBU_shooting_speed <- men_IBU_shooting_df |> 
   separate_wider_delim(
     cols = c(shooting_1, shooting_2, shooting_3, shooting_4),
     delim = " ",
@@ -753,9 +755,7 @@ men_IBU_shooting_split_df <- men_IBU_shooting_df |>
     sh_time_2 = as.numeric(sh_time_2),
     sh_time_3 = as.numeric(sh_time_3),
     sh_time_4 = as.numeric(sh_time_4)
-  )
-
-men_IBU_shooting_split_long <- men_IBU_shooting_split_df |> 
+  ) |> 
   pivot_longer(
     cols = matches("^shooting_\\d+_\\d+$"),
     names_to = c("stage", "shot"),
@@ -771,9 +771,7 @@ men_IBU_shooting_split_long <- men_IBU_shooting_split_df |>
     shot_time > 1,
     shot_time < 40,
     !is.na(shot_time)
-  )
-
-men_IBU_shooting_speed <- men_IBU_shooting_split_long |> 
+  ) |> 
   group_by(fullName, shooting_stage, shot) |> 
   summarize(
     avgSpeed = mean(shot_time, na.rm = TRUE),
@@ -784,10 +782,11 @@ men_IBU_shooting_speed <- men_IBU_shooting_split_long |>
     names_from = c(shooting_stage, shot),
     values_from = c(avgSpeed, sdSpeed),
     names_glue = "{shooting_stage}_shot{shot}_{.value}"
-  )
+  ) |> 
+  mutate(across(everything(), ~ replace_na(.x, 2)))
 
 #WOMEN
-women_IBU_shooting_split_df <- women_IBU_shooting_df |> 
+women_IBU_shooting_speed <- women_IBU_shooting_df |> 
   separate_wider_delim(
     cols = c(shooting_1, shooting_2, shooting_3, shooting_4),
     delim = " ",
@@ -825,9 +824,7 @@ women_IBU_shooting_split_df <- women_IBU_shooting_df |>
     sh_time_2 = as.numeric(sh_time_2),
     sh_time_3 = as.numeric(sh_time_3),
     sh_time_4 = as.numeric(sh_time_4)
-  )
-
-women_IBU_shooting_split_long <- women_IBU_shooting_split_df |> 
+  ) |> 
   pivot_longer(
     cols = matches("^shooting_\\d+_\\d+$"),
     names_to = c("stage", "shot"),
@@ -843,9 +840,7 @@ women_IBU_shooting_split_long <- women_IBU_shooting_split_df |>
     shot_time > 1,
     shot_time < 40,
     !is.na(shot_time)
-  )
-
-women_IBU_shooting_speed <- women_IBU_shooting_split_long |> 
+  ) |> 
   group_by(fullName, shooting_stage, shot) |> 
   summarize(
     avgSpeed = mean(shot_time, na.rm = TRUE),
@@ -856,7 +851,8 @@ women_IBU_shooting_speed <- women_IBU_shooting_split_long |>
     names_from = c(shooting_stage, shot),
     values_from = c(avgSpeed, sdSpeed),
     names_glue = "{shooting_stage}_shot{shot}_{.value}"
-  )
+  ) |> 
+  mutate(across(everything(), ~ replace_na(.x, 2)))
 
 ```
 
@@ -884,14 +880,12 @@ men_IBU_shooting_accuracy <- men_IBU_results_df |>
   mutate(shooting_stage = determineShootPosition(stage, race)) |> 
   group_by(fullName, shooting_stage) |> 
   summarize(
-    accuracy = sum(shots_hit, na.rm = TRUE) / (sum(!is.na(shots_hit)) * 5)
+    shots = sum(!is.na(shots_hit)) * 5,
+    accuracy = sum(shots_hit, na.rm = TRUE) / (sum(!is.na(shots_hit)) * 5),
+    races = n() / 2
   ) |> 
   pivot_wider(names_from = shooting_stage,
-              values_from = accuracy) |> 
-  mutate(prone = min(prone, .97),
-         prone = max(prone, .3),
-         stand = min(stand, .97),
-         stand = max(stand, .3))
+              values_from = accuracy)
 
 women_IBU_shooting_accuracy <- women_IBU_results_df |> 
   select(race, fullName, shootings) |> 
@@ -915,14 +909,12 @@ women_IBU_shooting_accuracy <- women_IBU_results_df |>
   mutate(shooting_stage = determineShootPosition(stage, race)) |> 
   group_by(fullName, shooting_stage) |> 
   summarize(
-    accuracy = sum(shots_hit, na.rm = TRUE) / (sum(!is.na(shots_hit)) * 5)
+    shots = sum(!is.na(shots_hit)) * 5,
+    accuracy = sum(shots_hit, na.rm = TRUE) / (sum(!is.na(shots_hit)) * 5),
+    races = n() / 2
   ) |> 
   pivot_wider(names_from = shooting_stage,
-              values_from = accuracy) |> 
-  mutate(prone = min(prone, .97),
-         prone = max(prone, .3),
-         stand = min(stand, .97),
-         stand = max(stand, .3))
+              values_from = accuracy)
 ```
 
 Combine All Data
@@ -930,26 +922,102 @@ Combine All Data
 mens_IBU_data <- men_IBU_skiing_avg_df |> 
   left_join(men_IBU_shooting_speed, by = join_by(fullName)) |> 
   left_join(men_IBU_shooting_accuracy, by = join_by(fullName)) |> 
-  mutate(gender = "M")
+  mutate(gender = "M") |> 
+  mutate(level = "IBU")
 
-mens_data <- bind_rows(
-  mens_data,
-  mens_IBU_data |> 
-    anti_join(mens_data, by = "fullName")
-)
+mens_combined_data <- bind_rows(mens_data, mens_IBU_data) |> 
+  group_by(fullName) |> 
+  summarize(
+    races_total = sum(races),
+    shots_total = sum(shots),
+    
+    nation = first(nation),
+    skiSpeedKPH = sum(skiSpeedKPH * races) / races_total,
+    sdSkiSpeedKPH = sqrt(sum(races * (sdSkiSpeedKPH^2 + (skiSpeedKPH - (sum(skiSpeedKPH * races) / races_total))^2)) / races_total),
+    prone_shot1_avgSpeed = wmean(prone_shot1_avgSpeed, shots),
+    prone_shot2_avgSpeed = wmean(prone_shot2_avgSpeed, shots),
+    prone_shot3_avgSpeed = wmean(prone_shot3_avgSpeed, shots),
+    prone_shot4_avgSpeed = wmean(prone_shot4_avgSpeed, shots),
+    prone_shot5_avgSpeed = wmean(prone_shot5_avgSpeed, shots),
+    stand_shot1_avgSpeed = wmean(stand_shot1_avgSpeed, shots),
+    stand_shot2_avgSpeed = wmean(stand_shot2_avgSpeed, shots),
+    stand_shot3_avgSpeed = wmean(stand_shot3_avgSpeed, shots),
+    stand_shot4_avgSpeed = wmean(stand_shot4_avgSpeed, shots),
+    stand_shot5_avgSpeed = wmean(stand_shot5_avgSpeed, shots),
+    prone_shot1_sdSpeed = pooled_sd(prone_shot1_avgSpeed, prone_shot1_sdSpeed, shots, sum(prone_shot1_avgSpeed * shots) / shots_total),
+    prone_shot2_sdSpeed = pooled_sd(prone_shot2_avgSpeed, prone_shot2_sdSpeed, shots, sum(prone_shot2_avgSpeed * shots) / shots_total),
+    prone_shot3_sdSpeed = pooled_sd(prone_shot3_avgSpeed, prone_shot3_sdSpeed, shots, sum(prone_shot3_avgSpeed * shots) / shots_total),
+    prone_shot4_sdSpeed = pooled_sd(prone_shot4_avgSpeed, prone_shot4_sdSpeed, shots, sum(prone_shot4_avgSpeed * shots) / shots_total),
+    prone_shot5_sdSpeed = pooled_sd(prone_shot5_avgSpeed, prone_shot5_sdSpeed, shots, sum(prone_shot5_avgSpeed * shots) / shots_total),
+    stand_shot1_sdSpeed = pooled_sd(stand_shot1_avgSpeed, stand_shot1_sdSpeed, shots, sum(stand_shot1_avgSpeed * shots) / shots_total),
+    stand_shot2_sdSpeed = pooled_sd(stand_shot2_avgSpeed, stand_shot2_sdSpeed, shots, sum(stand_shot2_avgSpeed * shots) / shots_total),
+    stand_shot3_sdSpeed = pooled_sd(stand_shot3_avgSpeed, stand_shot3_sdSpeed, shots, sum(stand_shot3_avgSpeed * shots) / shots_total),
+    stand_shot4_sdSpeed = pooled_sd(stand_shot4_avgSpeed, stand_shot4_sdSpeed, shots, sum(stand_shot4_avgSpeed * shots) / shots_total),
+    stand_shot5_sdSpeed = pooled_sd(stand_shot5_avgSpeed, stand_shot5_sdSpeed, shots, sum(stand_shot5_avgSpeed * shots) / shots_total),
+    
+    prone = sum(prone * shots) / shots_total,
+    stand = sum(stand * shots) / shots_total,
+    gender = first(gender),
+    level = first(level),
+    .groups = "drop"
+  ) |> 
+  select(-shots_total, -races_total)  |> 
+  group_by(fullName) |> 
+  mutate(prone = min(prone, .97),
+         prone = max(prone, .3),
+         stand = min(stand, .97),
+         stand = max(stand, .3))
 
 womens_IBU_data <- women_IBU_skiing_avg_df |> 
   left_join(women_IBU_shooting_speed, by = join_by(fullName)) |> 
   left_join(women_IBU_shooting_accuracy, by = join_by(fullName)) |> 
-  mutate(gender = "W")
+  mutate(gender = "W") |> 
+  mutate(level = "IBU")
 
-womens_data <- bind_rows(
-  womens_data,
-  womens_IBU_data |> 
-    anti_join(womens_data, by = "fullName")
-)
+womens_combined_data <- bind_rows(womens_data, womens_IBU_data) |> 
+  group_by(fullName) |> 
+  summarize(
+    races_total = sum(races),
+    shots_total = sum(shots),
+    
+    nation = first(nation),
+    skiSpeedKPH = sum(skiSpeedKPH * races) / races_total,
+    sdSkiSpeedKPH = sqrt(sum(races * (sdSkiSpeedKPH^2 + (skiSpeedKPH - (sum(skiSpeedKPH * races) / races_total))^2)) / races_total),
+    prone_shot1_avgSpeed = wmean(prone_shot1_avgSpeed, shots),
+    prone_shot2_avgSpeed = wmean(prone_shot2_avgSpeed, shots),
+    prone_shot3_avgSpeed = wmean(prone_shot3_avgSpeed, shots),
+    prone_shot4_avgSpeed = wmean(prone_shot4_avgSpeed, shots),
+    prone_shot5_avgSpeed = wmean(prone_shot5_avgSpeed, shots),
+    stand_shot1_avgSpeed = wmean(stand_shot1_avgSpeed, shots),
+    stand_shot2_avgSpeed = wmean(stand_shot2_avgSpeed, shots),
+    stand_shot3_avgSpeed = wmean(stand_shot3_avgSpeed, shots),
+    stand_shot4_avgSpeed = wmean(stand_shot4_avgSpeed, shots),
+    stand_shot5_avgSpeed = wmean(stand_shot5_avgSpeed, shots),
+    prone_shot1_sdSpeed = pooled_sd(prone_shot1_avgSpeed, prone_shot1_sdSpeed, shots, sum(prone_shot1_avgSpeed * shots) / shots_total),
+    prone_shot2_sdSpeed = pooled_sd(prone_shot2_avgSpeed, prone_shot2_sdSpeed, shots, sum(prone_shot2_avgSpeed * shots) / shots_total),
+    prone_shot3_sdSpeed = pooled_sd(prone_shot3_avgSpeed, prone_shot3_sdSpeed, shots, sum(prone_shot3_avgSpeed * shots) / shots_total),
+    prone_shot4_sdSpeed = pooled_sd(prone_shot4_avgSpeed, prone_shot4_sdSpeed, shots, sum(prone_shot4_avgSpeed * shots) / shots_total),
+    prone_shot5_sdSpeed = pooled_sd(prone_shot5_avgSpeed, prone_shot5_sdSpeed, shots, sum(prone_shot5_avgSpeed * shots) / shots_total),
+    stand_shot1_sdSpeed = pooled_sd(stand_shot1_avgSpeed, stand_shot1_sdSpeed, shots, sum(stand_shot1_avgSpeed * shots) / shots_total),
+    stand_shot2_sdSpeed = pooled_sd(stand_shot2_avgSpeed, stand_shot2_sdSpeed, shots, sum(stand_shot2_avgSpeed * shots) / shots_total),
+    stand_shot3_sdSpeed = pooled_sd(stand_shot3_avgSpeed, stand_shot3_sdSpeed, shots, sum(stand_shot3_avgSpeed * shots) / shots_total),
+    stand_shot4_sdSpeed = pooled_sd(stand_shot4_avgSpeed, stand_shot4_sdSpeed, shots, sum(stand_shot4_avgSpeed * shots) / shots_total),
+    stand_shot5_sdSpeed = pooled_sd(stand_shot5_avgSpeed, stand_shot5_sdSpeed, shots, sum(stand_shot5_avgSpeed * shots) / shots_total),
+    
+    prone = sum(prone * shots) / shots_total,
+    stand = sum(stand * shots) / shots_total,
+    gender = first(gender),
+    level = first(level),
+    .groups = "drop"
+  ) |> 
+  select(-shots_total, -races_total)  |> 
+  group_by(fullName) |> 
+  mutate(prone = min(prone, .97),
+         prone = max(prone, .3),
+         stand = min(stand, .97),
+         stand = max(stand, .3))
 
-combined_data <- bind_rows(mens_data, womens_data)
+combined_data <- bind_rows(mens_combined_data, womens_combined_data)
 write_csv(combined_data, "data/combined_data_2526.csv")
 
 
