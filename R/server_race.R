@@ -159,7 +159,7 @@ server_race <- function(input, output, session,
         completed_k = any(checkpoint_index == k),
         .groups = "drop"
       ) |>
-      filter(isTRUE(completed_k)) |>
+      filter(completed_k) |>
       select(-completed_k)
     
     split <- ev2 |>

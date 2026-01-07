@@ -110,6 +110,8 @@ server_setup <- function(input, output, session,
     
     field_cap <- switch(input$race_type, "MS" = 30, "M6" = 60, Inf)
     
+    base <- base[sample.int(nrow(base)), , drop = FALSE]
+    
     if (is.finite(field_cap) && nrow(base) > field_cap) {
       base <- base[seq_len(field_cap), , drop = FALSE]
     }
