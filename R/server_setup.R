@@ -104,8 +104,16 @@ server_setup <- function(input, output, session,
     req(field_df())
     req(nation_scores)
     req(input$gender)
+    req(input$race_type)
     
     base <- build_base_startlist(field_df(), nation_scores, input$gender)
+    
+    field_cap <- switch(input$race_type, "MS" = 30, "M6" = 60, Inf)
+    
+    if (is.finite(field_cap) && nrow(base) > field_cap) {
+      base <- base[seq_len(field_cap), , drop = FALSE]
+    }
+    
     base <- base |> slice_sample(n = nrow(base)) |> mutate(order = row_number())
     startlist_roster(base)
   })
@@ -143,11 +151,37 @@ server_setup <- function(input, output, session,
     startlist_roster(tibble(fullName = character(), nation = character(), gender = character(), order = integer()))
   })
   
+  #Change cap when race type changes
+  observeEvent(input$race_type, {
+    roster <- startlist_roster()
+
+    field_cap <- switch(input$race_type, "MS" = 30, "M6" = 60, Inf)
+    
+    if (is.finite(field_cap) && nrow(roster) > field_cap) {
+      roster <- roster |>
+        arrange(order)
+      
+      roster <- roster[seq_len(field_cap), , drop = FALSE] |>
+        mutate(order = row_number())
+      
+      startlist_roster(roster)
+    }
+  })
+  
   #Observe for hitting the GO Button
   observeEvent(input$go, {
     start_int <- if (input$race_type %in% c("MS", "M6")) 0 else 30 #base start interval of 30 seconds
     roster <- startlist_roster()
     req(nrow(roster) > 0)
+    
+    field_cap <- switch(input$race_type, "MS" = 30, "MS60" = 60, Inf)
+    
+    if (is.finite(field_cap) && nrow(roster) > field_cap) {
+      roster <- roster |>
+        arrange(order) |>
+        slice_head(n = field_cap) |>
+        mutate(order = row_number())
+    }
     
     ev <- simulateFieldEvents(
       field_df(),

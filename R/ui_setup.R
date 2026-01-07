@@ -11,7 +11,8 @@ setup_tab_ui <- function() {
                       "Short Individual" = "SI",
                       "Sprint" = "SP",
                       "Pursuit" = "PU",
-                      "Mass Start" = "MS"
+                      "Mass Start" = "MS",
+                      "Mass Start 60" = "M6"
                     ),
                     selected = "IN"
         ),

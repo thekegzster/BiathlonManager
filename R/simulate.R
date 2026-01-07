@@ -78,7 +78,7 @@ simulateAthleteEvents <- function(df, name, race_type, start_offset_sec = 0){
   skiSpeed <- rnorm(1, athlete_row$skiSpeedKPH, athlete_row$sdSkiSpeedKPH)
   skiSpeed <- max(skiSpeed, 0.1)
   
-  lap_times <- purrr::map_dbl(seq_len(details$ski_laps), ~ getCheckpointTimeSeconds(skiSpeed, details$ski_length))
+  lap_times <- map_dbl(seq_len(details$ski_laps), ~ getCheckpointTimeSeconds(skiSpeed, details$ski_length))
   
   shoot_total_times <- numeric(details$num_shoot)
   shoot_misses <- integer(details$num_shoot)
@@ -151,7 +151,7 @@ simulateFieldEvents <- function(df, race_type, start_interval_sec = 30, field_n 
     names <- sample(all_names, size = min(field_n, length(all_names)), replace = FALSE)
   }
   
-  purrr::map2_dfr(
+  map2_dfr(
     names,
     seq_along(names),
     ~ simulateAthleteEvents(df, .x, race_type, start_offset_sec = (.y - 1) * start_interval_sec)
