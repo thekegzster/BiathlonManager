@@ -4,7 +4,9 @@ server_setup <- function(input, output, session,
                          startlist_roster,
                          sim_time,
                          running,
-                         results_shown) {
+                         results_shown,
+                         race_phase,
+                         sprint_results) {
   
   field_df <- reactive({
     req(input$gender)
@@ -172,12 +174,16 @@ server_setup <- function(input, output, session,
   
   #Observe for hitting the GO Button
   observeEvent(input$go, {
-    start_int <- if (input$race_type %in% c("MS", "M6")) 0 else 30 #base start interval of 30 seconds
     roster <- startlist_roster()
     req(nrow(roster) > 0)
     
-    field_cap <- switch(input$race_type, "MS" = 30, "MS60" = 60, Inf)
+    race_to_run <- if (input$race_type == "SPPU") "SP" else input$race_type
+    race_phase(if (input$race_type == "SPPU") "SPRINT" else "SINGLE")
+    sprint_results(NULL)
     
+    start_int <- if (input$race_type %in% c("MS", "M6")) 0 else 30 #base start interval of 30 seconds
+    
+    field_cap <- switch(race_to_run, "MS" = 30, "MS60" = 60, Inf)
     if (is.finite(field_cap) && nrow(roster) > field_cap) {
       roster <- roster |>
         arrange(order) |>
@@ -187,7 +193,7 @@ server_setup <- function(input, output, session,
     
     ev <- simulateFieldEvents(
       field_df(),
-      input$race_type,
+      race_to_run,
       start_interval_sec = start_int,
       names = roster |> arrange(order) |> pull(fullName)
     )

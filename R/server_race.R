@@ -1,18 +1,82 @@
 # R/server_race.R
 server_race <- function(input, output, session,
+                        field_df,
                         field_events,
                         startlist_roster,
                         sim_time,
                         running,
-                        results_shown) {
+                        results_shown,
+                        race_phase,
+                        sprint_results) {
   
   # Proxies MUST be created inside the server function
   startlist_proxy   <- DT::dataTableProxy("startlist")
   leaderboard_proxy <- DT::dataTableProxy("leaderboard")
   
+  #Footer for next race
+  results_footer <- function(show_next) {
+    if (isTRUE(show_next)) {
+      tagList(
+        actionButton("next_race", "Next race", class = "btn-primary"),
+        modalButton("Close")
+      )
+    } else {
+      modalButton("Close")
+    }
+  }
+  
+  #Show results modal function
+  show_results_modal <- function(show_next = FALSE) {
+    showModal(
+      modalDialog(
+        title = tags$div(
+          style = "display:flex; align-items:center; justify-content:space-between;",
+          tags$span("Results"),
+          actionButton(
+            "close_results",
+            label = "\u00D7",
+            class = "btn btn-link",
+            style = "font-size:22px; line-height:22px; text-decoration:none; padding:0 6px;"
+          )
+        ),
+        size = "l",
+        easyClose = FALSE,
+        footer = results_footer(show_next),
+        DTOutput("results_table")
+      )
+    )
+  }
+  
   # Close results modal
   observeEvent(input$close_results, {
     removeModal()
+  })
+  
+  #Show Results
+  observeEvent(input$show_results, {
+    req(field_events())
+    st <- state()
+    if (nrow(st) == 0) return()
+    
+    if (!all(st$status == "Finished")) {
+      showModal(
+        modalDialog(
+          title = "Results",
+          "Race not finished yet.",
+          easyClose = TRUE,
+          footer = modalButton("Close")
+        )
+      )
+      return()
+    }
+    
+    show_next <- identical(input$race_type, "SPPU") && race_phase() == "SPRINT"
+    
+    if (show_next && is.null(sprint_results())) {
+      sprint_results(final_results())
+    }
+    
+    show_results_modal(show_next = show_next)
   })
   
   # Shared state at sim_time (used for startlist + end-of-race detection)
@@ -153,7 +217,7 @@ server_race <- function(input, output, session,
     
     cumulativeTime <- ev2 |>
       filter(checkpoint_type %in% c("LAP", "SHOOT"), checkpoint_index <= k, t_end <= t) |>
-      group_by(fullName, nation) |>
+      group_by(fullName, nation, start_offset) |>
       summarise(
         cum_seconds = sum(segment_seconds, na.rm = TRUE),
         completed_k = any(checkpoint_index == k),
@@ -205,15 +269,23 @@ server_race <- function(input, output, session,
       mutate(misses_total = replace_na(misses_total, 0L)) |>
       arrange(cum_seconds)
     
-    leader_cum <- min(lb$cum_seconds, na.rm = TRUE)
+    is_pursuit <- identical(race_phase(), "PURSUIT")
+    
+    lb <- lb |>
+      mutate(
+        time_for_rank = if (is_pursuit) start_offset + cum_seconds else cum_seconds
+      ) |>
+      arrange(time_for_rank)
+    
+    leader_time <- min(lb$time_for_rank, na.rm = TRUE)
     sel <- input$fav_nation %||% ""
     
     lb_out <- lb |>
       mutate(
         rank = row_number(),
-        gap = ifelse(rank == 1, "—", paste0("+", formatMS(cum_seconds - leader_cum))),
+        gap = ifelse(rank == 1, "—", paste0("+", formatMS(time_for_rank - leader_time))),
         split = formatHMS(split_seconds),
-        cumulative = formatHMS(cum_seconds),
+        cumulative = formatHMS(time_for_rank),
         nation_code = nation,
         nation = flag_img(nation, height = 14),
         highlight = (sel != "" & nation_code == sel)
@@ -308,16 +380,63 @@ server_race <- function(input, output, session,
   })
   
   # ----------------------------
+  # Sprint & Pursuit
+  # ----------------------------
+  #Observer for next race button
+  observeEvent(input$next_race, {
+    req(race_phase() == "SPRINT")
+    req(!is.null(sprint_results()))
+    
+    sr <- sprint_results() |> arrange(rank) |> slice_head(n = 60)
+    if (nrow(sr) == 0) return()
+    
+    # build offsets from sprint gaps
+    leader_time <- sr$race_seconds[1]
+    offsets <- pmax(0, sr$race_seconds - leader_time)
+    
+    ev_pu <- simulateFieldEventsWithOffsets(
+      field_df(),
+      race_type = "PU",
+      names = sr$fullName,
+      start_offsets_sec = offsets
+    )
+    
+    # update state for pursuit
+    field_events(ev_pu)
+    sim_time(0)
+    running(FALSE)
+    results_shown(FALSE)
+    race_phase("PURSUIT")
+    
+    # update startlist_roster to match pursuit starters (so editor/logic is consistent)
+    roster_pu <- field_df() |>
+      filter(fullName %in% sr$fullName) |>
+      right_join(sr |> select(fullName), by = "fullName") |>
+      mutate(order = row_number()) |>
+      select(fullName, nation, gender, order)
+    
+    startlist_roster(roster_pu)
+    
+    removeModal()
+    updateActionButton(session, "start_pause", label = "Start")
+  })
+  
+  
+  # ----------------------------
   # Final results + modal on completion
   # ----------------------------
   final_results <- reactive({
     ev <- field_events()
     req(ev)
     
+    is_pursuit <- identical(race_phase(), "PURSUIT")
+    
     finishers <- ev |>
       group_by(fullName, nation, start_offset) |>
       summarise(finish_time_abs = max(t_end), .groups = "drop") |>
-      mutate(race_seconds = finish_time_abs - start_offset)
+      mutate(
+        race_seconds = if (is_pursuit) finish_time_abs else (finish_time_abs - start_offset)
+      )
     
     shoot_misses <- ev |>
       filter(checkpoint_type == "SHOOT") |>
@@ -403,24 +522,13 @@ server_race <- function(input, output, session,
       running(FALSE)
       updateActionButton(session, "start_pause", label = "Start")
       
-      showModal(
-        modalDialog(
-          title = tags$div(
-            style = "display:flex; align-items:center; justify-content:space-between;",
-            tags$span("Results"),
-            actionButton(
-              "close_results",
-              label = "\u00D7",
-              class = "btn btn-link",
-              style = "font-size:22px; line-height:22px; text-decoration:none; padding:0 6px;"
-            )
-          ),
-          size = "l",
-          easyClose = FALSE,
-          footer = NULL,
-          DTOutput("results_table")
-        )
-      )
+      show_next <- identical(input$race_type, "SPPU") && race_phase() == "SPRINT"
+      
+      if (show_next) {
+        sprint_results(final_results())
+      }
+      
+      show_results_modal(show_next = show_next)
     }
   })
 }

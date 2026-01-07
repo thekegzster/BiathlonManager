@@ -157,3 +157,19 @@ simulateFieldEvents <- function(df, race_type, start_interval_sec = 30, field_n 
     ~ simulateAthleteEvents(df, .x, race_type, start_offset_sec = (.y - 1) * start_interval_sec)
   )
 }
+
+simulateFieldEventsWithOffsets <- function(df, race_type, names, start_offsets_sec){
+  names <- unique(names)
+  all_names <- unique(df$fullName)
+  names <- names[names %in% all_names]
+  
+  # ensure numeric offsets, same length
+  start_offsets_sec <- as.numeric(start_offsets_sec)
+  
+  map2_dfr(
+    names,
+    start_offsets_sec,
+    ~ simulateAthleteEvents(df, .x, race_type, start_offset_sec = .y)
+  )
+}
+

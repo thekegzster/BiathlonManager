@@ -13,7 +13,8 @@ race_tab_ui <- function() {
                actionButton("start_pause", "Start"),
                actionButton("reset", "Reset"),
                sliderInput("speed", "Playback speed", min = 1, max = 20, value = 1),
-               verbatimTextOutput("clock", placeholder = TRUE)
+               verbatimTextOutput("clock", placeholder = TRUE),
+               actionButton("show_results", "Show results")
              ),
              h4("Leaderboard"),
              selectInput("checkpoint_view", "Leaderboard at:", choices = NULL),
