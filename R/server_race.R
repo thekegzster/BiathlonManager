@@ -23,7 +23,7 @@ server_race <- function(input, output, session,
   
   # Clock
   output$clock <- renderText({
-    paste0("Clock: ", formatHMS(sim_time()))
+    paste0("Time: ", formatHMS(sim_time()))
   })
   
   # ----------------------------
@@ -61,6 +61,7 @@ server_race <- function(input, output, session,
     )
   })
   
+  #Observe for the start list table
   observe({
     req(field_events())
     sel <- input$fav_nation %||% ""
@@ -108,7 +109,7 @@ server_race <- function(input, output, session,
         paging = FALSE,
         ordering = FALSE,
         columnDefs = list(
-          list(targets = 9, visible = FALSE) # hide highlight
+          list(targets = 9, visible = FALSE)
         ),
         rowCallback = JS(
           "function(row, data) {",
@@ -121,6 +122,7 @@ server_race <- function(input, output, session,
     )
   })
   
+  #Observer for updating leaderboard dropdown
   observeEvent(field_events(), {
     ev <- field_events()
     req(ev)
@@ -139,6 +141,7 @@ server_race <- function(input, output, session,
     )
   })
   
+  #Observer for leaderboard
   observe({
     ev <- field_events()
     req(ev, input$checkpoint_view)
@@ -156,7 +159,7 @@ server_race <- function(input, output, session,
         completed_k = any(checkpoint_index == k),
         .groups = "drop"
       ) |>
-      filter(completed_k) |>
+      filter(isTRUE(completed_k)) |>
       select(-completed_k)
     
     split <- ev2 |>
@@ -169,9 +172,10 @@ server_race <- function(input, output, session,
         nation,
         checkpoint_label,
         split_seconds = segment_seconds,
-        misses_cp = tidyr::replace_na(misses, 0L)
+        misses_cp = replace_na(misses, 0L)
       )
     
+    #If no athletes have reached the checkpoint yet
     if (nrow(cumulativeTime) == 0 || nrow(split) == 0) {
       lb_out <- tibble(
         rank = "—",
@@ -193,12 +197,12 @@ server_race <- function(input, output, session,
     misses_total <- ev2 |>
       filter(checkpoint_type == "SHOOT", checkpoint_index <= k, t_end <= t) |>
       group_by(fullName) |>
-      summarise(misses_total = sum(tidyr::replace_na(misses, 0L)), .groups = "drop")
+      summarise(misses_total = sum(replace_na(misses, 0L)), .groups = "drop")
     
     lb <- split |>
       inner_join(cumulativeTime, by = c("fullName", "nation")) |>
       left_join(misses_total, by = "fullName") |>
-      mutate(misses_total = tidyr::replace_na(misses_total, 0L)) |>
+      mutate(misses_total = replace_na(misses_total, 0L)) |>
       arrange(cum_seconds)
     
     leader_cum <- min(lb$cum_seconds, na.rm = TRUE)
@@ -229,7 +233,7 @@ server_race <- function(input, output, session,
     t <- sim_time()
     
     time_leaving_range <- 5
-    freeze_after_finish <- 10
+    freeze_after_finish <- 8
     
     active <- ev |>
       filter(checkpoint_type == "SHOOT") |>
@@ -238,8 +242,8 @@ server_race <- function(input, output, session,
       mutate(shoot_stage = row_number()) |>
       ungroup() |>
       mutate(
-        shoot_end = t_start + purrr::map_dbl(shot_times, sum) + time_leaving_range,
-        display_end = pmin(t_end, shoot_end + freeze_after_finish)
+        shoot_end = t_start + map_dbl(shot_times, sum) + time_leaving_range,
+        display_end = shoot_end + freeze_after_finish
       ) |>
       filter(t_start <= t, t <= display_end) |>
       arrange(t_start)
@@ -293,6 +297,7 @@ server_race <- function(input, output, session,
     updateActionButton(session, "start_pause", label = "Start")
   })
   
+  #Runs an update every half a second
   observe({
     invalidateLater(500, session)
     req(field_events())
@@ -319,16 +324,16 @@ server_race <- function(input, output, session,
       arrange(fullName, checkpoint_index) |>
       group_by(fullName) |>
       summarise(
-        misses_vec = list(tidyr::replace_na(misses, 0L)),
-        total_misses = sum(tidyr::replace_na(misses, 0L)),
+        misses_vec = list(replace_na(misses, 0L)),
+        total_misses = sum(replace_na(misses, 0L)),
         .groups = "drop"
       )
     
     out <- finishers |>
       left_join(shoot_misses, by = "fullName") |>
       mutate(
-        misses_vec = purrr::map(misses_vec, ~ .x %||% integer(0)),
-        shooting = purrr::map_chr(misses_vec, ~ paste(.x, collapse = "+"))
+        misses_vec = map(misses_vec, ~ .x %||% integer(0)),
+        shooting = map_chr(misses_vec, ~ paste(.x, collapse = "+"))
       ) |>
       arrange(race_seconds)
     
@@ -336,11 +341,11 @@ server_race <- function(input, output, session,
     
     out |>
       mutate(
-        rank = dplyr::row_number(),
+        rank = row_number(),
         gap_seconds = race_seconds - leader_time,
         gap = ifelse(rank == 1, "—", paste0("+", formatMS(gap_seconds))),
         country = flag_img(nation, height = 16),
-        total_misses = tidyr::replace_na(total_misses, 0L)
+        total_misses = replace_na(total_misses, 0L)
       ) |>
       select(rank, country, nation, fullName, shooting, total_misses, gap, race_seconds)
   })
@@ -385,6 +390,7 @@ server_race <- function(input, output, session,
     )
   })
   
+  #Observer for when race is finished
   observe({
     req(field_events())
     if (results_shown()) return()
