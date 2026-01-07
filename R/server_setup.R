@@ -126,6 +126,7 @@ server_setup <- function(input, output, session,
     startlist_roster(roster2)
   })
   
+  #Add athlete to startlist
   observeEvent(input$add_athlete_btn, {
     req(input$add_athlete)
     roster <- startlist_roster()
@@ -137,12 +138,14 @@ server_setup <- function(input, output, session,
     startlist_roster(bind_rows(roster, new_row))
   })
   
+  #Clear startlist when gender changes
   observeEvent(input$gender, {
     startlist_roster(tibble(fullName = character(), nation = character(), gender = character(), order = integer()))
   })
   
+  #Observe for hitting the GO Button
   observeEvent(input$go, {
-    start_int <- if (input$race_type == "MS") 0 else input$start_interval
+    start_int <- if (input$race_type %in% c("MS", "M6")) 0 else 30 #base start interval of 30 seconds
     roster <- startlist_roster()
     req(nrow(roster) > 0)
     

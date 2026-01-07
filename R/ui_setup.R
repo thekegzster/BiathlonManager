@@ -17,7 +17,6 @@ setup_tab_ui <- function() {
         ),
         actionButton("regen_startlist", "Regenerate Startlist"),
         actionButton("clear_startlist", "Clear Startlist"),
-        numericInput("start_interval", "Start interval (seconds)", value = 30, min = 0, step = 5),
         actionButton("go", "GO", class = "btn-primary")
       ),
       mainPanel(
