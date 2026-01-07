@@ -24,11 +24,13 @@ getRaceDetails <- function(race_type, gender){
     if (gender == "W") details$ski_length <- 2
     return(details)
   }
-  if (race_type == "MS") {
+  if (race_type %in% c("MS", "M6")) {
     details <- list(ski_length = 3, ski_laps = 5, num_shoot = 4,
                     shoots = c("prone","prone","stand","stand"), penalty = 25)
     if (gender == "W") details$ski_length <- 2.5
     return(details)
   }
+  
   stop("Unknown race_type")
 }
+

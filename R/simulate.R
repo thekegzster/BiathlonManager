@@ -41,28 +41,32 @@ simulateShotHits <- function(p_hit){
   runif(5) < p_hit
 }
 
-build_base_startlist <- function(athletes_df, nation_spots_df){
+build_base_startlist <- function(athletes_df, nation_spots_df, g){
+  athletes_df <- athletes_df |> 
+    filter(gender == g)
+  
+  nation_spots_df <- nation_spots_df |> 
+    filter(gender == g)
+  
   spots <- nation_spots_df |>
     transmute(nation = as.character(nat), max_spots = as.integer(spots)) |>
     filter(!is.na(nation), nation != "", !is.na(max_spots), max_spots > 0) |>
     distinct(nation, max_spots)
   
-  purrr::map_dfr(seq_len(nrow(spots)), function(i){
+  map_dfr(seq_len(nrow(spots)), function(i){
     nat  <- spots$nation[i]
     nmax <- spots$max_spots[i]
+    print(i)
+    print(nat)
+    print(nmax)
     
     pool <- athletes_df |>
-      filter(nation == nat) |>
-      distinct(fullName, nation, gender)
+      filter(nation == nat) |> 
+      select(fullName, nation, gender)
     
-    if (nrow(pool) == 0) {
-      return(tibble(fullName = character(), nation = character(), gender = character(), order = integer()))
-    }
-    
-    pool |> slice_sample(n = min(nmax, nrow(pool)))
-  }) |>
-    distinct(fullName, nation, gender) |>
-    mutate(order = row_number())
+    num_to_take <- min(nmax, nrow(pool))
+    pool[sample.int(nrow(pool), size = num_to_take), , drop = FALSE]
+  })
 }
 
 simulateAthleteEvents <- function(df, name, race_type, start_offset_sec = 0){
@@ -125,7 +129,7 @@ simulateAthleteEvents <- function(df, name, race_type, start_offset_sec = 0){
     }
   }
   
-  dplyr::bind_rows(checkpoints) |>
+  bind_rows(checkpoints) |>
     mutate(
       fullName = athlete_row$fullName,
       nation = athlete_row$nation,

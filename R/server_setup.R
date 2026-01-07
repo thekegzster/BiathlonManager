@@ -20,8 +20,9 @@ server_setup <- function(input, output, session,
   assign("running", running, envir = parent.frame())
   assign("results_shown", results_shown, envir = parent.frame())
   
-  observeEvent(input$close_results, removeModal())
+  observeEvent(input$close_results, removeModal()) #Close final results table
   
+  #Observer for favorite nation dropdown
   observe({
     nations <- combined_df |>
       distinct(nation) |>
@@ -98,20 +99,23 @@ server_setup <- function(input, output, session,
     )
   })
   
-  
+  #Regenerate Startlist
   observeEvent(input$regen_startlist, {
     req(field_df())
     req(nation_scores)
+    req(input$gender)
     
-    base <- build_base_startlist(field_df(), nation_scores)
+    base <- build_base_startlist(field_df(), nation_scores, input$gender)
     base <- base |> slice_sample(n = nrow(base)) |> mutate(order = row_number())
     startlist_roster(base)
   })
   
+  #Clear Startlist
   observeEvent(input$clear_startlist, {
     startlist_roster(tibble(fullName = character(), nation = character(), gender = character(), order = integer()))
   })
   
+  #Remove selected from Startlist
   observeEvent(input$remove_selected, {
     sel <- input$startlist_editor_rows_selected
     roster <- startlist_roster()
