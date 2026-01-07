@@ -266,23 +266,72 @@ server_race <- function(input, output, session,
     lb <- split |>
       inner_join(cumulativeTime, by = c("fullName", "nation")) |>
       left_join(misses_total, by = "fullName") |>
-      mutate(misses_total = replace_na(misses_total, 0L)) |>
-      arrange(cum_seconds)
-    
+      mutate(misses_total = replace_na(misses_total, 0L))
+
     is_pursuit <- identical(race_phase(), "PURSUIT")
     
     lb <- lb |>
       mutate(
         time_for_rank = if (is_pursuit) start_offset + cum_seconds else cum_seconds
       ) |>
-      arrange(time_for_rank)
+      arrange(time_for_rank) |>
+      mutate(rank_now = row_number())
+    
+    # compute previous checkpoint ranks (k-1), except for Lap 1 (k == 1)
+    rank_arrow <- rep("", nrow(lb))
+    
+    if (k > 1) {
+      prev_k <- k - 1
+      
+      prev_cum <- ev2 |>
+        filter(checkpoint_type %in% c("LAP", "SHOOT"), checkpoint_index <= prev_k, t_end <= t) |>
+        group_by(fullName, nation, start_offset) |>
+        summarise(
+          cum_seconds = sum(segment_seconds, na.rm = TRUE),
+          completed_prev = any(checkpoint_index == prev_k),
+          .groups = "drop"
+        ) |>
+        filter(completed_prev) |>
+        select(-completed_prev) |>
+        mutate(
+          time_for_rank_prev = if (is_pursuit) start_offset + cum_seconds else cum_seconds
+        ) |>
+        arrange(time_for_rank_prev) |>
+        mutate(rank_prev = row_number()) |>
+        select(fullName, nation, rank_prev)
+      
+      lb <- lb |>
+        left_join(prev_cum, by = c("fullName", "nation"))
+      
+      delta <- lb$rank_prev - lb$rank_now
+      magnitude <- abs(delta)
+      
+      rank_arrow <- ifelse(
+        is.na(delta) | delta == 0,
+        "<span style='color:#777;'>\u2192 0</span>", #Gray
+        ifelse(
+          delta > 0,
+          paste0("<span style='color:#1a8f2a;'>\u25B2 ", magnitude, "</span>"), #Green
+          paste0("<span style='color:#c62828;'>\u25BC ", magnitude, "</span>")  #Red
+        )
+      )
+    }
+    
+    lb <- lb |>
+      mutate(
+        rank = paste0(
+          "<span style='display:inline-flex; align-items:center; gap:4px; min-width:70px; white-space:nowrap;'>",
+          "<span>", rank_now, "</span>",
+          rank_arrow,
+          "</span>"
+        )  # inline arrow
+      )
     
     leader_time <- min(lb$time_for_rank, na.rm = TRUE)
     sel <- input$fav_nation %||% ""
     
     lb_out <- lb |>
       mutate(
-        rank = row_number(),
         gap = ifelse(rank == 1, "—", paste0("+", formatMS(time_for_rank - leader_time))),
         split = formatHMS(split_seconds),
         cumulative = formatHMS(time_for_rank),
