@@ -85,3 +85,20 @@ table.dataTable tbody td {
 .dataTables_wrapper .dataTables_length {
   display: none; /* your DTs are dom='t', but this keeps layout clean if anything leaks */
 }
+
+/* My Team small badges */
+.pill {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-weight: 600;
+  font-size: 12px;
+  line-height: 16px;
+  border: 1px solid rgba(0,0,0,0.12);
+  background: rgba(0,0,0,0.04);
+}
+
+.pill-bib {
+  min-width: 44px;
+  text-align: center;
+}

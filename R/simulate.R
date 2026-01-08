@@ -56,9 +56,6 @@ build_base_startlist <- function(athletes_df, nation_spots_df, g){
   map_dfr(seq_len(nrow(spots)), function(i){
     nat  <- spots$nation[i]
     nmax <- spots$max_spots[i]
-    print(i)
-    print(nat)
-    print(nmax)
     
     pool <- athletes_df |>
       filter(nation == nat) |> 

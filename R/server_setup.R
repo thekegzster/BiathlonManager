@@ -37,6 +37,60 @@ server_setup <- function(input, output, session,
     updateSelectizeInput(session, "fav_nation", choices = choices, selected = "")
   })
   
+  #My Team UI
+  output$my_team <- renderDT({
+    sel <- input$fav_nation %||% ""
+    roster <- startlist_roster()
+    
+    # Empty states
+    if (sel == "") {
+      return(DT::datatable(
+        setNames(tibble("Select a nation"), ""),
+        rownames = FALSE,
+        options = list(dom = "t", paging = FALSE, ordering = FALSE)
+      ))
+    }
+    
+    if (is.null(roster) || nrow(roster) == 0) {
+      return(DT::datatable(
+        setNames(tibble("Startlist is empty"), ""),
+        rownames = FALSE,
+        options = list(dom = "t", paging = FALSE, ordering = FALSE)
+      ))
+    }
+    
+    team <- roster |>
+      arrange(order) |>
+      filter(nation == sel)
+    
+    if (nrow(team) == 0) {
+      return(DT::datatable(
+        setNames(tibble("No athletes from your selected nation are in the startlist"), ""),
+        rownames = FALSE,
+        options = list(dom = "t", paging = FALSE, ordering = FALSE)
+      ))
+    }
+    
+    out <- team |>
+      transmute(
+        Country = flag_img(nation, height = 16),
+        Bib = paste0("<span class='pill pill-bib'>#", order, "</span>"),
+        Name = fullName
+      )
+    
+    DT::datatable(
+      out,
+      rownames = FALSE,
+      escape = FALSE,
+      options = list(
+        dom = "t",
+        paging = FALSE,
+        ordering = FALSE,
+        autoWidth = TRUE
+      )
+    )
+  })
+  
   output$startlist_editor <- DT::renderDT({
     roster <- startlist_roster()
     sel <- input$fav_nation %||% ""
@@ -46,6 +100,7 @@ server_setup <- function(input, output, session,
         DT::datatable(
           tibble(
             Country = character(),
+            Bib = character(),
             Name = character(),
             highlight = logical()
           ),
@@ -55,10 +110,10 @@ server_setup <- function(input, output, session,
             dom = "t",
             paging = FALSE,
             ordering = FALSE,
-            columnDefs = list(list(targets = 2, visible = FALSE)),
+            columnDefs = list(list(targets = 3, visible = FALSE)),
             rowCallback = JS(
               "function(row, data) {",
-              "  if (data[2] === true) {",
+              "  if (data[3] === true) {",
               "    $(row).addClass('highlight-row');",
               "  }",
               "}"
@@ -73,10 +128,11 @@ server_setup <- function(input, output, session,
       mutate(
         nation_code = nation,
         Country = flag_img(nation, height = 14),
+        Bib = paste0("<span class='pill pill-bib'>#", order, "</span>"),
         Name = fullName,
         highlight = (sel != "" & nation_code == sel)
       ) |>
-      select(Country, Name, highlight)
+      select(Country, Bib, Name, highlight)
     
     DT::datatable(
       out,
@@ -88,11 +144,11 @@ server_setup <- function(input, output, session,
         paging = FALSE,
         ordering = FALSE,
         columnDefs = list(
-          list(targets = 2, visible = FALSE)  # hide highlight column
+          list(targets = 3, visible = FALSE)  # hide highlight column
         ),
         rowCallback = JS(
           "function(row, data) {",
-          "  if (data[2] === true) {",
+          "  if (data[3] === true) {",
           "    $(row).addClass('highlight-row');",
           "  }",
           "}"
@@ -147,7 +203,18 @@ server_setup <- function(input, output, session,
     if (df1$fullName %in% roster$fullName) return()
     
     new_row <- tibble(fullName = df1$fullName, nation = df1$nation, gender = df1$gender, order = nrow(roster) + 1L)
-    startlist_roster(bind_rows(roster, new_row))
+    roster <- bind_rows(roster, new_row)
+    
+    # Relay ordering
+    if (input$race_type == "RL") {
+      roster <- roster |>
+        group_by(nation) |>
+        arrange(nation, order, .by_group = TRUE) |>
+        ungroup() |>
+        mutate(order = row_number())
+    }
+    
+    startlist_roster(roster)
   })
   
   #Clear startlist when gender changes

@@ -12,15 +12,17 @@ setup_tab_ui <- function() {
                       "Sprint" = "SP",
                       "Sprint & Pursuit" = "SPPU",
                       "Mass Start" = "MS",
-                      "Mass Start 60" = "M6"
+                      "Mass Start 60" = "M6",
+                      "Relay" = "RL"
                     ),
                     selected = "IN"
         ),
         actionButton("regen_startlist", "Regenerate Startlist"),
         actionButton("clear_startlist", "Clear Startlist"),
-        actionButton("go", "GO", class = "btn-primary")
-      ),
-      mainPanel(
+        actionButton("go", "GO", class = "btn-primary"),
+        
+        tags$hr(),
+        
         h4("Choose Your Nation"),
         selectizeInput(
           "fav_nation",
@@ -48,6 +50,14 @@ setup_tab_ui <- function() {
             }")
           )
         ),
+        
+        tags$div(
+          style = "margin-top:10px;",
+          h4("My Team"),
+          DTOutput("my_team")
+        )
+      ),
+      mainPanel(
         h4("Startlist Builder"),
         div(
           style="display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:8px;",
