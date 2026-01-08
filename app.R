@@ -4,9 +4,6 @@ source("R/globals.R")
 
 server <- function(input, output, session) {
   
-  # ---- App mode / UI switching ----
-  server_shell(input, output, session)
-  
   # ---- Shared reactive state ----
   field_events     <- reactiveVal(NULL)
   startlist_roster <- reactiveVal(tibble())
@@ -17,6 +14,24 @@ server <- function(input, output, session) {
   #For Sprint & Pursuit
   race_phase       <- reactiveVal("SINGLE")
   sprint_results   <- reactiveVal(NULL)
+  
+  # ---- Reset function for New Game race state ----
+  reset_new_game <- function() {
+    field_events(NULL)
+    startlist_roster(tibble())
+    sim_time(0)
+    running(FALSE)
+    results_shown(FALSE)
+    
+    race_phase("SINGLE")
+    sprint_results(NULL)
+    
+    # optional: put New Game back onto Setup tab
+    updateTabsetPanel(session, "new_game_tabs", selected = "Setup")
+  }
+  
+  # ---- App mode / UI switching ----
+  server_shell(input, output, session, reset_new_game = reset_new_game)
   
   # ---- Setup tab logic ----
   server_setup(
