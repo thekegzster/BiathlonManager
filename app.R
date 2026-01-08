@@ -4,6 +4,9 @@ source("R/globals.R")
 
 server <- function(input, output, session) {
   
+  # ---- App mode / UI switching ----
+  server_shell(input, output, session)
+  
   # ---- Shared reactive state ----
   field_events     <- reactiveVal(NULL)
   startlist_roster <- reactiveVal(tibble())

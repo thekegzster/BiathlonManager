@@ -102,3 +102,47 @@ table.dataTable tbody td {
   min-width: 44px;
   text-align: center;
 }
+
+/* ----------------------------
+   Home Screen
+---------------------------- */
+
+.home-screen{
+  height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.home-card{
+  text-align: center;
+  padding: 28px;
+  border-radius: 16px;
+  background: white;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.08);
+  max-width: 720px;
+  width: 100%;
+}
+
+.home-card h1{
+  margin: 0 0 18px 0;
+  font-size: 48px;
+}
+
+.home-actions{
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.mode-shell{
+  padding: 10px 14px;
+}
+
+.mode-topbar{
+  display: flex;
+  justify-content: flex-start;
+  margin-bottom: 10px;
+}

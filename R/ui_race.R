@@ -27,17 +27,3 @@ race_tab_ui <- function() {
     )
   )
 }
-
-build_ui <- function() {
-  fluidPage(
-    titlePanel("Biathlon Manager"),
-    tags$head(
-      includeCSS("www/css/app.css")
-    ),
-    tabsetPanel(
-      id = "tabs",
-      setup_tab_ui(),
-      race_tab_ui()
-    )
-  )
-}

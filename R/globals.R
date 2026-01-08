@@ -17,10 +17,15 @@ source("R/state.R")
 # UI sections
 source("R/ui_setup.R")
 source("R/ui_race.R")
+source("R/ui_home.R")
+source("R/ui_new_game.R")
+source("R/ui_career.R")
+source("R/ui_shell.R")
 
 # Server sections
 source("R/server_setup.R")
 source("R/server_race.R")
+source("R/server_shell.R")
 
 # Build ui & server
 ui <- build_ui()

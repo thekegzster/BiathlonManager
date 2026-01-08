@@ -219,25 +219,24 @@ server_setup <- function(input, output, session,
   
   #Clear startlist when gender changes
   observeEvent(input$gender, {
-    startlist_roster(tibble(fullName = character(), nation = character(), gender = character(), order = integer()))
-  })
-  
-  #Change cap when race type changes
-  observeEvent(input$race_type, {
-    roster <- startlist_roster()
-
-    field_cap <- switch(input$race_type, "MS" = 30, "M6" = 60, Inf)
+    nations <- combined_df |>
+      distinct(nation) |>
+      filter(!is.na(nation), nation != "") |>
+      arrange(nation) |>
+      pull(nation)
     
-    if (is.finite(field_cap) && nrow(roster) > field_cap) {
-      roster <- roster |>
-        arrange(order)
-      
-      roster <- roster[seq_len(field_cap), , drop = FALSE] |>
-        mutate(order = row_number())
-      
-      startlist_roster(roster)
-    }
-  })
+    choices <- c("— None —" = "", stats::setNames(nations, nations))
+    
+    # Preserve current selection if user already picked something
+    current <- isolate(input$fav_nation %||% "")
+    
+    updateSelectizeInput(
+      session,
+      "fav_nation",
+      choices  = choices,
+      selected = if (current %in% c("", nations)) current else ""
+    )
+  }, ignoreInit = FALSE)
   
   #Observe for hitting the GO Button
   observeEvent(input$go, {
@@ -272,7 +271,7 @@ server_setup <- function(input, output, session,
     removeModal()
     
     updateActionButton(session, "start_pause", label = "Start")
-    updateTabsetPanel(session, "tabs", selected = "Race")
+    updateTabsetPanel(session, "new_game_tabs", selected = "Race")
   })
   
   output$add_athlete_ui <- renderUI({
