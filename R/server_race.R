@@ -460,8 +460,10 @@ server_race <- function(input, output, session,
     leader_time <- sr$race_seconds[1]
     offsets <- pmax(0, sr$race_seconds - leader_time)
     
+    race_df <- apply_venue_to_field(field_df(), input$venue_id)
+    
     ev_pu <- simulateFieldEventsWithOffsets(
-      field_df(),
+      race_df,
       race_type = "PU",
       names = sr$fullName,
       start_offsets_sec = offsets
@@ -474,7 +476,7 @@ server_race <- function(input, output, session,
     results_shown(FALSE)
     race_phase("PURSUIT")
     
-    # update startlist_roster to match pursuit starters (so editor/logic is consistent)
+    # update startlist_roster to match pursuit starters
     roster_pu <- field_df() |>
       filter(fullName %in% sr$fullName) |>
       right_join(sr |> select(fullName), by = "fullName") |>

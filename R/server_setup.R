@@ -23,6 +23,27 @@ server_setup <- function(input, output, session,
   assign("running", running, envir = parent.frame())
   assign("results_shown", results_shown, envir = parent.frame())
   
+  #Observer for venue
+  observe({
+    req(exists("venue_details", inherits = TRUE))
+    req(nrow(venue_details) > 0)
+    
+    venue_choices <- stats::setNames(
+      venue_details$venue_id,
+      paste0(venue_details$name, " (", venue_details$country, ")")
+    )
+    
+    # If user hasn't picked yet, default to OST (or first venue)
+    default_vid <- if ("OST" %in% venue_details$venue_id) "OST" else venue_details$venue_id[1]
+    
+    updateSelectInput(
+      session,
+      "venue_id",
+      choices = venue_choices,
+      selected = isolate(input$venue_id %||% default_vid)
+    )
+  })
+  
   #Close final results table
   observeEvent(input$close_results, {
     removeModal()
@@ -263,6 +284,9 @@ server_setup <- function(input, output, session,
     roster <- startlist_roster()
     req(nrow(roster) > 0)
     
+    venue_id <- input$venue_id %||% ""
+    race_df <- apply_venue_to_field(field_df(), venue_id)
+    
     race_to_run <- if (input$race_type == "SPPU") "SP" else input$race_type
     race_phase(if (input$race_type == "SPPU") "SPRINT" else "SINGLE")
     sprint_results(NULL)
@@ -278,7 +302,7 @@ server_setup <- function(input, output, session,
     }
     
     ev <- simulateFieldEvents(
-      field_df(),
+      race_df,
       race_to_run,
       start_interval_sec = start_int,
       names = roster |> arrange(order) |> pull(fullName)

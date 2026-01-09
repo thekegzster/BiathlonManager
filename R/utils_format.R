@@ -1,6 +1,8 @@
 # R/utils_format.R
 `%||%` <- function(a, b) if (!is.null(a)) a else b
 
+.clamp01 <- function(x) pmin(1, pmax(0, x))
+
 formatHMS <- function(seconds){
   ifelse(
     is.na(seconds),

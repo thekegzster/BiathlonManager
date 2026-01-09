@@ -17,6 +17,15 @@ setup_tab_ui <- function() {
                     ),
                     selected = "IN"
         ),
+        selectInput(
+          "venue_id",
+          "Venue",
+          choices = setNames(venue_details$venue_id,
+                             paste0(venue_details$name, " (", venue_details$country, ")")),
+          selected = "OST"
+        ),
+        uiOutput("venue_notes"),
+        
         actionButton("regen_startlist", "Regenerate Startlist"),
         actionButton("clear_startlist", "Clear Startlist"),
         actionButton("go", "GO", class = "btn-primary"),

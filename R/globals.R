@@ -11,6 +11,7 @@ nation_scores <- read_csv("data/nation_scores_2526.csv")
 source("R/utils_format.R")
 source("R/utils_flags_range.R")
 source("R/race_details.R")
+source("R/venue_details.R")
 source("R/simulate.R")
 source("R/state.R")
 
