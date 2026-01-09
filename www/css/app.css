@@ -152,3 +152,9 @@ table.dataTable tbody td {
 .dataTables_wrapper table th {
   user-select: none;
 }
+
+.home-logo {
+  max-width: 1800px;
+  width: 100%;
+  margin-bottom: 16px;
+}
