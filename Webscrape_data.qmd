@@ -58,7 +58,7 @@ is_valid_url <- function(url, wait_sec = 3) {
 }
 
 
-build_valid_urls <- function(venues = 1:3, genders = c("W", "M"), 
+build_valid_urls <- function(venues = 1:4, genders = c("W", "M"), 
                              races = c("IN","SP","PU","MS","SI", "M6"), years = 2026, check = TRUE) {
 
   combos <- expand_grid(
