@@ -10,6 +10,7 @@ server <- function(input, output, session) {
   sim_time         <- reactiveVal(0)
   running          <- reactiveVal(FALSE)
   results_shown    <- reactiveVal(FALSE)
+  current_athlete <- reactiveVal("")
   
   #For Sprint & Pursuit
   race_phase       <- reactiveVal("SINGLE")
@@ -42,7 +43,8 @@ server <- function(input, output, session) {
     running          = running,
     results_shown    = results_shown,
     race_phase       = race_phase,
-    sprint_results   = sprint_results
+    sprint_results   = sprint_results,
+    current_biathlete = current_athlete
   )
   
   # ---- Race tab logic ----
@@ -55,7 +57,15 @@ server <- function(input, output, session) {
     running          = running,
     results_shown    = results_shown,
     race_phase       = race_phase,
-    sprint_results   = sprint_results
+    sprint_results   = sprint_results,
+    current_biathlete = current_athlete
+  )
+  
+  # --- Biathlete Page ---
+  server_biathlete_page(
+    input, output, session,
+    combined_df = combined_df,
+    current_biathlete = current_athlete
   )
 }
 

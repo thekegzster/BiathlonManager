@@ -9,7 +9,8 @@ new_game_ui <- function() {
     tabsetPanel(
       id = "new_game_tabs",
       setup_tab_ui(),
-      race_tab_ui()
+      race_tab_ui(),
+      biathlete_tab_ui()
     )
   )
 }

@@ -6,7 +6,8 @@ server_setup <- function(input, output, session,
                          running,
                          results_shown,
                          race_phase,
-                         sprint_results) {
+                         sprint_results,
+                         current_biathlete) {
   
   field_df <- reactive({
     req(input$gender)
@@ -22,7 +23,26 @@ server_setup <- function(input, output, session,
   assign("running", running, envir = parent.frame())
   assign("results_shown", results_shown, envir = parent.frame())
   
-  observeEvent(input$close_results, removeModal()) #Close final results table
+  #Close final results table
+  observeEvent(input$close_results, {
+    removeModal()
+  })
+  
+  #For double clicking to go to biathlete page
+  go_biathlete <- function(name) {
+    if (is.null(name) || !nzchar(name)) return()
+    current_biathlete(name)
+    
+    # update the search box (if it exists in UI)
+    updateSelectizeInput(session, "bio_search", selected = name)
+    
+    # navigate
+    updateTabsetPanel(session, "new_game_tabs", selected = "Biathlete")
+  }
+  
+  observeEvent(input$startlist_dbl,         go_biathlete(input$startlist_dbl))
+  observeEvent(input$leaderboard_dbl,       go_biathlete(input$leaderboard_dbl))
+  observeEvent(input$startlist_editor_dbl,  go_biathlete(input$startlist_editor_dbl))
   
   #Observer for favorite nation dropdown
   observe({

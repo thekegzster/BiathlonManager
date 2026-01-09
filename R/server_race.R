@@ -7,11 +7,28 @@ server_race <- function(input, output, session,
                         running,
                         results_shown,
                         race_phase,
-                        sprint_results) {
+                        sprint_results,
+                        current_biathlete) {
   
   # Proxies MUST be created inside the server function
   startlist_proxy   <- DT::dataTableProxy("startlist")
   leaderboard_proxy <- DT::dataTableProxy("leaderboard")
+  
+  #For double clicking to go to biathlete page
+  go_biathlete <- function(name) {
+    if (is.null(name) || !nzchar(name)) return()
+    current_biathlete(name)
+    
+    # update the search box (if it exists in UI)
+    updateSelectizeInput(session, "bio_search", selected = name)
+    
+    # navigate
+    updateTabsetPanel(session, "new_game_tabs", selected = "Biathlete")
+  }
+  
+  observeEvent(input$startlist_dbl,         go_biathlete(input$startlist_dbl))
+  observeEvent(input$leaderboard_dbl,       go_biathlete(input$leaderboard_dbl))
+  observeEvent(input$startlist_editor_dbl,  go_biathlete(input$startlist_editor_dbl))
   
   #Footer for next race
   results_footer <- function(show_next) {

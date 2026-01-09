@@ -15,16 +15,18 @@ source("R/simulate.R")
 source("R/state.R")
 
 # UI sections
-source("R/ui_setup.R")
-source("R/ui_race.R")
-source("R/ui_home.R")
-source("R/ui_new_game.R")
-source("R/ui_career.R")
-source("R/ui_shell.R")
+source("R/ui/ui_setup.R")
+source("R/ui/ui_race.R")
+source("R/ui/ui_home.R")
+source("R/ui/ui_new_game.R")
+source("R/ui/ui_career.R")
+source("R/ui/ui_shell.R")
+source("R/ui/ui_biathlete_page.R")
 
 # Server sections
 source("R/server_setup.R")
 source("R/server_race.R")
+source("R/server_biathlete_page.R")
 source("R/server_shell.R")
 
 # Build ui & server

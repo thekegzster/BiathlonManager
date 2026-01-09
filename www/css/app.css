@@ -146,3 +146,9 @@ table.dataTable tbody td {
   justify-content: flex-start;
   margin-bottom: 10px;
 }
+
+/* prevent text selection in DT tables */
+.dataTables_wrapper table td, 
+.dataTables_wrapper table th {
+  user-select: none;
+}
