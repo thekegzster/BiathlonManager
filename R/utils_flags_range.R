@@ -32,7 +32,7 @@ make_range_row <- function(name, nation, shot_states, shoot_stage, highlight = F
         style = "display:flex; align-items:center; gap:6px;",
         tags$img(
           src = flag_path, height = "16px", title = nation,
-          style = "border:1px solid #ccc;"
+          style = "border:1px solid #ccc; border-radius:3px;"
         )
       )
     ),

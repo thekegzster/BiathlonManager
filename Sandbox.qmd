@@ -183,7 +183,154 @@ simulateRace(combined_df, "Maxime Germain", "IN")
 
 ```
 
+
+Create Biathlete Page
 ```{r}
+mens_df <- combined_df |> 
+  filter(gender == "M")
+
+k  <- 0.5  # breakpoint percentile: bottom 70% vs top 30%
+a  <- .7   # >1 compresses the lower part (more athletes in 50s/60s)
+b  <- 1.8  # <1 stretches the upper part (more separation among elites)
+
+df <- mens_df |>
+  mutate(
+    p = percent_rank(skiSpeedKPH),
+
+    p_adj = if_else(
+      p <= k,
+      k * (p / k) ^ a,
+      k + (1 - k) * ((p - k) / (1 - k)) ^ b
+    ),
+
+    ski_rating = round(40 + p_adj * (99 - 40))
+  )
+
+#Shoot accuracy
+df <- df |> 
+  mutate(overall_shoot = (prone + stand) / 2) |> 
+  mutate(
+    p = percent_rank(overall_shoot),
+
+    p_adj = if_else(
+      p <= k,
+      k * (p / k) ^ a,
+      k + (1 - k) * ((p - k) / (1 - k)) ^ b
+    ),
+
+    shoot_accuracy_rating = round(40 + p_adj * (99 - 40))
+  )
+
+#Shoot speed
+df <- df |> 
+  mutate(
+    overall_shoot_speed = prone_shot1_avgSpeed + prone_shot2_avgSpeed + prone_shot3_avgSpeed +
+      prone_shot4_avgSpeed + prone_shot5_avgSpeed + stand_shot1_avgSpeed + stand_shot2_avgSpeed +
+      stand_shot3_avgSpeed + stand_shot4_avgSpeed + stand_shot5_avgSpeed
+  ) |> 
+  mutate(
+    p = percent_rank(-overall_shoot_speed),
+
+    p_adj = if_else(
+      p <= k,
+      k * (p / k) ^ a,
+      k + (1 - k) * ((p - k) / (1 - k)) ^ b
+    ),
+
+    shoot_speed_rating = round(40 + p_adj * (99 - 40))
+  )
+
+#Overall
+df <- df |> 
+  mutate(combined_rank = 2 * ski_rating + 1.1 * shoot_accuracy_rating + .3 * shoot_speed_rating) |> 
+  mutate(
+    p = percent_rank(combined_rank),
+
+    p_adj = if_else(
+      p <= k,
+      k * (p / k) ^ a,
+      k + (1 - k) * ((p - k) / (1 - k)) ^ b
+    ),
+
+    overall_rating = round(40 + p_adj * (99 - 40))
+  ) |> 
+  select(-p, -p_adj, -combined_rank, -overall_shoot_speed, -overall_shoot)
+
+## Womens ##
+
+womens_df <- combined_df |> 
+  filter(gender == "W")
+
+k  <- 0.5  # breakpoint percentile: bottom 70% vs top 30%
+a  <- .7   # >1 compresses the lower part (more athletes in 50s/60s)
+b  <- 1.8  # <1 stretches the upper part (more separation among elites)
+
+df2 <- womens_df |>
+  mutate(
+    p = percent_rank(skiSpeedKPH),
+
+    p_adj = if_else(
+      p <= k,
+      k * (p / k) ^ a,
+      k + (1 - k) * ((p - k) / (1 - k)) ^ b
+    ),
+
+    ski_rating = round(40 + p_adj * (99 - 40))
+  )
+
+#Shoot accuracy
+df2 <- df2 |> 
+  mutate(overall_shoot = (prone + stand) / 2) |> 
+  mutate(
+    p = percent_rank(overall_shoot),
+
+    p_adj = if_else(
+      p <= k,
+      k * (p / k) ^ a,
+      k + (1 - k) * ((p - k) / (1 - k)) ^ b
+    ),
+
+    shoot_accuracy_rating = round(40 + p_adj * (99 - 40))
+  )
+
+#Shoot speed
+df2 <- df2 |> 
+  mutate(
+    overall_shoot_speed = prone_shot1_avgSpeed + prone_shot2_avgSpeed + prone_shot3_avgSpeed +
+      prone_shot4_avgSpeed + prone_shot5_avgSpeed + stand_shot1_avgSpeed + stand_shot2_avgSpeed +
+      stand_shot3_avgSpeed + stand_shot4_avgSpeed + stand_shot5_avgSpeed
+  ) |> 
+  mutate(
+    p = percent_rank(-overall_shoot_speed),
+
+    p_adj = if_else(
+      p <= k,
+      k * (p / k) ^ a,
+      k + (1 - k) * ((p - k) / (1 - k)) ^ b
+    ),
+
+    shoot_speed_rating = round(40 + p_adj * (99 - 40))
+  )
+
+#Overall
+df2 <- df2 |> 
+  mutate(combined_rank = 2 * ski_rating + 1.1 * shoot_accuracy_rating + .3 * shoot_speed_rating) |> 
+  mutate(
+    p = percent_rank(combined_rank),
+
+    p_adj = if_else(
+      p <= k,
+      k * (p / k) ^ a,
+      k + (1 - k) * ((p - k) / (1 - k)) ^ b
+    ),
+
+    overall_rating = round(40 + p_adj * (99 - 40))
+  ) |> 
+  select(-p, -p_adj, -combined_rank, -overall_shoot_speed, -overall_shoot) |> 
+  select(fullName, ski_rating, shoot_accuracy_rating, shoot_speed_rating, overall_rating)
+
+
+
 
 ```
 

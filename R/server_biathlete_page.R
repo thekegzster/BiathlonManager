@@ -3,8 +3,6 @@
 server_biathlete_page <- function(input, output, session,
                                   combined_df,
                                   current_biathlete) {
-  stopifnot(is.function(current_biathlete))  # reactiveVal is a function
-  
   # ----------------------------
   # Helpers
   # ----------------------------
@@ -13,8 +11,7 @@ server_biathlete_page <- function(input, output, session,
     as.character(x)[1]
   }
   
-  # Build the "search universe"
-  # If input$gender exists (Setup tab does), filter to that gender.
+  # Build the search pool
   search_pool <- reactive({
     df <- combined_df
     if (!is.null(input$gender) && nzchar(input$gender)) {
@@ -36,7 +33,7 @@ server_biathlete_page <- function(input, output, session,
       arrange(fullName) |>
       pull(fullName)
     
-    # Named vector keeps selectize happy and stable
+    # Named vector keeps selectize stable
     choices <- stats::setNames(nm, nm)
     
     updateSelectizeInput(
@@ -84,9 +81,7 @@ server_biathlete_page <- function(input, output, session,
     
     # Optional stats if present
     stat_line <- function(label, col) {
-      if (!col %in% names(df1)) return(NULL)
       val <- df1[[col]][[1]]
-      if (is.null(val) || is.na(val) || val == "") return(NULL)
       tags$div(tags$b(paste0(label, ": ")), as.character(val))
     }
     

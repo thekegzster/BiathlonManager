@@ -27,7 +27,6 @@ server <- function(input, output, session) {
     race_phase("SINGLE")
     sprint_results(NULL)
     
-    # optional: put New Game back onto Setup tab
     updateTabsetPanel(session, "new_game_tabs", selected = "Setup")
   }
   
