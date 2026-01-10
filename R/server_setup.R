@@ -260,6 +260,8 @@ server_setup <- function(input, output, session,
   
   #Clear startlist when gender changes
   observeEvent(input$gender, {
+    req(input$gender)
+    
     nations <- combined_df |>
       distinct(nation) |>
       filter(!is.na(nation), nation != "") |>
@@ -277,6 +279,23 @@ server_setup <- function(input, output, session,
       choices  = choices,
       selected = if (current %in% c("", nations)) current else ""
     )
+    
+    field_events(NULL)
+    startlist_roster(
+      tibble(
+        fullName = character(),
+        nation   = character(),
+        gender   = character(),
+        order    = integer()
+      )
+    )
+    sim_time(0)
+    running(FALSE)
+    results_shown(FALSE)
+    race_phase("SINGLE")
+    sprint_results(NULL)
+    updateActionButton(session, "start_pause", label = "Start")
+    
   }, ignoreInit = FALSE)
   
   #Observe for hitting the GO Button
@@ -293,7 +312,7 @@ server_setup <- function(input, output, session,
     
     start_int <- if (input$race_type %in% c("MS", "M6")) 0 else 30 #base start interval of 30 seconds
     
-    field_cap <- switch(race_to_run, "MS" = 30, "MS60" = 60, Inf)
+    field_cap <- switch(race_to_run, "MS" = 30, "M6" = 60, Inf)
     if (is.finite(field_cap) && nrow(roster) > field_cap) {
       roster <- roster |>
         arrange(order) |>

@@ -4,7 +4,7 @@ race_tab_ui <- function() {
     "Race",
     fluidRow(
       column(3,
-             h4("Startlist"),
+             uiOutput("startlist_title"),
              div(style = "max-height: 85vh; overflow-y: auto;", DTOutput("startlist"))
       ),
       column(6,

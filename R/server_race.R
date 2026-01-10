@@ -599,4 +599,79 @@ server_race <- function(input, output, session,
       show_results_modal(show_next = show_next)
     }
   })
-}
+  
+  output$startlist_title <- renderUI({
+    rt <- input$race_type
+    phase <- race_phase()
+    
+    race_label <- if (identical(rt, "IN")) {
+      "Individual"
+    } else if (identical(rt, "SI")) {
+      "Short Individual"
+    } else if (identical(rt, "SP")) {
+      "Sprint"
+    } else if (identical(rt, "MS")) {
+      "Mass Start"
+    } else if (identical(rt, "M6")) {
+      "Mass Start 60"
+    } else if (identical(rt, "RL")) {
+      "Relay"
+    } else if (identical(rt, "SPPU")) {
+      if (identical(phase, "PURSUIT")) "Pursuit" else "Sprint"
+    } else {
+      if (is.null(rt)) "" else as.character(rt)
+    }
+    
+    distance_km <- NA_real_
+
+    if (identical(input$race_type, "SPPU")) {
+      if (identical(race_phase(), "PURSUIT")) {
+        distance_race_type <- "PU"
+      } else {
+        distance_race_type <- "SP"
+      }
+    } else {
+      distance_race_type <- input$race_type
+    }
+    
+    details <- getRaceDetails(distance_race_type, input$gender)
+    distance_km <- details$ski_length * details$ski_laps
+    distance_km <- round(distance_km, 1)
+    
+    # Venue lookup
+    venue_name <- input$venue_id %||% ""
+    venue_country <- ""
+    
+    if (exists("venue_details", inherits = TRUE) &&
+        is.data.frame(venue_details) &&
+        nrow(venue_details) > 0 &&
+        !is.null(input$venue_id) && nzchar(input$venue_id)) {
+      
+      v <- venue_details |> filter(venue_id == input$venue_id) |> slice(1)
+      
+      if (nrow(v) == 1) {
+        venue_name <- v$name[[1]] %||% venue_name
+        venue_country <- v$country[[1]] %||% ""
+      }
+    }
+    
+    # Flag image for the venue's country
+    flag <- if (nzchar(venue_country)) HTML(flag_img(venue_country, height = 14)) else NULL
+    
+    # Render: Startlist - [flag] Venue Name - Race Type
+    h4(
+      tags$span(
+        style = "display:flex; align-items:center; gap:8px; flex-wrap:wrap;",
+        tags$span("Startlist -"),
+        flag,
+        tags$span(venue_name),
+        tags$span("-"),
+        tags$span(paste0(race_label, if (!is.na(distance_km)) paste0(" ", distance_km, "km") else "")
+        )
+      )
+    )
+  })
+
+}  
+
+
