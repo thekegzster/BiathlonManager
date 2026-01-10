@@ -329,7 +329,7 @@ df2 <- df2 |>
   select(-p, -p_adj, -combined_rank, -overall_shoot_speed, -overall_shoot) |> 
   select(fullName, ski_rating, shoot_accuracy_rating, shoot_speed_rating, overall_rating)
 
-
+combined_df <- bind_rows(df, df2)
 
 
 ```
