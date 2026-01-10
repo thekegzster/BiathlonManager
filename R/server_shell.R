@@ -3,6 +3,7 @@ server_shell <- function(input, output, session, reset_new_game = NULL, reset_ca
   mode <- reactiveVal("home")  # "home" | "new_game" | "career"
   active_save_name <- reactiveVal(NULL)
   career_state <- reactiveVal(NULL)
+  career_selected_nation <- reactiveVal(NULL)
   
   career_loaded <- reactive({
     !is.null(career_state())
@@ -13,6 +14,7 @@ server_shell <- function(input, output, session, reset_new_game = NULL, reset_ca
       mode(),
       home     = home_screen_ui(),
       new_game = new_game_ui(),
+      career_setup = career_team_select_ui(),
       career   = career_ui()
     )
   })
@@ -92,8 +94,9 @@ server_shell <- function(input, output, session, reset_new_game = NULL, reset_ca
     active_save_name(save_name)
     career_state(st)
     
+    career_selected_nation(NULL)
     removeModal()
-    mode("career")
+    mode("career_setup")
     
     showNotification(paste0("Career created: ", save_name), type = "message")
   }, ignoreInit = TRUE)
@@ -150,7 +153,14 @@ server_shell <- function(input, output, session, reset_new_game = NULL, reset_ca
     career_state(st)
     
     removeModal()
-    mode("career")
+    # If no nation set, force the team-select setup screen
+    if (is.null(st$roster$nation) || !nzchar(st$roster$nation)) {
+      career_selected_nation(NULL)
+      mode("career_setup")
+    } else {
+      career_selected_nation(st$roster$nation)
+      mode("career")
+    }
     
     showNotification(paste0("Loaded career: ", save_name), type = "message")
   }, ignoreInit = TRUE)
@@ -173,6 +183,189 @@ server_shell <- function(input, output, session, reset_new_game = NULL, reset_ca
     career_state(NULL)
     
     mode("home")
+  }, ignoreInit = TRUE)
+  
+  # -------------------------
+  # Setup -> Home
+  # -------------------------
+  observeEvent(input$back_to_home_from_career_setup, {
+    active_save_name(NULL)
+    career_state(NULL)
+    career_selected_nation(NULL)
+    mode("home")
+  }, ignoreInit = TRUE)
+  
+  # -------------------------
+  # Career Setup
+  # -------------------------
+  career_field_df <- reactive({
+    req(exists("combined_df", inherits = TRUE))
+    get("combined_df", inherits = TRUE)
+  })
+  
+  # Build list of nations
+  career_nations <- reactive({
+    df <- career_field_df()
+    ns <- sort(unique(df$nation))
+    ns[nzchar(ns)]
+  })
+  
+  # Render the left list of nations with flags
+  output$career_nation_list <- renderUI({
+    ns <- career_nations()
+    sel <- career_selected_nation()
+    
+    tags$div(
+      class = "bm-nation-list",
+      lapply(ns, function(nat) {
+        btn_id <- paste0("pick_nat_", nat)
+        cls <- paste("bm-nation", if (identical(sel, nat)) "is-selected" else "")
+        
+        tags$button(
+          id = btn_id,
+          type = "button",
+          class = cls,
+          onclick = sprintf(
+            "Shiny.setInputValue('%s', '%s', {priority: 'event'})",
+            btn_id, nat
+          ),
+          tags$div(
+            class = "bm-nation__flagwrap",
+            tags$img(
+              src = paste0("CountryFlags/", nat, ".png"),
+              class = "bm-flag",
+              onerror = "this.style.display='none';"
+            )
+          ),
+          tags$div(
+            class = "bm-nation__meta",
+            tags$div(class = "bm-nation__code", nat)
+          )
+        )
+      })
+    )
+  })
+  
+  # When any nation button is clicked, store selection
+  observe({
+    ns <- career_nations()
+    lapply(ns, function(nat) {
+      btn_id <- paste0("pick_nat_", nat)
+      observeEvent(input[[btn_id]], {
+        career_selected_nation(nat)
+      }, ignoreInit = TRUE)
+    })
+  })
+  
+  # Right panel: roster tables for selected nation
+  output$career_roster_panel <- renderUI({
+    nat <- career_selected_nation()
+    
+    if (is.null(nat) || !nzchar(nat)) {
+      return(tags$div(
+        class = "bm-empty bm-empty--right",
+        tags$div(class="bm-h2", "Pick a nation"),
+        tags$div(class="bm-sub", "Your men and women roster will appear here, sorted by overall rating.")
+      ))
+    }
+    
+    tags$div(
+      class = "bm-roster",
+      tags$div(class = "bm-roster__top",
+               tags$div(class="bm-h2", paste0("Team ", nat)),
+               tags$div(class="bm-sub", "Preview roster by overall rating.")
+      ),
+      tags$div(
+        class = "bm-roster__grid",
+        tags$div(class="bm-roster__col",
+                 tags$div(class="bm-roster__title", "Men"),
+                 DT::DTOutput("career_men_roster")
+        ),
+        tags$div(class="bm-roster__col",
+                 tags$div(class="bm-roster__title", "Women"),
+                 DT::DTOutput("career_women_roster")
+        )
+      )
+    )
+  })
+  
+  career_roster_for_nation <- reactive({
+    nat <- career_selected_nation()
+    req(nat)
+    
+    df <- career_field_df() |>
+      filter(nation == nat)
+
+    df <- df |>
+      mutate(overall_rating = round(as.numeric(overall_rating), 0))
+    
+    
+    df
+  })
+  
+  output$career_men_roster <- renderDT({
+    df <- career_roster_for_nation() |>
+      filter(gender == "M") |>
+      arrange(desc(overall_rating)) |> 
+      transmute(
+        Name = fullName,
+        Rating = overall_rating
+      ) |> 
+      slice_head(n=15)
+    
+    DT::datatable(
+      df,
+      rownames = FALSE,
+      options = list(
+        dom = "t",
+        paging = FALSE,
+        ordering = FALSE
+      ),
+      class = "bm-dt"
+    )
+  }, server = FALSE)
+  
+  output$career_women_roster <- renderDT({
+    df <- career_roster_for_nation() |>
+      filter(gender == "W") |>
+      arrange(desc(overall_rating)) |> 
+      transmute(
+        Name = fullName,
+        Rating = overall_rating
+      ) |> 
+      slice_head(n=15)
+    
+    DT::datatable(
+      df,
+      rownames = FALSE,
+      options = list(
+        dom = "t",
+        paging = FALSE,
+        ordering = FALSE
+      ),
+      class = "bm-dt"
+    )
+  }, server = FALSE)
+  
+  
+  # Create Game: write chosen nation + roster into career_state and save
+  observeEvent(input$career_create_game_btn, {
+    req(career_state())
+    nat <- career_selected_nation()
+    req(nat)
+    
+    st <- career_state()
+    
+    df_nat <- career_roster_for_nation()
+    
+    st$roster$nation <- nat
+    st$roster$athletes <- df_nat
+    
+    career_state(st)
+    save_career_state(st)
+    
+    mode("career")
+    showNotification(paste0("Career created with team ", nat, "."), type = "message")
   }, ignoreInit = TRUE)
   
   # If your career server logic lives elsewhere (e.g., server_career.R),
