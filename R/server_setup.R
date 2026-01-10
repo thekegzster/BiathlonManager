@@ -295,6 +295,8 @@ server_setup <- function(input, output, session,
     race_phase("SINGLE")
     sprint_results(NULL)
     updateActionButton(session, "start_pause", label = "Start")
+    current_biathlete(NULL)
+    updateSelectizeInput(session, "bio_search", selected = "")
     
   }, ignoreInit = FALSE)
   

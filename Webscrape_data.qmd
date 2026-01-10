@@ -1023,14 +1023,15 @@ combined_data <- bind_rows(mens_combined_data, womens_combined_data)
 
 Create Biathlete Page
 ```{r}
-mens_df <- combined_data |> 
+mens_dataframe <- combined_data |> 
+  ungroup() |> 
   filter(gender == "M")
 
 k  <- 0.5  # breakpoint percentile: bottom 70% vs top 30%
 a  <- .7   # >1 compresses the lower part (more athletes in 50s/60s)
-b  <- 1.8  # <1 stretches the upper part (more separation among elites)
+b  <- 2  # <1 stretches the upper part (more separation among elites)
 
-df <- mens_df |>
+df <- mens_dataframe |>
   mutate(
     p = percent_rank(skiSpeedKPH),
 
@@ -1079,7 +1080,7 @@ df <- df |>
 
 #Overall
 df <- df |> 
-  mutate(combined_rank = 2 * ski_rating + 1.1 * shoot_accuracy_rating + .3 * shoot_speed_rating) |> 
+  mutate(combined_rank = 2.3 * ski_rating + 1 * shoot_accuracy_rating + .2 * shoot_speed_rating) |> 
   mutate(
     p = percent_rank(combined_rank),
 
@@ -1095,14 +1096,15 @@ df <- df |>
 
 ## Womens ##
 
-womens_df <- combined_data |> 
+womens_dataframe <- combined_data |> 
+  ungroup() |> 
   filter(gender == "W")
 
 k  <- 0.5  # breakpoint percentile: bottom 70% vs top 30%
 a  <- .7   # >1 compresses the lower part (more athletes in 50s/60s)
-b  <- 1.8  # <1 stretches the upper part (more separation among elites)
+b  <- 2  # <1 stretches the upper part (more separation among elites)
 
-df2 <- womens_df |>
+df2 <- womens_dataframe |>
   mutate(
     p = percent_rank(skiSpeedKPH),
 
@@ -1151,7 +1153,7 @@ df2 <- df2 |>
 
 #Overall
 df2 <- df2 |> 
-  mutate(combined_rank = 2 * ski_rating + 1.1 * shoot_accuracy_rating + .3 * shoot_speed_rating) |> 
+  mutate(combined_rank = 2.3 * ski_rating + 1 * shoot_accuracy_rating + .2 * shoot_speed_rating) |> 
   mutate(
     p = percent_rank(combined_rank),
 
@@ -1163,11 +1165,10 @@ df2 <- df2 |>
 
     overall_rating = round(40 + p_adj * (99 - 40))
   ) |> 
-  select(-p, -p_adj, -combined_rank, -overall_shoot_speed, -overall_shoot) |> 
-  select(fullName, ski_rating, shoot_accuracy_rating, shoot_speed_rating, overall_rating)
+  select(-p, -p_adj, -combined_rank, -overall_shoot_speed, -overall_shoot)
 
-combined_data <- bind_rows(df, df2)
-write_csv(combined_data, "data/combined_data_2526.csv")
+combined_dataframe <- bind_rows(df, df2)
+write_csv(combined_dataframe, "data/combined_data_2526.csv")
 
 
 ```
@@ -1176,6 +1177,14 @@ write_csv(combined_data, "data/combined_data_2526.csv")
 
 
 
+```{r}
+test <- mens_df |>
+  mutate(skiSpeed_num = suppressWarnings(as.numeric(skiSpeedKPH))) |>
+  summarize(
+    non_missing_after = sum(!is.na(skiSpeed_num)),
+    n_NA_after = sum(is.na(skiSpeed_num))
+  )
+```
 
 
 
