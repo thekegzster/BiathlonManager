@@ -1,5 +1,12 @@
-server_shell <- function(input, output, session, reset_new_game = NULL) {
+server_shell <- function(input, output, session, reset_new_game = NULL, reset_career = NULL) {
+  
   mode <- reactiveVal("home")  # "home" | "new_game" | "career"
+  active_save_name <- reactiveVal(NULL)
+  career_state <- reactiveVal(NULL)
+  
+  career_loaded <- reactive({
+    !is.null(career_state())
+  })
   
   output$app_shell <- renderUI({
     switch(
@@ -10,26 +17,168 @@ server_shell <- function(input, output, session, reset_new_game = NULL) {
     )
   })
   
-  # Go to New Game
+  # -------------------------
+  # Home -> New Game
+  # -------------------------
   observeEvent(input$home_new_game, {
     mode("new_game")
-    # optional: always land on Setup tab
     updateTabsetPanel(session, "new_game_tabs", selected = "Setup")
   }, ignoreInit = TRUE)
   
-  # Go to Career
+  # -------------------------
+  # Home -> Career
+  # -------------------------
   observeEvent(input$home_career, {
-    mode("career")
+    showModal(modalDialog(
+      title = "Career Mode",
+      easyClose = TRUE,
+      footer = tagList(modalButton("Cancel")),
+      tags$div(
+        style = "display:flex; gap:12px; flex-wrap:wrap;",
+        actionButton("career_new_btn", "New Game", class = "btn-primary"),
+        actionButton("career_load_btn", "Load Game", class = "btn-default")
+      )
+    ))
   }, ignoreInit = TRUE)
   
-  # Back to Home from New Game -> RESET race
+  # -------------------------
+  # Career -> New Game
+  # -------------------------
+  observeEvent(input$career_new_btn, {
+    removeModal()
+    
+    showModal(modalDialog(
+      title = "Start New Career",
+      easyClose = FALSE,
+      footer = tagList(
+        modalButton("Back"),
+        actionButton("career_create_confirm", "Create", class = "btn-primary")
+      ),
+      textInput("career_save_name", "Save name", placeholder = "e.g., Charlie_2026"),
+      textInput("career_player_name", "Manager name", placeholder = "e.g., Charlie"),
+      checkboxInput("career_allow_overwrite", "Allow overwrite if save exists", FALSE),
+      tags$div(style="margin-top:8px; color:#666;",
+               "Tip: letters/numbers/spaces/underscore/dash are allowed.")
+    ))
+  }, ignoreInit = TRUE)
+  
+  observeEvent(input$career_create_confirm, {
+    save_name_raw <- input$career_save_name %||% ""
+    player_name_raw <- input$career_player_name %||% ""
+    
+    save_name <- sanitize_save_name(save_name_raw)
+    player_name <- trimws(player_name_raw)
+    
+    if (!nzchar(save_name)) {
+      showNotification("Please enter a save name.", type = "error")
+      return()
+    }
+    if (!nzchar(player_name)) {
+      showNotification("Please enter a manager name.", type = "error")
+      return()
+    }
+    
+    path <- career_save_path(save_name)
+    if (file.exists(path) && !isTRUE(input$career_allow_overwrite)) {
+      showNotification("That save already exists. Enable overwrite or choose a different name.", type = "error")
+      return()
+    }
+    
+    # Create a fresh state and persist
+    st <- default_career_state(player_name = player_name, save_name = save_name)
+    save_career_state(st)
+    
+    # Activate in memory and enter career
+    active_save_name(save_name)
+    career_state(st)
+    
+    removeModal()
+    mode("career")
+    
+    showNotification(paste0("Career created: ", save_name), type = "message")
+  }, ignoreInit = TRUE)
+  
+  
+  # -------------------------
+  # Career -> Load Game
+  # -------------------------
+  observeEvent(input$career_load_btn, {
+    removeModal()
+    
+    saves <- list_career_saves()
+    
+    if (nrow(saves) == 0) {
+      showModal(modalDialog(
+        title = "Load Career",
+        "No saved careers found yet.",
+        footer = modalButton("Close"),
+        easyClose = TRUE
+      ))
+      return()
+    }
+    
+    choices <- stats::setNames(
+      saves$save_name,
+      paste0(saves$save_name, "  —  ", format(saves$modified, "%Y-%m-%d %H:%M"))
+    )
+    
+    showModal(modalDialog(
+      title = "Load Career",
+      easyClose = FALSE,
+      footer = tagList(
+        modalButton("Back"),
+        actionButton("career_load_confirm", "Load", class = "btn-primary")
+      ),
+      selectInput("career_save_pick", "Choose a save", choices = choices)
+    ))
+  }, ignoreInit = TRUE)
+  
+  observeEvent(input$career_load_confirm, {
+    req(input$career_save_pick)
+    save_name <- sanitize_save_name(input$career_save_pick)
+    
+    st <- tryCatch(
+      load_career_state(save_name),
+      error = function(e) {
+        showNotification(paste("Failed to load save:", e$message), type = "error")
+        NULL
+      }
+    )
+    if (is.null(st)) return()
+    
+    active_save_name(save_name)
+    career_state(st)
+    
+    removeModal()
+    mode("career")
+    
+    showNotification(paste0("Loaded career: ", save_name), type = "message")
+  }, ignoreInit = TRUE)
+  
+  # -------------------------
+  # New Game -> Home
+  # -------------------------
   observeEvent(input$back_to_home_from_new, {
     if (!is.null(reset_new_game)) reset_new_game()
     mode("home")
   }, ignoreInit = TRUE)
   
-  # Back to Home from Career
+  # -------------------------
+  # Career -> Home
+  # -------------------------
   observeEvent(input$back_to_home_from_career, {
+    if (!is.null(reset_career)) reset_career()
+    
+    active_save_name(NULL)
+    career_state(NULL)
+    
     mode("home")
   }, ignoreInit = TRUE)
+  
+  # If your career server logic lives elsewhere (e.g., server_career.R),
+  # you can assign these handles into parent.frame() so other modules can use them.
+  .state <- environment()
+  assign("career_state", career_state, envir = parent.frame())
+  assign("career_loaded", career_loaded, envir = parent.frame())
+  assign("active_save_name", active_save_name, envir = parent.frame())
 }

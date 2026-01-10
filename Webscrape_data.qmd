@@ -1080,7 +1080,7 @@ df <- df |>
 
 #Overall
 df <- df |> 
-  mutate(combined_rank = 2.3 * ski_rating + 1 * shoot_accuracy_rating + .2 * shoot_speed_rating) |> 
+  mutate(combined_rank = 2.1 * ski_rating + 1 * shoot_accuracy_rating + .2 * shoot_speed_rating) |> 
   mutate(
     p = percent_rank(combined_rank),
 
@@ -1153,7 +1153,7 @@ df2 <- df2 |>
 
 #Overall
 df2 <- df2 |> 
-  mutate(combined_rank = 2.3 * ski_rating + 1 * shoot_accuracy_rating + .2 * shoot_speed_rating) |> 
+  mutate(combined_rank = 2.1 * ski_rating + 1 * shoot_accuracy_rating + .2 * shoot_speed_rating) |> 
   mutate(
     p = percent_rank(combined_rank),
 
