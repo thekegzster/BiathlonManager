@@ -36,6 +36,9 @@ server <- function(input, output, session) {
   req(exists("career_state", inherits = TRUE))
   req(exists("career_selected_nation", inherits = TRUE))
   
+  # ---- Career: Overall ----
+  server_career(input, output, session, career_state = career_state)
+  
   # ---- Career: My Team tab ----
   server_myTeam(input, output, session, career_state = career_state, 
                 nation_scores = nation_scores, selected_nat = career_selected_nation)

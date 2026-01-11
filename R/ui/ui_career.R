@@ -43,7 +43,14 @@ career_ui <- function() {
     class = "mode-shell",
     div(
       class = "mode-topbar",
-      actionButton("back_to_home_from_career", "Home")
+      div(
+        class = "mode-topbar__left",
+        actionButton("back_to_home_from_career", "Home", class = "bm-topbtn")
+      ),
+      div(
+        class = "mode-topbar__right",
+        actionButton("career_save_btn", "Save", class = "bm-topbtn")
+      )
     ),
     tabsetPanel(
       id = "career_tabs",

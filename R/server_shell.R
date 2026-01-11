@@ -55,7 +55,7 @@ server_shell <- function(input, output, session, reset_new_game = NULL, reset_ca
       easyClose = FALSE,
       footer = tagList(
         modalButton("Back"),
-        actionButton("career_load_confirm", "Load", class = "btn-primary")
+        actionButton("career_create_confirm", "Create", class = "btn-primary")
       ),
       textInput("career_save_name", "Save name", placeholder = "e.g., Charlie_2026"),
       textInput("career_player_name", "Manager name", placeholder = "e.g., Charlie"),

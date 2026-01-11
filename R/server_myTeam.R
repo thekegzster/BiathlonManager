@@ -21,6 +21,11 @@ server_myTeam <- function(input, output, session, career_state, nation_scores, s
     NULL
   })
   
+  request_autosave <- function() {
+    fn <- session$userData$request_career_save
+    if (is.function(fn)) fn()
+  }
+  
   # -----------------------------
   # Spots lookup (NEW, robust)
   # -----------------------------
@@ -312,7 +317,9 @@ server_myTeam <- function(input, output, session, career_state, nation_scores, s
     st <- ensure_assignment_state(st, "M", men$ids)
     st$roster$assignments$M$wc <- res$wc
     st$roster$assignments$M$ibu <- res$ibu
+    
     career_state(st)
+    request_autosave()
     
     # Re-render UI so bins reflect enforced order/cap
     ui_bump(ui_bump() + 1L)
@@ -334,7 +341,9 @@ server_myTeam <- function(input, output, session, career_state, nation_scores, s
     st <- ensure_assignment_state(st, "W", women$ids)
     st$roster$assignments$W$wc <- res$wc
     st$roster$assignments$W$ibu <- res$ibu
+    
     career_state(st)
+    request_autosave()
     
     ui_bump(ui_bump() + 1L)
   }, ignoreInit = TRUE)
