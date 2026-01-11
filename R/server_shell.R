@@ -4,6 +4,7 @@ server_shell <- function(input, output, session, reset_new_game = NULL, reset_ca
   active_save_name <- reactiveVal(NULL)
   career_state <- reactiveVal(NULL)
   career_selected_nation <- reactiveVal(NULL)
+  pending_delete_save <- reactiveVal(NULL)
   
   career_loaded <- reactive({
     !is.null(career_state())
@@ -54,7 +55,7 @@ server_shell <- function(input, output, session, reset_new_game = NULL, reset_ca
       easyClose = FALSE,
       footer = tagList(
         modalButton("Back"),
-        actionButton("career_create_confirm", "Create", class = "btn-primary")
+        actionButton("career_load_confirm", "Load", class = "btn-primary")
       ),
       textInput("career_save_name", "Save name", placeholder = "e.g., Charlie_2026"),
       textInput("career_player_name", "Manager name", placeholder = "e.g., Charlie"),
@@ -109,6 +110,82 @@ server_shell <- function(input, output, session, reset_new_game = NULL, reset_ca
     showNotification(paste0("Career created: ", save_name), type = "message")
   }, ignoreInit = TRUE)
   
+  # Are You Sure Delete Button
+  observeEvent(input$career_delete_btn, {
+    req(input$career_save_pick)
+    save_name <- sanitize_save_name(input$career_save_pick)
+    
+    pending_delete_save(save_name)
+    
+    showModal(modalDialog(
+      title = "Are you sure?",
+      easyClose = FALSE,
+      footer = tagList(
+        modalButton("Cancel"),
+        actionButton("career_delete_confirm", "Yes, delete", class = "btn-danger")
+      ),
+      tags$p("This will permanently delete the career save:"),
+      tags$div(style = "font-weight:800; margin-top:6px;", save_name),
+      tags$p(style="margin-top:10px; color:#666;",
+             "This cannot be undone.")
+    ))
+  }, ignoreInit = TRUE)
+  
+  observeEvent(input$career_delete_confirm, {
+    save_name <- pending_delete_save()
+    req(save_name)
+    
+    ok <- tryCatch(
+      delete_career_state(save_name),
+      error = function(e) FALSE
+    )
+    
+    pending_delete_save(NULL)
+    removeModal()  # closes the confirmation modal
+    
+    if (!ok) {
+      showNotification("Delete failed (save may already be missing).", type = "error")
+      return()
+    }
+    
+    showNotification(paste0("Deleted career: ", save_name), type = "message")
+    
+    # If the deleted save is currently loaded, clear it
+    if (identical(active_save_name(), save_name)) {
+      active_save_name(NULL)
+      career_state(NULL)
+      career_selected_nation(NULL)
+      mode("home")
+    }
+    
+    # Re-open / refresh the Load modal with updated choices
+    saves <- list_career_saves()
+    if (nrow(saves) == 0) {
+      showModal(modalDialog(
+        title = "Load Career",
+        "No saved careers found yet.",
+        footer = modalButton("Close"),
+        easyClose = TRUE
+      ))
+      return()
+    }
+    
+    choices <- stats::setNames(
+      saves$save_name,
+      paste0(saves$save_name, "  —  ", format(saves$modified, "%Y-%m-%d %H:%M"))
+    )
+    
+    showModal(modalDialog(
+      title = "Load Career",
+      easyClose = FALSE,
+      footer = tagList(
+        modalButton("Back"),
+        actionButton("career_delete_btn", "Delete", class = "btn-danger"),
+        actionButton("career_load_confirm", "Load", class = "btn-primary")
+      ),
+      selectInput("career_save_pick", "Choose a save", choices = choices)
+    ))
+  }, ignoreInit = TRUE)
   
   # -------------------------
   # Career -> Load Game
@@ -138,6 +215,7 @@ server_shell <- function(input, output, session, reset_new_game = NULL, reset_ca
       easyClose = FALSE,
       footer = tagList(
         modalButton("Back"),
+        actionButton("career_delete_btn", "Delete", class = "btn-danger"),
         actionButton("career_load_confirm", "Load", class = "btn-primary")
       ),
       selectInput("career_save_pick", "Choose a save", choices = choices)

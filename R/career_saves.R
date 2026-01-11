@@ -22,6 +22,14 @@ career_save_path <- function(save_name) {
   file.path(career_save_dir(), paste0(save_name, ".rds"))
 }
 
+delete_career_state <- function(save_name) {
+  save_name <- sanitize_save_name(save_name)
+  path <- career_save_path(save_name)
+  if (!file.exists(path)) return(FALSE)
+  ok <- file.remove(path)
+  isTRUE(ok)
+}
+
 # --- Listing ----------------------------------------------------------------
 
 list_career_saves <- function() {
