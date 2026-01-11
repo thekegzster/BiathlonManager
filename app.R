@@ -33,6 +33,9 @@ server <- function(input, output, session) {
   # ---- App mode / UI switching ----
   server_shell(input, output, session, reset_new_game = reset_new_game)
   
+  # ---- Career: My Team tab ----
+  server_myTeam(input, output, session, career_state = career_state)
+  
   # ---- Setup tab logic ----
   server_setup(
     input, output, session,

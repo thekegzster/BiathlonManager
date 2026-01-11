@@ -30,6 +30,7 @@ source("R/server_setup.R")
 source("R/server_race.R")
 source("R/server_biathlete_page.R")
 source("R/server_shell.R")
+source("R/server_myTeam.R")
 
 # Build ui & server
 ui <- build_ui()

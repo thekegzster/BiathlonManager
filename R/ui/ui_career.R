@@ -48,7 +48,25 @@ career_ui <- function() {
     tabsetPanel(
       id = "career_tabs",
       tabPanel("HQ", h3("Career Mode HQ"), p("Placeholder: overview, inbox, goals, finances, etc.")),
-      tabPanel("Roster", h3("Roster"), p("Placeholder: athletes, scouting, contracts.")),
+      tabPanel(
+        "My Team",
+        div(
+          class = "bm-panel bm-panel--right",
+
+          uiOutput("myteam_team_header"),
+          
+          div(class = "bm-roster__grid",
+              div(class = "bm-roster__col",
+                  div(class = "bm-roster__title", "Men"),
+                  DT::DTOutput("myteam_men")
+              ),
+              div(class = "bm-roster__col",
+                  div(class = "bm-roster__title", "Women"),
+                  DT::DTOutput("myteam_women")
+              )
+          )
+        )
+      ),
       tabPanel("Training", h3("Training"), p("Placeholder: training plans, fatigue, form.")),
       tabPanel("Races", h3("Races"), p("Placeholder: season calendar, start races, results archive."))
     )
