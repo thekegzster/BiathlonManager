@@ -33,8 +33,12 @@ server <- function(input, output, session) {
   # ---- App mode / UI switching ----
   server_shell(input, output, session, reset_new_game = reset_new_game)
   
+  req(exists("career_state", inherits = TRUE))
+  req(exists("career_selected_nation", inherits = TRUE))
+  
   # ---- Career: My Team tab ----
-  server_myTeam(input, output, session, career_state = career_state, nation_scores = nation_scores)
+  server_myTeam(input, output, session, career_state = career_state, 
+                nation_scores = nation_scores, selected_nat = career_selected_nation)
   
   # ---- Setup tab logic ----
   server_setup(

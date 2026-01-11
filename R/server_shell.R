@@ -92,6 +92,14 @@ server_shell <- function(input, output, session, reset_new_game = NULL, reset_ca
     
     # Activate in memory and enter career
     active_save_name(save_name)
+    
+    st$ui <- st$ui %||% list()
+    if (!nzchar(st$ui$view_nat %||% "")) {
+      if (nzchar(st$roster$nation %||% "")) {
+        st$ui$view_nat <- st$roster$nation
+      }
+    }
+    
     career_state(st)
     
     career_selected_nation(NULL)
@@ -253,6 +261,14 @@ server_shell <- function(input, output, session, reset_new_game = NULL, reset_ca
       btn_id <- paste0("pick_nat_", nat)
       observeEvent(input[[btn_id]], {
         career_selected_nation(nat)
+        
+        # Store the viewed nation in career_state so other modules can read it
+        st <- career_state()
+        if (!is.null(st)) {
+          st$ui <- st$ui %||% list()
+          st$ui$view_nat <- nat
+          career_state(st)
+        }
       }, ignoreInit = TRUE)
     })
   })
@@ -358,6 +374,8 @@ server_shell <- function(input, output, session, reset_new_game = NULL, reset_ca
     
     st$roster$nation <- nat
     st$roster$athletes <- df_nat
+    st$ui <- st$ui %||% list()
+    st$ui$view_nat <- nat
     
     career_state(st)
     save_career_state(st)
@@ -372,4 +390,5 @@ server_shell <- function(input, output, session, reset_new_game = NULL, reset_ca
   assign("career_state", career_state, envir = parent.frame())
   assign("career_loaded", career_loaded, envir = parent.frame())
   assign("active_save_name", active_save_name, envir = parent.frame())
+  assign("career_selected_nation", career_selected_nation, envir = parent.frame())
 }

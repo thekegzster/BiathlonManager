@@ -1,5 +1,5 @@
 # R/server_myTeam.R
-server_myTeam <- function(input, output, session, career_state, nation_scores) {
+server_myTeam <- function(input, output, session, career_state, nation_scores, selected_nat = NULL) {
 
   ui_bump <- reactiveVal(0L)
   
@@ -8,28 +8,75 @@ server_myTeam <- function(input, output, session, career_state, nation_scores) {
     st <- career_state()
     if (is.null(st)) return(NULL)
     
-    nat <- st$roster$nation %||% ""
-    if (nzchar(nat)) nat else NULL
+    # Prefer the roster nation (selected team) for My Team
+    nat_roster <- st$roster$nation %||% ""
+    nat_roster <- toupper(trimws(nat_roster))
+    if (nzchar(nat_roster)) return(nat_roster)
+    
+    # fallback to view_nat only if roster nation isn't set
+    nat_view <- st$ui$view_nat %||% ""
+    nat_view <- toupper(trimws(nat_view))
+    if (nzchar(nat_view)) return(nat_view)
+    
+    NULL
   })
   
+  # -----------------------------
+  # Spots lookup (NEW, robust)
+  # -----------------------------
+  
+  # Clean + validate nation_scores once (reactive-safe)
+  spots_table <- reactive({
+    ns <- if (is.function(nation_scores)) nation_scores() else nation_scores
+    req(is.data.frame(ns))
+    req(all(c("nat", "gender", "spots") %in% names(ns)))
+    
+    ns2 <- ns |>
+      transmute(
+        nat    = toupper(trimws(.data$nat)),
+        gender = toupper(trimws(.data$gender)),
+        spots  = suppressWarnings(as.integer(.data$spots))
+      ) |>
+      filter(nzchar(.data$nat), nzchar(.data$gender)) |>
+      distinct(.data$nat, .data$gender, .keep_all = TRUE)
+    
+    ns2
+  })
+  
+  spots_keyed <- reactive({
+    st <- spots_table()
+    stats::setNames(st$spots, paste0(st$nat, "|", st$gender))
+  })
+  
+  # Public helper used everywhere else in this module
   spots_for_gender <- function(g) {
     nat <- my_team_nation()
     req(nat)
     
-    ns <- nation_scores
+    g <- toupper(trimws(g))
+    nat <- toupper(trimws(nat))
     
-    # IMPORTANT: change `country` -> `nat` here if your column is named `nat`
-    col_country <- if ("country" %in% names(ns)) "country" else if ("nat" %in% names(ns)) "nat" else NULL
-    req(!is.null(col_country))
-    req(all(c("gender", "spots") %in% names(ns)))
+    key <- paste0(nat, "|", g)
+    vec <- spots_keyed()
     
-    s <- ns |>
-      dplyr::filter(.data$gender == g, .data[[col_country]] == nat) |>
-      dplyr::slice(1) |>
-      dplyr::pull(spots)
+    s <- unname(vec[[key]])
     
-    if (length(s) == 0 || is.na(s)) 0L else as.integer(s)
+    if (is.null(s) || length(s) != 1L || is.na(s)) {
+      showNotification(
+        paste0("No nation_scores match for nat=", nat, " gender=", g,
+               ". Using fallback cap=6. Check nation_scores_2526.csv."),
+        type = "warning",
+        duration = 6
+      )
+      s <- 6L
+    }
+    
+    s <- as.integer(s)
+    if (is.na(s) || s < 0L) s <- 0L
+    s
   }
+  
+  
   
   # Pull roster data from career_state
   my_team_df <- reactive({
@@ -82,9 +129,6 @@ server_myTeam <- function(input, output, session, career_state, nation_scores) {
   }
   
   # --- Persist assignments inside career_state
-  # We will store:
-  # st$roster$assignments$M$wc, st$roster$assignments$M$ibu
-  # st$roster$assignments$W$wc, st$roster$assignments$W$ibu
   ensure_assignment_state <- function(st, g, all_ids) {
     st$roster$assignments <- st$roster$assignments %||% list()
     
@@ -111,20 +155,46 @@ server_myTeam <- function(input, output, session, career_state, nation_scores) {
     nat <- my_team_nation()
     req(nat)
     
-    men <- labels_for_gender("M")
+    men   <- labels_for_gender("M")
     women <- labels_for_gender("W")
     
     st <- career_state() %||% list(roster = list())
     st <- ensure_assignment_state(st, "M", men$ids)
     st <- ensure_assignment_state(st, "W", women$ids)
-    career_state(st)
     
+    # --- ENFORCE CAPS ON NATION CHANGE / RELOAD
+    m_cap <- spots_for_gender("M")
+    w_cap <- spots_for_gender("W")
+    
+    m_res <- enforce_capacity(
+      g = "M",
+      wc_ids  = st$roster$assignments$M$wc,
+      ibu_ids = st$roster$assignments$M$ibu,
+      cap     = m_cap,
+      all_ids = men$ids
+    )
+    
+    w_res <- enforce_capacity(
+      g = "W",
+      wc_ids  = st$roster$assignments$W$wc,
+      ibu_ids = st$roster$assignments$W$ibu,
+      cap     = w_cap,
+      all_ids = women$ids
+    )
+    
+    st$roster$assignments$M$wc  <- m_res$wc
+    st$roster$assignments$M$ibu <- m_res$ibu
+    st$roster$assignments$W$wc  <- w_res$wc
+    st$roster$assignments$W$ibu <- w_res$ibu
+    
+    career_state(st)
     ui_bump(ui_bump() + 1L)
   }, ignoreInit = FALSE)
   
+  
   # --- UI for drag/drop bins
   output$myteam_assignment_ui <- renderUI({
-    ui_bump()  # dependency used to force redraw safely
+    ui_bump()
     
     nat <- my_team_nation()
     req(nat)
@@ -143,10 +213,9 @@ server_myTeam <- function(input, output, session, career_state, nation_scores) {
     
     m_spots <- spots_for_gender("M")
     w_spots <- spots_for_gender("W")
-    
+
     tags$div(
       class = "bm-assign",
-      tags$div(class = "bm-assign__title", "Event Level Assignments"),
       tags$div(
         class = "bm-assign__subtitle",
         paste0(
