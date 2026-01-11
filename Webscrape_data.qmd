@@ -542,10 +542,10 @@ men_nation_scores <- men_results_df |>
   mutate(
     spots = case_when(
       rank == 1 ~ 6,
-      rank >= 2 & rank <= 3 ~ 5,
-      rank >= 4 & rank <= 10 ~ 4,
-      rank >= 11 & rank <= 18 ~ 3,
-      rank > 18 ~ 2,
+      rank >= 2 & rank <= 5 ~ 5,
+      rank >= 6 & rank <= 15 ~ 4,
+      rank >= 16 & rank <= 20 ~ 3,
+      rank > 20 ~ 2,
     )
   ) |> 
   mutate(
@@ -576,10 +576,10 @@ women_nation_scores <- women_results_df |>
   mutate(
     spots = case_when(
       rank == 1 ~ 6,
-      rank >= 2 & rank <= 3 ~ 5,
-      rank >= 4 & rank <= 10 ~ 4,
-      rank >= 11 & rank <= 18 ~ 3,
-      rank > 18 ~ 2,
+      rank >= 2 & rank <= 5 ~ 5,
+      rank >= 6 & rank <= 15 ~ 4,
+      rank >= 16 & rank <= 20 ~ 3,
+      rank > 20 ~ 2,
     )
   ) |> 
   mutate(
@@ -589,11 +589,38 @@ women_nation_scores <- women_results_df |>
 
 nation_scores <- men_nation_scores |> 
   bind_rows(women_nation_scores)
+
+ibu_men_nations <- unique(men_IBU_results_df$nat)
+ibu_women_nations <- unique(women_IBU_results_df$nat)
+
+men_missing_nations <- setdiff(
+  ibu_men_nations,
+  men_nation_scores$nat
+)
+
+women_missing_nations <- setdiff(
+  ibu_women_nations,
+  women_nation_scores$nat
+)
+
+men_ibu_defaults <- tibble(
+  nat = men_missing_nations,
+  spots = 2,
+  gender = "M"
+)
+
+women_ibu_defaults <- tibble(
+  nat = women_missing_nations,
+  spots = 2,
+  gender = "W"
+)
+
+nation_scores <- nation_scores |>
+  bind_rows(men_ibu_defaults, women_ibu_defaults)
 ```
 
 
 ```{r}
-#write_csv(combined_data, "combined_data_2526.csv")
 write_csv(nation_scores, "data/nation_scores_2526.csv")
 
 ```
