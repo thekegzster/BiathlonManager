@@ -6,8 +6,7 @@ career_team_select_ui <- function() {
       class = "bm-career__header",
       tags$div(
         class = "bm-career__title",
-        tags$div(class = "bm-h1", "Career Setup"),
-        tags$div(class = "bm-sub", "Choose your nation and review your roster before creating the save.")
+        tags$div(class = "bm-h1", "Career Setup")
       )
     ),
     

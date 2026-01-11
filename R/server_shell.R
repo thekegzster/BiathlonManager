@@ -264,16 +264,14 @@ server_shell <- function(input, output, session, reset_new_game = NULL, reset_ca
     if (is.null(nat) || !nzchar(nat)) {
       return(tags$div(
         class = "bm-empty bm-empty--right",
-        tags$div(class="bm-h2", "Pick a nation"),
-        tags$div(class="bm-sub", "Your men and women roster will appear here, sorted by overall rating.")
+        tags$div(class="bm-h2", "Pick a nation")
       ))
     }
     
     tags$div(
       class = "bm-roster",
       tags$div(class = "bm-roster__top",
-               tags$div(class="bm-h2", paste0("Team ", nat)),
-               tags$div(class="bm-sub", "Preview roster by overall rating.")
+               tags$div(class="bm-h2", paste0("Team ", nat))
       ),
       tags$div(
         class = "bm-roster__grid",
