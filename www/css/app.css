@@ -1,9 +1,6 @@
-/* app.css */
+/* app.css (deduplicated; later declarations take precedence) */
 
-/* ----------------------------
-   Range Feed rows
----------------------------- */
-.range-row {
+.range-row{
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -12,29 +9,28 @@
   border-bottom: 1px solid #eee;
 }
 
-.range-left {
+.range-left{
   display: flex;
   flex-direction: column;
   min-width: 220px;
 }
 
-.range-name {
+.range-name{
   font-weight: 600;
 }
 
-.range-nation {
+.range-nation{
   font-size: 12px;
   color: #666;
 }
 
-/* Dots for shooting (pending/hit/miss) */
-.dot-wrap {
+.dot-wrap{
   display: flex;
   gap: 8px;
   align-items: center;
 }
 
-.dot {
+.dot{
   width: 14px;
   height: 14px;
   border-radius: 50%;
@@ -43,38 +39,31 @@
   border: 1px solid #000;
 }
 
-.dot.hit {
+.dot.hit{
   background: #fff;
   border: 1px solid #000;
 }
 
-.dot.miss {
+.dot.miss{
   background: #c00;
   border: 1px solid #700;
 }
 
-/* Highlight in range feed */
-.range-row.highlight {
+.range-row.highlight{
   background: #fff3cd;
   border-left: 4px solid #f0ad4e;
 }
 
-/* ----------------------------
-   DT highlight rows (startlist, leaderboard, results)
----------------------------- */
-table.dataTable tbody tr.highlight-row td {
+table.dataTable tbody tr.highlight-row td{
   background-color: #fff3cd !important;
   font-weight: 700;
 }
 
-table.dataTable tbody tr.highlight-row td:first-child {
+table.dataTable tbody tr.highlight-row td:first-child{
   border-left: 4px solid #f0ad4e;
 }
 
-/* ----------------------------
-   Optional: tighten DT spacing a bit for dashboard feel
----------------------------- */
-table.dataTable tbody td {
+table.dataTable tbody td{
   padding-top: 6px;
   padding-bottom: 6px;
 }
@@ -82,12 +71,11 @@ table.dataTable tbody td {
 .dataTables_wrapper .dataTables_info,
 .dataTables_wrapper .dataTables_paginate,
 .dataTables_wrapper .dataTables_filter,
-.dataTables_wrapper .dataTables_length {
-  display: none; /* your DTs are dom='t', but this keeps layout clean if anything leaks */
+.dataTables_wrapper .dataTables_length{
+  display: none;
 }
 
-/* My Team small badges */
-.pill {
+.pill{
   display: inline-block;
   padding: 2px 8px;
   border-radius: 999px;
@@ -98,14 +86,10 @@ table.dataTable tbody td {
   background: rgba(0,0,0,0.04);
 }
 
-.pill-bib {
+.pill-bib{
   min-width: 44px;
   text-align: center;
 }
-
-/* ----------------------------
-   Home Screen
----------------------------- */
 
 .home-screen{
   height: 100vh;
@@ -137,55 +121,42 @@ table.dataTable tbody td {
   flex-wrap: wrap;
 }
 
-.mode-shell{
-  padding: 10px 14px;
-}
-
-.mode-topbar{
-  display: flex;
-  justify-content: flex-start;
-  margin-bottom: 10px;
-}
-
-/* prevent text selection in DT tables */
-.dataTables_wrapper table td, 
-.dataTables_wrapper table th {
+.dataTables_wrapper table td,
+.dataTables_wrapper table th{
   user-select: none;
 }
 
-.home-logo {
+.home-logo{
   max-width: 1800px;
   width: 100%;
   margin-bottom: 16px;
 }
 
-/* ---------- Career Setup Theme ---------- */
-.bm-career{
-  height: 100vh;
-  overflow: hidden;
-  min-height: 100vh;
-  padding: 18px;
-  color: rgba(255,255,255,0.92);
-  background:
-    radial-gradient(1200px 700px at 20% 10%, rgba(90,140,255,0.22), transparent 55%),
-    radial-gradient(900px 600px at 80% 20%, rgba(90,255,200,0.10), transparent 60%),
-    linear-gradient(180deg, #0b0c10, #0f1116 55%, #0b0c10);
-  font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
-}
-
 .bm-career__header{
-  display:flex;
-  align-items:flex-end;
-  justify-content:space-between;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
   margin-bottom: 14px;
 }
 
-.bm-h1{ font-size: 26px; font-weight: 800; letter-spacing: 0.2px; }
-.bm-h2{ font-size: 20px; font-weight: 800; }
-.bm-sub{ color: rgba(255,255,255,0.65); margin-top: 4px; }
+.bm-h1{
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: 0.2px;
+}
+
+.bm-h2{
+  font-size: 20px;
+  font-weight: 800;
+}
+
+.bm-sub{
+  color: rgba(255,255,255,0.65);
+  margin-top: 4px;
+}
 
 .bm-career__body{
-  display:flex;
+  display: flex;
   gap: 16px;
   height: calc(100vh - 92px);
 }
@@ -209,8 +180,8 @@ table.dataTable tbody td {
 
 .bm-panel--left{
   width: 300px;
-  display:flex;
-  flex-direction:column;
+  display: flex;
+  flex-direction: column;
   min-height: 0;
   overflow: hidden;
 }
@@ -232,17 +203,17 @@ table.dataTable tbody td {
 }
 
 .bm-nation{
-  width:100%;
-  display:flex;
+  width: 100%;
+  display: flex;
   gap: 12px;
-  align-items:center;
+  align-items: center;
   padding: 12px;
   margin-bottom: 10px;
   border-radius: 16px;
   border: 1px solid rgba(255,255,255,0.10);
   background: rgba(255,255,255,0.05);
   color: rgba(255,255,255,0.92);
-  text-align:left;
+  text-align: left;
   transition: transform 120ms ease, background 120ms ease, border-color 120ms ease;
 }
 
@@ -265,16 +236,16 @@ table.dataTable tbody td {
   overflow: hidden;
   border: 1px solid rgba(255,255,255,0.16);
   background: rgba(0,0,0,0.25);
-  display:flex;
-  align-items:center;
-  justify-content:center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .bm-flag{
   width: 100%;
   height: 100%;
   object-fit: cover;
-  display:block;
+  display: block;
 }
 
 .bm-flag-fallback{
@@ -284,22 +255,36 @@ table.dataTable tbody td {
   color: rgba(255,255,255,0.75);
 }
 
-.bm-nation__meta{ display:flex; flex-direction:column; }
-.bm-nation__code{ font-size: 16px; font-weight: 900; letter-spacing: 0.8px; }
-.bm-nation__hint{ font-size: 12px; color: rgba(255,255,255,0.60); margin-top: 2px; }
+.bm-nation__meta{
+  display: flex;
+  flex-direction: column;
+}
+
+.bm-nation__code{
+  font-size: 16px;
+  font-weight: 900;
+  letter-spacing: 0.8px;
+}
+
+.bm-nation__hint{
+  font-size: 12px;
+  color: rgba(255,255,255,0.60);
+  margin-top: 2px;
+}
 
 .bm-empty{
   padding: 18px;
   color: rgba(255,255,255,0.65);
 }
+
 .bm-empty--right{
   margin-top: 6px;
 }
 
 .bm-roster{
   flex: 1;
-  display:flex;
-  flex-direction:column;
+  display: flex;
+  flex-direction: column;
   min-height: 0;
 }
 
@@ -308,7 +293,7 @@ table.dataTable tbody td {
 }
 
 .bm-roster__grid{
-  display:grid;
+  display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 16px;
   min-height: 0;
@@ -330,9 +315,8 @@ table.dataTable tbody td {
   color: rgba(255,255,255,0.88);
 }
 
-/* Actions */
 .bm-actions{
-  display:flex;
+  display: flex;
   gap: 10px;
   padding-top: 12px;
 }
@@ -343,7 +327,6 @@ table.dataTable tbody td {
   font-weight: 800 !important;
 }
 
-/* ---------- DT Styling (dark, clean) ---------- */
 .bm-dt .dataTables_wrapper,
 .bm-dt table.dataTable{
   width: 100% !important;
@@ -372,17 +355,20 @@ table.dataTable tbody td {
   text-align: right !important;
 }
 
-/* ===========================
-   Career-mode scrollbar only
-   =========================== */
-
-/* Firefox */
 .bm-career{
+  height: 100vh;
+  overflow: hidden;
+  min-height: 100vh;
+  padding: 18px;
+  color: rgba(255,255,255,0.92);
+  background: radial-gradient(1200px 700px at 20% 10%, rgba(90,140,255,0.22), transparent 55%),
+    radial-gradient(900px 600px at 80% 20%, rgba(90,255,200,0.10), transparent 60%),
+    linear-gradient(180deg, #0b0c10, #0f1116 55%, #0b0c10);
+  font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
   scrollbar-width: thin;
-  scrollbar-color: #2e3a46 #121821; /* thumb / track */
+  scrollbar-color: #2e3a46 #121821;
 }
 
-/* WebKit browsers */
 .bm-career ::-webkit-scrollbar{
   width: 10px;
 }
@@ -401,25 +387,18 @@ table.dataTable tbody td {
   background-color: #3a4a5a;
 }
 
-/* =========================================================
-   Career Mode (tabs shell) - match Career Setup look
-   ========================================================= */
-
-/* Use the same background + typography in career mode shell */
 .mode-shell{
   min-height: 100vh;
   padding: 18px;
   color: rgba(255,255,255,0.92);
-  background:
-    radial-gradient(1200px 700px at 20% 10%, rgba(90,140,255,0.22), transparent 55%),
+  background: radial-gradient(1200px 700px at 20% 10%, rgba(90,140,255,0.22), transparent 55%),
     radial-gradient(900px 600px at 80% 20%, rgba(90,255,200,0.10), transparent 60%),
     linear-gradient(180deg, #0b0c10, #0f1116 55%, #0b0c10);
   font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
 }
 
-/* Topbar matches glass panels */
 .mode-topbar{
-  display:flex;
+  display: flex;
   justify-content: flex-start;
   margin-bottom: 14px;
   gap: 10px;
@@ -432,7 +411,6 @@ table.dataTable tbody td {
   font-weight: 800 !important;
 }
 
-/* Make tabsetPanel look like “glass” (Bootstrap nav tabs) */
 .mode-shell .nav-tabs{
   border-bottom: 1px solid rgba(255,255,255,0.10);
   margin-bottom: 14px;
@@ -461,7 +439,6 @@ table.dataTable tbody td {
   border-color: rgba(120,200,255,0.45);
 }
 
-/* The tab content becomes a panel */
 .mode-shell .tab-content{
   border-radius: 18px;
   border: 1px solid rgba(255,255,255,0.08);
@@ -471,7 +448,6 @@ table.dataTable tbody td {
   padding: 16px;
 }
 
-/* Keep DT styling consistent inside Career Mode */
 .mode-shell table.dataTable thead th{
   background: rgba(255,255,255,0.04) !important;
   color: rgba(255,255,255,0.75) !important;
@@ -488,13 +464,9 @@ table.dataTable tbody td {
   background: rgba(255,255,255,0.05) !important;
 }
 
-/* =========================================================
-   My Team header (flag + country code)
-   ========================================================= */
-
 .bm-myteam__header{
-  display:flex;
-  align-items:center;
+  display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
   padding: 10px 12px;
@@ -505,8 +477,8 @@ table.dataTable tbody td {
 }
 
 .bm-myteam__left{
-  display:flex;
-  align-items:center;
+  display: flex;
+  align-items: center;
   gap: 12px;
   min-width: 0;
 }
@@ -530,8 +502,223 @@ table.dataTable tbody td {
   overflow: hidden;
   border: 1px solid rgba(255,255,255,0.16);
   background: rgba(0,0,0,0.25);
-  display:flex;
-  align-items:center;
-  justify-content:center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
+.rank-list{
+  border-radius: 16px !important;
+  border: 1px solid rgba(255,255,255,0.08) !important;
+  background: rgba(255,255,255,0.05) !important;
+  padding: 10px !important;
+  min-height: 120px;
+}
+
+.rank-list-header{
+  font-weight: 900 !important;
+  color: rgba(255,255,255,0.80) !important;
+  margin-bottom: 8px !important;
+}
+
+.bm-athcard{
+  border-radius: 14px;
+  border: 1px solid rgba(255,255,255,0.10);
+  background: rgba(0,0,0,0.22);
+  padding: 10px 10px;
+  margin: 6px 0;
+  cursor: grab;
+}
+
+.bm-athcard__meta{
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.bm-athcard__pill{
+  font-weight: 800;
+  font-size: 12px;
+  color: rgba(255,255,255,0.78);
+  padding: 4px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(255,255,255,0.10);
+  background: rgba(255,255,255,0.05);
+}
+
+.bm-assign{
+  margin-bottom: 14px;
+  margin: 12px 0 16px 0;
+  padding: 14px;
+  border-radius: 18px;
+  border: 1px solid rgba(255,255,255,0.08);
+  background: rgba(255,255,255,0.05);
+  box-shadow: 0 14px 44px rgba(0,0,0,0.35);
+  backdrop-filter: blur(10px);
+}
+
+.bm-assign__title{
+  font-weight: 900;
+  color: rgba(255,255,255,0.90);
+  margin-bottom: 4px;
+}
+
+.bm-assign__subtitle{
+  font-weight: 700;
+  color: rgba(255,255,255,0.65);
+  margin-bottom: 12px;
+}
+
+.bm-assign__grid{
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 14px;
+}
+
+.bm-assign__coltitle{
+  font-weight: 900;
+  color: rgba(255,255,255,0.80);
+  margin-bottom: 8px;
+}
+
+.bm-assign .rank-list-items{
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.bm-athcard.bm-athcard--simple{
+  border-radius: 14px;
+  border: 1px solid rgba(255,255,255,0.10);
+  background: rgba(255,255,255,0.06);
+  padding: 10px 12px;
+  box-shadow: 0 10px 26px rgba(0,0,0,0.28);
+  cursor: grab;
+  user-select: none;
+}
+
+.bm-athcard.bm-athcard--simple:active{
+  cursor: grabbing;
+}
+
+.bm-athcard--simple .bm-athcard__name{
+  font-weight: 900;
+  color: rgba(255,255,255,0.90);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bm-athcard.bm-athcard--simple:hover{
+  background: rgba(255,255,255,0.08);
+  border-color: rgba(160,200,255,0.22);
+}
+
+.bm-assign .rank-list{
+  border: 1px solid rgba(255,255,255,0.08) !important;
+  background: rgba(10, 14, 22, 0.85) !important;
+  /* dark glass */
+  border: 1px solid rgba(120,200,255,0.18) !important;
+  border-radius: 18px !important;
+  padding: 12px !important;
+  min-height: 150px;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,0.02);
+}
+
+.bm-assign .rank-list-header{
+  margin: 2px 0 10px 0 !important;
+  color: rgba(255,255,255,0.85) !important;
+  font-weight: 900 !important;
+  letter-spacing: 0.3px;
+  margin-bottom: 10px !important;
+}
+
+.bm-athcard,
+.bm-athcard--simple{
+  background: rgba(30, 36, 48, 0.95);
+  /* lighter than bucket */
+  border: 1px solid rgba(120,200,255,0.25);
+  border-radius: 14px;
+  padding: 10px 14px;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+  cursor: grab;
+  user-select: none;
+}
+
+.bm-athcard__name{
+  margin-bottom: 6px;
+  color: rgba(255,255,255,0.95);
+  font-weight: 900;
+  letter-spacing: 0.2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bm-athcard:hover,
+.bm-athcard--simple:hover{
+  background: rgba(40, 50, 70, 0.95);
+  border-color: rgba(160,220,255,0.55);
+  box-shadow: 0 10px 30px rgba(0,0,0,0.55),
+    0 0 0 1px rgba(160,220,255,0.15);
+}
+
+.bm-assign .sortable-chosen{
+  box-shadow: 0 18px 48px rgba(0,0,0,0.65),
+    0 0 0 1px rgba(160,220,255,0.35) !important;
+}
+
+.bm-assign .sortable-ghost{
+  opacity: 0.35;
+}
+
+.bm-assign .rank-list.sortable-drag-over{
+  border-color: rgba(160,220,255,0.55) !important;
+  box-shadow: 0 0 0 1px rgba(160,220,255,0.25);
+}
+
+.bm-assign .rank-list-items,
+.bm-assign .rank-list-items *{
+  background: transparent !important;
+}
+
+.bm-assign .rank-list-item,
+.bm-assign .rank-list-items li{
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  margin: 0 0 10px 0 !important;
+}
+
+.bm-assign .rank-list-items li > div{
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+}
+
+.bm-assign .bm-athcard{
+  background: rgba(20, 26, 36, 0.92) !important;
+  border: 1px solid rgba(120,200,255,0.22) !important;
+  border-radius: 16px !important;
+  padding: 12px 14px !important;
+  box-shadow: 0 10px 28px rgba(0,0,0,0.45) !important;
+}
+
+.bm-assign .bm-athcard__name{
+  color: rgba(255,255,255,0.95) !important;
+  font-weight: 900 !important;
+  text-shadow: 0 1px 0 rgba(0,0,0,0.35);
+}
+
+.bm-assign .bm-athcard:hover{
+  background: rgba(32, 40, 56, 0.95) !important;
+  border-color: rgba(160,220,255,0.55) !important;
+}
+
+@media (min-width: 1100px){
+  .bm-assign__grid{
+    grid-template-columns: 1fr 1fr;
+  }
+}

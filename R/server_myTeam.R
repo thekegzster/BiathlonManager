@@ -1,14 +1,35 @@
 # R/server_myTeam.R
-server_myTeam <- function(input, output, session, career_state) {
+server_myTeam <- function(input, output, session, career_state, nation_scores) {
+
+  ui_bump <- reactiveVal(0L)
   
-  # Pull the nation from the persisted career state (set during "Create Game")
+  # --- Helper: pull nation + spots per gender
   my_team_nation <- reactive({
     st <- career_state()
     if (is.null(st)) return(NULL)
     
-    nat <- st$roster$nation %||% NULL
-    if (!is.null(nat) && nzchar(nat)) nat else NULL
+    nat <- st$roster$nation %||% ""
+    if (nzchar(nat)) nat else NULL
   })
+  
+  spots_for_gender <- function(g) {
+    nat <- my_team_nation()
+    req(nat)
+    
+    ns <- nation_scores
+    
+    # IMPORTANT: change `country` -> `nat` here if your column is named `nat`
+    col_country <- if ("country" %in% names(ns)) "country" else if ("nat" %in% names(ns)) "nat" else NULL
+    req(!is.null(col_country))
+    req(all(c("gender", "spots") %in% names(ns)))
+    
+    s <- ns |>
+      dplyr::filter(.data$gender == g, .data[[col_country]] == nat) |>
+      dplyr::slice(1) |>
+      dplyr::pull(spots)
+    
+    if (length(s) == 0 || is.na(s)) 0L else as.integer(s)
+  }
   
   # Pull roster data from career_state
   my_team_df <- reactive({
@@ -39,6 +60,216 @@ server_myTeam <- function(input, output, session, career_state) {
         overall_rating = round(as.numeric(overall_rating), 0)
       )
   })
+  
+  # --- Helper: build the draggable "card" label
+  athlete_card <- function(row) {
+    tags$div(
+      class = "bm-athcard bm-athcard--simple",
+      tags$div(class = "bm-athcard__name", row$fullName)
+    )
+  }
+  
+  # --- Build lists (ids + labels) for a gender
+  labels_for_gender <- function(g) {
+    df <- my_team_df() |>
+      filter(gender == g) |>
+      arrange(desc(overall_rating))
+    
+    ids <- df$fullName
+    labs <- lapply(seq_len(nrow(df)), \(i) athlete_card(df[i, , drop = FALSE]))
+    names(labs) <- ids
+    list(ids = ids, labels = labs)
+  }
+  
+  # --- Persist assignments inside career_state
+  # We will store:
+  # st$roster$assignments$M$wc, st$roster$assignments$M$ibu
+  # st$roster$assignments$W$wc, st$roster$assignments$W$ibu
+  ensure_assignment_state <- function(st, g, all_ids) {
+    st$roster$assignments <- st$roster$assignments %||% list()
+    
+    st$roster$assignments[[g]] <- st$roster$assignments[[g]] %||% list(wc = character(), ibu = character())
+    
+    wc <- st$roster$assignments[[g]]$wc %||% character()
+    ibu <- st$roster$assignments[[g]]$ibu %||% character()
+    
+    # remove ids not in roster
+    wc <- wc[wc %in% all_ids]
+    ibu <- ibu[ibu %in% all_ids]
+    ibu <- setdiff(ibu, wc)
+    
+    # put any unassigned into IBU by default
+    unassigned <- setdiff(all_ids, c(wc, ibu))
+    ibu <- c(ibu, unassigned)
+    
+    st$roster$assignments[[g]]$wc <- wc
+    st$roster$assignments[[g]]$ibu <- ibu
+    st
+  }
+  
+  observeEvent(list(my_team_nation(), my_team_df()), {
+    nat <- my_team_nation()
+    req(nat)
+    
+    men <- labels_for_gender("M")
+    women <- labels_for_gender("W")
+    
+    st <- career_state() %||% list(roster = list())
+    st <- ensure_assignment_state(st, "M", men$ids)
+    st <- ensure_assignment_state(st, "W", women$ids)
+    career_state(st)
+    
+    ui_bump(ui_bump() + 1L)
+  }, ignoreInit = FALSE)
+  
+  # --- UI for drag/drop bins
+  output$myteam_assignment_ui <- renderUI({
+    ui_bump()  # dependency used to force redraw safely
+    
+    nat <- my_team_nation()
+    req(nat)
+    
+    men <- labels_for_gender("M")
+    women <- labels_for_gender("W")
+    
+    st <- career_state()
+    req(!is.null(st))
+    st$roster$assignments <- st$roster$assignments %||% list()
+    
+    m_wc  <- st$roster$assignments$M$wc  %||% character()
+    m_ibu <- st$roster$assignments$M$ibu %||% character()
+    w_wc  <- st$roster$assignments$W$wc  %||% character()
+    w_ibu <- st$roster$assignments$W$ibu %||% character()
+    
+    m_spots <- spots_for_gender("M")
+    w_spots <- spots_for_gender("W")
+    
+    tags$div(
+      class = "bm-assign",
+      tags$div(class = "bm-assign__title", "Event Level Assignments"),
+      tags$div(
+        class = "bm-assign__subtitle",
+        paste0(
+          "Drag athletes into World Cup or IBU. World Cup capacity: Men ",
+          m_spots, ", Women ", w_spots, "."
+        )
+      ),
+      
+      tags$div(
+        class = "bm-assign__grid",
+        
+        # MEN
+        tags$div(
+          class = "bm-assign__col",
+          tags$div(class = "bm-assign__coltitle", paste0("Men (WC spots: ", m_spots, ")")),
+          sortable::bucket_list(
+            header = NULL,
+            group_name = "myteam_m",
+            orientation = "horizontal",
+            sortable::add_rank_list(
+              text = "World Cup",
+              labels = men$labels[m_wc],
+              input_id = "myteam_m_wc"
+            ),
+            sortable::add_rank_list(
+              text = "IBU",
+              labels = men$labels[m_ibu],
+              input_id = "myteam_m_ibu"
+            )
+          )
+        ),
+        
+        # WOMEN
+        tags$div(
+          class = "bm-assign__col",
+          tags$div(class = "bm-assign__coltitle", paste0("Women (WC spots: ", w_spots, ")")),
+          sortable::bucket_list(
+            header = NULL,
+            group_name = "myteam_w",
+            orientation = "horizontal",
+            sortable::add_rank_list(
+              text = "World Cup",
+              labels = women$labels[w_wc],
+              input_id = "myteam_w_wc"
+            ),
+            sortable::add_rank_list(
+              text = "IBU",
+              labels = women$labels[w_ibu],
+              input_id = "myteam_w_ibu"
+            )
+          )
+        )
+      )
+    )
+  })
+  
+  # --- Capacity enforcement: if WC exceeds spots, spill extras into IBU
+  enforce_capacity <- function(g, wc_ids, ibu_ids, cap, all_ids) {
+    wc_ids <- wc_ids %||% character()
+    ibu_ids <- ibu_ids %||% character()
+    
+    wc_ids <- wc_ids[wc_ids %in% all_ids]
+    ibu_ids <- ibu_ids[ibu_ids %in% all_ids]
+    
+    # Ensure no duplicates across lists
+    ibu_ids <- setdiff(ibu_ids, wc_ids)
+    
+    if (length(wc_ids) > cap) {
+      overflow <- wc_ids[(cap + 1):length(wc_ids)]
+      wc_ids <- wc_ids[1:cap]
+      ibu_ids <- c(overflow, ibu_ids)
+    }
+    
+    # Everyone must be in one of the two bins
+    unassigned <- setdiff(all_ids, c(wc_ids, ibu_ids))
+    ibu_ids <- c(ibu_ids, unassigned)
+    
+    list(wc = wc_ids, ibu = ibu_ids)
+  }
+  
+  observeEvent(input$myteam_m_wc, {
+    men <- labels_for_gender("M")
+    cap <- spots_for_gender("M")
+    
+    res <- enforce_capacity(
+      g = "M",
+      wc_ids = input$myteam_m_wc,
+      ibu_ids = input$myteam_m_ibu,
+      cap = cap,
+      all_ids = men$ids
+    )
+    
+    st <- career_state()
+    st <- ensure_assignment_state(st, "M", men$ids)
+    st$roster$assignments$M$wc <- res$wc
+    st$roster$assignments$M$ibu <- res$ibu
+    career_state(st)
+    
+    # Re-render UI so bins reflect enforced order/cap
+    ui_bump(ui_bump() + 1L)
+  }, ignoreInit = TRUE)
+  
+  observeEvent(input$myteam_w_wc, {
+    women <- labels_for_gender("W")
+    cap <- spots_for_gender("W")
+    
+    res <- enforce_capacity(
+      g = "W",
+      wc_ids = input$myteam_w_wc,
+      ibu_ids = input$myteam_w_ibu,
+      cap = cap,
+      all_ids = women$ids
+    )
+    
+    st <- career_state()
+    st <- ensure_assignment_state(st, "W", women$ids)
+    st$roster$assignments$W$wc <- res$wc
+    st$roster$assignments$W$ibu <- res$ibu
+    career_state(st)
+    
+    ui_bump(ui_bump() + 1L)
+  }, ignoreInit = TRUE)
+  
   
   output$myteam_men <- DT::renderDT({
     df <- my_team_df() |>

@@ -54,6 +54,7 @@ career_ui <- function() {
           class = "bm-panel bm-panel--right",
 
           uiOutput("myteam_team_header"),
+          uiOutput("myteam_assignment_ui"),
           
           div(class = "bm-roster__grid",
               div(class = "bm-roster__col",
