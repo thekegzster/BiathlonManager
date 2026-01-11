@@ -10,8 +10,7 @@ server_myTeam <- function(input, output, session, career_state) {
     if (!is.null(nat) && nzchar(nat)) nat else NULL
   })
   
-  # Pull roster data from career_state (preferred),
-  # otherwise fall back to combined_df filtered by nation (optional safety net).
+  # Pull roster data from career_state
   my_team_df <- reactive({
     nat <- my_team_nation()
     req(nat)
@@ -47,19 +46,41 @@ server_myTeam <- function(input, output, session, career_state) {
       arrange(desc(overall_rating)) |>
       transmute(
         Name = fullName,
-        Rating = overall_rating
+        `Ski` = ski_rating,
+        `Acc` = shoot_accuracy_rating,
+        `Prone %` = paste0(round(prone * 100), "%"),
+        `Stand %` = paste0(round(stand * 100), "%"),
+        `Speed` = shoot_speed_rating,
+        `OVR` = overall_rating
       )
     
     DT::datatable(
       df,
       rownames = FALSE,
+      escape = TRUE,
       options = list(
         dom = "t",
         paging = FALSE,
-        ordering = FALSE
+        ordering = TRUE,
+        autoWidth = FALSE,
+        scrollX = TRUE,
+        order = list(list(6, "desc")),
+        columnDefs = list(
+          list(targets = 0, className = "dt-left"),
+          list(targets = c(1, 2, 5, 6), className = "dt-right"),
+          list(targets = c(3, 4), className = "dt-center"),
+          list(targets = 0, width = "220px"),
+          list(targets = c(1, 2, 5, 6), width = "80px"),
+          list(targets = c(3, 4), width = "90px")
+        )
       ),
-      class = "bm-dt"
-    )
+      class = "bm-dt bm-dt--myteam"
+    ) |>
+      # Subtle emphasis on Overall
+      DT::formatStyle(
+        "OVR",
+        fontWeight = "1000"
+      )
   }, server = FALSE)
   
   output$myteam_women <- DT::renderDT({
@@ -68,19 +89,41 @@ server_myTeam <- function(input, output, session, career_state) {
       arrange(desc(overall_rating)) |>
       transmute(
         Name = fullName,
-        Rating = overall_rating
+        `Ski` = ski_rating,
+        `Acc` = shoot_accuracy_rating,
+        `Prone %` = paste0(round(prone * 100), "%"),
+        `Stand %` = paste0(round(stand * 100), "%"),
+        `Speed` = shoot_speed_rating,
+        `OVR` = overall_rating
       )
     
     DT::datatable(
       df,
       rownames = FALSE,
+      escape = TRUE,
       options = list(
         dom = "t",
         paging = FALSE,
-        ordering = FALSE
+        ordering = TRUE,
+        autoWidth = FALSE,
+        scrollX = TRUE,
+        order = list(list(6, "desc")),
+        columnDefs = list(
+          list(targets = 0, className = "dt-left"),
+          list(targets = c(1, 2, 5, 6), className = "dt-right"),
+          list(targets = c(3, 4), className = "dt-center"),
+          list(targets = 0, width = "220px"),
+          list(targets = c(1, 2, 5, 6), width = "80px"),
+          list(targets = c(3, 4), width = "90px")
+        )
       ),
-      class = "bm-dt"
-    )
+      class = "bm-dt bm-dt--myteam"
+    ) |>
+      # Subtle emphasis on Overall
+      DT::formatStyle(
+        "OVR",
+        fontWeight = "1000"
+      )
   }, server = FALSE)
   
   output$myteam_team_header <- renderUI({
