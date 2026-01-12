@@ -387,6 +387,30 @@ table.dataTable tbody td{
   background-color: #3a4a5a;
 }
 
+/* Match Career Mode scrollbars to Career Setup scrollbars */
+.mode-shell{
+  scrollbar-width: thin;
+  scrollbar-color: #2e3a46 #121821;
+}
+
+.mode-shell ::-webkit-scrollbar{
+  width: 10px;
+}
+
+.mode-shell ::-webkit-scrollbar-track{
+  background: #121821;
+}
+
+.mode-shell ::-webkit-scrollbar-thumb{
+  background-color: #2e3a46;
+  border-radius: 6px;
+  border: 2px solid #121821;
+}
+
+.mode-shell ::-webkit-scrollbar-thumb:hover{
+  background-color: #3a4a5a;
+}
+
 .mode-shell{
   min-height: 100vh;
   padding: 18px;

@@ -34,7 +34,7 @@ server_calendar <- function(input, output, session, career_state) {
   }
   
   gender_label <- function(g) {
-    switch(g, M = "Men", W = "Women", X = "Mixed", g)
+    switch(g, M = "Men's", W = "Women's", X = "Mixed", g)
   }
   
   ensure_calendar_in_state <- function(st) {
@@ -259,7 +259,7 @@ server_calendar <- function(input, output, session, career_state) {
         div(
           style = "display:flex; flex-direction:column; gap:2px;",
           div(class = "bm-myteam__label", paste0(series, " — Round ", round)),
-          div(class = "bm-sub", paste0(vnm, " (", ctry, ")  •  ", lvl))
+          div(class = "bm-sub", paste0(vnm, " (", ctry, ")"))
         )
       )
     )
@@ -279,15 +279,37 @@ server_calendar <- function(input, output, session, career_state) {
     df <- cal |>
       filter(series == !!series, round == !!round) |>
       mutate(
-        race = paste0("Race ", race_no),
-        type = vapply(race_type, short_race_label, character(1)),
-        gender = vapply(gender, gender_label, character(1))
+        # Build one human-readable line per race
+        display = {
+          g_txt <- vapply(gender, gender_label, character(1))
+          rt_txt <- vapply(race_type, short_race_label, character(1))
+          
+          # Pull km from getRaceDetails() when available (race_details.R)
+          km_txt <- vapply(seq_len(n()), function(i) {
+            g_code <- gender[i]
+            rt_code <- race_type[i]
+            
+            # Mixed races: no km label
+            if (identical(g_code, "X")) return("")
+            
+            # Safely try to get details
+            det <- tryCatch(getRaceDetails(rt_code, g_code), error = function(e) NULL)
+            if (is.null(det) || is.null(det$ski_length) || is.null(det$ski_laps)) return("")
+            
+            km <- det$ski_length * det$ski_laps
+            paste0(" ", format(round(km, 1), nsmall = ifelse(abs(km - round(km)) < 1e-9, 0, 1)), "km")
+          }, character(1))
+          
+          paste0(g_txt, km_txt, " ", rt_txt)
+        }
       ) |>
-      select(race, type, gender)
+      select(display)
+    
     
     DT::datatable(
       df,
       rownames = FALSE,
+      colnames = c("Schedule"),
       options = list(
         dom = "t",
         paging = FALSE,
