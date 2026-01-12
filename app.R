@@ -43,6 +43,9 @@ server <- function(input, output, session) {
   server_myTeam(input, output, session, career_state = career_state, 
                 nation_scores = nation_scores, selected_nat = career_selected_nation)
   
+  # ---- Career: Calendar tab ----
+  server_calendar(input, output, session, career_state = career_state)
+  
   # ---- Setup tab logic ----
   server_setup(
     input, output, session,

@@ -76,7 +76,31 @@ career_ui <- function() {
         )
       ),
       tabPanel("Training", h3("Training"), p("Placeholder: training plans, fatigue, form.")),
-      tabPanel("Races", h3("Races"), p("Placeholder: season calendar, start races, results archive."))
+      tabPanel(
+        "Calendar", 
+        div(
+          class = "bm-career__body",
+          # Left: venue list
+          div(
+            class = "bm-panel bm-panel--left",
+            div(class = "bm-panel__title", "Venues"),
+            div(
+              class = "bm-nation-list",
+              tabsetPanel(
+                id = "calendar_series",
+                tabPanel("World Cup", uiOutput("calendar_venue_list_wc")),
+                tabPanel("IBU Cup",   uiOutput("calendar_venue_list_ibu"))
+              )
+            )
+          ),
+          # Right: schedule for selected venue
+          div(
+            class = "bm-panel bm-panel--right",
+            uiOutput("calendar_venue_header"),
+            DT::DTOutput("calendar_venue_schedule")
+          )
+        )
+      )
     )
   )
 }
