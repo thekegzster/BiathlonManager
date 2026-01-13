@@ -451,7 +451,7 @@ server_myTeam <- function(input, output, session, career_state, nation_scores, s
           tags$img(src = flag_src, class = "bm-flag", alt = nat)
         ),
         tags$div(
-          tags$div(class = "bm-myteam__label", "Selected Team"),
+          tags$div(class = "bm-myteam__label", "My Team"),
           tags$div(class = "bm-myteam__code", nat)
         )
       )
