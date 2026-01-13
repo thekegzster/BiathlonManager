@@ -30,6 +30,19 @@ getRaceDetails <- function(race_type, gender){
     if (gender == "W") details$ski_length <- 2.5
     return(details)
   }
+  if (race_type == "RL") {
+    details <- list(
+      ski_length = 2.5,
+      ski_laps   = 3,
+      num_shoot  = 2,
+      shoots     = c("prone", "stand"),
+      penalty    = 25,
+      relay_spares = 3
+    )
+    if (gender == "W") details$ski_length <- 2
+    return(details)
+  }
+  
   
   stop("Unknown race_type")
 }

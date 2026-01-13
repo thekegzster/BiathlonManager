@@ -46,6 +46,7 @@ server_race <- function(input, output, session,
   show_results_modal <- function(show_next = FALSE) {
     showModal(
       modalDialog(
+        class = "bm-modal",
         title = tags$div(
           style = "display:flex; align-items:center; justify-content:space-between;",
           tags$span("Results"),
@@ -121,7 +122,6 @@ server_race <- function(input, output, session,
       nation = character(),
       fullName = character(),
       status = character(),
-      checkpoint_label = character(),
       highlight = logical()
     )
     
@@ -129,17 +129,17 @@ server_race <- function(input, output, session,
       empty,
       rownames = FALSE,
       escape = FALSE,
-      colnames = c("", "Name", "Status", "Checkpoint", "highlight"),
+      colnames = c("", "Name", "Status", "highlight"),
       options = list(
         dom = "t",
         paging = FALSE,
         ordering = FALSE,
         columnDefs = list(
-          list(targets = 4, visible = FALSE) # hide highlight
+          list(targets = 3, visible = FALSE) # hide highlight
         ),
         rowCallback = JS(
           "function(row, data) {",
-          "  if (data[4] === true) {",
+          "  if (data[3] === true) {",
           "    $(row).addClass('highlight-row');",
           "  }",
           "}"
@@ -152,14 +152,88 @@ server_race <- function(input, output, session,
   observe({
     req(field_events())
     sel <- input$fav_nation %||% ""
+    rt  <- input$race_type %||% ""
     
-    st <- state() |>
+    st_state <- state() |>
+      select(nation, fullName, status)
+    
+    # -----------------------
+    # Relay startlist display
+    # -----------------------
+    if (identical(rt, "RL")) {
+      roster <- startlist_roster()
+      req(roster)
+      
+      # Ensure legs exist; if not, fall back to flat state display
+      if (!all(c("nation", "fullName", "leg") %in% names(roster))) {
+        st <- st_state |>
+          mutate(
+            nation_code = nation,
+            nation = flag_img(nation, height = 14),
+            highlight = (sel != "" & nation_code == sel)
+          ) |>
+          select(nation, fullName, status, highlight)
+        
+        DT::replaceData(startlist_proxy, st, resetPaging = FALSE, rownames = FALSE)
+        return()
+      }
+      
+      # Join roster ordering/legs onto the live state status/checkpoint
+      joined <- roster |>
+        select(nation, fullName, leg) |>
+        left_join(st_state, by = c("nation", "fullName")) |>
+        arrange(nation, leg)
+      
+      # Build display with team header rows + indented athlete rows
+      st <- joined |>
+        group_by(nation) |>
+        summarise(rows = list({
+          nat <- first(nation)
+          
+          # Header row (team row)
+          header <- tibble(
+            nation = flag_img(nat, height = 14),
+            fullName = paste0("<span style='font-weight:800;'>", nat, "</span>"),
+            status = "",
+            nation_code = nat
+          )
+          
+          # Athlete rows (indented, with leg label)
+          athletes <- tibble(
+            nation = "",
+            fullName = paste0(
+              "<span style='padding-left:18px; display:inline-block;'>",
+              "<span class='pill pill-bib'>L", leg, "</span> ",
+              fullName,
+              "</span>"
+            ),
+            status = status %||% "",
+            nation_code = nat
+          )
+          
+          bind_rows(header, athletes)
+        }), .groups = "drop") |>
+        pull(rows) |>
+        bind_rows() |>
+        mutate(
+          highlight = (sel != "" & nation_code == sel)
+        ) |>
+        select(nation, fullName, status, highlight)
+      
+      DT::replaceData(startlist_proxy, st, resetPaging = FALSE, rownames = FALSE)
+      return()
+    }
+    
+    # -----------------------
+    # Default (non-relay)
+    # -----------------------
+    st <- st_state |>
       mutate(
         nation_code = nation,
         nation = flag_img(nation, height = 14),
         highlight = (sel != "" & nation_code == sel)
       ) |>
-      select(nation, fullName, status, checkpoint_label, highlight)
+      select(nation, fullName, status, highlight)
     
     DT::replaceData(
       startlist_proxy,
@@ -169,6 +243,7 @@ server_race <- function(input, output, session,
     )
   })
   
+  
   # ----------------------------
   # Leaderboard DT (render once, then replaceData)
   # ----------------------------
@@ -177,7 +252,6 @@ server_race <- function(input, output, session,
       rank = character(),
       fullName = character(),
       nation = character(),
-      checkpoint_label = character(),
       split = character(),
       cumulative = character(),
       gap = character(),
@@ -190,17 +264,17 @@ server_race <- function(input, output, session,
       empty,
       rownames = FALSE,
       escape = FALSE,
-      colnames = c("Rank", "Name", "Country", "Checkpoint", "Split", "Cumulative Time", "Gap", "Misses", "Total Misses", "highlight"),
+      colnames = c("Rank", "Name", "Country", "Split", "Cumulative Time", "Gap", "Misses", "Total Misses", "highlight"),
       options = list(
         dom = "t",
         paging = FALSE,
         ordering = FALSE,
         columnDefs = list(
-          list(targets = 9, visible = FALSE)
+          list(targets = 8, visible = FALSE)
         ),
         rowCallback = JS(
           "function(row, data) {",
-          "  if (data[9] === true) {",
+          "  if (data[8] === true) {",
           "    $(row).addClass('highlight-row');",
           "  }",
           "}"
@@ -233,10 +307,151 @@ server_race <- function(input, output, session,
     ev <- field_events()
     req(ev, input$checkpoint_view)
     
-    t <- sim_time()
-    k <- as.integer(input$checkpoint_view)
+    t  <- sim_time()
+    k  <- as.integer(input$checkpoint_view)
+    rt <- input$race_type %||% ""
     
     ev2 <- ev |> mutate(segment_seconds = as.numeric(segment_seconds))
+    
+    # ============================================================
+    # RELAY: rank by TEAM cumulative time (not fastest leg athlete)
+    # ============================================================
+    if (identical(rt, "RL")) {
+      
+      # Team has "reached checkpoint k" if any event exists at k (by time t).
+      # Team time at checkpoint view is the latest t_end achieved up to k.
+      team_progress <- ev2 |>
+        filter(checkpoint_type %in% c("LAP", "SHOOT"),
+               checkpoint_index <= k,
+               t_end <= t) |>
+        group_by(nation) |>
+        summarise(
+          time_for_rank = max(t_end, na.rm = TRUE),
+          completed_k   = any(checkpoint_index == k),
+          .groups = "drop"
+        ) |>
+        filter(completed_k) |>
+        select(-completed_k)
+      
+      # The row we display for a team at checkpoint k:
+      # pick the earliest t_end at checkpoint k (should be that team's active leg athlete)
+      team_split <- ev2 |>
+        filter(checkpoint_type %in% c("LAP", "SHOOT"),
+               checkpoint_index == k,
+               t_end <= t) |>
+        group_by(nation) |>
+        slice_min(order_by = t_end, n = 1, with_ties = FALSE) |>
+        ungroup() |>
+        transmute(
+          nation,
+          fullName,
+          split_seconds = segment_seconds,
+          misses_cp = replace_na(misses, 0L)
+        )
+      
+      # Team total misses up to k (sum of shooting misses across legs)
+      misses_total <- ev2 |>
+        filter(checkpoint_type == "SHOOT",
+               checkpoint_index <= k,
+               t_end <= t) |>
+        group_by(nation) |>
+        summarise(misses_total = sum(replace_na(misses, 0L)), .groups = "drop")
+      
+      # If no teams have reached the checkpoint yet
+      if (nrow(team_progress) == 0 || nrow(team_split) == 0) {
+        lb_out <- tibble(
+          rank = "—",
+          fullName = "No teams yet",
+          nation = "—",
+          split = "—",
+          cumulative = "—",
+          gap = "—",
+          misses_cp = "—",
+          misses_total = "—",
+          highlight = FALSE
+        )
+        
+        DT::replaceData(leaderboard_proxy, lb_out, resetPaging = FALSE, rownames = FALSE)
+        return()
+      }
+      
+      lb <- team_split |>
+        inner_join(team_progress, by = "nation") |>
+        left_join(misses_total, by = "nation") |>
+        mutate(misses_total = replace_na(misses_total, 0L)) |>
+        arrange(time_for_rank) |>
+        mutate(rank_now = row_number())
+      
+      # compute previous checkpoint ranks (k-1), except for Lap 1 (k == 1)
+      rank_arrow <- rep("", nrow(lb))
+      
+      if (k > 1) {
+        prev_k <- k - 1
+        
+        prev_rank <- ev2 |>
+          filter(checkpoint_type %in% c("LAP", "SHOOT"),
+                 checkpoint_index <= prev_k,
+                 t_end <= t) |>
+          group_by(nation) |>
+          summarise(
+            time_for_rank_prev = max(t_end, na.rm = TRUE),
+            completed_prev = any(checkpoint_index == prev_k),
+            .groups = "drop"
+          ) |>
+          filter(completed_prev) |>
+          arrange(time_for_rank_prev) |>
+          mutate(rank_prev = row_number()) |>
+          select(nation, rank_prev)
+        
+        lb <- lb |>
+          left_join(prev_rank, by = "nation")
+        
+        delta <- lb$rank_prev - lb$rank_now
+        magnitude <- abs(delta)
+        
+        rank_arrow <- ifelse(
+          is.na(delta) | delta == 0,
+          "<span style='color:#777;'>\u2192 0</span>",
+          ifelse(
+            delta > 0,
+            paste0("<span style='color:#1a8f2a;'>\u25B2 ", magnitude, "</span>"),
+            paste0("<span style='color:#c62828;'>\u25BC ", magnitude, "</span>")
+          )
+        )
+      }
+      
+      lb <- lb |>
+        mutate(
+          rank = paste0(
+            "<span style='display:inline-flex; align-items:center; gap:4px; min-width:70px; white-space:nowrap;'>",
+            "<span>", rank_now, "</span>",
+            rank_arrow,
+            "</span>"
+          )
+        )
+      
+      # ----- Format output -----
+      leader_time <- min(lb$time_for_rank, na.rm = TRUE)
+      sel <- input$fav_nation %||% ""
+      
+      lb_out <- lb |>
+        mutate(
+          gap = ifelse(rank_now == 1, "—", paste0("+", formatMS(time_for_rank - leader_time))),
+          split = formatHMS(split_seconds),
+          cumulative = formatHMS(time_for_rank),
+          nation_code = nation,
+          nation = flag_img(nation, height = 14),
+          highlight = (sel != "" & nation_code == sel)
+        ) |>
+        select(rank, fullName, nation, split, cumulative, gap, misses_cp, misses_total, highlight)
+      
+      DT::replaceData(leaderboard_proxy, lb_out, resetPaging = FALSE, rownames = FALSE)
+      return()
+    }
+    
+    # ============================================================
+    # NON-RELAY: your existing per-athlete logic (unchanged)
+    # ============================================================
     
     cumulativeTime <- ev2 |>
       filter(checkpoint_type %in% c("LAP", "SHOOT"), checkpoint_index <= k, t_end <= t) |>
@@ -257,7 +472,6 @@ server_race <- function(input, output, session,
       transmute(
         fullName,
         nation,
-        checkpoint_label,
         split_seconds = segment_seconds,
         misses_cp = replace_na(misses, 0L)
       )
@@ -268,7 +482,6 @@ server_race <- function(input, output, session,
         rank = "—",
         fullName = "No athletes yet",
         nation = "—",
-        checkpoint_label = "—",
         split = "—",
         cumulative = "—",
         gap = "—",
@@ -290,7 +503,7 @@ server_race <- function(input, output, session,
       inner_join(cumulativeTime, by = c("fullName", "nation")) |>
       left_join(misses_total, by = "fullName") |>
       mutate(misses_total = replace_na(misses_total, 0L))
-
+    
     is_pursuit <- identical(race_phase(), "PURSUIT")
     
     lb <- lb |>
@@ -315,27 +528,30 @@ server_race <- function(input, output, session,
           .groups = "drop"
         ) |>
         filter(completed_prev) |>
-        select(-completed_prev) |>
+        select(-completed_prev)
+      
+      prev_lb <- split |>
+        inner_join(prev_cum, by = c("fullName", "nation")) |>
         mutate(
-          time_for_rank_prev = if (is_pursuit) start_offset + cum_seconds else cum_seconds
+          time_for_rank = if (is_pursuit) start_offset + cum_seconds else cum_seconds
         ) |>
-        arrange(time_for_rank_prev) |>
+        arrange(time_for_rank) |>
         mutate(rank_prev = row_number()) |>
-        select(fullName, nation, rank_prev)
+        select(fullName, rank_prev)
       
       lb <- lb |>
-        left_join(prev_cum, by = c("fullName", "nation"))
+        left_join(prev_lb, by = "fullName")
       
       delta <- lb$rank_prev - lb$rank_now
       magnitude <- abs(delta)
       
       rank_arrow <- ifelse(
         is.na(delta) | delta == 0,
-        "<span style='color:#777;'>\u2192 0</span>", #Gray
+        "<span style='color:#777;'>\u2192 0</span>",
         ifelse(
           delta > 0,
-          paste0("<span style='color:#1a8f2a;'>\u25B2 ", magnitude, "</span>"), #Green
-          paste0("<span style='color:#c62828;'>\u25BC ", magnitude, "</span>")  #Red
+          paste0("<span style='color:#1a8f2a;'>\u25B2 ", magnitude, "</span>"),
+          paste0("<span style='color:#c62828;'>\u25BC ", magnitude, "</span>")
         )
       )
     }
@@ -347,7 +563,7 @@ server_race <- function(input, output, session,
           "<span>", rank_now, "</span>",
           rank_arrow,
           "</span>"
-        )  # inline arrow
+        )
       )
     
     leader_time <- min(lb$time_for_rank, na.rm = TRUE)
@@ -355,14 +571,14 @@ server_race <- function(input, output, session,
     
     lb_out <- lb |>
       mutate(
-        gap = ifelse(rank == 1, "—", paste0("+", formatMS(time_for_rank - leader_time))),
+        gap = ifelse(rank_now == 1, "—", paste0("+", formatMS(time_for_rank - leader_time))),
         split = formatHMS(split_seconds),
         cumulative = formatHMS(time_for_rank),
         nation_code = nation,
         nation = flag_img(nation, height = 14),
         highlight = (sel != "" & nation_code == sel)
       ) |>
-      select(rank, fullName, nation, checkpoint_label, split, cumulative, gap, misses_cp, misses_total, highlight)
+      select(rank, fullName, nation, split, cumulative, gap, misses_cp, misses_total, highlight)
     
     DT::replaceData(leaderboard_proxy, lb_out, resetPaging = FALSE, rownames = FALSE)
   })
@@ -405,13 +621,59 @@ server_race <- function(input, output, session,
       shot_end_times <- a$t_start + cumsum(stimes)
       finished_shooting <- t >= (a$shoot_end)
       
-      shot_states <- lapply(seq_len(5), function(j) {
-        if (finished_shooting || t >= shot_end_times[j]) {
-          isTRUE(shits[j])
-        } else {
-          "pending"
+      # Always render 5 targets
+      n_targets <- 5L
+      n_shots   <- length(stimes)
+      
+      # How many shots have actually "completed" by time t?
+      shots_done <- sum(t >= shot_end_times)
+      
+      # Initial 5-shot outcomes (known only once each shot completes)
+      first5_known <- pmin(shots_done, 5L)
+      first5_hits  <- rep(NA, 5L)
+      if (first5_known > 0) {
+        first5_hits[1:first5_known] <- as.logical(shits[1:first5_known])
+      }
+      
+      # Which targets were missed in the first 5
+      missed_targets <- which(!is.na(first5_hits) & first5_hits == FALSE)
+      
+      # Extra shots completed so far
+      extra_done <- max(0L, shots_done - 5L)
+      extra_hits <- logical(0)
+      if (extra_done > 0 && n_shots > 5) {
+        extra_hits <- as.logical(shits[6:min(5 + extra_done, n_shots)])
+      }
+      
+      # Each TRUE extra hit clears ONE missed target (in order)
+      cleared_n <- sum(extra_hits, na.rm = TRUE)
+      cleared_targets <- missed_targets[seq_len(min(length(missed_targets), cleared_n))]
+      
+      # Determine per-target display state:
+      shot_states <- vector("list", n_targets)
+      
+      for (j in seq_len(n_targets)) {
+        
+        # not yet shot
+        if (j > first5_known) {
+          shot_states[[j]] <- "pending"
+          next
         }
-      })
+        
+        # initial hit
+        if (isTRUE(first5_hits[j])) {
+          shot_states[[j]] <- TRUE
+          next
+        }
+        
+        # initial miss: maybe cleared by extra shots
+        if (j %in% cleared_targets) {
+          shot_states[[j]] <- TRUE
+        } else {
+          # if shooting still ongoing -> recoverable miss / if finished -> penalty loop
+          shot_states[[j]] <- if (!finished_shooting) "spare" else FALSE
+        }
+      }
       
       sel <- input$fav_nation %||% ""
       
@@ -503,8 +765,60 @@ server_race <- function(input, output, session,
     ev <- field_events()
     req(ev)
     
+    rt <- input$race_type
     is_pursuit <- identical(race_phase(), "PURSUIT")
     
+    # ----------------------------
+    # RELAY: TEAM results
+    # ----------------------------
+    if (identical(rt, "RL")) {
+      
+      teams <- ev |>
+        group_by(nation) |>
+        summarise(
+          finish_time_abs = max(t_end, na.rm = TRUE),
+          .groups = "drop"
+        ) |>
+        arrange(finish_time_abs)
+      
+      shoot_totals <- ev |>
+        filter(checkpoint_type == "SHOOT") |>
+        mutate(
+          penalty_loops = replace_na(misses, 0L),
+          shots_taken   = purrr::map_int(shot_times, length),
+          extra_rounds  = pmax(0L, shots_taken - 5L)
+        ) |>
+        group_by(nation) |>
+        summarise(
+          penalty_loops = sum(penalty_loops, na.rm = TRUE),
+          extra_rounds  = sum(extra_rounds,  na.rm = TRUE),
+          .groups = "drop"
+        )
+      
+      out <- teams |>
+        left_join(shoot_totals, by = "nation") |>
+        mutate(
+          penalty_loops = replace_na(penalty_loops, 0L),
+          extra_rounds  = replace_na(extra_rounds,  0L),
+          shooting      = paste0(penalty_loops, "+", extra_rounds)
+        ) |>
+        arrange(finish_time_abs)
+      
+      leader_time <- out$finish_time_abs[1]
+      
+      out |>
+        mutate(
+          rank = row_number(),
+          gap_seconds = finish_time_abs - leader_time,
+          gap = ifelse(rank == 1, "—", paste0("+", formatMS(gap_seconds))),
+          country = flag_img(nation, height = 16)
+        ) |>
+        select(rank, country, nation, shooting, penalty_loops, extra_rounds, gap, finish_time_abs)
+    }
+    
+    # ----------------------------
+    # NON-RELAY: your existing logic
+    # ----------------------------
     finishers <- ev |>
       group_by(fullName, nation, start_offset) |>
       summarise(finish_time_abs = max(t_end), .groups = "drop") |>
@@ -546,7 +860,46 @@ server_race <- function(input, output, session,
   output$results_table <- DT::renderDT({
     df <- final_results()
     sel <- input$fav_nation %||% ""
+    rt  <- input$race_type %||% ""
     
+    if (identical(rt, "RL")) {
+      
+      df_out <- df |>
+        mutate(
+          nation_code = nation,
+          highlight = (sel != "" & nation_code == sel)
+        ) |>
+        transmute(
+          rank = rank,
+          country = country,
+          team = nation,
+          shooting = shooting,
+          gap = gap,
+          highlight = highlight
+        )
+      
+      return(DT::datatable(
+        df_out,
+        rownames = FALSE,
+        escape = FALSE,
+        colnames = c("Rank", "Country", "Team", "PL+ER", "Gap", "highlight"),
+        options = list(
+          dom = "t",
+          paging = FALSE,
+          ordering = FALSE,
+          columnDefs = list(list(targets = 5, visible = FALSE)),
+          rowCallback = JS(
+            "function(row, data) {",
+            "  if (data[5] === true) {",
+            "    $(row).addClass('highlight-row');",
+            "  }",
+            "}"
+          )
+        )
+      ))
+    }
+    
+    # Non-relay (your existing table structure)
     df_out <- df |>
       mutate(
         nation_code = nation,

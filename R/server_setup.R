@@ -136,13 +136,14 @@ server_setup <- function(input, output, session,
     roster <- startlist_roster()
     sel <- input$fav_nation %||% ""
     
-    if (nrow(roster) == 0) {
+    # Empty state
+    if (is.null(roster) || nrow(roster) == 0) {
       return(
         DT::datatable(
           tibble(
-            Country = character(),
-            Bib = character(),
-            Name = character(),
+            Country   = character(),
+            Bib       = character(),
+            Name      = character(),
             highlight = logical()
           ),
           rownames = FALSE,
@@ -164,29 +165,76 @@ server_setup <- function(input, output, session,
       )
     }
     
-    out <- roster |>
-      arrange(order) |>
-      mutate(
-        nation_code = nation,
-        Country = flag_img(nation, height = 14),
-        Bib = paste0("<span class='pill pill-bib'>#", order, "</span>"),
-        Name = fullName,
-        highlight = (sel != "" & nation_code == sel)
-      ) |>
-      select(Country, Bib, Name, highlight)
+    out <- roster |> arrange(order)
+    
+    # Relay display: team header + indented legs
+    if (identical(input$race_type, "RL") && all(c("nation","fullName","leg") %in% names(out))) {
+      
+      disp <- out |>
+        group_by(nation) |>
+        arrange(leg, .by_group = TRUE) |>
+        summarise(
+          rows = list(tibble(
+            Country = c(flag_img(first(nation), height = 14), rep("", n())),
+            Bib     = c("", paste0("<span class='pill pill-bib'>L", leg, "</span>")),
+            Name    = c(
+              paste0("<span style='font-weight:800;'>", first(nation), "</span>"),
+              paste0("<span style='padding-left:18px; display:inline-block;'>", fullName, "</span>")
+            ),
+            nation_code = c(first(nation), rep(first(nation), n())),
+            .groups = "drop"
+          )),
+          .groups = "drop"
+        ) |>
+        pull(rows) |>
+        bind_rows()
+      
+      disp <- disp |>
+        mutate(highlight = (sel != "" & nation_code == sel)) |>
+        select(Country, Bib, Name, highlight)
+      
+      return(DT::datatable(
+        disp,
+        rownames = FALSE,
+        escape = FALSE,
+        selection = "none",
+        options = list(
+          dom = "t",
+          paging = FALSE,
+          ordering = FALSE,
+          columnDefs = list(list(targets = 3, visible = FALSE)),
+          rowCallback = JS(
+            "function(row, data) {",
+            "  if (data[3] === true) {",
+            "    $(row).addClass('highlight-row');",
+            "  }",
+            "}"
+          )
+        )
+      ))
+    }
+    
+    # -------------------------
+    # Default (NON-RELAY) display
+    # -------------------------
+    disp <- out |>
+      transmute(
+        Country   = flag_img(nation, height = 16),
+        Bib       = paste0("<span class='pill pill-bib'>#", order, "</span>"),
+        Name      = fullName,
+        highlight = (sel != "" & nation == sel)
+      )
     
     DT::datatable(
-      out,
+      disp,
       rownames = FALSE,
       escape = FALSE,
-      selection = "multiple",
+      selection = "single",
       options = list(
         dom = "t",
         paging = FALSE,
         ordering = FALSE,
-        columnDefs = list(
-          list(targets = 3, visible = FALSE)  # hide highlight column
-        ),
+        columnDefs = list(list(targets = 3, visible = FALSE)),
         rowCallback = JS(
           "function(row, data) {",
           "  if (data[3] === true) {",
@@ -198,13 +246,20 @@ server_setup <- function(input, output, session,
     )
   })
   
+  
   #Regenerate Startlist
   observeEvent(input$regen_startlist, {
     req(field_df())
-    req(nation_scores)
     req(input$gender)
     req(input$race_type)
     
+    if (identical(input$race_type, "RL")) {
+      base <- build_relay_startlist(field_df(), input$gender)
+      startlist_roster(base)
+      return()
+    }
+    
+    req(nation_scores)
     base <- build_base_startlist(field_df(), nation_scores, input$gender)
     
     field_cap <- switch(input$race_type, "MS" = 30, "M6" = 60, Inf)
@@ -238,6 +293,17 @@ server_setup <- function(input, output, session,
   #Add athlete to startlist
   observeEvent(input$add_athlete_btn, {
     req(input$add_athlete)
+    
+    if (identical(input$race_type, "RL")) {
+      showModal(modalDialog(
+        title = "Relay startlist",
+        "For relay races, use 'Regenerate Startlist' (teams are created automatically). Manual adds will be enabled after team editing is implemented.",
+        easyClose = TRUE,
+        footer = modalButton("Close")
+      ))
+      return()
+    }
+    
     roster <- startlist_roster()
     df1 <- field_df() |> filter(fullName == input$add_athlete) |> slice(1)
     if (nrow(df1) == 0) return()
@@ -312,22 +378,32 @@ server_setup <- function(input, output, session,
     race_phase(if (input$race_type == "SPPU") "SPRINT" else "SINGLE")
     sprint_results(NULL)
     
-    start_int <- if (input$race_type %in% c("MS", "M6")) 0 else 30 #base start interval of 30 seconds
-    
-    field_cap <- switch(race_to_run, "MS" = 30, "M6" = 60, Inf)
-    if (is.finite(field_cap) && nrow(roster) > field_cap) {
-      roster <- roster |>
-        arrange(order) |>
-        slice_head(n = field_cap) |>
-        mutate(order = row_number())
+    if (identical(race_to_run, "RL")) {
+      if (!("leg" %in% names(roster))) {
+        roster <- build_relay_startlist(field_df(), input$gender)
+        startlist_roster(roster)
+      }
+      
+      ev <- simulateRelayFieldEvents(race_df, roster)
+      
+    } else {
+      start_int <- if (input$race_type %in% c("MS", "M6")) 0 else 30
+      
+      field_cap <- switch(race_to_run, "MS" = 30, "M6" = 60, Inf)
+      if (is.finite(field_cap) && nrow(roster) > field_cap) {
+        roster <- roster |>
+          arrange(order) |>
+          slice_head(n = field_cap) |>
+          mutate(order = row_number())
+      }
+      
+      ev <- simulateFieldEvents(
+        race_df,
+        race_to_run,
+        start_interval_sec = start_int,
+        names = roster |> arrange(order) |> pull(fullName)
+      )
     }
-    
-    ev <- simulateFieldEvents(
-      race_df,
-      race_to_run,
-      start_interval_sec = start_int,
-      names = roster |> arrange(order) |> pull(fullName)
-    )
     
     field_events(ev)
     sim_time(0)

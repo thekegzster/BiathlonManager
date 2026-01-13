@@ -28,7 +28,7 @@ setup_tab_ui <- function() {
           ),
           uiOutput("venue_notes"),
           
-          actionButton("regen_startlist", "Regenerate Startlist"),
+          actionButton("regen_startlist", "Generate Startlist"),
           actionButton("clear_startlist", "Clear Startlist"),
           actionButton("go", "GO", class = "btn-primary"),
           

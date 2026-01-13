@@ -16,6 +16,7 @@ flag_img <- function(nation, height = 16){
 
 shot_dot_class <- function(x){
   if (is.character(x) && x == "pending") return("dot")
+  if (is.character(x) && x == "spare")   return("dot spare")
   if (isTRUE(x)) return("dot hit")
   if (identical(x, FALSE)) return("dot miss")
   "dot"
