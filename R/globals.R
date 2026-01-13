@@ -32,7 +32,7 @@ source("R/server_biathlete_page.R")
 source("R/server_shell.R")
 source("R/server_career.R")
 source("R/server_myTeam.R")
-source("R/server_career.R")
+source("R/server_calendar.R")
 
 # Build ui & server
 ui <- build_ui()
