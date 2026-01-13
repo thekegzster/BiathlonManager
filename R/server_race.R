@@ -103,8 +103,14 @@ server_race <- function(input, output, session,
   })
   
   # Clock
-  output$clock <- renderText({
-    paste0("Time: ", formatHMS(sim_time()))
+  output$clock_ui <- renderUI({
+    t_str <- formatHMS(sim_time())
+    
+    tags$div(
+      class = paste("race-clock", if (isTRUE(running())) "is-running" else "is-paused"),
+      tags$div(class = "race-clock__label", "RACE TIME"),
+      tags$div(class = "race-clock__time", t_str)
+    )
   })
   
   # ----------------------------

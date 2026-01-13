@@ -58,10 +58,15 @@ server_biathlete_page <- function(input, output, session,
     nm <- current_biathlete()
     
     if (is.null(nm) || !nzchar(nm)) {
-      return(tags$div(
-        style = "padding:12px; color:#666;",
-        "No biathlete selected. Double-click an athlete in Startlist / Leaderboard / Range Feed, or search above."
-      ))
+      return(
+        tags$div(
+          class = "bio-wrap",
+          tags$div(
+            class = "bio-empty",
+            "No biathlete selected. Double-click an athlete in Startlist / Leaderboard / Range Feed, or search above."
+          )
+        )
+      )
     }
     
     df <- search_pool()
@@ -70,10 +75,15 @@ server_biathlete_page <- function(input, output, session,
       dplyr::slice(1)
     
     if (nrow(df1) == 0) {
-      return(tags$div(
-        style = "padding:12px; color:#c62828;",
-        "Biathlete not found in the current field."
-      ))
+      return(
+        tags$div(
+          class = "bio-wrap",
+          tags$div(
+            class = "bio-error",
+            "Biathlete not found in the current field."
+          )
+        )
+      )
     }
     
     nation <- safe_chr(df1$nation)
@@ -186,100 +196,7 @@ server_biathlete_page <- function(input, output, session,
     overall_rating        <- num1(df1[["overall_rating"]])
     
     tags$div(
-      style = "padding:12px;",
-      
-      # Local CSS (keeps this page looking good without requiring app.css edits)
-      tags$style(HTML("
-      .bio-header {
-        display:flex; align-items:center; gap:12px;
-        padding:10px 12px;
-        border:1px solid #e5e7eb;
-        border-radius:14px;
-        background: linear-gradient(180deg, #ffffff, #fbfbfc);
-        box-shadow: 0 10px 28px rgba(17,24,39,0.06);
-      }
-      .bio-name { font-size:22px; font-weight:800; line-height:1.1; color:#0f172a; }
-      .bio-sub { color:#6b7280; margin-top:2px; font-weight:600; }
-      .bio-hr { border:none; height:1px; background:#e5e7eb; margin:14px 2px; }
-
-      .bio-grid {
-        display:grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap:14px;
-      }
-      @media (max-width: 900px) {
-        .bio-grid { grid-template-columns: 1fr; }
-      }
-
-      .bio-card {
-        border:1px solid #e5e7eb;
-        border-radius:16px;
-        background: linear-gradient(180deg, #ffffff, #fafafa);
-        box-shadow: 0 10px 26px rgba(17,24,39,0.05);
-        padding:14px;
-      }
-      .bio-card-top {
-        display:flex;
-        align-items:center;
-        gap:14px;
-      }
-      .bio-medal {
-        width:88px; height:88px;
-        border-radius:999px;
-        border:2px solid #d1d5db;
-        display:flex;
-        flex-direction:column;
-        align-items:center;
-        justify-content:center;
-        position:relative;
-        flex: 0 0 auto;
-      }
-      .bio-medal:after {
-        content:'';
-        position:absolute;
-        inset:10px;
-        border-radius:999px;
-        background: rgba(255,255,255,0.22);
-        filter: blur(0.2px);
-      }
-      .bio-medal-value {
-        position:relative;
-        font-size:28px;
-        font-weight:900;
-        line-height:1;
-        letter-spacing:-0.5px;
-      }
-      .bio-medal-tier {
-        position:relative;
-        margin-top:4px;
-        font-size:11px;
-        font-weight:800;
-        text-transform:uppercase;
-        letter-spacing:0.8px;
-        opacity:0.9;
-      }
-      .bio-card-meta { min-width:0; }
-      .bio-card-label {
-        font-size:16px;
-        font-weight:900;
-        color:#111827;
-        line-height:1.2;
-      }
-      .bio-card-help {
-        margin-top:4px;
-        color:#6b7280;
-        font-size:12.5px;
-        font-weight:600;
-        line-height:1.25;
-      }
-
-      .bio-footnote {
-        margin-top:12px;
-        color:#6b7280;
-        font-size:12px;
-        font-weight:600;
-      }
-    ")),
+      class = "bio-wrap",
       
       # Header (keep what you like, but styled as a card)
       tags$div(
@@ -288,7 +205,7 @@ server_biathlete_page <- function(input, output, session,
           tags$img(
             src = paste0("CountryFlags/", nation, ".png"),
             height = 28,
-            style = "border:1px solid #d1d5db; border-radius:4px;"
+            class = "bio-flag"
           )
         },
         tags$div(
