@@ -759,17 +759,17 @@ table.dataTable tbody td{
   background: rgba(0,0,0,0.16);
   border-radius: 14px;
   margin-bottom: 10px;
-  padding: 10px 12px;
+  padding: 8px 10px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px;
 }
 
 .mode-shell .range-left{
   display: flex;
   flex-direction: column;
-  min-width: 220px;
+  min-width: 180px;
 }
 
 .mode-shell .range-name{
@@ -1082,4 +1082,76 @@ table.dataTable tbody td{
   text-decoration: none !important;
 }
 
+/* ============================
+   Final Results Screen (in-tab)
+   ============================ */
+
+.bm-results-screen{
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: calc(100vh - 36px);
+}
+
+.bm-results-top{
+  display:flex;
+  align-items:flex-end;
+  justify-content:space-between;
+  gap: 12px;
+}
+
+.bm-results-title{
+  font-size: 26px;
+  font-weight: 950;
+  letter-spacing: 0.2px;
+  color: rgba(255,255,255,0.92);
+}
+
+.bm-results-sub{
+  margin-top: 4px;
+  color: rgba(255,255,255,0.65);
+  font-weight: 700;
+}
+
+.bm-results-card{
+  border-radius: 18px;
+  border: 1px solid rgba(255,255,255,0.08);
+  background: rgba(10, 14, 22, 0.72);
+  box-shadow: 0 14px 44px rgba(0,0,0,0.45);
+  backdrop-filter: blur(10px);
+  padding: 14px;
+  min-height: 0;
+}
+
+/* Make DT inside final screen match the modal’s “dark table” vibe */
+.bm-results-card table.dataTable{
+  width: 100% !important;
+  background: rgba(18, 22, 32, 0.85) !important;
+  border-radius: 16px;
+  overflow: hidden;
+  border-collapse: separate;
+  border-spacing: 0;
+  box-shadow:
+    inset 0 0 0 1px rgba(255,255,255,0.06),
+    0 12px 40px rgba(0,0,0,0.45);
+}
+
+.bm-results-card table.dataTable thead th{
+  background: rgba(255,255,255,0.06) !important;
+  color: rgba(255,255,255,0.80) !important;
+  border-bottom: 1px solid rgba(255,255,255,0.10) !important;
+  font-weight: 900;
+  padding: 12px 14px !important;
+}
+
+.bm-results-card table.dataTable tbody td{
+  background: transparent !important;
+  color: rgba(255,255,255,0.88) !important;
+  border-top: 1px solid rgba(255,255,255,0.06) !important;
+  padding: 12px 14px !important;
+}
+
+.bm-results-card table.dataTable tbody tr:hover{
+  background: rgba(255,255,255,0.05) !important;
+}
 
