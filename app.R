@@ -49,14 +49,15 @@ server <- function(input, output, session) {
   # ---- Setup tab logic ----
   server_setup(
     input, output, session,
-    field_events     = field_events,
-    startlist_roster = startlist_roster,
-    sim_time         = sim_time,
-    running          = running,
-    results_shown    = results_shown,
-    race_phase       = race_phase,
-    sprint_results   = sprint_results,
-    current_biathlete = current_athlete
+    field_events      = field_events,
+    startlist_roster  = startlist_roster,
+    sim_time          = sim_time,
+    running           = running,
+    results_shown     = results_shown,
+    race_phase        = race_phase,
+    sprint_results    = sprint_results,
+    current_biathlete = current_athlete,
+    career_state      = career_state
   )
   
   # ---- Race tab logic ----

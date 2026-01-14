@@ -7,7 +7,8 @@ server_setup <- function(input, output, session,
                          results_shown,
                          race_phase,
                          sprint_results,
-                         current_biathlete) {
+                         current_biathlete,
+                         career_state = NULL) {
   
   field_df <- reactive({
     req(input$gender)
@@ -43,6 +44,83 @@ server_setup <- function(input, output, session,
       selected = isolate(input$venue_id %||% default_vid)
     )
   })
+  
+  #Race from career mode
+  observeEvent(input$career_race_click, {
+    info <- input$career_race_click
+    req(is.list(info))
+    req(nzchar(info$venue_id %||% ""), nzchar(info$race_type %||% ""), nzchar(info$gender %||% ""))
+    req(is.function(career_state))
+    
+    # Only handle non-mixed races (M/W) here.
+    if (identical(info$gender, "X") || info$race_type %in% c("MX", "SMX")) {
+      showNotification("Mixed races not wired to Career Mode yet (step 2).", type = "message")
+      return()
+    }
+    
+    # Navigate to setup + prefill inputs
+    session$userData$set_mode("new_game")
+    updateTabsetPanel(session, "new_game_tabs", selected = "Setup")
+    updateSelectInput(session, "venue_id", selected = info$venue_id)
+    updateSelectInput(session, "race_type", selected = info$race_type)
+    updateSelectInput(session, "gender", selected = info$gender)
+    
+    # Enforce Career startlist lock for the user's nation
+    st <- career_state()
+    req(!is.null(st))
+    
+    user_nat <- toupper(trimws(st$roster$nation %||% ""))
+    req(nzchar(user_nat))
+    
+    # Highlight user nation in setup UI
+    updateSelectizeInput(session, "fav_nation", selected = user_nat)
+    
+    # Pull the user's chosen bin list (WC vs IBU) from career assignments
+    g <- toupper(trimws(info$gender))
+    st$roster$assignments <- st$roster$assignments %||% list()
+    asg <- st$roster$assignments[[g]] %||% list(wc = character(), ibu = character())
+    
+    pick <- if (identical(info$series, "World Cup")) (asg$wc %||% character()) else (asg$ibu %||% character())
+    pick <- pick[nzchar(pick)]
+    
+    # Build the base startlist normally, then replace ONLY the user's nation rows
+    req(exists("nation_scores", inherits = TRUE))
+    req(field_df())
+    base <- build_base_startlist(field_df(), nation_scores, g)
+    
+    # Remove all athletes from the user's nation
+    base_other <- base |> filter(toupper(nation) != user_nat)
+    
+    # Add the locked athletes (only those in the chosen bin)
+    locked <- field_df() |>
+      filter(toupper(nation) == user_nat, fullName %in% pick) |>
+      mutate(fullName = as.character(fullName)) |>
+      # preserve the pick order (important so user feels in control)
+      mutate(.ord = match(fullName, pick)) |>
+      arrange(.ord) |>
+      transmute(fullName, nation, gender)
+    
+    # Combine: user locked athletes + everyone else
+    combined <- bind_rows(locked, base_other)
+    
+    # Apply field cap for MS/M6 (same caps you already use)
+    field_cap <- switch(info$race_type, "MS" = 30, "M6" = 60, Inf)
+    combined <- combined |> distinct(fullName, .keep_all = TRUE)
+    
+    if (is.finite(field_cap) && nrow(combined) > field_cap) {
+      # Never drop locked athletes; only trim from the "other" portion
+      n_locked <- nrow(locked)
+      keep_n <- max(n_locked, min(field_cap, nrow(combined)))
+      combined <- combined |> slice_head(n = keep_n)
+    }
+    
+    # Final ordering + assign bibs
+    combined <- combined |>
+      mutate(order = row_number()) |>
+      select(fullName, nation, gender, order)
+    
+    startlist_roster(combined)
+  }, ignoreInit = TRUE)
   
   #Close final results table
   observeEvent(input$close_results, {

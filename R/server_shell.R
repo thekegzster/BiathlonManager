@@ -20,6 +20,10 @@ server_shell <- function(input, output, session, reset_new_game = NULL, reset_ca
     )
   })
   
+  session$userData$set_mode <- function(new_mode) {
+    mode(new_mode)
+  }
+  
   # -------------------------
   # Home -> New Game
   # -------------------------

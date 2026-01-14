@@ -1192,3 +1192,16 @@ table.dataTable tbody td{
   margin-top: 2px;
 }
 
+.bm-btn--race{
+  padding: 6px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255,255,255,0.14);
+  background: rgba(255,255,255,0.06);
+  color: rgba(255,255,255,0.92);
+  font-weight: 800;
+}
+.bm-btn--race:hover{
+  background: rgba(255,255,255,0.10);
+}
+
+

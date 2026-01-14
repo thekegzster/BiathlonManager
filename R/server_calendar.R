@@ -629,18 +629,15 @@ server_calendar <- function(input, output, session, career_state) {
       mutate(
         # Build one human-readable line per race
         display = {
-          g_txt <- vapply(gender, gender_label, character(1))
+          g_txt  <- vapply(gender, gender_label, character(1))
           rt_txt <- vapply(race_type, short_race_label, character(1))
           
-          # Pull km from getRaceDetails() when available (race_details.R)
           km_txt <- vapply(seq_len(n()), function(i) {
-            g_code <- gender[i]
+            g_code  <- gender[i]
             rt_code <- race_type[i]
             
-            # Mixed races: no km label
             if (identical(g_code, "X")) return("")
             
-            # Safely try to get details
             det <- tryCatch(getRaceDetails(rt_code, g_code), error = function(e) NULL)
             if (is.null(det) || is.null(det$ski_length) || is.null(det$ski_laps)) return("")
             
@@ -649,19 +646,55 @@ server_calendar <- function(input, output, session, career_state) {
           }, character(1))
           
           paste0(g_txt, km_txt, " ", rt_txt)
-        }
+        },
+        
+        # Race button
+        action = sprintf(
+          paste0(
+            "<button type='button' class='bm-btn bm-btn--race race-btn' ",
+            "data-series='%s' data-round='%s' data-venue='%s' data-race='%s' data-gender='%s'>Race</button>"
+          ),
+          htmltools::htmlEscape(series),
+          htmltools::htmlEscape(round),
+          htmltools::htmlEscape(venue_id),
+          htmltools::htmlEscape(race_type),
+          htmltools::htmlEscape(gender)
+        )
+        
       ) |>
-      select(display)
-    
+      select(display, action)
+    race_click_id <- session$ns("career_race_click")
     
     DT::datatable(
       df,
       rownames = FALSE,
-      colnames = c("Schedule"),
+      escape = FALSE,
+      colnames = c("Schedule", ""),
       options = list(
         dom = "t",
         paging = FALSE,
-        ordering = FALSE
+        ordering = FALSE,
+        columnDefs = list(
+          list(targets = 1, width = "90px", className = "dt-right") # button column
+        )
+      ),
+      callback = DT::JS(
+        "var $tblBody = $(table.table().body());",
+        "$tblBody.off('click', 'button.race-btn');",
+        "$tblBody.on('click', 'button.race-btn', function(e) {",
+        "  e.preventDefault();",
+        "  e.stopPropagation();",
+        "  e.stopImmediatePropagation();",
+        "  var $b = $(this);",
+        "  Shiny.setInputValue('career_race_click', {",
+        "    series:   $b.data('series'),",
+        "    round:    $b.data('round'),",
+        "    venue_id: $b.data('venue'),",
+        "    race_type:$b.data('race'),",
+        "    gender:   $b.data('gender')",
+        "  }, {priority: 'event'});",
+        "  return false;",
+        "});"
       ),
       class = "bm-dt"
     )
