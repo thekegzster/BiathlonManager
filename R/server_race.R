@@ -14,6 +14,13 @@ server_race <- function(input, output, session,
   startlist_proxy   <- DT::dataTableProxy("startlist")
   leaderboard_proxy <- DT::dataTableProxy("leaderboard")
   
+  # Holds the most recent displayed DT data
+  startlist_view_data   <- reactiveVal(NULL)
+  leaderboard_view_data <- reactiveVal(NULL)
+  
+  # Who is shown in the in-race "Biathlete Viewer"
+  viewer_biathlete <- reactiveVal("")
+  
   #For double clicking to go to biathlete page
   go_biathlete <- function(name) {
     if (is.null(name) || !nzchar(name)) return()
@@ -114,6 +121,134 @@ server_race <- function(input, output, session,
     )
   })
   
+  #Observer for rows selected in startlist
+  observeEvent(input$startlist_rows_selected, {
+    idx <- input$startlist_rows_selected[1]
+    dat <- startlist_view_data()
+    if (is.null(dat) || length(idx) == 0) return()
+    
+    nm <- dat$fullName_raw[idx] %||% ""
+    if (nzchar(nm)) viewer_biathlete(nm)
+  }, ignoreInit = TRUE)
+  
+  #Observer for rows selected in leaderboard
+  observeEvent(input$leaderboard_rows_selected, {
+    idx <- input$leaderboard_rows_selected[1]
+    dat <- leaderboard_view_data()
+    if (is.null(dat) || length(idx) == 0) return()
+    
+    nm <- dat$fullName_raw[idx] %||% ""
+    if (nzchar(nm)) viewer_biathlete(nm)
+  }, ignoreInit = TRUE)
+  
+  #Biathlete Viewer
+  output$biathlete_viewer <- renderUI({
+    nm <- viewer_biathlete()
+    
+    if (is.null(nm) || !nzchar(nm)) {
+      return(
+        tags$div(
+          class = "bm-bio bm-bio--compact",
+          tags$div(
+            class = "bio-wrap",
+            tags$div(class = "bio-empty", "Click a biathlete in the Startlist or Leaderboard to view ratings.")
+          )
+        )
+      )
+    }
+    
+    df <- field_df()
+    req(df)
+    
+    df1 <- df |>
+      filter(fullName == nm) |>
+      slice(1)
+    
+    if (nrow(df1) == 0) {
+      return(
+        tags$div(
+          class = "bm-bio bm-bio--compact",
+          tags$div(
+            class = "bio-wrap",
+            tags$div(class = "bio-error", "Biathlete not found in the current field.")
+          )
+        )
+      )
+    }
+    
+    safe_chr <- function(x) { if (is.null(x)) "" else as.character(x)[1] }
+    num1 <- function(x) { if (is.null(x) || length(x) == 0) return(NA_real_); suppressWarnings(as.numeric(x[[1]])) }
+    clamp <- function(x, lo = 0, hi = 99) { if (is.na(x)) return(NA_real_); max(lo, min(hi, x)) }
+    
+    rating_tier <- function(r) {
+      if (is.na(r)) return(list(name="N/A", bg="linear-gradient(135deg, #f3f4f6, #e5e7eb)", border="#d1d5db", fg="#6b7280", glow="0 0 0 0 rgba(0,0,0,0)"))
+      if (r >= 90) return(list(name="Platinum", bg="linear-gradient(135deg, #f8fafc, #Aad4e5)", border="#94a3b8", fg="#0f172a", glow="0 8px 24px rgba(148,163,184,0.35)"))
+      if (r >= 80) return(list(name="Gold",     bg="linear-gradient(135deg, #fff7cc, #f4c430)", border="#b98900", fg="#3b2f00", glow="0 8px 24px rgba(244,196,48,0.35)"))
+      if (r >= 70) return(list(name="Silver",   bg="linear-gradient(135deg, #f3f4f6, #cbd5e1)", border="#94a3b8", fg="#111827", glow="0 8px 24px rgba(148,163,184,0.28)"))
+      if (r >= 60) return(list(name="Bronze",   bg="linear-gradient(135deg, #f2d2b6, #8b5a2b)", border="#6f3f1e", fg="#1f130a", glow="0 8px 24px rgba(139,90,43,0.25)"))
+      return(list(name="Gray", bg="linear-gradient(135deg, #f3f4f6, #9ca3af)", border="#6b7280", fg="#111827", glow="0 8px 24px rgba(156,163,175,0.25)"))
+    }
+    
+    medal_circle <- function(label, value) {
+      r <- clamp(value, 0, 99)
+      t <- rating_tier(r)
+      display_val <- if (is.na(r)) "—" else sprintf("%d", as.integer(round(r)))
+      
+      tags$div(
+        class = "bio-card",
+        tags$div(
+          class = "bio-card-top",
+          tags$div(
+            class = "bio-medal",
+            style = paste0(
+              "background:", t$bg, ";",
+              "border-color:", t$border, ";",
+              "color:", t$fg, ";",
+              "box-shadow:", t$glow, ";"
+            ),
+            tags$div(class = "bio-medal-value", display_val),
+            tags$div(class = "bio-medal-tier", t$name)
+          ),
+          tags$div(
+            class = "bio-card-meta",
+            tags$div(class = "bio-card-label", label)
+          )
+        )
+      )
+    }
+    
+    nation <- safe_chr(df1$nation)
+    gender <- safe_chr(df1$gender)
+    
+    ski_rating         <- num1(df1[["ski_rating"]])
+    shoot_acc_rating   <- num1(df1[["shoot_accuracy_rating"]])
+    shoot_speed_rating <- num1(df1[["shoot_speed_rating"]])
+    overall_rating     <- num1(df1[["overall_rating"]])
+    
+    tags$div(
+      class = "bm-bio bm-bio--compact",
+      tags$div(
+        class = "bio-wrap",
+        tags$div(
+          class = "bio-header",
+          if (nzchar(nation)) tags$img(src = paste0("CountryFlags/", nation, ".png"), height = 24, class = "bio-flag"),
+          tags$div(
+            tags$div(class = "bio-name", nm),
+            tags$div(class = "bio-sub", paste0(nation, if (nzchar(gender)) paste0(" • ", gender) else ""))
+          )
+        ),
+        tags$div(class = "bio-hr"),
+        tags$div(
+          class = "bio-grid",
+          medal_circle("Ski Rating",          ski_rating),
+          medal_circle("Shooting Accuracy",   shoot_acc_rating),
+          medal_circle("Shooting Speed",      shoot_speed_rating),
+          medal_circle("Overall Rating",      overall_rating)
+        )
+      )
+    )
+  })
+  
   # ----------------------------
   # Startlist DT (render once, then replaceData)
   # ----------------------------
@@ -122,20 +257,23 @@ server_race <- function(input, output, session,
       nation = character(),
       fullName = character(),
       status = character(),
-      highlight = logical()
+      highlight = logical(),
+      fullName_raw = character()
     )
     
     DT::datatable(
       empty,
       rownames = FALSE,
       escape = FALSE,
-      colnames = c("", "Name", "Status", "highlight"),
+      colnames = c("", "Name", "Status", "highlight", "fullName_raw"),
+      selection = "single",
       options = list(
         dom = "t",
         paging = FALSE,
         ordering = FALSE,
         columnDefs = list(
-          list(targets = 3, visible = FALSE) # hide highlight
+          list(targets = 3, visible = FALSE), # hide highlight
+          list(targets = 4, visible = FALSE)  # hide fullName_raw
         ),
         rowCallback = JS(
           "function(row, data) {",
@@ -170,9 +308,12 @@ server_race <- function(input, output, session,
           mutate(
             nation_code = nation,
             nation = flag_img(nation, height = 14),
-            highlight = (sel != "" & nation_code == sel)
+            highlight = (sel != "" & nation_code == sel),
+            fullName_raw = fullName
           ) |>
-          select(nation, fullName, status, highlight)
+          select(nation, fullName, status, highlight, fullName_raw)
+        
+        startlist_view_data(st)
         
         DT::replaceData(startlist_proxy, st, resetPaging = FALSE, rownames = FALSE)
         return()
@@ -195,7 +336,8 @@ server_race <- function(input, output, session,
             nation = flag_img(nat, height = 14),
             fullName = paste0("<span style='font-weight:800;'>", nat, "</span>"),
             status = "",
-            nation_code = nat
+            nation_code = nat,
+            fullName_raw = ""
           )
           
           # Athlete rows (indented, with leg label)
@@ -208,7 +350,8 @@ server_race <- function(input, output, session,
               "</span>"
             ),
             status = status %||% "",
-            nation_code = nat
+            nation_code = nat,
+            fullName_raw = fullName
           )
           
           bind_rows(header, athletes)
@@ -218,7 +361,9 @@ server_race <- function(input, output, session,
         mutate(
           highlight = (sel != "" & nation_code == sel)
         ) |>
-        select(nation, fullName, status, highlight)
+        select(nation, fullName, status, highlight, fullName_raw)
+      
+      startlist_view_data(st)
       
       DT::replaceData(startlist_proxy, st, resetPaging = FALSE, rownames = FALSE)
       return()
@@ -231,9 +376,12 @@ server_race <- function(input, output, session,
       mutate(
         nation_code = nation,
         nation = flag_img(nation, height = 14),
-        highlight = (sel != "" & nation_code == sel)
+        highlight = (sel != "" & nation_code == sel),
+        fullName_raw = fullName
       ) |>
-      select(nation, fullName, status, highlight)
+      select(nation, fullName, status, highlight, fullName_raw)
+    
+    startlist_view_data(st)
     
     DT::replaceData(
       startlist_proxy,
@@ -257,20 +405,24 @@ server_race <- function(input, output, session,
       gap = character(),
       misses_cp = character(),
       misses_total = character(),
-      highlight = logical()
+      highlight = logical(),
+      fullName_raw = character()
     )
     
     DT::datatable(
       empty,
       rownames = FALSE,
       escape = FALSE,
-      colnames = c("Rank", "Name", "Country", "Split", "Cumulative Time", "Gap", "Misses", "Total Misses", "highlight"),
+      colnames = c("Rank", "Name", "Country", "Split", "Cumulative Time", 
+                   "Gap", "Misses", "Total Misses", "highlight", "fullName_raw"),
+      selection = "single",
       options = list(
         dom = "t",
         paging = FALSE,
         ordering = FALSE,
         columnDefs = list(
-          list(targets = 8, visible = FALSE)
+          list(targets = 8, visible = FALSE), #hide highlight row
+          list(targets = 9, visible = FALSE) #hide fullName_raw
         ),
         rowCallback = JS(
           "function(row, data) {",
@@ -368,9 +520,11 @@ server_race <- function(input, output, session,
           gap = "—",
           misses_cp = "—",
           misses_total = "—",
-          highlight = FALSE
+          highlight = FALSE,
+          fullName_raw = ""
         )
         
+        leaderboard_view_data(lb_out)
         DT::replaceData(leaderboard_proxy, lb_out, resetPaging = FALSE, rownames = FALSE)
         return()
       }
@@ -436,6 +590,7 @@ server_race <- function(input, output, session,
       
       lb_out <- lb |>
         mutate(
+          fullName_raw = fullName,
           gap = ifelse(rank_now == 1, "—", paste0("+", formatMS(time_for_rank - leader_time))),
           split = formatHMS(split_seconds),
           cumulative = formatHMS(time_for_rank),
@@ -443,7 +598,7 @@ server_race <- function(input, output, session,
           nation = flag_img(nation, height = 14),
           highlight = (sel != "" & nation_code == sel)
         ) |>
-        select(rank, fullName, nation, split, cumulative, gap, misses_cp, misses_total, highlight)
+        select(rank, fullName, nation, split, cumulative, gap, misses_cp, misses_total, highlight, fullName_raw)
       
       DT::replaceData(leaderboard_proxy, lb_out, resetPaging = FALSE, rownames = FALSE)
       return()
@@ -487,8 +642,11 @@ server_race <- function(input, output, session,
         gap = "—",
         misses_cp = "—",
         misses_total = "—",
-        highlight = FALSE
+        highlight = FALSE,
+        fullName_raw = ""
       )
+      
+      leaderboard_view_data(lb_out)
       
       DT::replaceData(leaderboard_proxy, lb_out, resetPaging = FALSE, rownames = FALSE)
       return()
@@ -571,6 +729,7 @@ server_race <- function(input, output, session,
     
     lb_out <- lb |>
       mutate(
+        fullName_raw = fullName,
         gap = ifelse(rank_now == 1, "—", paste0("+", formatMS(time_for_rank - leader_time))),
         split = formatHMS(split_seconds),
         cumulative = formatHMS(time_for_rank),
@@ -578,7 +737,7 @@ server_race <- function(input, output, session,
         nation = flag_img(nation, height = 14),
         highlight = (sel != "" & nation_code == sel)
       ) |>
-      select(rank, fullName, nation, split, cumulative, gap, misses_cp, misses_total, highlight)
+      select(rank, fullName, nation, split, cumulative, gap, misses_cp, misses_total, highlight, fullName_raw)
     
     DT::replaceData(leaderboard_proxy, lb_out, resetPaging = FALSE, rownames = FALSE)
   })

@@ -5,10 +5,27 @@ race_tab_ui <- function() {
     tags$div(
       class = "mode-shell",
       fluidRow(
-        column(3,
-               uiOutput("startlist_title"),
-               div(style = "max-height: 85vh; overflow-y: auto;", DTOutput("startlist"))
-        ),
+        column(
+          3,
+          div(
+            class = "race-leftstack",
+            
+            # ---- Startlist (top half) ----
+            div(
+              class = "race-panel",
+              div(class = "race-panel__title", uiOutput("startlist_title")),
+              div(class = "race-panel__body", DTOutput("startlist"))
+            ),
+            
+            # ---- Biathlete Viewer (bottom half) ----
+            div(
+              class = "race-panel",
+              div(class = "race-panel__title", h4("Biathlete Viewer")),
+              div(class = "race-panel__body", uiOutput("biathlete_viewer"))
+            )
+          )
+        )
+        ,
         column(6,
                div(
                  style = "display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom:10px;",

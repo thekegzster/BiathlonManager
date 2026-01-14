@@ -50,7 +50,7 @@ server_calendar <- function(input, output, session, career_state) {
       
       # Determine valid block starts so that NA block does NOT include forbidden position
       starts <- 1:(n_events - k + 1)
-      valid_starts <- starts[!(na_forbidden_position %in% (starts: (starts + k - 1)))]
+      valid_starts <- starts[!(na_forbidden_position >= starts & na_forbidden_position <= (starts + k - 1))]
       
       # If there's a fixed venue position, handle two cases:
       fixed_is_set <- (length(fixed_pos) == 1 && length(fixed_id) == 1)
@@ -66,7 +66,7 @@ server_calendar <- function(input, output, session, career_state) {
       } else {
         # Block must avoid putting NA at fixed_pos (if fixed venue is not NA)
         if (fixed_is_set) {
-          valid_starts <- valid_starts[!(fixed_pos %in% (valid_starts:(valid_starts + k - 1)))]
+          valid_starts <- valid_starts[!(fixed_pos >= valid_starts & fixed_pos <= (valid_starts + k - 1))]
         }
         block_start <- sample(valid_starts, 1)
       }
