@@ -17,7 +17,7 @@ server_shell <- function(input, output, session, reset_new_game = NULL, reset_ca
       new_game = new_game_ui(),
       career_setup = career_team_select_ui(),
       career   = career_ui(),
-      career_race = career_race_ui(),
+      career_race = career_race_ui()
     )
   })
   

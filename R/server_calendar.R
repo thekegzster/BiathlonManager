@@ -52,22 +52,37 @@ server_calendar <- function(input, output, session, career_state) {
       starts <- 1:(n_events - k + 1)
       valid_starts <- starts[!(na_forbidden_position >= starts & na_forbidden_position <= (starts + k - 1))]
       
-      # If there's a fixed venue position, handle two cases:
       fixed_is_set <- (length(fixed_pos) == 1 && length(fixed_id) == 1)
       
       fixed_is_na <- FALSE
       if (fixed_is_set) fixed_is_na <- fixed_id %in% na_ids
       
+      # If constraints eliminate all valid starts, relax the NA-forbidden constraint rather than crashing
+      if (length(valid_starts) == 0) {
+        valid_starts <- starts
+      }
+      
       if (fixed_is_set && fixed_is_na) {
         # Block must include fixed_pos
         candidates <- valid_starts[fixed_pos >= valid_starts & fixed_pos <= (valid_starts + k - 1)]
+        
+        # If impossible, relax to any valid_starts that exist (or any starts)
+        if (length(candidates) == 0) candidates <- valid_starts
+        if (length(candidates) == 0) candidates <- starts
+        
         block_start <- sample(candidates, 1)
         
       } else {
+        
         # Block must avoid putting NA at fixed_pos (if fixed venue is not NA)
         if (fixed_is_set) {
-          valid_starts <- valid_starts[!(fixed_pos >= valid_starts & fixed_pos <= (valid_starts + k - 1))]
+          valid_starts2 <- valid_starts[!(fixed_pos >= valid_starts & fixed_pos <= (valid_starts + k - 1))]
+          # If that removes everything, fall back to the unfiltered valid_starts
+          if (length(valid_starts2) > 0) valid_starts <- valid_starts2
         }
+        
+        if (length(valid_starts) == 0) valid_starts <- starts
+        
         block_start <- sample(valid_starts, 1)
       }
       
@@ -132,11 +147,20 @@ server_calendar <- function(input, output, session, career_state) {
     # IBU Cup selection
     # -----------------------------
     remaining_wrl <- setdiff(wrl_ids, wc_wrl)  # all WRL not used in WC
+    
     n_need_ibu_fill <- n_events - length(remaining_wrl)
     
     ibu_pool <- setdiff(ibu_ids, wc_ibu)
     
-    ibu_fill <- sample(ibu_pool, n_need_ibu_fill, replace = FALSE)
+    if (n_need_ibu_fill < 0) n_need_ibu_fill <- 0
+    
+    if (length(ibu_pool) < n_need_ibu_fill) {
+      # If there are not enough IBU-only venues, allow reusing IBU venues (fallback)
+      ibu_fill <- sample(ibu_pool, n_need_ibu_fill, replace = TRUE)
+    } else {
+      ibu_fill <- sample(ibu_pool, n_need_ibu_fill, replace = FALSE)
+    }
+    
     ibu_selected <- c(remaining_wrl, ibu_fill)
     
     ibu_ids_final <- order_with_na_block(
@@ -442,6 +466,19 @@ server_calendar <- function(input, output, session, career_state) {
   })
   
   # ---- Reactive accessors ----
+  # ---- Week system (Week 0..11) ----
+  current_week <- reactive({
+    st <- career_state(); req(st)
+    as.integer(st$time$week %||% 0)
+  })
+  
+  current_week_round <- reactive({
+    w <- as.integer(current_week())
+    if (w >= 1L && w <= 10L) return(w)
+    NA_integer_
+  })
+  
+  
   wc_stops <- reactive({
     st <- career_state(); req(st)
     st$calendar$world_cup_stops
@@ -457,9 +494,28 @@ server_calendar <- function(input, output, session, career_state) {
     st$calendar$race_calendar
   })
   
-  # Track which stop is selected (round number), separately for WC/IBU
+  # Track which stop is selected, separately for WC/IBU
   selected_wc_round <- reactiveVal(1L)
   selected_ibu_round <- reactiveVal(1L)
+  
+  # Sync selected rounds from persisted UI state (used by "Advance Week")
+  observe({
+    st <- career_state(); req(st)
+    st_ui <- st$ui %||% list()
+    
+    if (!is.null(st_ui$calendar_wc_round)) {
+      r <- as.integer(st_ui$calendar_wc_round)
+      if (!is.na(r) && !identical(selected_wc_round(), r)) {
+        selected_wc_round(r)
+      }
+    }
+    if (!is.null(st_ui$calendar_ibu_round)) {
+      r <- as.integer(st_ui$calendar_ibu_round)
+      if (!is.na(r) && !identical(selected_ibu_round(), r)) {
+        selected_ibu_round(r)
+      }
+    }
+  })
   
   # When series tab changes, keep selection stable; if invalid, reset to 1
   observeEvent(input$calendar_series, {
@@ -649,17 +705,35 @@ server_calendar <- function(input, output, session, career_state) {
         },
         
         # Race button
-        action = sprintf(
-          paste0(
-            "<button type='button' class='bm-btn bm-btn--race race-btn' ",
-            "data-series='%s' data-round='%s' data-venue='%s' data-race='%s' data-gender='%s'>Race</button>"
-          ),
-          htmltools::htmlEscape(series),
-          htmltools::htmlEscape(round),
-          htmltools::htmlEscape(venue_id),
-          htmltools::htmlEscape(race_type),
-          htmltools::htmlEscape(gender)
-        )
+        action = {
+          wk_round <- current_week_round()
+          
+          # No playable races in Week 0 or Week 11
+          if (is.na(wk_round)) {
+            rep("", dplyr::n())
+          } else {
+            first_race_no <- suppressWarnings(min(race_no, na.rm = TRUE))
+            if (!is.finite(first_race_no)) first_race_no <- NA_integer_
+            
+            show_btn <- (round == wk_round) & (race_no == first_race_no)
+            
+            ifelse(
+              show_btn,
+              sprintf(
+                paste0(
+                  "<button type='button' class='bm-btn bm-btn--race race-btn' ",
+                  "data-series='%s' data-round='%s' data-venue='%s' data-race='%s' data-gender='%s'>Race</button>"
+                ),
+                htmltools::htmlEscape(series),
+                htmltools::htmlEscape(round),
+                htmltools::htmlEscape(venue_id),
+                htmltools::htmlEscape(race_type),
+                htmltools::htmlEscape(gender)
+              ),
+              ""
+            )
+          }
+        }
         
       ) |>
       select(display, action)

@@ -48,8 +48,13 @@ career_ui <- function() {
         actionButton("back_to_home_from_career", "Home", class = "bm-topbtn")
       ),
       div(
+        class = "mode-topbar__center",
+        uiOutput("career_week_banner")
+      ),
+      div(
         class = "mode-topbar__right",
-        actionButton("career_save_btn", "Save", class = "bm-topbtn")
+        actionButton("career_save_btn", "Save", class = "bm-topbtn"),
+        actionButton("career_advance_week_btn", "Advance Week", class = "bm-topbtn")
       )
     ),
     tabsetPanel(
