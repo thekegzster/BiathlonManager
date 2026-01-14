@@ -1,7 +1,7 @@
 # R/ui_home.R
 home_screen_ui <- function() {
   div(
-    class = "home-screen",
+    class = "home-screen mode-shell",
     div(
       class = "home-card",
       

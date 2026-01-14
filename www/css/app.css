@@ -49,9 +49,13 @@ table.dataTable tbody td{
 .home-card{
   text-align: center;
   padding: 28px;
-  border-radius: 16px;
-  background: white;
-  box-shadow: 0 10px 30px rgba(0,0,0,0.08);
+  border-radius: 18px;
+
+  border: 1px solid rgba(255,255,255,0.08);
+  background: rgba(255,255,255,0.06);
+  box-shadow: 0 12px 40px rgba(0,0,0,0.35);
+  backdrop-filter: blur(10px);
+
   max-width: 720px;
   width: 100%;
 }
