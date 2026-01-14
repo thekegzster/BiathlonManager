@@ -45,4 +45,31 @@ server_career <- function(input, output, session, career_state) {
       error = function(e) showNotification(paste("Autosave failed:", e$message), type = "error")
     )
   })
+  
+  observeEvent(input$career_exit_race_btn, {
+    
+    showModal(modalDialog(
+      title = "Exit race setup?",
+      "Are you sure you want to leave this race setup and return to HQ?",
+      footer = tagList(
+        modalButton("Cancel"),
+        actionButton("career_exit_race_confirm", "Leave", class = "btn-primary")
+      ),
+      easyClose = TRUE,
+      class = "bm-modal"
+    ))
+    
+  }, ignoreInit = TRUE)
+  
+  observeEvent(input$career_exit_race_confirm, {
+    removeModal()
+    
+    # Switch back to Career mode, then navigate to HQ
+    if (is.function(session$userData$set_mode)) {
+      session$userData$set_mode("career")
+    }
+    updateTabsetPanel(session, "career_tabs", selected = "HQ")
+  }, ignoreInit = TRUE)
+  
+  
 }

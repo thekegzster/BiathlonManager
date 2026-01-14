@@ -105,3 +105,52 @@ career_ui <- function() {
   )
 }
 
+biathlete_tab_ui <- function() {
+  tabPanel(
+    "Biathlete",
+    tags$div(
+      class = "mode-shell bm-bio",
+      tags$div(
+        class = "bm-bio__search",
+        selectizeInput(
+          "bio_search",
+          "Search biathlete",
+          choices = NULL,
+          options = list(placeholder = "Type a name…")
+        ),
+        tags$div(
+          class = "bm-bio__tip",
+          "Tip: double-click an athlete in Startlist / Leaderboard to jump here."
+        )
+      ),
+      tags$div(style = "height: 12px;"),
+      uiOutput("biathlete_page")
+    )
+  )
+}
+
+career_race_ui <- function() {
+  div(
+    class = "mode-shell",
+    div(
+      class = "mode-topbar",
+      div(
+        class = "mode-topbar__left",
+        # Optional: you can show nothing here or a small label
+        tags$div(class = "bm-topbtn", "Career Race")
+      ),
+      div(
+        class = "mode-topbar__right",
+        actionButton("career_exit_race_btn", "Exit", class = "bm-topbtn")
+      )
+    ),
+    tabsetPanel(
+      id = "career_race_tabs",
+      setup_tab_ui(),
+      race_tab_ui(),
+      biathlete_tab_ui()
+    )
+  )
+}
+
+

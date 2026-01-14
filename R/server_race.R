@@ -29,8 +29,13 @@ server_race <- function(input, output, session,
     # update the search box (if it exists in UI)
     updateSelectizeInput(session, "bio_search", selected = name)
     
-    # navigate
-    updateTabsetPanel(session, "new_game_tabs", selected = "Biathlete")
+    # navigate to biathlete page
+    tab_id <- "new_game_tabs"
+    if (is.function(session$userData$get_mode) && identical(session$userData$get_mode(), "career_race")) {
+      tab_id <- "career_race_tabs"
+    }
+    updateTabsetPanel(session, tab_id, selected = "Biathlete")
+    
   }
   
   observeEvent(input$startlist_dbl,         go_biathlete(input$startlist_dbl))

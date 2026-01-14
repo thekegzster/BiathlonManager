@@ -59,8 +59,8 @@ server_setup <- function(input, output, session,
     }
     
     # Navigate to setup + prefill inputs
-    session$userData$set_mode("new_game")
-    updateTabsetPanel(session, "new_game_tabs", selected = "Setup")
+    session$userData$set_mode("career_race")
+    updateTabsetPanel(session, "career_race_tabs", selected = "Setup")
     updateSelectInput(session, "venue_id", selected = info$venue_id)
     updateSelectInput(session, "race_type", selected = info$race_type)
     updateSelectInput(session, "gender", selected = info$gender)
@@ -135,8 +135,12 @@ server_setup <- function(input, output, session,
     # update the search box (if it exists in UI)
     updateSelectizeInput(session, "bio_search", selected = name)
     
-    # navigate
-    updateTabsetPanel(session, "new_game_tabs", selected = "Biathlete")
+    # navigate to biathlete tabs
+    tab_id <- "new_game_tabs"
+    if (is.function(session$userData$get_mode) && identical(session$userData$get_mode(), "career_race")) {
+      tab_id <- "career_race_tabs"
+    }
+    updateTabsetPanel(session, tab_id, selected = "Biathlete")
   }
   
   observeEvent(input$startlist_dbl,         go_biathlete(input$startlist_dbl))
@@ -490,7 +494,12 @@ server_setup <- function(input, output, session,
     removeModal()
     
     updateActionButton(session, "start_pause", label = "Start")
-    updateTabsetPanel(session, "new_game_tabs", selected = "Race")
+    
+    tab_id <- "new_game_tabs"
+    if (is.function(session$userData$get_mode) && identical(session$userData$get_mode(), "career_race")) {
+      tab_id <- "career_race_tabs"
+    }
+    updateTabsetPanel(session, tab_id, selected = "Race")
   })
   
   output$add_athlete_ui <- renderUI({
