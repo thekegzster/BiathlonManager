@@ -13,8 +13,8 @@ home_screen_ui <- function() {
       
       div(
         class = "home-actions",
-        actionButton("home_new_game", "New Game", class = "btn-primary btn-lg"),
-        actionButton("home_career", "Career Mode", class = "btn-primary btn-lg")
+        actionButton("home_new_game", "New Game", class = "bm-btn bm-btn--primary bm-btn--lg"),
+        actionButton("home_career",   "Career Mode", class = "bm-btn bm-btn--primary bm-btn--lg")
       )
     )
   )

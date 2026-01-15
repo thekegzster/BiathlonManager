@@ -27,6 +27,26 @@ server_shell <- function(input, output, session, reset_new_game = NULL, reset_ca
   
   session$userData$get_mode <- function() mode()
   
+  show_career_main_modal <- function() {
+    showModal(htmltools::tagAppendAttributes(modalDialog(
+      title = "Career Mode",
+      easyClose = TRUE,
+      footer = tagList(
+        actionButton(
+          "career_modal_close",
+          "Close",
+          class = "bm-btn bm-btn--ghost",
+          onclick = "Shiny.removeModal();"
+        )
+      ),
+      tags$div(
+        style = "display:flex; gap:12px; flex-wrap:wrap;",
+        actionButton("career_new_btn",  "New Career",  class = "bm-btn bm-btn--primary bm-btn--lg"),
+        actionButton("career_load_btn", "Load Career", class = "bm-btn bm-btn--lg")
+      )
+    ), class = "bm-modal"))
+  }
+  
   # -------------------------
   # Home -> New Game
   # -------------------------
@@ -39,16 +59,25 @@ server_shell <- function(input, output, session, reset_new_game = NULL, reset_ca
   # Home -> Career
   # -------------------------
   observeEvent(input$home_career, {
-    showModal(modalDialog(
-      title = "Career Mode",
-      easyClose = TRUE,
-      footer = tagList(modalButton("Cancel")),
-      tags$div(
-        style = "display:flex; gap:12px; flex-wrap:wrap;",
-        actionButton("career_new_btn", "New Game", class = "btn-primary"),
-        actionButton("career_load_btn", "Load Game", class = "btn-default")
-      )
-    ))
+    show_career_main_modal()
+  }, ignoreInit = TRUE)
+  
+  # -------------------------
+  # Back & Cancel Buttons
+  # -------------------------
+  observeEvent(input$career_new_back, {
+    removeModal()
+    show_career_main_modal()
+  }, ignoreInit = TRUE)
+  
+  observeEvent(input$career_load_back, {
+    removeModal()
+    show_career_main_modal()
+  }, ignoreInit = TRUE)
+  
+  observeEvent(input$career_modal_close, {
+    removeModal()
+    mode("home")
   }, ignoreInit = TRUE)
   
   # -------------------------
@@ -57,19 +86,30 @@ server_shell <- function(input, output, session, reset_new_game = NULL, reset_ca
   observeEvent(input$career_new_btn, {
     removeModal()
     
-    showModal(modalDialog(
+    showModal(htmltools::tagAppendAttributes(modalDialog(
       title = "Start New Career",
       easyClose = FALSE,
       footer = tagList(
-        modalButton("Back"),
-        actionButton("career_create_confirm", "Create", class = "btn-primary")
+        actionButton(
+          "career_new_back",
+          "Back",
+          class = "bm-btn bm-btn--ghost"
+        ),
+        actionButton(
+          "career_create_confirm",
+          "Create",
+          class = "bm-btn bm-btn--primary"
+        )
       ),
       textInput("career_save_name", "Save name", placeholder = "e.g., Charlie_2026"),
       textInput("career_player_name", "Manager name", placeholder = "e.g., Charlie"),
       checkboxInput("career_allow_overwrite", "Allow overwrite if save exists", FALSE),
-      tags$div(style="margin-top:8px; color:#666;",
-               "Tip: letters/numbers/spaces/underscore/dash are allowed.")
-    ))
+      tags$div(
+        style="margin-top:10px; color: rgba(255,255,255,0.65); font-weight:700;",
+        "Tip: letters/numbers/spaces/underscore/dash are allowed."
+      )
+    ), class = "bm-modal"))
+    
   }, ignoreInit = TRUE)
   
   observeEvent(input$career_create_confirm, {
@@ -124,18 +164,29 @@ server_shell <- function(input, output, session, reset_new_game = NULL, reset_ca
     
     pending_delete_save(save_name)
     
-    showModal(modalDialog(
-      title = "Are you sure?",
+    showModal(htmltools::tagAppendAttributes(modalDialog(
+      title = "Delete Career?",
       easyClose = FALSE,
       footer = tagList(
-        modalButton("Cancel"),
-        actionButton("career_delete_confirm", "Yes, delete", class = "btn-danger")
+        actionButton(
+          "career_delete_cancel",
+          "Cancel",
+          class = "bm-btn bm-btn--ghost",
+          onclick = "Shiny.removeModal();"
+        ),
+        actionButton(
+          "career_delete_confirm",
+          "Yes, delete",
+          class = "bm-btn bm-btn--danger"
+        )
       ),
-      tags$p("This will permanently delete the career save:"),
-      tags$div(style = "font-weight:800; margin-top:6px;", save_name),
-      tags$p(style="margin-top:10px; color:#666;",
+      tags$p(style="color: rgba(255,255,255,0.80); font-weight:700;",
+             "This will permanently delete the career save:"),
+      tags$div(style = "font-weight:950; margin-top:8px; letter-spacing:0.4px;", save_name),
+      tags$p(style="margin-top:12px; color: rgba(255,255,255,0.65); font-weight:700;",
              "This cannot be undone.")
-    ))
+    ), class = "bm-modal"))
+    
   }, ignoreInit = TRUE)
   
   observeEvent(input$career_delete_confirm, {
@@ -168,12 +219,18 @@ server_shell <- function(input, output, session, reset_new_game = NULL, reset_ca
     # Re-open / refresh the Load modal with updated choices
     saves <- list_career_saves()
     if (nrow(saves) == 0) {
-      showModal(modalDialog(
+      showModal(htmltools::tagAppendAttributes(modalDialog(
         title = "Load Career",
         "No saved careers found yet.",
-        footer = modalButton("Close"),
+        footer = tagList(
+          actionButton(
+            "career_modal_close",
+            "Close",
+            class = "bm-btn bm-btn--ghost"
+          )
+        ),
         easyClose = TRUE
-      ))
+      ), class = "bm-modal"))
       return()
     }
     
@@ -182,16 +239,28 @@ server_shell <- function(input, output, session, reset_new_game = NULL, reset_ca
       paste0(saves$save_name, "  —  ", format(saves$modified, "%Y-%m-%d %H:%M"))
     )
     
-    showModal(modalDialog(
+    showModal(htmltools::tagAppendAttributes(modalDialog(
       title = "Load Career",
       easyClose = FALSE,
       footer = tagList(
-        modalButton("Back"),
-        actionButton("career_delete_btn", "Delete", class = "btn-danger"),
-        actionButton("career_load_confirm", "Load", class = "btn-primary")
+        actionButton(
+          "career_load_back",
+          "Back",
+          class = "bm-btn bm-btn--ghost"
+        ),
+        actionButton(
+          "career_delete_btn",
+          "Delete",
+          class = "bm-btn bm-btn--danger"
+        ),
+        actionButton(
+          "career_load_confirm",
+          "Load",
+          class = "bm-btn bm-btn--primary"
+        )
       ),
       selectInput("career_save_pick", "Choose a save", choices = choices)
-    ))
+    ), class = "bm-modal"))
   }, ignoreInit = TRUE)
   
   # -------------------------
@@ -203,12 +272,19 @@ server_shell <- function(input, output, session, reset_new_game = NULL, reset_ca
     saves <- list_career_saves()
     
     if (nrow(saves) == 0) {
-      showModal(modalDialog(
+      showModal(htmltools::tagAppendAttributes(modalDialog(
         title = "Load Career",
         "No saved careers found yet.",
-        footer = modalButton("Close"),
+        footer = tagList(
+          actionButton(
+            "career_modal_close",
+            "Close",
+            class = "bm-btn bm-btn--ghost",
+            onclick = "Shiny.removeModal();"
+          )
+        ),
         easyClose = TRUE
-      ))
+      ), class = "bm-modal"))
       return()
     }
     
@@ -217,16 +293,29 @@ server_shell <- function(input, output, session, reset_new_game = NULL, reset_ca
       paste0(saves$save_name, "  —  ", format(saves$modified, "%Y-%m-%d %H:%M"))
     )
     
-    showModal(modalDialog(
+    showModal(htmltools::tagAppendAttributes(modalDialog(
       title = "Load Career",
       easyClose = FALSE,
       footer = tagList(
-        modalButton("Back"),
-        actionButton("career_delete_btn", "Delete", class = "btn-danger"),
-        actionButton("career_load_confirm", "Load", class = "btn-primary")
+        actionButton(
+          "career_load_back",
+          "Back",
+          class = "bm-btn bm-btn--ghost",
+          onclick = "Shiny.removeModal();"
+        ),
+        actionButton(
+          "career_delete_btn",
+          "Delete",
+          class = "bm-btn bm-btn--danger"
+        ),
+        actionButton(
+          "career_load_confirm",
+          "Load",
+          class = "bm-btn bm-btn--primary"
+        )
       ),
       selectInput("career_save_pick", "Choose a save", choices = choices)
-    ))
+    ), class = "bm-modal"))
   }, ignoreInit = TRUE)
   
   observeEvent(input$career_load_confirm, {

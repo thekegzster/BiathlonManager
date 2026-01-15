@@ -1252,4 +1252,208 @@ table.dataTable tbody td{
   background: rgba(255,255,255,0.10);
 }
 
+/* ============================
+   Dark glossy modals (Career menus)
+   ============================ */
+
+/* Backdrop */
+.modal-backdrop.in{
+  opacity: 0.72;
+}
+
+/* Modal frame */
+.bm-modal .modal-dialog{
+  max-width: 720px;
+}
+
+.bm-modal .modal-content{
+  border-radius: 18px;
+  border: 1px solid rgba(255,255,255,0.10);
+  background:
+    radial-gradient(900px 500px at 20% 10%, rgba(90,140,255,0.18), transparent 55%),
+    radial-gradient(700px 500px at 80% 20%, rgba(90,255,200,0.10), transparent 60%),
+    rgba(12, 14, 20, 0.92);
+  box-shadow: 0 22px 70px rgba(0,0,0,0.65);
+  backdrop-filter: blur(12px);
+  color: rgba(255,255,255,0.92);
+}
+
+.bm-modal .modal-header{
+  border-bottom: 1px solid rgba(255,255,255,0.10);
+  padding: 16px 18px 12px 18px;
+}
+
+.bm-modal .modal-title{
+  font-weight: 950;
+  letter-spacing: 0.4px;
+}
+
+.bm-modal .modal-body{
+  padding: 16px 18px 18px 18px;
+}
+
+.bm-modal .modal-footer{
+  border-top: 1px solid rgba(255,255,255,0.10);
+  padding: 12px 18px 16px 18px;
+}
+
+/* Inputs inside modal */
+.bm-modal .form-control,
+.bm-modal .selectize-input,
+.bm-modal .selectize-dropdown-content{
+  background: rgba(0,0,0,0.25) !important;
+  border: 1px solid rgba(255,255,255,0.10) !important;
+  color: rgba(255,255,255,0.90) !important;
+  border-radius: 14px !important;
+  box-shadow: none !important;
+}
+
+.bm-modal label{
+  color: rgba(255,255,255,0.78);
+  font-weight: 800;
+}
+
+/* Buttons (modal + general utility) */
+.bm-btn{
+  border-radius: 14px !important;
+  padding: 10px 16px !important;
+  font-weight: 900 !important;
+  border: 1px solid rgba(255,255,255,0.12) !important;
+  background: rgba(255,255,255,0.06) !important;
+  color: rgba(255,255,255,0.92) !important;
+  box-shadow: 0 12px 30px rgba(0,0,0,0.35);
+  transition: transform 120ms ease, background 120ms ease, border-color 120ms ease;
+}
+
+.bm-btn:hover{
+  transform: translateY(-1px);
+  background: rgba(255,255,255,0.09) !important;
+  border-color: rgba(160,220,255,0.35) !important;
+}
+
+.bm-btn--primary{
+  border-color: rgba(120,200,255,0.40) !important;
+  background: rgba(120,200,255,0.12) !important;
+}
+
+.bm-btn--danger{
+  border-color: rgba(255,120,120,0.40) !important;
+  background: rgba(255,120,120,0.10) !important;
+}
+
+.bm-btn--ghost{
+  background: transparent !important;
+  border-color: rgba(255,255,255,0.14) !important;
+}
+
+.bm-btn--lg{
+  padding: 12px 18px !important;
+  font-size: 16px !important;
+}
+
+/* Clean up default close button contrast */
+.bm-modal .close{
+  color: rgba(255,255,255,0.70);
+  opacity: 1;
+  text-shadow: none;
+}
+.bm-modal .close:hover{ color: rgba(255,255,255,0.92); }
+
+/* ============================
+   Modal readability hardening
+   (fix white-on-white issues)
+   ============================ */
+
+/* Ensure all text inside our themed modal is light */
+.bm-modal,
+.bm-modal .modal-content,
+.bm-modal .modal-header,
+.bm-modal .modal-body,
+.bm-modal .modal-footer,
+.bm-modal .modal-body p,
+.bm-modal .modal-body div,
+.bm-modal .modal-body span,
+.bm-modal .modal-body strong,
+.bm-modal .modal-body small,
+.bm-modal .help-block{
+  color: rgba(255,255,255,0.90) !important;
+}
+
+/* Headings inside modal */
+.bm-modal h1, .bm-modal h2, .bm-modal h3, .bm-modal h4, .bm-modal h5{
+  color: rgba(255,255,255,0.94) !important;
+}
+
+/* Links inside modal */
+.bm-modal a{
+  color: rgba(160,220,255,0.90) !important;
+}
+.bm-modal a:hover{
+  color: rgba(200,240,255,0.95) !important;
+}
+
+/* Bootstrap buttons can still leak in; force them to your bm-btn look inside modals */
+.bm-modal .btn{
+  border-radius: 14px !important;
+  padding: 10px 16px !important;
+  font-weight: 900 !important;
+  border: 1px solid rgba(255,255,255,0.12) !important;
+  background: rgba(255,255,255,0.06) !important;
+  color: rgba(255,255,255,0.92) !important;
+  box-shadow: 0 12px 30px rgba(0,0,0,0.35) !important;
+}
+
+.bm-modal .btn:hover{
+  background: rgba(255,255,255,0.09) !important;
+  border-color: rgba(160,220,255,0.35) !important;
+}
+
+/* Ensure primary/danger variants inside modal read correctly */
+.bm-modal .btn-primary,
+.bm-modal .bm-btn--primary{
+  border-color: rgba(120,200,255,0.40) !important;
+  background: rgba(120,200,255,0.12) !important;
+  color: rgba(255,255,255,0.95) !important;
+}
+
+.bm-modal .btn-danger,
+.bm-modal .bm-btn--danger{
+  border-color: rgba(255,120,120,0.40) !important;
+  background: rgba(255,120,120,0.10) !important;
+  color: rgba(255,255,255,0.95) !important;
+}
+
+/* Ghost buttons must remain readable */
+.bm-modal .bm-btn--ghost{
+  background: transparent !important;
+  border-color: rgba(255,255,255,0.14) !important;
+  color: rgba(255,255,255,0.88) !important;
+}
+
+/* Selectize dropdown menu (Load Career) */
+.bm-modal .selectize-dropdown,
+.bm-modal .selectize-dropdown-content{
+  background: rgba(10, 14, 22, 0.98) !important;
+  color: rgba(255,255,255,0.92) !important;
+  border: 1px solid rgba(120,200,255,0.18) !important;
+}
+
+.bm-modal .selectize-dropdown .active{
+  background: rgba(120,200,255,0.16) !important;
+  color: rgba(255,255,255,0.95) !important;
+}
+
+.modal-backdrop.show{
+  opacity: 0.72;
+}
+
+.mode-shell .modal-content{
+  border-radius: 18px;
+  border: 1px solid rgba(255,255,255,0.10);
+  background: rgba(10, 14, 22, 0.92);
+  box-shadow: 0 18px 60px rgba(0,0,0,0.60);
+  backdrop-filter: blur(10px);
+  color: rgba(255,255,255,0.92);
+}
+
 
