@@ -88,7 +88,6 @@ career_ui <- function() {
           # Left: venue list
           div(
             class = "bm-panel bm-panel--left",
-            div(class = "bm-panel__title", "Venues"),
             div(
               class = "bm-nation-list",
               tabsetPanel(

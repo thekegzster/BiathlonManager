@@ -109,7 +109,7 @@ server_calendar <- function(input, output, session, career_state) {
         out[block_pos] <- sample(na_ids, k, replace = FALSE)
       }
       
-      # Fill remaining positions with the remaining venues (non-NA + possibly NA if k==1 and placed)
+      # Fill remaining positions with the remaining venues
       used <- out[!is.na(out)]
       remaining <- setdiff(selected_ids, used)
       out[is.na(out)] <- sample(remaining, sum(is.na(out)), replace = FALSE)
@@ -155,7 +155,7 @@ server_calendar <- function(input, output, session, career_state) {
     if (n_need_ibu_fill < 0) n_need_ibu_fill <- 0
     
     if (length(ibu_pool) < n_need_ibu_fill) {
-      # If there are not enough IBU-only venues, allow reusing IBU venues (fallback)
+      # If there are not enough IBU-only venues, allow reusing IBU venues
       ibu_fill <- sample(ibu_pool, n_need_ibu_fill, replace = TRUE)
     } else {
       ibu_fill <- sample(ibu_pool, n_need_ibu_fill, replace = FALSE)
