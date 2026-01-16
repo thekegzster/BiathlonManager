@@ -34,13 +34,13 @@ server_setup <- function(input, output, session,
     req(all(c("nat", "gender", "spots") %in% names(ns)))
     
     ns |>
-      dplyr::transmute(
+      transmute(
         nat    = toupper(trimws(.data$nat)),
         gender = toupper(trimws(.data$gender)),
         spots  = suppressWarnings(as.integer(.data$spots))
       ) |>
-      dplyr::filter(nzchar(.data$nat), nzchar(.data$gender)) |>
-      dplyr::distinct(.data$nat, .data$gender, .keep_all = TRUE)
+      filter(nzchar(.data$nat), nzchar(.data$gender)) |>
+      distinct(.data$nat, .data$gender, .keep_all = TRUE)
   })
   
   spots_keyed <- reactive({
@@ -100,41 +100,41 @@ server_setup <- function(input, output, session,
     pick <- pick[nzchar(pick)]
     req(length(pick) > 0)
 
-    df_all_gender <- combined_df |> dplyr::filter(gender == g)
+    df_all_gender <- combined_df |> filter(gender == g)
     base <- build_base_startlist(df_all_gender, nation_scores, g)
-    base_other <- base |> dplyr::filter(toupper(nation) != user_nat)
+    base_other <- base |> filter(toupper(nation) != user_nat)
 
     locked <- df_all_gender |>
-      dplyr::filter(toupper(nation) == user_nat, fullName %in% pick) |>
-      dplyr::mutate(fullName = as.character(fullName)) |>
-      dplyr::mutate(.ord = match(fullName, pick)) |>
-      dplyr::arrange(.ord) |>
-      dplyr::transmute(fullName, nation, gender)
+      filter(toupper(nation) == user_nat, fullName %in% pick) |>
+      mutate(fullName = as.character(fullName)) |>
+      mutate(.ord = match(fullName, pick)) |>
+      arrange(.ord) |>
+      transmute(fullName, nation, gender)
 
-    combined <- dplyr::bind_rows(locked, base_other) |>
-      dplyr::distinct(fullName, .keep_all = TRUE)
+    combined <- bind_rows(locked, base_other) |>
+      distinct(fullName, .keep_all = TRUE)
 
     # Field cap for MS/M6 (never drop locked athletes)
     field_cap <- switch(race_type, "MS" = 30, "M6" = 60, Inf)
     if (is.finite(field_cap) && nrow(combined) > field_cap) {
       n_locked <- nrow(locked)
       others <- combined |>
-        dplyr::filter(!(.data$fullName %in% locked$fullName))
+        filter(!(.data$fullName %in% locked$fullName))
       keep_other_n <- max(0L, as.integer(field_cap) - as.integer(n_locked))
       others_keep <- if (keep_other_n <= 0L) {
         others[0, , drop = FALSE]
       } else {
-        others |> dplyr::slice_sample(n = min(keep_other_n, nrow(others)))
+        others |> slice_sample(n = min(keep_other_n, nrow(others)))
       }
-      combined <- dplyr::bind_rows(locked, others_keep)
+      combined <- bind_rows(locked, others_keep)
     }
 
     # Randomize globally so nations aren't grouped
-    combined <- combined |> dplyr::slice_sample(n = nrow(combined))
+    combined <- combined |> slice_sample(n = nrow(combined))
 
     combined |>
-      dplyr::mutate(order = dplyr::row_number()) |>
-      dplyr::select(fullName, nation, gender, order)
+      mutate(order = row_number()) |>
+      select(fullName, nation, gender, order)
   }
 
   observe({
@@ -222,7 +222,7 @@ server_setup <- function(input, output, session,
         nrow(venue_details) > 0 &&
         !is.null(input$venue_id) && nzchar(input$venue_id)) {
 
-      v <- venue_details |> dplyr::filter(venue_id == input$venue_id) |> dplyr::slice(1)
+      v <- venue_details |> filter(venue_id == input$venue_id) |> slice(1)
 
       if (nrow(v) == 1) {
         venue_name    <- v$name[[1]]    %||% venue_name
@@ -273,15 +273,15 @@ server_setup <- function(input, output, session,
 
     if (!is.data.frame(stats_df) || nrow(stats_df) == 0) {
       out <- roster |>
-        dplyr::mutate(
+        mutate(
           nation = toupper(trimws(as.character(nation))),
           order  = as.integer(order)
         )
     } else {
       out <- roster |>
-        dplyr::left_join(
+        left_join(
           stats_df |>
-            dplyr::transmute(
+            transmute(
               fullName = as.character(fullName),
               nation   = toupper(trimws(as.character(nation))),
               overall_rating,
@@ -291,7 +291,7 @@ server_setup <- function(input, output, session,
             ),
           by = c('fullName', 'nation')
         ) |>
-        dplyr::mutate(
+        mutate(
           nation = toupper(trimws(as.character(nation))),
           order  = as.integer(order)
         )
@@ -305,9 +305,9 @@ server_setup <- function(input, output, session,
     is_relay <- identical(input$race_type, 'RL') && ('leg' %in% names(out))
 
     if (is_relay) {
-      out <- out |> dplyr::arrange(nation, leg)
+      out <- out |> arrange(nation, leg)
     } else {
-      out <- out |> dplyr::arrange(order)
+      out <- out |> arrange(order)
     }
 
     cards <- lapply(seq_len(nrow(out)), function(i) {
@@ -407,7 +407,7 @@ server_setup <- function(input, output, session,
     req(!is.null(info), is.data.frame(pool), nrow(pool) > 0, !is.null(cap))
 
     pool2 <- pool |>
-      dplyr::mutate(
+      mutate(
         ovr  = suppressWarnings(as.integer(round(as.numeric(overall_rating), 0))),
         ski  = suppressWarnings(as.integer(round(as.numeric(ski_rating), 0))),
         acc  = suppressWarnings(as.integer(round(as.numeric(shoot_accuracy_rating), 0))),
@@ -415,7 +415,7 @@ server_setup <- function(input, output, session,
         nat  = toupper(trimws(as.character(nation))),
         name = as.character(fullName)
       ) |>
-      dplyr::arrange(dplyr::desc(.data$ovr), .data$name)
+      arrange(desc(.data$ovr), .data$name)
 
     # Store for observers (map selected row indexes -> athlete names)
     career_team_table_data(pool2)
@@ -592,8 +592,6 @@ server_setup <- function(input, output, session,
       df_roster <- df_roster |> filter(gender == g)
     }
     
-    print(df_roster)
-    
     eligible <- df_roster |>
       filter(toupper(nation) == user_nat) |>
       mutate(fullName = as.character(fullName)) |>
@@ -611,8 +609,6 @@ server_setup <- function(input, output, session,
     
   }, ignoreInit = TRUE)
   
-  
-  
   observeEvent(input$career_team_back, {
     # Clear pending team selection state
     pending_team_pool(NULL)
@@ -625,7 +621,7 @@ server_setup <- function(input, output, session,
     career_team_table_data(NULL)
     
     # Return to Career calendar view
-    session$userData$set_mode("career")   # use whatever your “normal career mode” string is
+    session$userData$set_mode("career")
     
     # If your UI uses a tabset for Career, select Calendar here
     # updateTabsetPanel(session, "career_tabs", selected = "Calendar")
@@ -652,19 +648,19 @@ server_setup <- function(input, output, session,
     g <- toupper(trimws(info$gender))
     
     # Build world field (everyone else) exactly like you already do in career_race_click:
-    df_all_gender <- combined_df |> dplyr::filter(gender == g)
+    df_all_gender <- combined_df |> filter(gender == g)
     base <- build_base_startlist(df_all_gender, nation_scores, g)
-    base_other <- base |> dplyr::filter(toupper(nation) != user_nat)
+    base_other <- base |> filter(toupper(nation) != user_nat)
     
     # Locked = selected athletes from the eligible pool, preserve order of sel
     locked <- pool |>
-      dplyr::filter(fullName %in% sel) |>
-      dplyr::mutate(.ord = match(fullName, sel)) |>
-      dplyr::arrange(.ord) |>
-      dplyr::transmute(fullName, nation, gender)
+      filter(fullName %in% sel) |>
+      mutate(.ord = match(fullName, sel)) |>
+      arrange(.ord) |>
+      transmute(fullName, nation, gender)
     
-    combined <- dplyr::bind_rows(locked, base_other) |>
-      dplyr::distinct(fullName, .keep_all = TRUE)
+    combined <- bind_rows(locked, base_other) |>
+      distinct(fullName, .keep_all = TRUE)
     
     # Field cap for MS/M6 (never drop locked athletes)
     field_cap <- switch(info$race_type, "MS" = 30, "M6" = 60, Inf)
@@ -672,25 +668,25 @@ server_setup <- function(input, output, session,
       n_locked <- nrow(locked)
 
       others <- combined |>
-        dplyr::filter(!(.data$fullName %in% locked$fullName))
+        filter(!(.data$fullName %in% locked$fullName))
 
       keep_other_n <- max(0L, as.integer(field_cap) - as.integer(n_locked))
 
       others_keep <- if (keep_other_n <= 0L) {
         others[0, , drop = FALSE]
       } else {
-        others |> dplyr::slice_sample(n = min(keep_other_n, nrow(others)))
+        others |> slice_sample(n = min(keep_other_n, nrow(others)))
       }
 
-      combined <- dplyr::bind_rows(locked, others_keep)
+      combined <- bind_rows(locked, others_keep)
     }
 
     # Randomize the full startlist so nations aren't grouped together
-    combined <- combined |> dplyr::slice_sample(n = nrow(combined))
+    combined <- combined |> slice_sample(n = nrow(combined))
     
     combined <- combined |>
-      dplyr::mutate(order = dplyr::row_number()) |>
-      dplyr::select(fullName, nation, gender, order)
+      mutate(order = row_number()) |>
+      select(fullName, nation, gender, order)
     
     # Now do the SAME navigation and prefill you already do on confirm :contentReference[oaicite:13]{index=13}
     session$userData$set_mode("career_race")
@@ -919,17 +915,17 @@ server_setup <- function(input, output, session,
 
     req(nation_scores)
     base <- build_base_startlist(field_df(), nation_scores, g)
-    base_other <- base |> dplyr::filter(toupper(nation) != user_nat)
+    base_other <- base |> filter(toupper(nation) != user_nat)
 
     locked <- field_df() |>
-      dplyr::filter(toupper(nation) == user_nat, fullName %in% pick) |>
-      dplyr::mutate(fullName = as.character(fullName)) |>
-      dplyr::mutate(.ord = match(fullName, pick)) |>
-      dplyr::arrange(.ord) |>
-      dplyr::transmute(fullName, nation, gender)
+      filter(toupper(nation) == user_nat, fullName %in% pick) |>
+      mutate(fullName = as.character(fullName)) |>
+      mutate(.ord = match(fullName, pick)) |>
+      arrange(.ord) |>
+      transmute(fullName, nation, gender)
 
-    combined <- dplyr::bind_rows(locked, base_other) |>
-      dplyr::distinct(fullName, .keep_all = TRUE)
+    combined <- bind_rows(locked, base_other) |>
+      distinct(fullName, .keep_all = TRUE)
 
     field_cap <- switch(race_type, "MS" = 30, "M6" = 60, Inf)
 
@@ -937,25 +933,25 @@ server_setup <- function(input, output, session,
       n_locked <- nrow(locked)
 
       others <- combined |>
-        dplyr::filter(!(.data$fullName %in% locked$fullName))
+        filter(!(.data$fullName %in% locked$fullName))
 
       keep_other_n <- max(0L, as.integer(field_cap) - as.integer(n_locked))
 
       others_keep <- if (keep_other_n <= 0L) {
         others[0, , drop = FALSE]
       } else {
-        others |> dplyr::slice_sample(n = min(keep_other_n, nrow(others)))
+        others |> slice_sample(n = min(keep_other_n, nrow(others)))
       }
 
-      combined <- dplyr::bind_rows(locked, others_keep)
+      combined <- bind_rows(locked, others_keep)
     }
 
     # Randomize globally so nations aren't grouped
-    combined <- combined |> dplyr::slice_sample(n = nrow(combined))
+    combined <- combined |> slice_sample(n = nrow(combined))
 
     combined |>
-      dplyr::mutate(order = dplyr::row_number()) |>
-      dplyr::select(fullName, nation, gender, order)
+      mutate(order = row_number()) |>
+      select(fullName, nation, gender, order)
   }
 
   # Auto-generate startlist for Career races when entering Setup.
@@ -1059,21 +1055,21 @@ server_setup <- function(input, output, session,
           n_locked <- nrow(locked)
 
           others <- combined |>
-            dplyr::filter(!(.data$fullName %in% locked$fullName))
+            filter(!(.data$fullName %in% locked$fullName))
 
           keep_other_n <- max(0L, as.integer(field_cap) - as.integer(n_locked))
 
           others_keep <- if (keep_other_n <= 0L) {
             others[0, , drop = FALSE]
           } else {
-            others |> dplyr::slice_sample(n = min(keep_other_n, nrow(others)))
+            others |> slice_sample(n = min(keep_other_n, nrow(others)))
           }
 
-          combined <- dplyr::bind_rows(locked, others_keep)
+          combined <- bind_rows(locked, others_keep)
         }
 
         # Randomize the full startlist so nations aren't grouped together
-        combined <- combined |> dplyr::slice_sample(n = nrow(combined))
+        combined <- combined |> slice_sample(n = nrow(combined))
         
         combined <- combined |>
           mutate(order = row_number()) |>
