@@ -1456,4 +1456,329 @@ table.dataTable tbody td{
   color: rgba(255,255,255,0.92);
 }
 
+/* ============================
+   Career Team Select - Athlete cards
+   ============================ */
+
+.bm-teamselect{
+  padding: 16px;
+}
+
+/* Top row (hint + counter) */
+.bm-teamselect__top{
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 8px 0 12px 0;
+}
+
+.bm-teamselect__hint{
+  color: rgba(255,255,255,0.70);
+  font-weight: 800;
+}
+
+.bm-teamselect__count{
+  color: rgba(255,255,255,0.85);
+  font-weight: 950;
+  letter-spacing: 0.3px;
+  padding: 6px 10px;
+  border-radius: 14px;
+  border: 1px solid rgba(120,200,255,0.22);
+  background: rgba(10,14,22,0.65);
+  box-shadow: 0 10px 26px rgba(0,0,0,0.35);
+}
+
+/* Shiny checkbox group layout */
+.bm-teamselect .shiny-input-checkboxgroup{
+  margin-top: 6px;
+}
+
+.bm-teamselect .shiny-input-checkboxgroup .checkbox{
+  display: block;
+  margin: 0 0 10px 0;
+  padding: 0;
+}
+
+/* Card wrapper is inside the label's span */
+.bm-teamselect .shiny-input-checkboxgroup .checkbox > label{
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+  margin: 0;
+  cursor: pointer;
+  user-select: none;
+
+  border-radius: 18px;
+  border: 1px solid rgba(255,255,255,0.10);
+  background: rgba(0,0,0,0.18);
+  box-shadow: 0 12px 34px rgba(0,0,0,0.35);
+  padding: 12px 12px;
+  transition: transform 120ms ease, border-color 120ms ease, background 120ms ease, box-shadow 120ms ease;
+}
+
+.bm-teamselect .shiny-input-checkboxgroup .checkbox > label:hover{
+  transform: translateY(-1px);
+  background: rgba(255,255,255,0.06);
+  border-color: rgba(160,220,255,0.28);
+  box-shadow: 0 14px 40px rgba(0,0,0,0.45);
+}
+
+/* The actual checkbox */
+.bm-teamselect .shiny-input-checkboxgroup input[type="checkbox"]{
+  margin-top: 2px;
+  transform: scale(1.15);
+}
+
+/* “Selected” state styling using the checked input */
+.bm-teamselect .shiny-input-checkboxgroup input[type="checkbox"]:checked + span{
+  /* this span is the label container in Shiny's markup */
+  filter: none;
+}
+
+.bm-teamselect .shiny-input-checkboxgroup input[type="checkbox"]:checked{
+  accent-color: rgba(120,200,255,0.85);
+}
+
+/* Athlete card content */
+.bm-athpick{
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  width: 100%;
+}
+
+.bm-athpick__left{
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.bm-athpick__flag img{
+  border-radius: 8px;
+  border: 1px solid rgba(255,255,255,0.14);
+}
+
+.bm-athpick__namewrap{
+  min-width: 0;
+}
+
+.bm-athpick__name{
+  font-weight: 950;
+  color: rgba(255,255,255,0.94);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bm-athpick__nat{
+  margin-top: 2px;
+  font-weight: 800;
+  letter-spacing: 0.7px;
+  font-size: 12px;
+  color: rgba(255,255,255,0.62);
+}
+
+.bm-athpick__right{
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.bm-ovr{
+  font-weight: 950;
+  letter-spacing: 0.4px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(120,200,255,0.30);
+  background: rgba(120,200,255,0.12);
+  color: rgba(255,255,255,0.92);
+}
+
+.bm-pill{
+  font-weight: 900;
+  font-size: 12px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255,255,255,0.12);
+  background: rgba(255,255,255,0.06);
+  color: rgba(255,255,255,0.85);
+}
+
+/* ============================
+   Setup: Startlist header bar
+   ============================ */
+.bm-startlist-header{
+  margin: 0 0 12px 0;
+  padding: 12px 14px;
+  border-radius: 18px;
+  border: 1px solid rgba(120,200,255,0.18);
+  background: rgba(10, 14, 22, 0.72);
+  box-shadow: 0 14px 44px rgba(0,0,0,0.35);
+  backdrop-filter: blur(10px);
+}
+
+.bm-startlist-header__row{
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.bm-startlist-header__left{
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.bm-startlist-header__label{
+  font-weight: 950;
+  letter-spacing: 0.4px;
+  color: rgba(255,255,255,0.92);
+}
+
+.bm-startlist-header__sep{
+  color: rgba(255,255,255,0.35);
+  font-weight: 900;
+}
+
+.bm-startlist-header__flag img{
+  border-radius: 6px;
+  border: 1px solid rgba(255,255,255,0.14);
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.bm-startlist-header__venue{
+  font-weight: 900;
+  color: rgba(255,255,255,0.88);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 520px;
+}
+
+.bm-startlist-header__right{
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.bm-startlist-header__race{
+  font-weight: 900;
+  color: rgba(255,255,255,0.78);
+  letter-spacing: 0.2px;
+}
+
+/* ============================
+   Setup: Startlist athlete cards
+   ============================ */
+.bm-startlist-cards{
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.bm-athrow{
+  border-radius: 18px;
+  border: 1px solid rgba(255,255,255,0.08);
+  background: rgba(255,255,255,0.06);
+  box-shadow: 0 12px 36px rgba(0,0,0,0.35);
+  backdrop-filter: blur(10px);
+
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.bm-athrow:hover{
+  background: rgba(255,255,255,0.08);
+  border-color: rgba(160,220,255,0.22);
+}
+
+.bm-athrow.is-highlight{
+  background: rgba(120,200,255,0.14);
+  border-color: rgba(120,200,255,0.45);
+  box-shadow: 0 14px 44px rgba(0,0,0,0.45);
+}
+
+.bm-athrow__left{
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.bm-athrow__flag img{
+  border-radius: 8px;
+  border: 1px solid rgba(255,255,255,0.14);
+  height: 18px;
+}
+
+.bm-athrow__namewrap{
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.bm-athrow__name{
+  font-weight: 950;
+  color: rgba(255,255,255,0.92);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 440px;
+}
+
+.bm-athrow__sub{
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 800;
+  color: rgba(255,255,255,0.60);
+  letter-spacing: 0.8px;
+}
+
+.bm-athrow__right{
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+/* Pills tuned for setup cards */
+.bm-pill{
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255,255,255,0.12);
+  background: rgba(0,0,0,0.18);
+  color: rgba(255,255,255,0.82);
+  font-weight: 900;
+  font-size: 12px;
+  letter-spacing: 0.2px;
+}
+
+.bm-pill--bib{
+  min-width: 52px;
+  justify-content: center;
+  color: rgba(255,255,255,0.85);
+}
+
+.bm-pill--ovr{
+  border-color: rgba(120,200,255,0.30);
+  background: rgba(120,200,255,0.10);
+  color: rgba(255,255,255,0.90);
+}
+
+
 

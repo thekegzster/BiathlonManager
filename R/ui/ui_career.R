@@ -37,6 +37,39 @@ career_team_select_ui <- function() {
   )
 }
 
+# NEW: Intermediate screen shown after Calendar -> Race click
+# This is NOT a tab. It is its own screen (mode = "career_team_select").
+career_team_select_screen_ui <- function() {
+  div(
+    class = "mode-shell",
+    div(
+      class = "mode-topbar",
+      div(
+        class = "mode-topbar__left",
+        actionButton("career_team_back", "Back", class = "bm-topbtn")
+      ),
+      div(
+        class = "mode-topbar__center",
+        tags$div(class = "bm-topbar__title", "Select Team")
+      ),
+      div(
+        class = "mode-topbar__right",
+        actionButton("career_team_race", "Race", class = "bm-topbtn")
+      )
+    ),
+    
+    # Body
+    div(
+      class = "bm-career__body",
+      div(
+        class = "bm-panel bm-panel--right",
+        # Server renders the checkbox list + stat preview here
+        uiOutput("career_team_select_ui")
+      )
+    )
+  )
+}
+
 
 career_ui <- function() {
   div(

@@ -10,10 +10,389 @@ server_setup <- function(input, output, session,
                          current_biathlete,
                          career_state = NULL) {
   
+  norm_nat <- function(x) {
+    toupper(trimws(as.character(x %||% "")))
+  }
+  
+  # --- Spots lookup (copy of My Team logic, made reusable here)
+  spots_table <- reactive({
+    ns <- if (is.function(nation_scores)) nation_scores() else nation_scores
+    req(is.data.frame(ns))
+    req(all(c("nat", "gender", "spots") %in% names(ns)))
+    
+    ns |>
+      dplyr::transmute(
+        nat    = toupper(trimws(.data$nat)),
+        gender = toupper(trimws(.data$gender)),
+        spots  = suppressWarnings(as.integer(.data$spots))
+      ) |>
+      dplyr::filter(nzchar(.data$nat), nzchar(.data$gender)) |>
+      dplyr::distinct(.data$nat, .data$gender, .keep_all = TRUE)
+  })
+  
+  spots_keyed <- reactive({
+    st <- spots_table()
+    stats::setNames(st$spots, paste0(st$nat, "|", st$gender))
+  })
+  
+  spots_for_nat_gender <- function(nat, g, fallback = 6L) {
+    nat <- toupper(trimws(nat %||% ""))
+    g   <- toupper(trimws(g %||% ""))
+    
+    if (!nzchar(nat) || !nzchar(g)) return(as.integer(fallback))
+    
+    key <- paste0(nat, "|", g)
+    vec <- spots_keyed()
+    
+    s <- unname(vec[[key]])
+    
+    if (is.null(s) || length(s) != 1L || is.na(s)) {
+      showNotification(
+        paste0("No nation_scores match for nat=", nat, " gender=", g,
+               ". Using fallback cap=", fallback, "."),
+        type = "warning",
+        duration = 6
+      )
+      s <- fallback
+    }
+    
+    s <- as.integer(s)
+    if (is.na(s) || s < 0L) s <- 0L
+    s
+  }
+  
   field_df <- reactive({
     req(input$gender)
     combined_df |> filter(gender == input$gender)
   })
+
+  # ----------------------------
+  # Setup header: Startlist title (flag + venue + race type + distance)
+  # ----------------------------
+  race_label_from_type <- function(rt, phase) {
+    if (identical(rt, 'IN')) {
+      'Individual'
+    } else if (identical(rt, 'SI')) {
+      'Short Individual'
+    } else if (identical(rt, 'SP')) {
+      'Sprint'
+    } else if (identical(rt, 'MS')) {
+      'Mass Start'
+    } else if (identical(rt, 'M6')) {
+      'Mass Start 60'
+    } else if (identical(rt, 'RL')) {
+      'Relay'
+    } else if (identical(rt, 'SPPU')) {
+      if (identical(phase, 'PURSUIT')) 'Pursuit' else 'Sprint'
+    } else {
+      if (is.null(rt)) '' else as.character(rt)
+    }
+  }
+
+  output$startlist_title <- renderUI({
+    rt    <- input$race_type
+    phase <- race_phase()
+
+    race_label <- race_label_from_type(rt, phase)
+
+    # Distance calc (re-uses getRaceDetails())
+    distance_km <- NA_real_
+    if (!is.null(input$race_type) && !is.null(input$gender) && nzchar(input$gender)) {
+
+      distance_race_type <- if (identical(input$race_type, 'SPPU')) {
+        if (identical(race_phase(), 'PURSUIT')) 'PU' else 'SP'
+      } else {
+        input$race_type
+      }
+
+      details <- getRaceDetails(distance_race_type, input$gender)
+      distance_km <- round(details$ski_length * details$ski_laps, 1)
+    }
+
+    # Venue lookup
+    venue_name <- input$venue_id %||% ''
+    venue_country <- ''
+
+    if (exists('venue_details', inherits = TRUE) &&
+        is.data.frame(venue_details) &&
+        nrow(venue_details) > 0 &&
+        !is.null(input$venue_id) && nzchar(input$venue_id)) {
+
+      v <- venue_details |> dplyr::filter(venue_id == input$venue_id) |> dplyr::slice(1)
+
+      if (nrow(v) == 1) {
+        venue_name    <- v$name[[1]]    %||% venue_name
+        venue_country <- v$country[[1]] %||% ''
+      }
+    }
+
+    flag <- if (nzchar(venue_country)) htmltools::HTML(flag_img(venue_country, height = 18)) else NULL
+
+    tags$div(
+      class = 'bm-startlist-header',
+      tags$div(
+        class = 'bm-startlist-header__row',
+        tags$div(
+          class = 'bm-startlist-header__left',
+          tags$span(class = 'bm-startlist-header__label', 'Startlist'),
+          tags$span(class = 'bm-startlist-header__sep', '—'),
+          tags$span(class = 'bm-startlist-header__flag', flag),
+          tags$span(class = 'bm-startlist-header__venue', venue_name)
+        ),
+        tags$div(
+          class = 'bm-startlist-header__right',
+          tags$span(
+            class = 'bm-startlist-header__race',
+            paste0(
+              race_label,
+              if (!is.na(distance_km)) paste0(' ', distance_km, 'km') else ''
+            )
+          )
+        )
+      )
+    )
+  })
+
+  # ----------------------------
+  # Setup: card-based startlist (athletes + ratings)
+  # NOTE: you must switch the UI to use uiOutput('startlist_cards')
+  # ----------------------------
+  output$startlist_cards <- renderUI({
+    roster <- startlist_roster()
+    sel_nat <- toupper(trimws(input$fav_nation %||% ''))
+
+    if (is.null(roster) || nrow(roster) == 0) {
+      return(tags$div(class = 'bm-empty', 'Startlist is empty. Click "Regenerate Startlist".'))
+    }
+
+    stats_df <- tryCatch(field_df(), error = function(e) NULL)
+
+    if (!is.data.frame(stats_df) || nrow(stats_df) == 0) {
+      out <- roster |>
+        dplyr::mutate(
+          nation = toupper(trimws(as.character(nation))),
+          order  = as.integer(order)
+        )
+    } else {
+      out <- roster |>
+        dplyr::left_join(
+          stats_df |>
+            dplyr::transmute(
+              fullName = as.character(fullName),
+              nation   = toupper(trimws(as.character(nation))),
+              overall_rating,
+              ski_rating,
+              shoot_accuracy_rating,
+              shoot_speed_rating
+            ),
+          by = c('fullName', 'nation')
+        ) |>
+        dplyr::mutate(
+          nation = toupper(trimws(as.character(nation))),
+          order  = as.integer(order)
+        )
+    }
+
+    fmt_int <- function(x) {
+      v <- suppressWarnings(as.integer(round(as.numeric(x), 0)))
+      ifelse(is.na(v), '--', v)
+    }
+
+    is_relay <- identical(input$race_type, 'RL') && ('leg' %in% names(out))
+
+    if (is_relay) {
+      out <- out |> dplyr::arrange(nation, leg)
+    } else {
+      out <- out |> dplyr::arrange(order)
+    }
+
+    cards <- lapply(seq_len(nrow(out)), function(i) {
+      nm  <- htmltools::htmlEscape(out$fullName[i] %||% '')
+      nat <- htmltools::htmlEscape(out$nation[i]   %||% '')
+
+      flag <- tryCatch(flag_img(nat, height = 18), error = function(e) '')
+
+      ovr <- fmt_int(out$overall_rating[i])
+      ski <- fmt_int(out$ski_rating[i])
+      acc <- fmt_int(out$shoot_accuracy_rating[i])
+      spd <- fmt_int(out$shoot_speed_rating[i])
+
+      bib_txt <- if (is_relay && 'leg' %in% names(out)) {
+        paste0('L', out$leg[i])
+      } else {
+        paste0('#', out$order[i])
+      }
+
+      is_hi <- nzchar(sel_nat) && identical(toupper(nat), toupper(sel_nat))
+
+      tags$div(
+        class = paste('bm-athrow', if (is_hi) 'is-highlight' else ''),
+        tags$div(
+          class = 'bm-athrow__left',
+          tags$div(class = 'bm-athrow__flag', htmltools::HTML(flag)),
+          tags$div(
+            class = 'bm-athrow__namewrap',
+            tags$div(class = 'bm-athrow__name', nm),
+            tags$div(class = 'bm-athrow__sub', nat)
+          )
+        ),
+        tags$div(
+          class = 'bm-athrow__right',
+          tags$span(class = 'bm-pill bm-pill--bib', bib_txt),
+          tags$span(class = 'bm-pill bm-pill--ovr', paste0('OVR ', ovr)),
+          tags$span(class = 'bm-pill', paste0('Ski ', ski)),
+          tags$span(class = 'bm-pill', paste0('Acc ', acc)),
+          tags$span(class = 'bm-pill', paste0('Spd ', spd))
+        )
+      )
+    })
+
+    tags$div(class = 'bm-startlist-cards', cards)
+  })
+  
+  pending_career_race_info <- reactiveVal(NULL)
+  pending_career_startlist <- reactiveVal(NULL)
+  last_career_race_info <- reactiveVal(NULL)
+  
+  pending_team_pool        <- reactiveVal(NULL)
+  pending_team_default     <- reactiveVal(NULL)
+  pending_team_cap         <- reactiveVal(NULL)
+
+  # ----------------------------
+  # Career Team Select Screen (revamp: click-to-select, no checkboxes)
+  # ----------------------------
+  career_team_selected_names <- reactiveVal(character(0))
+  career_team_table_data     <- reactiveVal(NULL)
+
+  output$career_team_select_ui <- renderUI({
+    info <- pending_career_race_info()
+    pool <- pending_team_pool()
+    cap  <- pending_team_cap()
+    def  <- pending_team_default()
+
+    req(!is.null(info), is.data.frame(pool), nrow(pool) > 0, !is.null(cap))
+
+    tags$div(
+      class = "bm-panel bm-teamselect",
+      tags$div(
+        class = "bm-sub",
+        paste0(info$series, " • ", info$gender, " • ", info$race_type, " • ", info$venue_id)
+      ),
+      tags$div(
+        class = "bm-teamselect__top",
+        tags$div(class = "bm-teamselect__hint", paste0("Click athletes to select (max ", cap, ").")),
+        tags$div(class = "bm-teamselect__count", textOutput("career_team_count", inline = TRUE))
+      ),
+      DT::DTOutput("career_team_table")
+    )
+  })
+
+  output$career_team_count <- renderText({
+    cap <- pending_team_cap()
+    sel <- career_team_selected_names() %||% character()
+    req(!is.null(cap))
+    paste0(length(sel), " / ", cap, " selected")
+  })
+
+  output$career_team_table <- DT::renderDT({
+    info <- pending_career_race_info()
+    pool <- pending_team_pool()
+    cap  <- pending_team_cap()
+    def  <- pending_team_default()
+
+    req(!is.null(info), is.data.frame(pool), nrow(pool) > 0, !is.null(cap))
+
+    pool2 <- pool |>
+      dplyr::mutate(
+        ovr  = suppressWarnings(as.integer(round(as.numeric(overall_rating), 0))),
+        ski  = suppressWarnings(as.integer(round(as.numeric(ski_rating), 0))),
+        acc  = suppressWarnings(as.integer(round(as.numeric(shoot_accuracy_rating), 0))),
+        spd  = suppressWarnings(as.integer(round(as.numeric(shoot_speed_rating), 0))),
+        nat  = toupper(trimws(as.character(nation))),
+        name = as.character(fullName)
+      ) |>
+      dplyr::arrange(dplyr::desc(.data$ovr), .data$name)
+
+    # Store for observers (map selected row indexes -> athlete names)
+    career_team_table_data(pool2)
+
+    # Default selection: names -> row indexes (bounded to cap)
+    def2 <- intersect(def %||% character(), pool2$name)
+    if (length(def2) > cap) def2 <- def2[seq_len(cap)]
+    default_rows <- which(pool2$name %in% def2)
+
+    # Initialize reactive selection (single source of truth)
+    career_team_selected_names(def2)
+
+    fmt_stat <- function(x) {
+      ifelse(is.na(x), "--", as.character(x))
+    }
+
+    card_html <- vapply(seq_len(nrow(pool2)), function(i) {
+      nm  <- htmltools::htmlEscape(pool2$name[i] %||% "")
+      nat <- htmltools::htmlEscape(pool2$nat[i]  %||% "")
+
+      flag <- tryCatch(flag_img(pool2$nat[i], height = 16), error = function(e) "")
+
+      ovr <- fmt_stat(pool2$ovr[i])
+      ski <- fmt_stat(pool2$ski[i])
+      acc <- fmt_stat(pool2$acc[i])
+      spd <- fmt_stat(pool2$spd[i])
+
+      paste0(
+        "<div class='bm-athpick bm-athpick--row'>",
+        "  <div class='bm-athpick__left'>",
+        "    <div class='bm-athpick__flag'>", flag, "</div>",
+        "    <div class='bm-athpick__namewrap'>",
+        "      <div class='bm-athpick__name'>", nm, "</div>",
+        "      <div class='bm-athpick__nat'>", nat, "</div>",
+        "    </div>",
+        "  </div>",
+        "  <div class='bm-athpick__right'>",
+        "    <span class='bm-ovr'>OVR ", ovr, "</span>",
+        "    <span class='bm-pill'>Ski ", ski, "</span>",
+        "    <span class='bm-pill'>Acc ", acc, "</span>",
+        "    <span class='bm-pill'>Spd ", spd, "</span>",
+        "  </div>",
+        "</div>"
+      )
+    }, FUN.VALUE = character(1))
+
+    dat <- tibble::tibble(Athlete = card_html)
+
+    DT::datatable(
+      dat,
+      rownames = FALSE,
+      escape = FALSE,
+      selection = list(mode = "multiple", selected = default_rows, target = "row"),
+      options = list(
+        dom = "t",
+        paging = FALSE,
+        ordering = FALSE,
+        autoWidth = TRUE,
+        columnDefs = list(list(className = "dt-left", targets = 0))
+      )
+    )
+  }, server = FALSE)
+
+  observeEvent(input$career_team_table_rows_selected, {
+    cap <- pending_team_cap()
+    pool2 <- career_team_table_data()
+    req(!is.null(cap), is.data.frame(pool2))
+
+    rows <- input$career_team_table_rows_selected %||% integer(0)
+
+    # Enforce cap by trimming selection
+    if (length(rows) > cap) {
+      rows <- rows[seq_len(cap)]
+      proxy <- DT::dataTableProxy("career_team_table")
+      DT::selectRows(proxy, rows)
+      showNotification(paste0("Max selections is ", cap, "."), type = "warning", duration = 3)
+    }
+
+    sel_names <- pool2$name[rows]
+    career_team_selected_names(sel_names)
+  }, ignoreInit = TRUE)
   
   # export these reactives to the global server environment via parent frame
   .state <- environment()
@@ -50,104 +429,185 @@ server_setup <- function(input, output, session,
     info <- input$career_race_click
     req(is.list(info))
     req(nzchar(info$venue_id %||% ""), nzchar(info$race_type %||% ""), nzchar(info$gender %||% ""))
-    req(is.function(career_state))
-    
+
     # Only handle non-mixed races (M/W) here.
     if (identical(info$gender, "X") || info$race_type %in% c("MX", "SMX")) {
       showNotification("Mixed races not wired to Career Mode yet (step 2).", type = "message")
       return()
     }
     
-    # Navigate to setup + prefill inputs
-    session$userData$set_mode("career_race")
-    updateTabsetPanel(session, "career_race_tabs", selected = "Setup")
-    updateSelectInput(session, "venue_id", selected = info$venue_id)
-    updateSelectInput(session, "race_type", selected = info$race_type)
-    updateSelectInput(session, "gender", selected = info$gender)
-    
-    # Enforce Career startlist lock for the user's nation
     st <- career_state()
     req(!is.null(st))
     
-    user_nat <- toupper(trimws(st$roster$nation %||% ""))
+    user_nat <- norm_nat(st$roster$nation %||% "")
     req(nzchar(user_nat))
     
-    # Highlight user nation in setup UI
-    updateSelectizeInput(session, "fav_nation", selected = user_nat)
-    
-    # Pull the user's chosen bin list (WC vs IBU) from career assignments
     g <- toupper(trimws(info$gender))
+    
+    # Pull My Team picks for this gender + series
     st$roster$assignments <- st$roster$assignments %||% list()
     asg <- st$roster$assignments[[g]] %||% list(wc = character(), ibu = character())
     
     pick <- if (identical(info$series, "World Cup")) (asg$wc %||% character()) else (asg$ibu %||% character())
     pick <- pick[nzchar(pick)]
     
-    # Build the base startlist normally, then replace ONLY the user's nation rows
-    req(exists("nation_scores", inherits = TRUE))
-    req(field_df())
-    base <- build_base_startlist(field_df(), nation_scores, g)
-    
-    # Remove all athletes from the user's nation
-    base_other <- base |> filter(toupper(nation) != user_nat)
-    
-    # Add the locked athletes (only those in the chosen bin)
-    locked <- field_df() |>
-      filter(toupper(nation) == user_nat, fullName %in% pick) |>
-      mutate(fullName = as.character(fullName)) |>
-      # preserve the pick order (important so user feels in control)
-      mutate(.ord = match(fullName, pick)) |>
-      arrange(.ord) |>
-      transmute(fullName, nation, gender)
-    
-    # Combine: user locked athletes + everyone else
-    combined <- bind_rows(locked, base_other)
-    
-    # Apply field cap for MS/M6 (same caps you already use)
-    field_cap <- switch(info$race_type, "MS" = 30, "M6" = 60, Inf)
-    combined <- combined |> distinct(fullName, .keep_all = TRUE)
-    
-    if (is.finite(field_cap) && nrow(combined) > field_cap) {
-      # Never drop locked athletes; only trim from the "other" portion
-      n_locked <- nrow(locked)
-      keep_n <- max(n_locked, min(field_cap, nrow(combined)))
-      combined <- combined |> slice_head(n = keep_n)
+    if (length(pick) == 0) {
+      showModal(htmltools::tagAppendAttributes(
+        modalDialog(
+          title = "Select Your World Cup Team",
+          easyClose = TRUE,
+          footer = tagList(
+            actionButton("career_race_back", "Back", class = "bm-btn bm-btn--ghost", onclick = "Shiny.removeModal();")
+          ),
+          tags$div(
+            style = "color: rgba(255,255,255,0.80); font-weight: 700;",
+            paste0(
+              "Your ", info$series, " roster for ", g, " is empty. ",
+              "Go to My Team and select your World Cup team"
+            )
+          )
+        ),
+        class = "bm-modal"
+      ))
+      return()
     }
     
-    # Final ordering + assign bibs
-    combined <- combined |>
-      mutate(order = row_number()) |>
-      select(fullName, nation, gender, order)
+    wc_cap <- spots_for_nat_gender(user_nat, g)
     
-    startlist_roster(combined)
+    cap <- if (identical(info$series, "World Cup")) {
+      wc_cap
+    } else {
+      6
+    }
+
+    # Eligible athletes = user's nation + gender from career roster if present
+    df_roster <- st$roster$athletes %||% NULL
+    if (!is.data.frame(df_roster) || nrow(df_roster) == 0) {
+      df_roster <- combined_df |> filter(gender == g)
+    } else {
+      df_roster <- df_roster |> filter(gender == g)
+    }
+    
+    print(df_roster)
+    
+    eligible <- df_roster |>
+      filter(toupper(nation) == user_nat) |>
+      mutate(fullName = as.character(fullName)) |>
+      distinct(fullName, .keep_all = TRUE)
+    
+    default_sel <- pick[pick %in% eligible$fullName]
+    if (length(default_sel) > cap) default_sel <- default_sel[seq_len(cap)]
+    
+    pending_career_race_info(info)
+    pending_team_pool(eligible)
+    pending_team_default(default_sel)
+    pending_team_cap(cap)
+    
+    session$userData$set_mode("career_team_select")
+    
   }, ignoreInit = TRUE)
   
-  #Close final results table
-  observeEvent(input$close_results, {
-    removeModal()
-  })
   
-  #For double clicking to go to biathlete page
-  go_biathlete <- function(name) {
-    if (is.null(name) || !nzchar(name)) return()
-    current_biathlete(name)
+  
+  observeEvent(input$career_team_back, {
+    # Clear pending team selection state
+    pending_team_pool(NULL)
+    pending_team_default(NULL)
+    pending_team_cap(NULL)
+    pending_career_race_info(NULL)
+
+    # Clear DT-based selection state
+    career_team_selected_names(character(0))
+    career_team_table_data(NULL)
     
-    # update the search box (if it exists in UI)
-    updateSelectizeInput(session, "bio_search", selected = name)
+    # Return to Career calendar view
+    session$userData$set_mode("career")   # use whatever your “normal career mode” string is
     
-    # navigate to biathlete tabs
-    tab_id <- "new_game_tabs"
-    if (is.function(session$userData$get_mode) && identical(session$userData$get_mode(), "career_race")) {
-      tab_id <- "career_race_tabs"
+    # If your UI uses a tabset for Career, select Calendar here
+    # updateTabsetPanel(session, "career_tabs", selected = "Calendar")
+  }, ignoreInit = TRUE)
+  
+  observeEvent(input$career_team_race, {
+    info <- pending_career_race_info()
+    pool <- pending_team_pool()
+    cap  <- pending_team_cap()
+    sel  <- career_team_selected_names() %||% character()
+    
+    req(!is.null(info), is.data.frame(pool), nrow(pool) > 0, !is.null(cap))
+    
+    if (length(sel) == 0) {
+      showNotification("Select at least one athlete.", type = "warning", duration = 3)
+      return()
     }
-    updateTabsetPanel(session, tab_id, selected = "Biathlete")
-  }
+    if (length(sel) > cap) sel <- sel[seq_len(cap)]
+    
+    st <- career_state()
+    req(!is.null(st))
+    
+    user_nat <- toupper(trimws(st$roster$nation %||% ""))
+    g <- toupper(trimws(info$gender))
+    
+    # Build world field (everyone else) exactly like you already do in career_race_click:
+    df_all_gender <- combined_df |> dplyr::filter(gender == g)
+    base <- build_base_startlist(df_all_gender, nation_scores, g)
+    base_other <- base |> dplyr::filter(toupper(nation) != user_nat)
+    
+    # Locked = selected athletes from the eligible pool, preserve order of sel
+    locked <- pool |>
+      dplyr::filter(fullName %in% sel) |>
+      dplyr::mutate(.ord = match(fullName, sel)) |>
+      dplyr::arrange(.ord) |>
+      dplyr::transmute(fullName, nation, gender)
+    
+    combined <- dplyr::bind_rows(locked, base_other) |>
+      dplyr::distinct(fullName, .keep_all = TRUE)
+    
+    # Field cap for MS/M6 (never drop locked athletes)
+    field_cap <- switch(info$race_type, "MS" = 30, "M6" = 60, Inf)
+    if (is.finite(field_cap) && nrow(combined) > field_cap) {
+      n_locked <- nrow(locked)
+
+      others <- combined |>
+        dplyr::filter(!(.data$fullName %in% locked$fullName))
+
+      keep_other_n <- max(0L, as.integer(field_cap) - as.integer(n_locked))
+
+      others_keep <- if (keep_other_n <= 0L) {
+        others[0, , drop = FALSE]
+      } else {
+        others |> dplyr::slice_sample(n = min(keep_other_n, nrow(others)))
+      }
+
+      combined <- dplyr::bind_rows(locked, others_keep)
+    }
+
+    # Randomize the full startlist so nations aren't grouped together
+    combined <- combined |> dplyr::slice_sample(n = nrow(combined))
+    
+    combined <- combined |>
+      dplyr::mutate(order = dplyr::row_number()) |>
+      dplyr::select(fullName, nation, gender, order)
+    
+    # Now do the SAME navigation and prefill you already do on confirm :contentReference[oaicite:13]{index=13}
+    session$userData$set_mode("career_race")
+    updateTabsetPanel(session, "career_race_tabs", selected = "Setup")
+    updateSelectInput(session, "venue_id", selected = info$venue_id)
+    updateSelectInput(session, "race_type", selected = info$race_type)
+    updateSelectInput(session, "gender", selected = info$gender)
+    
+    if (nzchar(user_nat)) updateSelectizeInput(session, "fav_nation", selected = user_nat)
+    
+    startlist_roster(combined)
+    last_career_race_info(info)
+    
+    # Clear intermediate state
+    pending_team_pool(NULL)
+    pending_team_default(NULL)
+    pending_team_cap(NULL)
+    pending_career_race_info(NULL)
+  }, ignoreInit = TRUE)
   
-  observeEvent(input$startlist_dbl,         go_biathlete(input$startlist_dbl))
-  observeEvent(input$leaderboard_dbl,       go_biathlete(input$leaderboard_dbl))
-  observeEvent(input$startlist_editor_dbl,  go_biathlete(input$startlist_editor_dbl))
-  
-  #Observer for favorite nation dropdown
+  # Observer for favorite nation dropdown
   observe({
     nations <- combined_df |>
       distinct(nation) |>
@@ -157,7 +617,10 @@ server_setup <- function(input, output, session,
     
     choices <- c("— None —" = "", stats::setNames(nations, nations))
     
-    updateSelectizeInput(session, "fav_nation", choices = choices, selected = "")
+    current <- isolate(input$fav_nation %||% "")
+    selected <- if (identical(current, "") || current %in% nations) current else ""
+    
+    updateSelectizeInput(session, "fav_nation", choices = choices, selected = selected)
   })
   
   #My Team UI
@@ -328,19 +791,98 @@ server_setup <- function(input, output, session,
     )
   })
   
-  
-  #Regenerate Startlist
+  # Regenerate Startlist
   observeEvent(input$regen_startlist, {
     req(field_df())
     req(input$gender)
     req(input$race_type)
     
+    # Relay stays as-is
     if (identical(input$race_type, "RL")) {
       base <- build_relay_startlist(field_df(), input$gender)
       startlist_roster(base)
       return()
     }
     
+    # ---- Career race mode: re-apply My Team lock so regen doesn't randomize away the user's picks ----
+    in_career_race <- is.function(session$userData$get_mode) &&
+      identical(session$userData$get_mode(), "career_race") &&
+      is.function(career_state)
+    
+    if (isTRUE(in_career_race)) {
+      info <- last_career_race_info() %||% NULL
+      
+      # If we don't know the series (WC/IBU) yet, fall back to normal behavior
+      if (!is.null(info) && nzchar(info$series %||% "")) {
+        st <- career_state()
+        req(!is.null(st))
+        
+        user_nat <- toupper(trimws(st$roster$nation %||% ""))
+        req(nzchar(user_nat))
+        
+        g <- toupper(trimws(input$gender))
+        
+        st$roster$assignments <- st$roster$assignments %||% list()
+        asg <- st$roster$assignments[[g]] %||% list(wc = character(), ibu = character())
+        
+        pick <- if (identical(info$series, "World Cup")) (asg$wc %||% character()) else (asg$ibu %||% character())
+        pick <- pick[nzchar(pick)]
+        
+        if (length(pick) == 0) {
+          showNotification("Your My Team bin is empty for this race series; cannot regenerate locked startlist.", type = "warning")
+          return()
+        }
+        
+        req(nation_scores)
+        base <- build_base_startlist(field_df(), nation_scores, g)
+        
+        base_other <- base |> filter(toupper(nation) != user_nat)
+
+        locked <- field_df() |>
+          filter(toupper(nation) == user_nat, fullName %in% pick) |>
+          mutate(fullName = as.character(fullName)) |>
+          mutate(.ord = match(fullName, pick)) |>
+          arrange(.ord) |>
+          transmute(fullName, nation, gender)
+
+        combined <- bind_rows(locked, base_other) |>
+          distinct(fullName, .keep_all = TRUE)
+        
+        field_cap <- switch(input$race_type, "MS" = 30, "M6" = 60, Inf)
+        
+        if (is.finite(field_cap) && nrow(combined) > field_cap) {
+          n_locked <- nrow(locked)
+
+          others <- combined |>
+            dplyr::filter(!(.data$fullName %in% locked$fullName))
+
+          keep_other_n <- max(0L, as.integer(field_cap) - as.integer(n_locked))
+
+          others_keep <- if (keep_other_n <= 0L) {
+            others[0, , drop = FALSE]
+          } else {
+            others |> dplyr::slice_sample(n = min(keep_other_n, nrow(others)))
+          }
+
+          combined <- dplyr::bind_rows(locked, others_keep)
+        }
+
+        # Randomize the full startlist so nations aren't grouped together
+        combined <- combined |> dplyr::slice_sample(n = nrow(combined))
+        
+        combined <- combined |>
+          mutate(order = row_number()) |>
+          select(fullName, nation, gender, order)
+        
+        startlist_roster(combined)
+        
+        # Keep highlight on user's nation
+        updateSelectizeInput(session, "fav_nation", selected = user_nat)
+        return()
+      }
+    }
+    
+    # ---- Default behavior (non-career or no race context): your original random startlist ----
     req(nation_scores)
     base <- build_base_startlist(field_df(), nation_scores, input$gender)
     

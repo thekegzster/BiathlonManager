@@ -81,8 +81,6 @@ server_myTeam <- function(input, output, session, career_state, nation_scores, s
     s
   }
   
-  
-  
   # Pull roster data from career_state
   my_team_df <- reactive({
     nat <- my_team_nation()

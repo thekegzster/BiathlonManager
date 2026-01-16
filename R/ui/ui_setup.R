@@ -76,7 +76,7 @@ setup_tab_ui <- function() {
             uiOutput("add_athlete_ui"),
             actionButton("add_athlete_btn", "Add")
           ),
-          DTOutput("startlist_editor")
+          uiOutput("startlist_cards")
         )
       )
     )

@@ -760,13 +760,10 @@ server_calendar <- function(input, output, session, career_state) {
         "  e.stopPropagation();",
         "  e.stopImmediatePropagation();",
         "  var $b = $(this);",
-        "  Shiny.setInputValue('career_race_click', {",
-        "    series:   $b.data('series'),",
-        "    round:    $b.data('round'),",
-        "    venue_id: $b.data('venue'),",
-        "    race_type:$b.data('race'),",
-        "    gender:   $b.data('gender')",
-        "  }, {priority: 'event'});",
+        sprintf(
+          "  Shiny.setInputValue('%s', { series: $b.data('series'), round: $b.data('round'), venue_id: $b.data('venue'), race_type: $b.data('race'), gender: $b.data('gender') }, {priority: 'event'});",
+          race_click_id
+        ),
         "  return false;",
         "});"
       ),
