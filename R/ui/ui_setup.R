@@ -28,8 +28,12 @@ setup_tab_ui <- function() {
           ),
           uiOutput("venue_notes"),
           
-          actionButton("regen_startlist", "Generate Startlist"),
-          actionButton("clear_startlist", "Clear Startlist"),
+          # In Career races, we auto-build the startlist and disable manual editing controls.
+          conditionalPanel(
+            condition = "output.is_career_race_mode != true",
+            actionButton("regen_startlist", "Generate Startlist"),
+            actionButton("clear_startlist", "Clear Startlist")
+          ),
           actionButton("go", "GO", class = "btn-primary"),
           
           tags$hr(),
@@ -38,7 +42,17 @@ setup_tab_ui <- function() {
           selectizeInput(
             "fav_nation",
             "Highlight athletes from:",
-            choices = NULL,
+            # Default choices here so the dropdown is never blank even if the server updates
+            # happen before this UI is mounted (common when re-entering a career race).
+            choices = {
+              if (exists("combined_df") && is.data.frame(combined_df) && "nation" %in% names(combined_df)) {
+                nats <- sort(unique(combined_df$nation))
+                nats <- nats[!is.na(nats) & nats != ""]
+                c("— None —" = "", stats::setNames(nats, nats))
+              } else {
+                c("— None —" = "")
+              }
+            },
             options = list(
               valueField = "value",
               labelField = "label",
@@ -72,9 +86,12 @@ setup_tab_ui <- function() {
           h4("Startlist Builder"),
           div(
             style="display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:8px;",
-            actionButton("remove_selected", "Remove selected"),
-            uiOutput("add_athlete_ui"),
-            actionButton("add_athlete_btn", "Add")
+            conditionalPanel(
+              condition = "output.is_career_race_mode != true",
+              actionButton("remove_selected", "Remove selected"),
+              uiOutput("add_athlete_ui"),
+              actionButton("add_athlete_btn", "Add")
+            )
           ),
           uiOutput("startlist_cards")
         )

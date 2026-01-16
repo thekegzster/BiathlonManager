@@ -13,7 +13,20 @@ server_setup <- function(input, output, session,
   norm_nat <- function(x) {
     toupper(trimws(as.character(x %||% "")))
   }
-  
+
+  # ------------------------------------------------------------
+  # Career race mode flag (used by UI conditionalPanel)
+  # ------------------------------------------------------------
+  is_career_race_mode <- reactive({
+    is.function(session$userData$get_mode) &&
+      identical(session$userData$get_mode(), "career_race")
+  })
+
+  output$is_career_race_mode <- reactive({
+    isTRUE(is_career_race_mode())
+  })
+  outputOptions(output, "is_career_race_mode", suspendWhenHidden = FALSE)
+
   # --- Spots lookup (copy of My Team logic, made reusable here)
   spots_table <- reactive({
     ns <- if (is.function(nation_scores)) nation_scores() else nation_scores
@@ -64,6 +77,97 @@ server_setup <- function(input, output, session,
   field_df <- reactive({
     req(input$gender)
     combined_df |> filter(gender == input$gender)
+  })
+
+  # ----------------------------
+  # Career race: build locked startlist automatically (no need to click Generate Startlist)
+  # Also ensures the Favorite Nation dropdown always has valid choices + selection.
+  # ----------------------------
+  build_career_locked_startlist <- function(series, g, race_type) {
+    st <- career_state()
+    req(!is.null(st))
+
+    user_nat <- toupper(trimws(st$roster$nation %||% ""))
+    req(nzchar(user_nat))
+
+    g <- toupper(trimws(g %||% ""))
+    req(nzchar(g))
+
+    st$roster$assignments <- st$roster$assignments %||% list()
+    asg <- st$roster$assignments[[g]] %||% list(wc = character(), ibu = character())
+
+    pick <- if (identical(series, "World Cup")) (asg$wc %||% character()) else (asg$ibu %||% character())
+    pick <- pick[nzchar(pick)]
+    req(length(pick) > 0)
+
+    df_all_gender <- combined_df |> dplyr::filter(gender == g)
+    base <- build_base_startlist(df_all_gender, nation_scores, g)
+    base_other <- base |> dplyr::filter(toupper(nation) != user_nat)
+
+    locked <- df_all_gender |>
+      dplyr::filter(toupper(nation) == user_nat, fullName %in% pick) |>
+      dplyr::mutate(fullName = as.character(fullName)) |>
+      dplyr::mutate(.ord = match(fullName, pick)) |>
+      dplyr::arrange(.ord) |>
+      dplyr::transmute(fullName, nation, gender)
+
+    combined <- dplyr::bind_rows(locked, base_other) |>
+      dplyr::distinct(fullName, .keep_all = TRUE)
+
+    # Field cap for MS/M6 (never drop locked athletes)
+    field_cap <- switch(race_type, "MS" = 30, "M6" = 60, Inf)
+    if (is.finite(field_cap) && nrow(combined) > field_cap) {
+      n_locked <- nrow(locked)
+      others <- combined |>
+        dplyr::filter(!(.data$fullName %in% locked$fullName))
+      keep_other_n <- max(0L, as.integer(field_cap) - as.integer(n_locked))
+      others_keep <- if (keep_other_n <= 0L) {
+        others[0, , drop = FALSE]
+      } else {
+        others |> dplyr::slice_sample(n = min(keep_other_n, nrow(others)))
+      }
+      combined <- dplyr::bind_rows(locked, others_keep)
+    }
+
+    # Randomize globally so nations aren't grouped
+    combined <- combined |> dplyr::slice_sample(n = nrow(combined))
+
+    combined |>
+      dplyr::mutate(order = dplyr::row_number()) |>
+      dplyr::select(fullName, nation, gender, order)
+  }
+
+  observe({
+    # Trigger when these inputs are programmatically set on entering the race screen.
+    g <- input$gender
+    rt <- input$race_type
+
+    if (!isTRUE(is_career_race_mode())) return()
+    if (!is.function(career_state)) return()
+
+    roster <- startlist_roster()
+    needs_build <- is.null(roster) || !is.data.frame(roster) || nrow(roster) == 0
+    if (!needs_build) return()
+
+    info <- last_career_race_info() %||% NULL
+    # If we don't have race context yet, wait; it will be set when the user clicks Race.
+    if (is.null(info) || !nzchar(info$series %||% "")) return()
+
+    req(nation_scores)
+
+    built <- tryCatch(
+      build_career_locked_startlist(info$series, g, rt),
+      error = function(e) NULL
+    )
+
+    if (!is.null(built) && is.data.frame(built) && nrow(built) > 0) {
+      startlist_roster(built)
+
+      # Always select the user's nation for highlight (works even if UI just mounted)
+      st <- career_state()
+      user_nat <- toupper(trimws(st$roster$nation %||% ""))
+      if (nzchar(user_nat)) updateSelectizeInput(session, "fav_nation", selected = user_nat)
+    }
   })
 
   # ----------------------------
@@ -791,11 +895,112 @@ server_setup <- function(input, output, session,
     )
   })
   
+  # ------------------------------------------------------------
+  # Career races: build a locked startlist automatically
+  # - Used on first entry so the user never has to click Generate
+  # - Re-used by manual regen (outside career) and protects My Team
+  # ------------------------------------------------------------
+  build_career_locked_startlist <- function(info, g, race_type) {
+    req(!is.null(info), nzchar(info$series %||% ""))
+
+    st <- career_state()
+    req(!is.null(st))
+
+    user_nat <- toupper(trimws(st$roster$nation %||% ""))
+    req(nzchar(user_nat))
+
+    g <- toupper(trimws(g))
+
+    st$roster$assignments <- st$roster$assignments %||% list()
+    asg <- st$roster$assignments[[g]] %||% list(wc = character(), ibu = character())
+
+    pick <- if (identical(info$series, "World Cup")) (asg$wc %||% character()) else (asg$ibu %||% character())
+    pick <- pick[nzchar(pick)]
+
+    req(nation_scores)
+    base <- build_base_startlist(field_df(), nation_scores, g)
+    base_other <- base |> dplyr::filter(toupper(nation) != user_nat)
+
+    locked <- field_df() |>
+      dplyr::filter(toupper(nation) == user_nat, fullName %in% pick) |>
+      dplyr::mutate(fullName = as.character(fullName)) |>
+      dplyr::mutate(.ord = match(fullName, pick)) |>
+      dplyr::arrange(.ord) |>
+      dplyr::transmute(fullName, nation, gender)
+
+    combined <- dplyr::bind_rows(locked, base_other) |>
+      dplyr::distinct(fullName, .keep_all = TRUE)
+
+    field_cap <- switch(race_type, "MS" = 30, "M6" = 60, Inf)
+
+    if (is.finite(field_cap) && nrow(combined) > field_cap) {
+      n_locked <- nrow(locked)
+
+      others <- combined |>
+        dplyr::filter(!(.data$fullName %in% locked$fullName))
+
+      keep_other_n <- max(0L, as.integer(field_cap) - as.integer(n_locked))
+
+      others_keep <- if (keep_other_n <= 0L) {
+        others[0, , drop = FALSE]
+      } else {
+        others |> dplyr::slice_sample(n = min(keep_other_n, nrow(others)))
+      }
+
+      combined <- dplyr::bind_rows(locked, others_keep)
+    }
+
+    # Randomize globally so nations aren't grouped
+    combined <- combined |> dplyr::slice_sample(n = nrow(combined))
+
+    combined |>
+      dplyr::mutate(order = dplyr::row_number()) |>
+      dplyr::select(fullName, nation, gender, order)
+  }
+
+  # Auto-generate startlist for Career races when entering Setup.
+  observe({
+    if (!isTRUE(is_career_race_mode())) return()
+    req(input$gender, input$race_type)
+
+    # If we already have a startlist, do nothing.
+    roster <- startlist_roster()
+    if (is.data.frame(roster) && nrow(roster) > 0) return()
+
+    info <- last_career_race_info() %||% NULL
+    if (is.null(info)) return()
+
+    # Relay remains separate logic
+    if (identical(input$race_type, "RL")) {
+      base <- build_relay_startlist(field_df(), input$gender)
+      startlist_roster(base)
+      return()
+    }
+
+    st <- career_state()
+    req(!is.null(st))
+    user_nat <- toupper(trimws(st$roster$nation %||% ""))
+
+    combined <- build_career_locked_startlist(info, input$gender, input$race_type)
+    startlist_roster(combined)
+
+    if (nzchar(user_nat)) {
+      # Ensure the dropdown both has choices and has a selected value
+      updateSelectizeInput(session, "fav_nation", selected = user_nat)
+    }
+  })
+
   # Regenerate Startlist
   observeEvent(input$regen_startlist, {
     req(field_df())
     req(input$gender)
     req(input$race_type)
+
+    # Disabled in career races (startlist is auto-built and locked)
+    if (isTRUE(is_career_race_mode())) {
+      showNotification("Startlist editing is disabled in Career races.", type = "message", duration = 3)
+      return()
+    }
     
     # Relay stays as-is
     if (identical(input$race_type, "RL")) {
@@ -900,11 +1105,19 @@ server_setup <- function(input, output, session,
   
   #Clear Startlist
   observeEvent(input$clear_startlist, {
+    if (isTRUE(is_career_race_mode())) {
+      showNotification("Startlist editing is disabled in Career races.", type = "message", duration = 3)
+      return()
+    }
     startlist_roster(tibble(fullName = character(), nation = character(), gender = character(), order = integer()))
   })
   
   #Remove selected from Startlist
   observeEvent(input$remove_selected, {
+    if (isTRUE(is_career_race_mode())) {
+      showNotification("Startlist editing is disabled in Career races.", type = "message", duration = 3)
+      return()
+    }
     sel <- input$startlist_editor_rows_selected
     roster <- startlist_roster()
     if (length(sel) == 0 || nrow(roster) == 0) return()
@@ -916,6 +1129,10 @@ server_setup <- function(input, output, session,
   
   #Add athlete to startlist
   observeEvent(input$add_athlete_btn, {
+    if (isTRUE(is_career_race_mode())) {
+      showNotification("Startlist editing is disabled in Career races.", type = "message", duration = 3)
+      return()
+    }
     req(input$add_athlete)
     
     if (identical(input$race_type, "RL")) {
@@ -969,6 +1186,9 @@ server_setup <- function(input, output, session,
       choices  = choices,
       selected = if (current %in% c("", nations)) current else ""
     )
+
+    # In Career races we do NOT clear/reset the startlist on input updates.
+    if (isTRUE(is_career_race_mode())) return()
     
     field_events(NULL)
     startlist_roster(
