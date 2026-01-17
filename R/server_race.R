@@ -21,6 +21,14 @@ server_race <- function(input, output, session,
   # Who is shown in the in-race "Biathlete Viewer"
   viewer_biathlete <- reactiveVal("")
   
+  # Which "screen" inside race are we on?
+  # values: "race" | "results"
+  race_view <- reactiveVal("race")
+  
+  # expose to UI conditionalPanel via output binding
+  output$race_view <- reactive({ race_view() })
+  outputOptions(output, "race_view", suspendWhenHidden = FALSE)
+  
   #For double clicking to go to biathlete page
   go_biathlete <- function(name) {
     if (is.null(name) || !nzchar(name)) return()
@@ -42,72 +50,41 @@ server_race <- function(input, output, session,
   observeEvent(input$leaderboard_dbl,       go_biathlete(input$leaderboard_dbl))
   observeEvent(input$startlist_editor_dbl,  go_biathlete(input$startlist_editor_dbl))
   
-  #Footer for next race
-  results_footer <- function(show_next) {
-    if (isTRUE(show_next)) {
-      tagList(
-        actionButton("next_race", "Next race", class = "btn-primary"),
-        modalButton("Close")
-      )
-    } else {
-      modalButton("Close")
-    }
-  }
-  
-  #Show results modal function
-  show_results_modal <- function(show_next = FALSE) {
-    showModal(
-      modalDialog(
-        class = "bm-modal",
-        title = tags$div(
-          style = "display:flex; align-items:center; justify-content:space-between;",
-          tags$span("Results"),
-          actionButton(
-            "close_results",
-            label = "\u00D7",
-            class = "btn btn-link",
-            style = "font-size:22px; line-height:22px; text-decoration:none; padding:0 6px;"
-          )
-        ),
-        size = "l",
-        easyClose = FALSE,
-        footer = results_footer(show_next),
-        DTOutput("results_table")
-      )
-    )
-  }
-  
-  # Close results modal
-  observeEvent(input$close_results, {
-    removeModal()
-  })
-  
   #Show Results
   observeEvent(input$show_results, {
-    req(field_events())
-    st <- state()
-    if (nrow(st) == 0) return()
-    
-    if (!all(st$status == "Finished")) {
-      showModal(
-        modalDialog(
-          title = "Results",
-          "Race not finished yet.",
-          easyClose = TRUE,
-          footer = modalButton("Close")
+    # If currently on race screen → go to results
+    if (race_view() == "race") {
+      req(field_events())
+      st <- state()
+      if (nrow(st) == 0) return()
+      
+      if (!all(st$status == "Finished")) {
+        showModal(
+          modalDialog(
+            title = "Results",
+            "Race not finished yet.",
+            easyClose = TRUE,
+            footer = modalButton("Close")
+          )
         )
-      )
-      return()
+        return()
+      }
+      
+      race_view("results")
+    } else {
+      # If already on results screen → go back to race
+      race_view("race")
     }
-    
-    show_next <- identical(input$race_type, "SPPU") && race_phase() == "SPRINT"
-    
-    if (show_next && is.null(sprint_results())) {
-      sprint_results(final_results())
-    }
-    
-    show_results_modal(show_next = show_next)
+  }, ignoreInit = TRUE)
+  
+  output$show_results_btn <- renderUI({
+    label <- if (race_view() == "race") "Show results" else "Back to race"
+    actionButton("show_results", label)
   })
+  
+  observeEvent(input$back_to_race, {
+    race_view("race")
+  }, ignoreInit = TRUE)
   
   # Shared state at sim_time (used for startlist + end-of-race detection)
   state <- reactive({
@@ -1114,12 +1091,12 @@ server_race <- function(input, output, session,
       updateActionButton(session, "start_pause", label = "Start")
       
       show_next <- identical(input$race_type, "SPPU") && race_phase() == "SPRINT"
-      
       if (show_next) {
         sprint_results(final_results())
       }
       
-      show_results_modal(show_next = show_next)
+      # NEW: go to results "mode"
+      race_view("results")
     }
   })
   

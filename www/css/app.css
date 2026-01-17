@@ -1780,5 +1780,22 @@ table.dataTable tbody td{
   color: rgba(255,255,255,0.90);
 }
 
+.bm-results-screen{
+  min-height: calc(100vh - 20px);
+  padding: 18px 18px 22px 18px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(18,18,22,0.96), rgba(10,10,14,0.96));
+  box-shadow: 0 18px 50px rgba(0,0,0,0.55);
+  border: 1px solid rgba(255,255,255,0.08);
+}
+
+.bm-results-header{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
 
 
