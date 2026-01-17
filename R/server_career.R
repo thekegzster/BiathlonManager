@@ -20,12 +20,44 @@ server_career <- function(input, output, session, career_state) {
     st
   }
   
+  ensure_standings_in_state <- function(st) {
+    st <- st %||% list()
+    st$standings <- st$standings %||% list()
+    
+    # Placeholder points table (you will replace later)
+    # place 1..60; points is placeholder (example shape)
+    st$standings$points_table <- st$standings$points_table %||% data.frame(
+      place  = 1:60,
+      points = pmax(0, 60 - (1:60)),
+      stringsAsFactors = FALSE
+    )
+    
+    empty_tbl <- data.frame(
+      rank = integer(),
+      nation = character(),
+      fullName = character(),
+      points = numeric(),
+      starts = integer(),
+      wins = integer(),
+      podiums = integer(),
+      stringsAsFactors = FALSE
+    )
+    
+    st$standings$world_cup <- st$standings$world_cup %||% empty_tbl
+    st$standings$ibu_cup   <- st$standings$ibu_cup   %||% empty_tbl
+    
+    st
+  }
+  
   # Initialize week state for existing saves
   observe({
     st <- career_state()
     req(st)
+    
     st2 <- ensure_time_in_state(st)
-    if (!identical(st$time %||% NULL, st2$time %||% NULL)) {
+    st2 <- ensure_standings_in_state(st2)
+    
+    if (!identical(st, st2)) {
       career_state(st2)
     }
   })
@@ -133,6 +165,5 @@ server_career <- function(input, output, session, career_state) {
     }
     updateTabsetPanel(session, "career_tabs", selected = "HQ")
   }, ignoreInit = TRUE)
-  
   
 }

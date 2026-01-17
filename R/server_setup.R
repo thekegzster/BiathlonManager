@@ -555,27 +555,6 @@ server_setup <- function(input, output, session,
     pick <- if (identical(info$series, "World Cup")) (asg$wc %||% character()) else (asg$ibu %||% character())
     pick <- pick[nzchar(pick)]
     
-    if (length(pick) == 0) {
-      showModal(htmltools::tagAppendAttributes(
-        modalDialog(
-          title = "Select Your World Cup Team",
-          easyClose = TRUE,
-          footer = tagList(
-            actionButton("career_race_back", "Back", class = "bm-btn bm-btn--ghost", onclick = "Shiny.removeModal();")
-          ),
-          tags$div(
-            style = "color: rgba(255,255,255,0.80); font-weight: 700;",
-            paste0(
-              "Your ", info$series, " roster for ", g, " is empty. ",
-              "Go to My Team and select your World Cup team"
-            )
-          )
-        ),
-        class = "bm-modal"
-      ))
-      return()
-    }
-    
     wc_cap <- spots_for_nat_gender(user_nat, g)
     
     cap <- if (identical(info$series, "World Cup")) {

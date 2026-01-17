@@ -137,9 +137,33 @@ career_ui <- function() {
             DT::DTOutput("calendar_venue_schedule")
           )
         )
-      )
+      ),
+      tabPanel(
+        "Standings",
+        div(
+          class = "bm-panel bm-panel--right",
+          tabsetPanel(
+            id = "standings_series",
+            tabPanel(
+              "World Cup",
+              tabsetPanel(
+                id = "standings_gender_wc",
+                tabPanel("Men",   DT::DTOutput("standings_wc_m")),
+                tabPanel("Women", DT::DTOutput("standings_wc_w"))
+              )
+            ),
+            tabPanel(
+              "IBU Cup",
+              tabsetPanel(
+                id = "standings_gender_ibu",
+                tabPanel("Men",   DT::DTOutput("standings_ibu_m")),
+                tabPanel("Women", DT::DTOutput("standings_ibu_w"))
+              )
+            )
+          )
+        )
+      ))
     )
-  )
 }
 
 biathlete_tab_ui <- function() {

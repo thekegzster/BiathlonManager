@@ -29,6 +29,27 @@ server_race <- function(input, output, session,
   output$race_view <- reactive({ race_view() })
   outputOptions(output, "race_view", suspendWhenHidden = FALSE)
   
+  # --- Ensure career races always start on Setup + in-race view ---
+  last_mode <- reactiveVal(NULL)
+  
+  observe({
+    cur_mode <- if (is.function(session$userData$get_mode)) session$userData$get_mode() else NULL
+    
+    if (!identical(cur_mode, last_mode())) {
+      last_mode(cur_mode)
+      
+      if (identical(cur_mode, "career_race")) {
+        # Always reset to the in-race view (not results) when entering career race mode
+        race_view("race")
+        results_shown(FALSE)
+        running(FALSE)
+        
+        # Force tabs to start on Setup for every career race entry
+        updateTabsetPanel(session, "career_race_tabs", selected = "Setup")
+      }
+    }
+  })
+  
   #For double clicking to go to biathlete page
   go_biathlete <- function(name) {
     if (is.null(name) || !nzchar(name)) return()
@@ -45,8 +66,8 @@ server_race <- function(input, output, session,
     updateTabsetPanel(session, tab_id, selected = "Biathlete")
     
   }
-  
-  observeEvent(input$startlist_dbl,         go_biathlete(input$startlist_dbl))
+
+observeEvent(input$startlist_dbl,         go_biathlete(input$startlist_dbl))
   observeEvent(input$leaderboard_dbl,       go_biathlete(input$leaderboard_dbl))
   observeEvent(input$startlist_editor_dbl,  go_biathlete(input$startlist_editor_dbl))
   
@@ -1099,6 +1120,43 @@ server_race <- function(input, output, session,
       race_view("results")
     }
   })
+  
+  observeEvent(input$finish_race, {
+    # Only relevant in career race mode
+    if (!is.function(session$userData$get_mode) || !identical(session$userData$get_mode(), "career_race")) {
+      # Non-career: just go back to race view
+      race_view("race")
+      return()
+    }
+    
+    # 1) Ensure standings are applied
+    { if (is.function(session$userData$apply_standings_update)) session$userData$apply_standings_update(final_results()) }
+    
+    # 2) Force an immediate save to disk (bypasses debounced autosave)
+    if (is.function(session$userData$career_state)) {
+      st <- session$userData$career_state()
+      tryCatch(
+        {
+          save_career_state(st)
+          showNotification("Results saved.", type = "message", duration = 2)
+        },
+        error = function(e) {
+          showNotification(paste("Save failed:", e$message), type = "error")
+        }
+      )
+    }
+    
+    # 3) Reset race UI state so next race cannot reopen on results
+    race_view("race")
+    results_shown(FALSE)
+    running(FALSE)
+    sim_time(0)
+    updateActionButton(session, "start_pause", label = "Start")
+    
+    # 4) Exit to Career HQ
+    if (is.function(session$userData$set_mode)) session$userData$set_mode("career")
+    updateTabsetPanel(session, "career_tabs", selected = "HQ")
+  }, ignoreInit = TRUE)
   
   output$startlist_title <- renderUI({
     rt <- input$race_type

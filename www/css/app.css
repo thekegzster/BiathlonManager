@@ -1797,5 +1797,91 @@ table.dataTable tbody td{
   margin-bottom: 12px;
 }
 
+/* ============================
+   Standings (Career) – Game UI
+   ============================ */
+
+.bm-standings-dt table.dataTable{
+  border-collapse: separate !important;
+  border-spacing: 0 8px !important; /* “card rows” feel */
+}
+
+.bm-standings-dt table.dataTable thead th{
+  text-transform: uppercase;
+  letter-spacing: 1.2px;
+  font-size: 11px;
+}
+
+.bm-standings-dt table.dataTable tbody tr{
+  background: rgba(0,0,0,0.18) !important;
+  border-radius: 16px !important;
+}
+
+.bm-standings-dt table.dataTable tbody td{
+  background: transparent !important;
+  padding-top: 10px !important;
+  padding-bottom: 10px !important;
+}
+
+.bm-rank-badge{
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  font-weight: 950;
+  letter-spacing: 0.4px;
+  border: 1px solid rgba(255,255,255,0.14);
+  background: rgba(10, 14, 22, 0.65);
+  box-shadow: 0 10px 24px rgba(0,0,0,0.35);
+}
+
+.bm-nationcell{
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.bm-flag-mini img{
+  height: 18px;
+  border-radius: 6px;
+  border: 1px solid rgba(255,255,255,0.14);
+  display: block;
+}
+
+.bm-flag-fallback--mini{
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 18px;
+  min-width: 34px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(255,255,255,0.14);
+  background: rgba(0,0,0,0.25);
+  font-weight: 950;
+  letter-spacing: 1px;
+  font-size: 11px;
+  color: rgba(255,255,255,0.78);
+}
+
+.bm-nationcode{
+  font-weight: 950;
+  letter-spacing: 1px;
+  color: rgba(255,255,255,0.92);
+}
+
+/* Podium highlights */
+.bm-standings--top1 td{
+  background: rgba(120,200,255,0.14) !important;
+}
+.bm-standings--top2 td{
+  background: rgba(255,255,255,0.06) !important;
+}
+.bm-standings--top3 td{
+  background: rgba(255,190,120,0.10) !important;
+}
+
 
 

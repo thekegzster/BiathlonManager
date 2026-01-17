@@ -36,6 +36,8 @@ server <- function(input, output, session) {
   req(exists("career_state", inherits = TRUE))
   req(exists("career_selected_nation", inherits = TRUE))
   
+  session$userData$career_state <- career_state
+  
   # ---- Career: Overall ----
   server_career(input, output, session, career_state = career_state)
   
@@ -45,6 +47,9 @@ server <- function(input, output, session) {
   
   # ---- Career: Calendar tab ----
   server_calendar(input, output, session, career_state = career_state)
+  
+  # ---- Career: Standings tab ----
+  server_standings(input, output, session, career_state)
   
   # ---- Setup tab logic ----
   server_setup(

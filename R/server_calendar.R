@@ -1,5 +1,31 @@
 server_calendar <- function(input, output, session, career_state) {
   
+  next_race_no_for <- function(series, round, cal_df, st) {
+    # Default is first race_no in that stop
+    df_sr <- cal_df |> filter(.data$series == series, .data$round == round)
+    if (!nrow(df_sr)) return(NA_integer_)
+    
+    first_no <- suppressWarnings(min(df_sr$race_no, na.rm = TRUE))
+    if (!is.finite(first_no)) first_no <- NA_integer_
+    
+    p <- st$calendar$progress[[series]][[as.character(round)]] %||% first_no
+    as.integer(p)
+  }
+  
+  get_progress_next_no <- function(st, series, round, default_first_no) {
+    st <- st %||% list()
+    p  <- st$calendar$progress %||% list()
+    
+    series_bucket <- p[[series]]
+    if (!is.list(series_bucket)) return(as.integer(default_first_no))
+    
+    key <- as.character(round)
+    val <- series_bucket[[key]]
+    if (is.null(val) || is.na(val)) return(as.integer(default_first_no))
+    
+    as.integer(val)
+  }
+  
   create_venue_schedules <- function(venue_details,
                                      n_events = 10,
                                      n_wrl_wc = 9,
@@ -448,25 +474,36 @@ server_calendar <- function(input, output, session, career_state) {
     st
   }
   
+  ensure_race_progress_in_state <- function(st) {
+    st <- st %||% list()
+    st$calendar <- st$calendar %||% list()
+    
+    if (is.null(st$calendar$progress) || !is.list(st$calendar$progress)) {
+      st$calendar$progress <- list()
+    }
+    
+    # Ensure series buckets exist
+    if (is.null(st$calendar$progress[["World Cup"]])) st$calendar$progress[["World Cup"]] <- list()
+    if (is.null(st$calendar$progress[["IBU Cup"]]))   st$calendar$progress[["IBU Cup"]]   <- list()
+    
+    st
+  }
+  
   # ---- Initialize calendar when entering Career tabset / when state changes ----
   observe({
     st <- career_state()
     req(st)
-    st2 <- ensure_calendar_in_state(st)
     
-    # Only write back if we actually generated something new
-    if (!isTRUE(st$calendar$generated) && isTRUE(st2$calendar$generated)) {
+    st2 <- ensure_calendar_in_state(st)
+    st2 <- ensure_race_progress_in_state(st2)
+    
+    if (!identical(st, st2)) {
       career_state(st2)
-      
-      # Trigger autosave if your save system is wired
-      if (!is.null(session$userData$request_career_save)) {
-        session$userData$request_career_save()
-      }
+      if (!is.null(session$userData$request_career_save)) session$userData$request_career_save()
     }
   })
   
   # ---- Reactive accessors ----
-  # ---- Week system (Week 0..11) ----
   current_week <- reactive({
     st <- career_state(); req(st)
     as.integer(st$time$week %||% 0)
@@ -498,7 +535,7 @@ server_calendar <- function(input, output, session, career_state) {
   selected_wc_round <- reactiveVal(1L)
   selected_ibu_round <- reactiveVal(1L)
   
-  # Sync selected rounds from persisted UI state (used by "Advance Week")
+  # Sync selected rounds from persisted UI state
   observe({
     st <- career_state(); req(st)
     st_ui <- st$ui %||% list()
@@ -708,30 +745,68 @@ server_calendar <- function(input, output, session, career_state) {
         action = {
           wk_round <- current_week_round()
           
-          # No playable races in Week 0 or Week 11
           if (is.na(wk_round)) {
-            rep("", dplyr::n())
+            rep("", n())
           } else {
-            first_race_no <- suppressWarnings(min(race_no, na.rm = TRUE))
-            if (!is.finite(first_race_no)) first_race_no <- NA_integer_
+            st <- career_state()
+            cal_all <- race_calendar()
             
-            show_btn <- (round == wk_round) & (race_no == first_race_no)
+            # IMPORTANT: series/round are columns here; grab scalar values
+            series0 <- as.character(series[1])
+            round0  <- as.integer(round[1])
             
-            ifelse(
-              show_btn,
-              sprintf(
-                paste0(
-                  "<button type='button' class='bm-btn bm-btn--race race-btn' ",
-                  "data-series='%s' data-round='%s' data-venue='%s' data-race='%s' data-gender='%s'>Race</button>"
-                ),
-                htmltools::htmlEscape(series),
-                htmltools::htmlEscape(round),
-                htmltools::htmlEscape(venue_id),
-                htmltools::htmlEscape(race_type),
-                htmltools::htmlEscape(gender)
-              ),
-              ""
-            )
+            # Only enable races for the current week round
+            if (!identical(round0, as.integer(wk_round))) {
+              rep("", n())
+            } else {
+              
+              # Normalize series key to match st$calendar$progress names
+              series_key0 <- case_when(
+                series0 %in% c("World Cup", "WC") ~ "World Cup",
+                series0 %in% c("IBU Cup", "IBU")  ~ "IBU Cup",
+                TRUE                              ~ series0
+              )
+              
+              # Compute first race_no for this stop (fallback)
+              df_sr <- cal_all |>
+                filter(.data$series == series0, .data$round == wk_round)
+              
+              first_no <- suppressWarnings(min(df_sr$race_no, na.rm = TRUE))
+              if (!is.finite(first_no)) first_no <- NA_integer_
+              
+              # Safe progress read: DO NOT use p[[series_key]] unless key exists
+              p <- st$calendar$progress %||% list()
+              series_bucket <- if (series_key0 %in% names(p)) p[[series_key0]] else NULL
+              
+              next_no <- if (is.list(series_bucket)) {
+                val <- series_bucket[[as.character(wk_round)]]
+                if (is.null(val) || is.na(val)) first_no else as.integer(val)
+              } else {
+                first_no
+              }
+              
+              if (is.na(next_no)) {
+                rep("", n())
+              } else {
+                show_btn <- (round == wk_round) & (race_no == next_no)
+                
+                ifelse(
+                  show_btn,
+                  sprintf(
+                    paste0(
+                      "<button type='button' class='bm-btn bm-btn--race race-btn' ",
+                      "data-series='%s' data-round='%s' data-venue='%s' data-race='%s' data-gender='%s'>Race</button>"
+                    ),
+                    htmltools::htmlEscape(series_key0),
+                    htmltools::htmlEscape(round),
+                    htmltools::htmlEscape(venue_id),
+                    htmltools::htmlEscape(race_type),
+                    htmltools::htmlEscape(gender)
+                  ),
+                  ""
+                )
+              }
+            }
           }
         }
         
@@ -770,4 +845,29 @@ server_calendar <- function(input, output, session, career_state) {
       class = "bm-dt"
     )
   }, server = FALSE)
+  
+  observeEvent(input$career_race_click, {
+    x <- input$career_race_click
+    req(x$series, x$round, x$venue_id, x$race_type, x$gender)
+    
+    st <- career_state(); req(st)
+    st <- ensure_race_progress_in_state(st)
+    
+    # Store “current career race context” in state so server_race can read it later
+    st$calendar$current_race <- list(
+      series   = as.character(x$series),
+      round    = as.integer(x$round),
+      venue_id = as.character(x$venue_id),
+      race_type = as.character(x$race_type),
+      gender    = as.character(x$gender)
+    )
+    
+    career_state(st)
+    
+    # Existing navigation (you likely already do something like this elsewhere):
+    if (is.function(session$userData$set_mode)) {
+      session$userData$set_mode("career_team_select")
+    }
+  }, ignoreInit = TRUE)
+  
 }

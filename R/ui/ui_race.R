@@ -69,6 +69,7 @@ race_tab_ui <- function() {
             ),
             div(
               style = "display:flex; gap:10px; align-items:center;",
+              actionButton("finish_race", "Finish race", class = "btn-primary"),
               actionButton("back_to_race", "Back to race")
             )
           ),
