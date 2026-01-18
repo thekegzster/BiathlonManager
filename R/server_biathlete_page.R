@@ -116,8 +116,8 @@ server_biathlete_page <- function(input, output, session,
       if (r >= 90 && r <= 99) { # platinum
         return(list(
           name = "Platinum",
-          bg = "linear-gradient(135deg, #f8fafc, #Aad4e5)",
-          border = "#94a3b8",
+          bg = "linear-gradient(135deg, #B8E6FF, #68C5EA)",
+          border = "#8BBBD4",
           fg = "#0f172a",
           glow = "0 8px 24px rgba(148,163,184,0.35)"
         ))
@@ -125,8 +125,8 @@ server_biathlete_page <- function(input, output, session,
       if (r >= 80 && r <= 89) { # gold
         return(list(
           name = "Gold",
-          bg = "linear-gradient(135deg, #fff7cc, #f4c430)",
-          border = "#b98900",
+          bg = "linear-gradient(135deg, #fff7cc, #D1A32E)",
+          border = "#D1A32E",
           fg = "#3b2f00",
           glow = "0 8px 24px rgba(244,196,48,0.35)"
         ))
@@ -134,26 +134,26 @@ server_biathlete_page <- function(input, output, session,
       if (r >= 70 && r <= 79) { # silver
         return(list(
           name = "Silver",
-          bg = "linear-gradient(135deg, #f3f4f6, #cbd5e1)",
-          border = "#94a3b8",
+          bg = "linear-gradient(135deg, #FFFFFF, #A2A6A5)",
+          border = "#D9DEDD",
           fg = "#111827",
-          glow = "0 8px 24px rgba(148,163,184,0.28)"
+          glow = "0 8px 24px rgba(148,163,184,0.45)"
         ))
       }
       if (r >= 60 && r <= 69) { # brown
         return(list(
           name = "Bronze",
-          bg = "linear-gradient(135deg, #f2d2b6, #8b5a2b)",
-          border = "#6f3f1e",
+          bg = "linear-gradient(135deg, #f2d2b6, #A55613)",
+          border = "#A55613",
           fg = "#1f130a",
           glow = "0 8px 24px rgba(139,90,43,0.25)"
         ))
       }
-      # gray 40–59 (and also anything below 60 you might have)
+      # gray 40–59
       return(list(
         name = "Gray",
-        bg = "linear-gradient(135deg, #f3f4f6, #9ca3af)",
-        border = "#6b7280",
+        bg = "linear-gradient(135deg, #9DA3B3, #9DA3B3)",
+        border = "#9DA3B3",
         fg = "#111827",
         glow = "0 8px 24px rgba(156,163,175,0.25)"
       ))
