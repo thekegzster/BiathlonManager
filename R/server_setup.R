@@ -171,7 +171,7 @@ server_setup <- function(input, output, session,
   })
 
   # ----------------------------
-  # Setup header: Startlist title (flag + venue + race type + distance)
+  # Setup header: Startlist title
   # ----------------------------
   race_label_from_type <- function(rt, phase) {
     if (identical(rt, 'IN')) {
@@ -180,6 +180,8 @@ server_setup <- function(input, output, session,
       'Short Individual'
     } else if (identical(rt, 'SP')) {
       'Sprint'
+    } else if (identical(rt, 'PU')) {
+      'Pursuit'
     } else if (identical(rt, 'MS')) {
       'Mass Start'
     } else if (identical(rt, 'M6')) {
@@ -259,7 +261,6 @@ server_setup <- function(input, output, session,
 
   # ----------------------------
   # Setup: card-based startlist (athletes + ratings)
-  # NOTE: you must switch the UI to use uiOutput('startlist_cards')
   # ----------------------------
   output$startlist_cards <- renderUI({
     roster <- startlist_roster()
@@ -295,6 +296,29 @@ server_setup <- function(input, output, session,
           nation = toupper(trimws(as.character(nation))),
           order  = as.integer(order)
         )
+    }
+    
+    # --- Career Pursuit: force bib order from pursuit_seed (Sprint rank) ---
+    if (isTRUE(is_career_race_mode()) && identical(input$race_type, "PU")) {
+      seed <- pursuit_seed()
+      
+      if (is.data.frame(seed) && nrow(seed) > 0 && all(c("fullName", "rank") %in% names(seed))) {
+        
+        seed_ord <- seed |>
+          transmute(
+            fullName  = as.character(.data$fullName),
+            pu_order  = suppressWarnings(as.integer(.data$rank))
+          )
+        
+        out <- out |>
+          mutate(fullName = as.character(.data$fullName)) |>
+          left_join(seed_ord, by = "fullName") |>
+          mutate(
+            order = dplyr::coalesce(.data$pu_order, suppressWarnings(as.integer(.data$order)))
+          ) |>
+          select(-.data$pu_order) |>
+          arrange(.data$order)
+      }
     }
 
     fmt_int <- function(x) {
@@ -361,6 +385,7 @@ server_setup <- function(input, output, session,
   pending_team_pool        <- reactiveVal(NULL)
   pending_team_default     <- reactiveVal(NULL)
   pending_team_cap         <- reactiveVal(NULL)
+  pursuit_seed <- reactiveVal(NULL)
 
   # ----------------------------
   # Career Team Select Screen (revamp: click-to-select, no checkboxes)
@@ -548,6 +573,87 @@ server_setup <- function(input, output, session,
     
     g <- toupper(trimws(info$gender))
     
+    # Pursuit skips team select
+    if (identical(info$race_type, "PU")) {
+      
+      st$links <- st$links %||% list()
+      st$links$sprint_to_pursuit <- st$links$sprint_to_pursuit %||% list()
+      
+      key <- paste0(info$series, "|", as.character(info$round %||% ""), "|", info$venue_id, "|", info$gender)
+      
+      top60 <- st$links$sprint_to_pursuit[[key]]$top60 %||% NULL
+      if (!is.data.frame(top60) || nrow(top60) == 0) {
+        showNotification("No prior Sprint results found for this Pursuit. Run the Sprint first.", type = "error", duration = 6)
+        return()
+      }
+      
+      # Ensure correct order and enforce 60
+      top60 <- top60 |>
+        mutate(
+          fullName = as.character(.data$fullName),
+          rank     = suppressWarnings(as.integer(.data$rank))
+        ) |>
+        arrange(.data$rank) |>
+        slice_head(n = 60)
+      
+      # Build roster from master list for this gender and preserve sprint order.
+      df_g <- combined_df |>
+        filter(gender == g) |>
+        mutate(fullName = as.character(fullName))
+      
+      top60 <- top60 |>
+        mutate(
+          fullName = as.character(.data$fullName),
+          rank     = suppressWarnings(as.integer(.data$rank))
+        ) |>
+        arrange(.data$rank) |>
+        slice_head(n = 60)
+      
+      df_g <- field_df() |>
+        mutate(fullName = as.character(.data$fullName))
+      
+      roster_pu <- df_g |>
+        inner_join(
+          top60 |>
+            transmute(fullName = as.character(.data$fullName),
+                      order    = suppressWarnings(as.integer(.data$rank))),
+          by = "fullName"
+        ) |>
+        arrange(.data$order) |>
+        transmute(
+          fullName = .data$fullName,
+          nation   = as.character(.data$nation),
+          gender   = as.character(.data$gender),
+          order    = .data$order
+        )
+      
+      # Navigate straight to career race setup
+      session$userData$set_mode("career_race")
+      updateTabsetPanel(session, "career_race_tabs", selected = "Setup")
+      
+      # Set inputs
+      updateSelectInput(session, "venue_id",  selected = info$venue_id)
+      updateSelectInput(session, "race_type", selected = "PU")
+      updateSelectInput(session, "gender",    selected = info$gender)
+      
+      if (nzchar(user_nat)) updateSelectizeInput(session, "fav_nation", selected = user_nat)
+      
+      # Save context + seed + roster
+      last_career_race_info(info)
+      session$userData$career_last_race_info <- info
+      
+      pursuit_seed(top60)         # used by GO to compute offsets
+      startlist_roster(roster_pu) # used for bib display (#order)
+      
+      # Clear pending team-select state
+      pending_team_pool(NULL)
+      pending_team_default(NULL)
+      pending_team_cap(NULL)
+      pending_career_race_info(NULL)
+      
+      return()
+    }
+    
     # Pull My Team picks for this gender + series
     st$roster$assignments <- st$roster$assignments %||% list()
     asg <- st$roster$assignments[[g]] %||% list(wc = character(), ibu = character())
@@ -678,6 +784,7 @@ server_setup <- function(input, output, session,
     
     startlist_roster(combined)
     last_career_race_info(info)
+    session$userData$career_last_race_info <- info
     
     # Clear intermediate state
     pending_team_pool(NULL)
@@ -937,7 +1044,47 @@ server_setup <- function(input, output, session,
   observe({
     if (!isTRUE(is_career_race_mode())) return()
     req(input$gender, input$race_type)
-
+    
+    # Career Pursuit startlist comes from the previous Sprint top-60
+    if (identical(input$race_type, "PU")) {
+      st <- career_state()
+      req(!is.null(st))
+      
+      info <- last_career_race_info() %||% NULL
+      req(is.list(info), nzchar(info$series %||% ""), nzchar(info$venue_id %||% ""), nzchar(info$gender %||% ""))
+      
+      key <- paste0(info$series, "|", as.character(info$round %||% ""), "|", info$venue_id, "|", info$gender)
+      
+      top60 <- st$links$sprint_to_pursuit[[key]]$top60 %||% NULL
+      if (!is.data.frame(top60) || nrow(top60) == 0) {
+        showNotification("No prior Sprint results found for this Pursuit. Run the Sprint first.", type = "error", duration = 6)
+        return()
+      }
+      
+      top60 <- top60 |>
+        arrange(.data$rank) |>
+        slice_head(n = 60)
+      
+      # Save for GO-button simulation (offsets)
+      pursuit_seed(top60)
+      
+      # Build startlist EXACTLY in sprint order (no randomization)
+      df_g <- field_df()
+      
+      roster_pu <- df_g |>
+        filter(.data$fullName %in% top60$fullName) |>
+        right_join(top60 |> select(.data$fullName), by = "fullName") |>
+        mutate(
+          nation = as.character(.data$nation),
+          gender = as.character(.data$gender),
+          order  = row_number()
+        ) |>
+        select(.data$fullName, .data$nation, .data$gender, .data$order)
+      
+      startlist_roster(roster_pu)
+      return()
+    }
+    
     # If we already have a startlist, do nothing.
     roster <- startlist_roster()
     if (is.data.frame(roster) && nrow(roster) > 0) return()
@@ -1194,7 +1341,11 @@ server_setup <- function(input, output, session,
     race_df <- apply_venue_to_field(field_df(), venue_id)
     
     race_to_run <- if (input$race_type == "SPPU") "SP" else input$race_type
-    race_phase(if (input$race_type == "SPPU") "SPRINT" else "SINGLE")
+    race_phase(
+      if (identical(input$race_type, "SPPU")) "SPRINT"
+      else if (identical(input$race_type, "PU")) "PURSUIT"
+      else "SINGLE"
+    )
     sprint_results(NULL)
     
     if (identical(race_to_run, "RL")) {
@@ -1206,22 +1357,42 @@ server_setup <- function(input, output, session,
       ev <- simulateRelayFieldEvents(race_df, roster)
       
     } else {
-      start_int <- if (input$race_type %in% c("MS", "M6")) 0 else 30
       
-      field_cap <- switch(race_to_run, "MS" = 30, "M6" = 60, Inf)
-      if (is.finite(field_cap) && nrow(roster) > field_cap) {
-        roster <- roster |>
-          arrange(order) |>
-          slice_head(n = field_cap) |>
-          mutate(order = row_number())
+      # NEW: Career Pursuit uses sprint-based offsets
+      if (identical(race_to_run, "PU") && isTRUE(is_career_race_mode())) {
+        
+        sr <- pursuit_seed()
+        req(is.data.frame(sr), nrow(sr) > 0)
+        
+        leader_time <- sr$race_seconds[1]
+        offsets <- pmax(0, sr$race_seconds - leader_time)
+        
+        ev <- simulateFieldEventsWithOffsets(
+          race_df,
+          race_type = "PU",
+          names = sr$fullName,
+          start_offsets_sec = offsets
+        )
+        
+      } else {
+        
+        start_int <- if (input$race_type %in% c("MS", "M6")) 0 else 30
+        
+        field_cap <- switch(race_to_run, "MS" = 30, "M6" = 60, Inf)
+        if (is.finite(field_cap) && nrow(roster) > field_cap) {
+          roster <- roster |>
+            arrange(order) |>
+            slice_head(n = field_cap) |>
+            mutate(order = row_number())
+        }
+        
+        ev <- simulateFieldEvents(
+          race_df,
+          race_to_run,
+          start_interval_sec = start_int,
+          names = roster |> arrange(order) |> pull(fullName)
+        )
       }
-      
-      ev <- simulateFieldEvents(
-        race_df,
-        race_to_run,
-        start_interval_sec = start_int,
-        names = roster |> arrange(order) |> pull(fullName)
-      )
     }
     
     field_events(ev)

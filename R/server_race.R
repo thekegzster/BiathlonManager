@@ -1129,8 +1129,47 @@ observeEvent(input$startlist_dbl,         go_biathlete(input$startlist_dbl))
       return()
     }
     
-    # 1) Ensure standings are applied
+    # 1a) Ensure standings are applied
     { if (is.function(session$userData$apply_standings_update)) session$userData$apply_standings_update(final_results()) }
+    
+    # 1b) If this was a Career Sprint, persist top-60 for the upcoming Pursuit
+    if (identical(input$race_type %||% "", "SP")) {
+      info <- session$userData$career_last_race_info %||% NULL
+      
+      if (is.list(info) && nzchar(info$series %||% "") && nzchar(info$venue_id %||% "") && nzchar(info$gender %||% "")) {
+        
+        # Key ties sprint/pursuit within the same stop and gender
+        key <- paste0(info$series, "|", as.character(info$round %||% ""), "|", info$venue_id, "|", info$gender)
+        
+        fr <- final_results()
+        
+        # final_results() in your code path is what you already use for SPPU next-race
+        # and should include rank + race_seconds. :contentReference[oaicite:2]{index=2}
+        sr60 <- fr |>
+          dplyr::arrange(.data$rank) |>
+          dplyr::slice_head(n = 60) |>
+          dplyr::transmute(
+            fullName     = as.character(.data$fullName),
+            rank         = as.integer(.data$rank),
+            race_seconds = as.numeric(.data$race_seconds)
+          )
+        
+        if (nrow(sr60) > 0) {
+          st <- session$userData$career_state()
+          st <- st %||% list()
+          st$links <- st$links %||% list()
+          st$links$sprint_to_pursuit <- st$links$sprint_to_pursuit %||% list()
+          
+          st$links$sprint_to_pursuit[[key]] <- list(
+            created_at = as.character(Sys.time()),
+            sprint_info = info,
+            top60 = sr60
+          )
+          
+          session$userData$career_state(st)
+        }
+      }
+    }
     
     # 2) Force an immediate save to disk (bypasses debounced autosave)
     if (is.function(session$userData$career_state)) {
@@ -1168,6 +1207,8 @@ observeEvent(input$startlist_dbl,         go_biathlete(input$startlist_dbl))
       "Short Individual"
     } else if (identical(rt, "SP")) {
       "Sprint"
+    } else if (identical(rt, "PU")) {
+      "Pursuit"
     } else if (identical(rt, "MS")) {
       "Mass Start"
     } else if (identical(rt, "M6")) {
