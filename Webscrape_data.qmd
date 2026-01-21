@@ -58,7 +58,7 @@ is_valid_url <- function(url, wait_sec = 3) {
 }
 
 
-build_valid_urls <- function(venues = 1:4, genders = c("W", "M"), 
+build_valid_urls <- function(venues = 1:5, genders = c("W", "M"), 
                              races = c("IN","SP","PU","MS","SI", "M6"), years = 2026, check = TRUE) {
 
   combos <- expand_grid(
@@ -514,114 +514,6 @@ womens_data <- women_skiing_avg_df |>
   mutate(level = "WRL")
 
 combined_data <- bind_rows(mens_data, womens_data)
-
-```
-
-Calculate Nation Scores
-```{r}
-men_nation_scores <- men_results_df |> 
-  select(nat, rank) |> 
-  filter(rank <= 60) |> 
-  mutate(
-    points = case_when(
-      rank >= 41            ~ 1,
-      rank >= 31 & rank < 41 ~ 2,
-      rank >= 21 & rank < 31 ~ 3,
-      rank >= 11 & rank < 21 ~ 4,
-      rank >= 6  & rank < 11 ~ 5,
-      rank >= 1  & rank < 6  ~ 6,
-      TRUE                   ~ 0
-    )
-  ) |> 
-  group_by(nat) |> 
-  summarize(
-    score = sum(points)
-  ) |> 
-  arrange(desc(score)) |> 
-  mutate(rank = rank(desc(score))) |> 
-  mutate(
-    spots = case_when(
-      rank == 1 ~ 6,
-      rank >= 2 & rank <= 5 ~ 5,
-      rank >= 6 & rank <= 15 ~ 4,
-      rank >= 16 & rank <= 20 ~ 3,
-      rank > 20 ~ 2,
-    )
-  ) |> 
-  mutate(
-    gender = "M"
-  ) |> 
-  select(nat, spots, gender)
-
-women_nation_scores <- women_results_df |> 
-  select(nat, rank) |> 
-  filter(rank <= 60) |> 
-  mutate(
-    points = case_when(
-      rank >= 41            ~ 1,
-      rank >= 31 & rank < 41 ~ 2,
-      rank >= 21 & rank < 31 ~ 3,
-      rank >= 11 & rank < 21 ~ 4,
-      rank >= 6  & rank < 11 ~ 5,
-      rank >= 1  & rank < 6  ~ 6,
-      TRUE                   ~ 0
-    )
-  ) |> 
-  group_by(nat) |> 
-  summarize(
-    score = sum(points)
-  ) |> 
-  arrange(desc(score)) |> 
-  mutate(rank = rank(desc(score))) |> 
-  mutate(
-    spots = case_when(
-      rank == 1 ~ 6,
-      rank >= 2 & rank <= 5 ~ 5,
-      rank >= 6 & rank <= 15 ~ 4,
-      rank >= 16 & rank <= 20 ~ 3,
-      rank > 20 ~ 2,
-    )
-  ) |> 
-  mutate(
-    gender = "W"
-  ) |> 
-  select(nat, spots, gender)
-
-nation_scores <- men_nation_scores |> 
-  bind_rows(women_nation_scores)
-
-ibu_men_nations <- unique(men_IBU_results_df$nat)
-ibu_women_nations <- unique(women_IBU_results_df$nat)
-
-men_missing_nations <- setdiff(
-  ibu_men_nations,
-  men_nation_scores$nat
-)
-
-women_missing_nations <- setdiff(
-  ibu_women_nations,
-  women_nation_scores$nat
-)
-
-men_ibu_defaults <- tibble(
-  nat = men_missing_nations,
-  spots = 2,
-  gender = "M"
-)
-
-women_ibu_defaults <- tibble(
-  nat = women_missing_nations,
-  spots = 2,
-  gender = "W"
-)
-
-nation_scores <- nation_scores |>
-  bind_rows(men_ibu_defaults, women_ibu_defaults)
-```
-
-
-```{r}
-write_csv(nation_scores, "data/nation_scores_2526.csv")
 
 ```
 
@@ -1200,7 +1092,113 @@ write_csv(combined_dataframe, "data/combined_data_2526.csv")
 
 ```
 
+Calculate Nation Scores
+```{r}
+men_nation_scores <- men_results_df |> 
+  select(nat, rank) |> 
+  filter(rank <= 60) |> 
+  mutate(
+    points = case_when(
+      rank >= 41            ~ 1,
+      rank >= 31 & rank < 41 ~ 2,
+      rank >= 21 & rank < 31 ~ 3,
+      rank >= 11 & rank < 21 ~ 4,
+      rank >= 6  & rank < 11 ~ 5,
+      rank >= 1  & rank < 6  ~ 6,
+      TRUE                   ~ 0
+    )
+  ) |> 
+  group_by(nat) |> 
+  summarize(
+    score = sum(points)
+  ) |> 
+  arrange(desc(score)) |> 
+  mutate(rank = rank(desc(score))) |> 
+  mutate(
+    spots = case_when(
+      rank == 1 ~ 6,
+      rank >= 2 & rank <= 5 ~ 5,
+      rank >= 6 & rank <= 15 ~ 4,
+      rank >= 16 & rank <= 20 ~ 3,
+      rank > 20 ~ 2,
+    )
+  ) |> 
+  mutate(
+    gender = "M"
+  ) |> 
+  select(nat, spots, gender)
 
+women_nation_scores <- women_results_df |> 
+  select(nat, rank) |> 
+  filter(rank <= 60) |> 
+  mutate(
+    points = case_when(
+      rank >= 41            ~ 1,
+      rank >= 31 & rank < 41 ~ 2,
+      rank >= 21 & rank < 31 ~ 3,
+      rank >= 11 & rank < 21 ~ 4,
+      rank >= 6  & rank < 11 ~ 5,
+      rank >= 1  & rank < 6  ~ 6,
+      TRUE                   ~ 0
+    )
+  ) |> 
+  group_by(nat) |> 
+  summarize(
+    score = sum(points)
+  ) |> 
+  arrange(desc(score)) |> 
+  mutate(rank = rank(desc(score))) |> 
+  mutate(
+    spots = case_when(
+      rank == 1 ~ 6,
+      rank >= 2 & rank <= 5 ~ 5,
+      rank >= 6 & rank <= 15 ~ 4,
+      rank >= 16 & rank <= 20 ~ 3,
+      rank > 20 ~ 2,
+    )
+  ) |> 
+  mutate(
+    gender = "W"
+  ) |> 
+  select(nat, spots, gender)
+
+nation_scores <- men_nation_scores |> 
+  bind_rows(women_nation_scores)
+
+ibu_men_nations <- unique(men_IBU_results_df$nat)
+ibu_women_nations <- unique(women_IBU_results_df$nat)
+
+men_missing_nations <- setdiff(
+  ibu_men_nations,
+  men_nation_scores$nat
+)
+
+women_missing_nations <- setdiff(
+  ibu_women_nations,
+  women_nation_scores$nat
+)
+
+men_ibu_defaults <- tibble(
+  nat = men_missing_nations,
+  spots = 2,
+  gender = "M"
+)
+
+women_ibu_defaults <- tibble(
+  nat = women_missing_nations,
+  spots = 2,
+  gender = "W"
+)
+
+nation_scores <- nation_scores |>
+  bind_rows(men_ibu_defaults, women_ibu_defaults)
+```
+
+
+```{r}
+write_csv(nation_scores, "data/nation_scores_2526.csv")
+
+```
 
 
 
