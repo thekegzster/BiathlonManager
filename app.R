@@ -50,6 +50,9 @@ server <- function(input, output, session) {
   
   # ---- Career: Standings tab ----
   server_standings(input, output, session, career_state)
+
+  # ---- Career: Training tab ----
+  server_training(input, output, session, career_state = career_state)
   
   # ---- Setup tab logic ----
   server_setup(

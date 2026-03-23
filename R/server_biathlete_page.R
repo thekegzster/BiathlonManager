@@ -88,6 +88,11 @@ server_biathlete_page <- function(input, output, session,
     
     nation <- safe_chr(df1$nation)
     gender <- safe_chr(df1$gender)
+
+    # Headshot
+    headshot_file <- paste0(tolower(gsub(" ", "_", nm)), ".png")
+    headshot_src  <- paste0("headshots/", headshot_file)
+    has_headshot  <- file.exists(file.path("www", "headshots", headshot_file))
     
     # ----------------------------
     # Rating helpers
@@ -197,26 +202,36 @@ server_biathlete_page <- function(input, output, session,
     
     tags$div(
       class = "bio-wrap",
-      
-      # Header (keep what you like, but styled as a card)
+
+      # Header with headshot
       tags$div(
         class = "bio-header",
-        if (nzchar(nation)) {
-          tags$img(
-            src = paste0("CountryFlags/", nation, ".png"),
-            height = 28,
-            class = "bio-flag"
+        # Portrait headshot
+        if (has_headshot) {
+          tags$div(class = "bio-headshot-wrap",
+            tags$img(src = headshot_src, class = "bio-headshot", alt = nm)
           )
         },
+        # Flag + name block
         tags$div(
-          tags$div(class = "bio-name", nm),
+          class = "bio-header__info",
+          tags$div(class = "bio-header__name-row",
+            if (nzchar(nation)) {
+              tags$img(
+                src   = paste0("CountryFlags/", nation, ".png"),
+                height = 20,
+                class = "bio-flag"
+              )
+            },
+            tags$div(class = "bio-name", nm)
+          ),
           tags$div(
             class = "bio-sub",
-            paste0(nation, if (nzchar(gender)) paste0(" • ", gender) else "")
+            paste0(nation, if (nzchar(gender)) paste0(" \u2022 ", if (gender == "M") "Men" else "Women") else "")
           )
         )
       ),
-      
+
       tags$div(class = "bio-hr"),
       
       # Ratings grid

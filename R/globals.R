@@ -34,6 +34,7 @@ source("R/server_career.R")
 source("R/server_myTeam.R")
 source("R/server_calendar.R")
 source("R/server_standings.R")
+source("R/server_training.R")
 
 # Build ui & server
 ui <- build_ui()

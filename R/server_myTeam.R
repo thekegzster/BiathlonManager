@@ -113,9 +113,47 @@ server_myTeam <- function(input, output, session, career_state, nation_scores, s
   
   # --- Helper: build the draggable "card" label
   athlete_card <- function(row) {
+    ovr <- as.integer(round(as.numeric(row$overall_rating %||% 0)))
+    ski <- as.integer(round(as.numeric(row$ski_rating %||% 0)))
+    acc <- as.integer(round(as.numeric(row$shoot_accuracy_rating %||% 0)))
+
+    ovr_cls <- if (ovr >= 90) "mt-card__ovr--plat"
+               else if (ovr >= 80) "mt-card__ovr--gold"
+               else if (ovr >= 70) "mt-card__ovr--silver"
+               else if (ovr >= 60) "mt-card__ovr--bronze"
+               else "mt-card__ovr--gray"
+
+    ski_pct <- paste0(min(100L, max(0L, ski)), "%")
+    acc_pct <- paste0(min(100L, max(0L, acc)), "%")
+
     tags$div(
-      class = "bm-athcard bm-athcard--simple",
-      tags$div(class = "bm-athcard__name", row$fullName)
+      class = "mt-card",
+      tags$div(
+        class = "mt-card__top",
+        tags$div(class = paste("mt-card__ovr", ovr_cls), as.character(ovr)),
+        tags$div(class = "mt-card__name", row$fullName)
+      ),
+      tags$div(
+        class = "mt-card__stats",
+        tags$div(
+          class = "mt-card__stat",
+          tags$span(class = "mt-card__stat-lbl", "SKI"),
+          tags$div(class = "mt-card__bar",
+            tags$div(class = "mt-card__bar-fill mt-card__bar-fill--ski",
+                     style = paste0("width:", ski_pct))
+          ),
+          tags$span(class = "mt-card__stat-val", as.character(ski))
+        ),
+        tags$div(
+          class = "mt-card__stat",
+          tags$span(class = "mt-card__stat-lbl", "ACC"),
+          tags$div(class = "mt-card__bar",
+            tags$div(class = "mt-card__bar-fill mt-card__bar-fill--acc",
+                     style = paste0("width:", acc_pct))
+          ),
+          tags$span(class = "mt-card__stat-val", as.character(acc))
+        )
+      )
     )
   }
   
@@ -217,55 +255,94 @@ server_myTeam <- function(input, output, session, career_state, nation_scores, s
     m_spots <- spots_for_gender("M")
     w_spots <- spots_for_gender("W")
 
+    # capacity fill %
+    m_pct <- min(100L, round(length(m_wc) / max(1L, m_spots) * 100L))
+    w_pct <- min(100L, round(length(w_wc) / max(1L, w_spots) * 100L))
+    m_full <- length(m_wc) >= m_spots
+    w_full <- length(w_wc) >= w_spots
+
     tags$div(
-      class = "bm-assign",
+      class = "mt-assign",
       tags$div(
-        class = "bm-assign__subtitle",
-        paste0(
-          "Drag athletes into World Cup or IBU. World Cup capacity: Men ",
-          m_spots, ", Women ", w_spots, "."
+        class = "mt-assign__info",
+        tags$span(class = "mt-assign__tip",
+          "Drag athletes between World Cup and IBU squads. World Cup capacity is enforced automatically."
         )
       ),
-      
+
       tags$div(
-        class = "bm-assign__grid",
-        
-        # MEN
+        class = "mt-assign__grid",
+
+        # ── MEN ──────────────────────────────────────────────────
         tags$div(
-          class = "bm-assign__col",
-          tags$div(class = "bm-assign__coltitle", paste0("Men (WC spots: ", m_spots, ")")),
+          class = "mt-assign__col",
+          tags$div(
+            class = "mt-assign__col-header",
+            tags$div(class = "mt-assign__col-title", "Men"),
+            tags$div(
+              class = "mt-assign__col-cap",
+              tags$span(class = "mt-cap__label",
+                paste0(length(m_wc), " / ", m_spots, " WC spots")
+              ),
+              tags$div(class = "mt-cap__bar",
+                tags$div(
+                  class = paste("mt-cap__fill",
+                                if (m_full) "mt-cap__fill--full" else "mt-cap__fill--ok"),
+                  style = paste0("width:", m_pct, "%")
+                )
+              )
+            )
+          ),
           sortable::bucket_list(
             header = NULL,
             group_name = "myteam_m",
             orientation = "horizontal",
+            class = "mt-bucket",
             sortable::add_rank_list(
               text = "World Cup",
               labels = men$labels[m_wc],
               input_id = "myteam_m_wc"
             ),
             sortable::add_rank_list(
-              text = "IBU",
+              text = "IBU Cup",
               labels = men$labels[m_ibu],
               input_id = "myteam_m_ibu"
             )
           )
         ),
-        
-        # WOMEN
+
+        # ── WOMEN ────────────────────────────────────────────────
         tags$div(
-          class = "bm-assign__col",
-          tags$div(class = "bm-assign__coltitle", paste0("Women (WC spots: ", w_spots, ")")),
+          class = "mt-assign__col",
+          tags$div(
+            class = "mt-assign__col-header",
+            tags$div(class = "mt-assign__col-title", "Women"),
+            tags$div(
+              class = "mt-assign__col-cap",
+              tags$span(class = "mt-cap__label",
+                paste0(length(w_wc), " / ", w_spots, " WC spots")
+              ),
+              tags$div(class = "mt-cap__bar",
+                tags$div(
+                  class = paste("mt-cap__fill",
+                                if (w_full) "mt-cap__fill--full" else "mt-cap__fill--ok"),
+                  style = paste0("width:", w_pct, "%")
+                )
+              )
+            )
+          ),
           sortable::bucket_list(
             header = NULL,
             group_name = "myteam_w",
             orientation = "horizontal",
+            class = "mt-bucket",
             sortable::add_rank_list(
               text = "World Cup",
               labels = women$labels[w_wc],
               input_id = "myteam_w_wc"
             ),
             sortable::add_rank_list(
-              text = "IBU",
+              text = "IBU Cup",
               labels = women$labels[w_ibu],
               input_id = "myteam_w_ibu"
             )
@@ -347,92 +424,129 @@ server_myTeam <- function(input, output, session, career_state, nation_scores, s
   }, ignoreInit = TRUE)
   
   
-  output$myteam_men <- DT::renderDT({
-    df <- my_team_df() |>
-      filter(gender == "M") |>
-      arrange(desc(overall_rating)) |>
-      transmute(
-        Name = fullName,
-        `Ski` = ski_rating,
-        `Acc` = shoot_accuracy_rating,
-        `Prone %` = paste0(round(prone * 100), "%"),
-        `Stand %` = paste0(round(stand * 100), "%"),
-        `Speed` = shoot_speed_rating,
-        `OVR` = overall_rating
-      )
-    
-    DT::datatable(
-      df,
-      rownames = FALSE,
-      escape = TRUE,
-      options = list(
-        dom = "t",
-        paging = FALSE,
-        ordering = TRUE,
-        autoWidth = FALSE,
-        scrollX = TRUE,
-        order = list(list(6, "desc")),
-        columnDefs = list(
-          list(targets = 0, className = "dt-left"),
-          list(targets = c(1, 2, 5, 6), className = "dt-right"),
-          list(targets = c(3, 4), className = "dt-center"),
-          list(targets = 0, width = "220px"),
-          list(targets = c(1, 2, 5, 6), width = "80px"),
-          list(targets = c(3, 4), width = "90px")
+  # Shared DT renderer for a gender
+  render_squad_dt <- function(g) {
+    DT::renderDT({
+      st    <- career_state()
+      asg_g <- st$roster$assignments[[g]] %||% list(wc = character(), ibu = character())
+      wc_ids <- asg_g$wc %||% character()
+
+      df <- my_team_df() |>
+        filter(gender == g) |>
+        arrange(desc(overall_rating)) |>
+        transmute(
+          Squad  = ifelse(fullName %in% wc_ids, "WC", "IBU"),
+          Name   = fullName,
+          Ski    = ski_rating,
+          Acc    = shoot_accuracy_rating,
+          Prone  = paste0(round(prone  * 100L), "%"),
+          Stand  = paste0(round(stand  * 100L), "%"),
+          Speed  = shoot_speed_rating,
+          OVR    = overall_rating
         )
-      ),
-      class = "bm-dt bm-dt--myteam"
-    ) |>
-      # Subtle emphasis on Overall
-      DT::formatStyle(
-        "OVR",
-        fontWeight = "1000"
-      )
-  }, server = FALSE)
-  
-  output$myteam_women <- DT::renderDT({
-    df <- my_team_df() |>
-      filter(gender == "W") |>
-      arrange(desc(overall_rating)) |>
-      transmute(
-        Name = fullName,
-        `Ski` = ski_rating,
-        `Acc` = shoot_accuracy_rating,
-        `Prone %` = paste0(round(prone * 100), "%"),
-        `Stand %` = paste0(round(stand * 100), "%"),
-        `Speed` = shoot_speed_rating,
-        `OVR` = overall_rating
-      )
-    
-    DT::datatable(
-      df,
-      rownames = FALSE,
-      escape = TRUE,
-      options = list(
-        dom = "t",
-        paging = FALSE,
-        ordering = TRUE,
-        autoWidth = FALSE,
-        scrollX = TRUE,
-        order = list(list(6, "desc")),
-        columnDefs = list(
-          list(targets = 0, className = "dt-left"),
-          list(targets = c(1, 2, 5, 6), className = "dt-right"),
-          list(targets = c(3, 4), className = "dt-center"),
-          list(targets = 0, width = "220px"),
-          list(targets = c(1, 2, 5, 6), width = "80px"),
-          list(targets = c(3, 4), width = "90px")
+
+      DT::datatable(
+        df,
+        rownames  = FALSE,
+        escape    = TRUE,
+        selection = list(mode = "single", target = "row"),
+        options   = list(
+          dom       = "t",
+          paging    = FALSE,
+          ordering  = TRUE,
+          autoWidth = FALSE,
+          scrollX   = TRUE,
+          order     = list(list(7L, "desc")),
+          columnDefs = list(
+            list(targets = 0L, className = "dt-center", width = "48px"),
+            list(targets = 1L, className = "dt-left",   width = "200px"),
+            list(targets = c(2L, 3L, 6L, 7L), className = "dt-right", width = "54px"),
+            list(targets = c(4L, 5L),          className = "dt-center", width = "68px")
+          )
+        ),
+        class = "bm-dt bm-dt--myteam bm-dt--squad"
+      ) |>
+        DT::formatStyle(
+          "Squad",
+          backgroundColor = DT::styleEqual(
+            c("WC", "IBU"),
+            c("rgba(212,170,58,0.15)", "rgba(56,189,248,0.10)")
+          ),
+          color = DT::styleEqual(
+            c("WC", "IBU"),
+            c("#D4AA3A", "#38bdf8")
+          ),
+          fontWeight   = "700",
+          fontSize     = "11px",
+          borderRadius = "4px"
+        ) |>
+        DT::formatStyle(
+          "OVR",
+          backgroundColor = DT::styleInterval(
+            c(60, 70, 80, 90),
+            c("rgba(74,85,104,0.22)",
+              "rgba(192,112,48,0.20)",
+              "rgba(184,192,200,0.16)",
+              "rgba(212,170,58,0.18)",
+              "rgba(104,197,234,0.18)")
+          ),
+          color = DT::styleInterval(
+            c(60, 70, 80, 90),
+            c("#6B7A8D", "#C07030", "#B8C0C8", "#D4AA3A", "#B8E6FF")
+          ),
+          fontWeight = "800",
+          textAlign  = "center"
+        ) |>
+        DT::formatStyle(
+          "Ski",
+          color = DT::styleInterval(
+            c(60, 70, 80, 90),
+            c("#6B7A8D", "#C07030", "#B8C0C8", "#D4AA3A", "#B8E6FF")
+          )
+        ) |>
+        DT::formatStyle(
+          "Acc",
+          color = DT::styleInterval(
+            c(60, 70, 80, 90),
+            c("#6B7A8D", "#C07030", "#B8C0C8", "#D4AA3A", "#B8E6FF")
+          )
+        ) |>
+        DT::formatStyle(
+          "Speed",
+          color = DT::styleInterval(
+            c(60, 70, 80, 90),
+            c("#6B7A8D", "#C07030", "#B8C0C8", "#D4AA3A", "#B8E6FF")
+          )
         )
-      ),
-      class = "bm-dt bm-dt--myteam"
-    ) |>
-      # Subtle emphasis on Overall
-      DT::formatStyle(
-        "OVR",
-        fontWeight = "1000"
-      )
-  }, server = FALSE)
-  
+    }, server = FALSE)
+  }
+
+  output$myteam_men   <- render_squad_dt("M")
+  output$myteam_women <- render_squad_dt("W")
+
+  # --- Click row in My Team → go to Biathlete profile ---
+  observeEvent(input$myteam_men_rows_selected, {
+    sel <- input$myteam_men_rows_selected
+    if (!length(sel)) return()
+    df <- my_team_df() |> dplyr::filter(gender == "M") |> dplyr::arrange(dplyr::desc(overall_rating))
+    if (nrow(df) >= sel[1]) {
+      name <- df$fullName[[sel[1]]]
+      if (nzchar(name %||% "") && is.function(session$userData$go_biathlete))
+        session$userData$go_biathlete(name)
+    }
+  }, ignoreNULL = TRUE, ignoreInit = TRUE)
+
+  observeEvent(input$myteam_women_rows_selected, {
+    sel <- input$myteam_women_rows_selected
+    if (!length(sel)) return()
+    df <- my_team_df() |> dplyr::filter(gender == "W") |> dplyr::arrange(dplyr::desc(overall_rating))
+    if (nrow(df) >= sel[1]) {
+      name <- df$fullName[[sel[1]]]
+      if (nzchar(name %||% "") && is.function(session$userData$go_biathlete))
+        session$userData$go_biathlete(name)
+    }
+  }, ignoreNULL = TRUE, ignoreInit = TRUE)
+
   output$myteam_team_header <- renderUI({
     st <- career_state()
     nat <- st$roster$nation %||% ""

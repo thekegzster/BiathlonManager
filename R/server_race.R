@@ -20,10 +20,16 @@ server_race <- function(input, output, session,
   
   # Who is shown in the in-race "Biathlete Viewer"
   viewer_biathlete <- reactiveVal("")
-  
+
   # Which "screen" inside race are we on?
   # values: "race" | "results"
   race_view <- reactiveVal("race")
+
+  # Speed factor for playback (replaces input$speed slider)
+  speed_factor <- reactiveVal(15)
+
+  # Track which (fullName+checkpoint_index) pairs we've already auto-paused at
+  seen_autopause_keys <- reactiveVal(character())
   
   # expose to UI conditionalPanel via output binding
   output$race_view <- reactive({ race_view() })
@@ -43,7 +49,7 @@ server_race <- function(input, output, session,
         race_view("race")
         results_shown(FALSE)
         running(FALSE)
-        
+
         # Force tabs to start on Setup for every career race entry
         updateTabsetPanel(session, "career_race_tabs", selected = "Setup")
       }
@@ -98,9 +104,34 @@ observeEvent(input$startlist_dbl,         go_biathlete(input$startlist_dbl))
     }
   }, ignoreInit = TRUE)
   
+  # Reactive that is TRUE only after the last athlete crosses the line
+  race_finished <- reactive({
+    fe <- field_events()
+    if (is.null(fe) || nrow(fe) == 0) return(FALSE)
+    sim_time() >= max(fe$t_end, na.rm = TRUE)
+  })
+
   output$show_results_btn <- renderUI({
-    label <- if (race_view() == "race") "Show results" else "Back to race"
-    actionButton("show_results", label)
+    is_results <- identical(race_view(), "results")
+    label      <- if (is_results) "\u2190 Back to race" else "Show Results"
+
+    fe        <- field_events()
+    race_done <- isTRUE(race_finished())
+
+    if (!is_results && !race_done) {
+      # Greyed-out, non-interactive placeholder until all athletes finish
+      tags$button(
+        id    = "show_results",
+        class = "bm-btn action-button",
+        type  = "button",
+        disabled = "disabled",
+        style = "opacity:0.32; cursor:not-allowed; pointer-events:none;",
+        label
+      )
+    } else {
+      actionButton("show_results", label,
+                   class = if (is_results) "bm-btn" else "bm-btn bm-btn--primary")
+    }
   })
   
   observeEvent(input$back_to_race, {
@@ -113,35 +144,39 @@ observeEvent(input$startlist_dbl,         go_biathlete(input$startlist_dbl))
     deriveState(field_events(), sim_time())
   })
   
-  # Clock
+  # Clock — poll every 200ms, isolate sim_time to avoid cascading re-renders
   output$clock_ui <- renderUI({
-    t_str <- formatHMS(sim_time())
-    
+    invalidateLater(200, session)
+    t_str    <- isolate(formatHMS(sim_time()))
+    is_run   <- isTRUE(running())   # running() is fine as reactive dep (changes rarely)
     tags$div(
-      class = paste("race-clock", if (isTRUE(running())) "is-running" else "is-paused"),
+      class = paste("race-clock", if (is_run) "is-running" else "is-paused"),
       tags$div(class = "race-clock__label", "RACE TIME"),
       tags$div(class = "race-clock__time", t_str)
     )
   })
   
+  # Scroll the left column body to show the biathlete viewer when an athlete is selected
+  scroll_to_biathlete <- function() {
+    session$sendCustomMessage("scrollLeftCol", list())
+  }
+
   #Observer for rows selected in startlist
   observeEvent(input$startlist_rows_selected, {
     idx <- input$startlist_rows_selected[1]
     dat <- startlist_view_data()
     if (is.null(dat) || length(idx) == 0) return()
-    
     nm <- dat$fullName_raw[idx] %||% ""
-    if (nzchar(nm)) viewer_biathlete(nm)
+    if (nzchar(nm)) { viewer_biathlete(nm); scroll_to_biathlete() }
   }, ignoreInit = TRUE)
-  
+
   #Observer for rows selected in leaderboard
   observeEvent(input$leaderboard_rows_selected, {
     idx <- input$leaderboard_rows_selected[1]
     dat <- leaderboard_view_data()
     if (is.null(dat) || length(idx) == 0) return()
-    
     nm <- dat$fullName_raw[idx] %||% ""
-    if (nzchar(nm)) viewer_biathlete(nm)
+    if (nzchar(nm)) { viewer_biathlete(nm); scroll_to_biathlete() }
   }, ignoreInit = TRUE)
   
   #Biathlete Viewer
@@ -274,6 +309,8 @@ observeEvent(input$startlist_dbl,         go_biathlete(input$startlist_dbl))
         dom = "t",
         paging = FALSE,
         ordering = FALSE,
+        scrollY = "calc(100vh - 290px)",
+        scrollCollapse = TRUE,
         columnDefs = list(
           list(targets = 3, visible = FALSE), # hide highlight
           list(targets = 4, visible = FALSE)  # hide fullName_raw
@@ -416,13 +453,15 @@ observeEvent(input$startlist_dbl,         go_biathlete(input$startlist_dbl))
       empty,
       rownames = FALSE,
       escape = FALSE,
-      colnames = c("Rank", "Name", "Country", "Split", "Cumulative Time", 
+      colnames = c("Rank", "Name", "Country", "Split", "Cumulative Time",
                    "Gap", "Misses", "Total Misses", "highlight", "fullName_raw"),
       selection = "single",
       options = list(
         dom = "t",
         paging = FALSE,
         ordering = FALSE,
+        scrollY = "calc(100vh - 155px)",
+        scrollCollapse = TRUE,
         columnDefs = list(
           list(targets = 8, visible = FALSE), #hide highlight row
           list(targets = 9, visible = FALSE) #hide fullName_raw
@@ -438,6 +477,11 @@ observeEvent(input$startlist_dbl,         go_biathlete(input$startlist_dbl))
     )
   })
   
+  # Keep outputs alive even when their CSS tab panel is hidden
+  outputOptions(output, "startlist",       suspendWhenHidden = FALSE)
+  outputOptions(output, "leaderboard",     suspendWhenHidden = FALSE)
+  outputOptions(output, "biathlete_viewer",suspendWhenHidden = FALSE)
+
   #Observer for updating leaderboard dropdown
   observeEvent(field_events(), {
     ev <- field_events()
@@ -453,7 +497,7 @@ observeEvent(input$startlist_dbl,         go_biathlete(input$startlist_dbl))
       session,
       "checkpoint_view",
       choices = choices,
-      selected = max(checkpoints$checkpoint_index)
+      selected = min(checkpoints$checkpoint_index)
     )
   })
   
@@ -476,7 +520,7 @@ observeEvent(input$startlist_dbl,         go_biathlete(input$startlist_dbl))
       # Team has "reached checkpoint k" if any event exists at k (by time t).
       # Team time at checkpoint view is the latest t_end achieved up to k.
       team_progress <- ev2 |>
-        filter(checkpoint_type %in% c("LAP", "SHOOT"),
+        filter(checkpoint_type %in% c("LAP", "SHOOT", "SPLIT"),
                checkpoint_index <= k,
                t_end <= t) |>
         group_by(nation) |>
@@ -491,7 +535,7 @@ observeEvent(input$startlist_dbl,         go_biathlete(input$startlist_dbl))
       # The row we display for a team at checkpoint k:
       # pick the earliest t_end at checkpoint k (should be that team's active leg athlete)
       team_split <- ev2 |>
-        filter(checkpoint_type %in% c("LAP", "SHOOT"),
+        filter(checkpoint_type %in% c("LAP", "SHOOT", "SPLIT"),
                checkpoint_index == k,
                t_end <= t) |>
         group_by(nation) |>
@@ -546,7 +590,7 @@ observeEvent(input$startlist_dbl,         go_biathlete(input$startlist_dbl))
         prev_k <- k - 1
         
         prev_rank <- ev2 |>
-          filter(checkpoint_type %in% c("LAP", "SHOOT"),
+          filter(checkpoint_type %in% c("LAP", "SHOOT", "SPLIT"),
                  checkpoint_index <= prev_k,
                  t_end <= t) |>
           group_by(nation) |>
@@ -603,16 +647,17 @@ observeEvent(input$startlist_dbl,         go_biathlete(input$startlist_dbl))
         ) |>
         select(rank, fullName, nation, split, cumulative, gap, misses_cp, misses_total, highlight, fullName_raw)
       
+      leaderboard_view_data(lb_out)
       DT::replaceData(leaderboard_proxy, lb_out, resetPaging = FALSE, rownames = FALSE)
       return()
     }
-    
+
     # ============================================================
     # NON-RELAY: your existing per-athlete logic (unchanged)
     # ============================================================
     
     cumulativeTime <- ev2 |>
-      filter(checkpoint_type %in% c("LAP", "SHOOT"), checkpoint_index <= k, t_end <= t) |>
+      filter(checkpoint_type %in% c("LAP", "SHOOT", "SPLIT"), checkpoint_index <= k, t_end <= t) |>
       group_by(fullName, nation, start_offset) |>
       summarise(
         cum_seconds = sum(segment_seconds, na.rm = TRUE),
@@ -623,7 +668,7 @@ observeEvent(input$startlist_dbl,         go_biathlete(input$startlist_dbl))
       select(-completed_k)
     
     split <- ev2 |>
-      filter(checkpoint_type %in% c("LAP", "SHOOT"), checkpoint_index == k, t_end <= t) |>
+      filter(checkpoint_type %in% c("LAP", "SHOOT", "SPLIT"), checkpoint_index == k, t_end <= t) |>
       group_by(fullName, nation) |>
       slice_min(order_by = t_end, n = 1, with_ties = FALSE) |>
       ungroup() |>
@@ -681,7 +726,7 @@ observeEvent(input$startlist_dbl,         go_biathlete(input$startlist_dbl))
       prev_k <- k - 1
       
       prev_cum <- ev2 |>
-        filter(checkpoint_type %in% c("LAP", "SHOOT"), checkpoint_index <= prev_k, t_end <= t) |>
+        filter(checkpoint_type %in% c("LAP", "SHOOT", "SPLIT"), checkpoint_index <= prev_k, t_end <= t) |>
         group_by(fullName, nation, start_offset) |>
         summarise(
           cum_seconds = sum(segment_seconds, na.rm = TRUE),
@@ -742,21 +787,26 @@ observeEvent(input$startlist_dbl,         go_biathlete(input$startlist_dbl))
       ) |>
       select(rank, fullName, nation, split, cumulative, gap, misses_cp, misses_total, highlight, fullName_raw)
     
+    leaderboard_view_data(lb_out)
     DT::replaceData(leaderboard_proxy, lb_out, resetPaging = FALSE, rownames = FALSE)
   })
-  
+
   # ----------------------------
   # Range Feed
   # ----------------------------
   output$range_feed <- renderUI({
+    # Poll every 400ms — do NOT depend on sim_time() directly.
+    # Direct dependency causes full DOM replacement on every tick → visible flash.
+    invalidateLater(400, session)
+
     ev <- field_events()
     req(ev)
-    
-    t <- sim_time()
-    
-    time_leaving_range <- 5
+
+    t                   <- isolate(sim_time())
+    sel_nat             <- isolate(toupper(trimws(input$fav_nation %||% "")))
+    time_leaving_range  <- 5
     freeze_after_finish <- 8
-    
+
     active <- ev |>
       filter(checkpoint_type == "SHOOT") |>
       arrange(fullName, checkpoint_index) |>
@@ -764,14 +814,15 @@ observeEvent(input$startlist_dbl,         go_biathlete(input$startlist_dbl))
       mutate(shoot_stage = row_number()) |>
       ungroup() |>
       mutate(
-        shoot_end = t_start + map_dbl(shot_times, sum) + time_leaving_range,
-        display_end = shoot_end + freeze_after_finish
+        shoot_end   = t_start + map_dbl(shot_times, sum) + time_leaving_range,
+        display_end = shoot_end + freeze_after_finish,
+        is_user_nat = nzchar(sel_nat) & toupper(nation) == sel_nat
       ) |>
       filter(t_start <= t, t <= display_end) |>
-      arrange(t_start)
+      arrange(desc(is_user_nat), t_start)  # user's athletes always on top
     
     if (nrow(active) == 0) {
-      return(tags$div(style = "padding:10px; color:#666;", "No athletes currently on the range"))
+      return(tags$div(class = "range-feed-empty", "No athletes on the range"))
     }
     
     rows <- lapply(seq_len(nrow(active)), function(i) {
@@ -837,41 +888,313 @@ observeEvent(input$startlist_dbl,         go_biathlete(input$startlist_dbl))
         }
       }
       
-      sel <- input$fav_nation %||% ""
-      
+      sel <- sel_nat   # already isolated above
+
+      # Extract shoot type from checkpoint label ("Shoot 1 (prone)" etc.)
+      cp_label    <- a$checkpoint_label[[1]] %||% ""
+      shoot_type  <- if (grepl("prone", tolower(cp_label))) "prone" else
+                     if (grepl("stand", tolower(cp_label))) "stand" else ""
+
       make_range_row(
         a$fullName,
         a$nation,
         shot_states,
         shoot_stage = a$shoot_stage,
-        highlight = (sel != "" && a$nation == sel)
+        highlight   = (sel != "" && toupper(a$nation) == toupper(sel)),
+        shoot_type  = shoot_type
       )
     })
     
     tags$div(rows)
   })
   
+  # Auto-pause toggle state (starts DISABLED — user can turn it on)
+  auto_pause_on <- reactiveVal(FALSE)
+
+  observeEvent(input$auto_pause_toggle, {
+    new_val <- !auto_pause_on()
+    auto_pause_on(new_val)
+    session$sendCustomMessage("set_auto_pause_active", new_val)
+  }, ignoreInit = TRUE)
+
   # ----------------------------
   # Playback controls
   # ----------------------------
+  # ---------------------------------------------------------------
+  # Live Commentary feed — top-5 at every checkpoint + top-10 finish
+  # Messages expire after 20 real seconds.
+  # ---------------------------------------------------------------
+
+  # Each entry: list(msg = "<span>...</span>", ts = numeric, key = "...")
+  commentary_log       <- reactiveVal(list())
+  commentary_seen_keys <- reactiveVal(character())
+
+  observeEvent(field_events(), {
+    commentary_log(list())
+    commentary_seen_keys(character())
+  })
+
+  observe({
+    fe  <- field_events()
+    req(fe)
+
+    t          <- sim_time()
+    sel        <- input$fav_nation %||% ""
+    rt         <- input$race_type  %||% ""
+    is_pursuit <- identical(race_phase(), "PURSUIT")
+
+    # All checkpoints completed so far by any athlete
+    completed <- fe |>
+      dplyr::filter(
+        .data$checkpoint_type %in% c("LAP", "SHOOT", "SPLIT"),
+        .data$t_end <= t
+      ) |>
+      dplyr::distinct(checkpoint_index, checkpoint_label) |>
+      dplyr::arrange(checkpoint_index)
+
+    if (nrow(completed) == 0) return()
+
+    # Top-10 finishers ranked by race time
+    finishers <- fe |>
+      dplyr::filter(isTRUE(.data$is_finish), .data$t_end <= t) |>
+      dplyr::group_by(fullName, nation, start_offset) |>
+      dplyr::summarise(finish_time_abs = max(.data$t_end), .groups = "drop") |>
+      dplyr::mutate(
+        race_seconds = if (is_pursuit) finish_time_abs else (finish_time_abs - start_offset)
+      ) |>
+      dplyr::arrange(race_seconds) |>
+      dplyr::mutate(finish_rank = dplyr::row_number()) |>
+      dplyr::filter(finish_rank <= 10)
+
+    seen        <- commentary_seen_keys()
+    now_ts      <- as.numeric(Sys.time())
+    new_entries <- list()
+
+    # ---- Top-10 finishers (each athlete fires exactly once) -----------
+    if (!identical(rt, "RL")) {
+      for (i in seq_len(nrow(finishers))) {
+        nm  <- finishers$fullName[i]
+        rk  <- finishers$finish_rank[i]
+        key <- paste0("finish_", nm)
+        if (!(key %in% seen)) {
+          is_user  <- nzchar(sel) && toupper(finishers$nation[i]) == toupper(sel)
+          pos_cls  <- switch(as.character(rk),
+            "1" = "race-commentary__event--leader",
+            "2" = "race-commentary__event--silver",
+            "3" = "race-commentary__event--bronze",
+            "race-commentary__event--finish")
+          cls <- if (is_user) paste(pos_cls, "race-commentary__event--finish race-commentary__event--user")
+                 else paste(pos_cls, "race-commentary__event--finish")
+          time_str <- formatHMS(finishers$race_seconds[i])
+          html <- sprintf(
+            '<span class="race-commentary__event %s">P%d FINISH \u2014 %s \u2014 %s</span>',
+            cls, rk, nm, time_str
+          )
+          new_entries <- c(new_entries, list(list(msg = html, ts = now_ts, key = key)))
+          seen <- c(seen, key)
+        }
+      }
+    }
+
+    # ---- Top-5 at EVERY completed checkpoint --------------------------
+    # We scan every completed checkpoint on every tick so we catch athletes
+    # who cross in staggered order (key = "top5_NAME_k" prevents duplicates).
+    if (!identical(rt, "RL")) {
+      for (ci in seq_len(nrow(completed))) {
+        k       <- completed$checkpoint_index[ci]
+        k_label <- completed$checkpoint_label[ci]
+
+        # Cumulative time through checkpoint k for athletes who have reached it
+        cum_at_k <- fe |>
+          dplyr::filter(
+            .data$checkpoint_type %in% c("LAP", "SHOOT", "SPLIT"),
+            .data$checkpoint_index <= k,
+            .data$t_end <= t
+          ) |>
+          dplyr::group_by(fullName, nation, start_offset) |>
+          dplyr::summarise(
+            cum_seconds = sum(as.numeric(.data$segment_seconds), na.rm = TRUE),
+            completed_k = any(.data$checkpoint_index == k),
+            .groups     = "drop"
+          ) |>
+          dplyr::filter(completed_k) |>
+          dplyr::mutate(
+            time_for_rank = if (is_pursuit) start_offset + cum_seconds else cum_seconds
+          ) |>
+          dplyr::arrange(time_for_rank) |>
+          dplyr::mutate(rank_now = dplyr::row_number()) |>
+          dplyr::filter(rank_now <= 5)
+
+        for (i in seq_len(nrow(cum_at_k))) {
+          nm  <- cum_at_k$fullName[i]
+          rk  <- cum_at_k$rank_now[i]
+          key <- paste0("top5_", nm, "_", k)
+          if (!(key %in% seen)) {
+            is_user <- nzchar(sel) && toupper(cum_at_k$nation[i]) == toupper(sel)
+            pos_cls <- switch(as.character(rk),
+              "1" = "race-commentary__event--leader",
+              "2" = "race-commentary__event--silver",
+              "3" = "race-commentary__event--bronze",
+              "")
+            cls <- if (is_user) paste(pos_cls, "race-commentary__event--user") else pos_cls
+            pos_str <- if (rk == 1) "P1 LEADS" else paste0("P", rk)
+            html <- sprintf(
+              '<span class="race-commentary__event %s">%s \u2014 %s \u2014 %s</span>',
+              cls, pos_str, nm, k_label
+            )
+            new_entries <- c(new_entries, list(list(msg = html, ts = now_ts, key = key)))
+            seen <- c(seen, key)
+          }
+        }
+      }
+    }
+
+    if (length(new_entries) > 0) {
+      existing <- commentary_log()
+      updated  <- c(new_entries, existing)
+      if (length(updated) > 40) updated <- updated[seq_len(40)]
+      commentary_log(updated)
+      commentary_seen_keys(seen)
+    }
+  })
+
+  output$race_commentary <- renderUI({
+    invalidateLater(1000, session)
+
+    entries <- commentary_log()
+    now_ts  <- as.numeric(Sys.time())
+    active  <- Filter(function(e) (now_ts - e$ts) < 20, entries)
+
+    if (length(active) == 0) {
+      return(tags$div(
+        class = "race-commentary",
+        tags$div(class = "race-commentary__label", "LIVE"),
+        tags$div(class = "race-commentary__feed",
+          tags$span(style = "color:var(--text-dim); font-size:11px;",
+            "Waiting for notable moments..."
+          )
+        )
+      ))
+    }
+
+    # Build items with pipe separators between them (horizontal layout)
+    item_tags <- list()
+    for (i in seq_along(active)) {
+      if (i > 1) {
+        item_tags <- c(item_tags,
+          list(tags$span(class = "race-commentary__sep", "|"))
+        )
+      }
+      item_tags <- c(item_tags, list(HTML(active[[i]]$msg)))
+    }
+
+    tags$div(
+      class = "race-commentary",
+      tags$div(class = "race-commentary__label", "LIVE"),
+      tags$div(
+        class = "race-commentary__feed",
+        tags$div(class = "race-commentary__events", item_tags)
+      )
+    )
+  })
+
+  # --- Playback controls -------------------------------------------
   observeEvent(input$start_pause, {
     running(!running())
-    updateActionButton(session, "start_pause", label = if (running()) "Pause" else "Start")
+    new_label <- if (running()) "Pause" else "Start"
+    updateActionButton(session, "start_pause", label = new_label)
   })
-  
+
   observeEvent(input$reset, {
     sim_time(0)
     running(FALSE)
+    seen_autopause_keys(character())
+    commentary_log(list())
+    commentary_seen_keys(character())
     updateActionButton(session, "start_pause", label = "Start")
   })
-  
-  #Runs an update every half a second
+
+  # Speed preset buttons
+  observeEvent(input$speed_1x,  { speed_factor(1);  session$sendCustomMessage("set_speed_active", "1x") })
+  observeEvent(input$speed_5x,  { speed_factor(5);  session$sendCustomMessage("set_speed_active", "5x") })
+  observeEvent(input$speed_15x, { speed_factor(15); session$sendCustomMessage("set_speed_active", "15x") })
+
+  # Jump to next checkpoint
+  observeEvent(input$next_checkpoint, {
+    fe <- field_events()
+    req(fe)
+    cur <- sim_time()
+    nxt <- fe |> dplyr::filter(.data$t_end > cur + 0.1) |> dplyr::pull(.data$t_end) |> min(na.rm = TRUE)
+    if (is.finite(nxt)) {
+      sim_time(nxt)
+      running(FALSE)
+      updateActionButton(session, "start_pause", label = "Start")
+    }
+  }, ignoreInit = TRUE)
+
+  # Skip to finish (jump to last checkpoint time)
+  observeEvent(input$skip_to_finish, {
+    fe <- field_events()
+    req(fe)
+    end_t <- max(fe$t_end, na.rm = TRUE)
+    if (is.finite(end_t)) {
+      sim_time(end_t)
+      running(FALSE)
+      updateActionButton(session, "start_pause", label = "Start")
+    }
+  }, ignoreInit = TRUE)
+
+  # Auto-pause at shooting range for user's athletes
+  observe({
+    req(isTRUE(auto_pause_on()))
+    req(running())
+    fe <- field_events()
+    req(fe)
+
+    user_nat <- ""
+    if (is.function(session$userData$get_mode) && identical(session$userData$get_mode(), "career_race")) {
+      cs <- session$userData$career_state
+      if (is.function(cs)) {
+        st <- cs()
+        user_nat <- toupper(trimws(st$roster$nation %||% ""))
+      }
+    } else {
+      user_nat <- toupper(trimws(input$fav_nation %||% ""))
+    }
+
+    if (!nzchar(user_nat)) return()
+
+    t <- sim_time()
+
+    # Find SHOOT checkpoints where user's athletes are currently on the range
+    on_range <- fe |>
+      dplyr::filter(
+        toupper(.data$nation) == user_nat,
+        .data$checkpoint_type == "SHOOT",
+        .data$t_start <= t,
+        .data$t_end   >  t
+      )
+
+    if (nrow(on_range) == 0) return()
+
+    keys <- paste0(on_range$fullName, "|", on_range$checkpoint_index)
+    already <- seen_autopause_keys()
+    new_keys <- keys[!keys %in% already]
+
+    if (length(new_keys) > 0) {
+      running(FALSE)
+      updateActionButton(session, "start_pause", label = "Start")
+      seen_autopause_keys(c(already, new_keys))
+
+    }
+  })
+
+  # Timer tick — uses speed_factor() instead of input$speed slider
   observe({
     invalidateLater(500, session)
     req(field_events())
-    
     if (running()) {
-      sim_time(isolate(sim_time()) + 0.5 * input$speed)
+      sim_time(isolate(sim_time()) + 0.5 * speed_factor())
     }
   })
   
@@ -1138,13 +1461,13 @@ observeEvent(input$startlist_dbl,         go_biathlete(input$startlist_dbl))
       
       if (is.list(info) && nzchar(info$series %||% "") && nzchar(info$venue_id %||% "") && nzchar(info$gender %||% "")) {
         
-        # Key ties sprint/pursuit within the same stop and gender
-        key <- paste0(info$series, "|", as.character(info$round %||% ""), "|", info$venue_id, "|", info$gender)
-        
+        # Store under two key variants so find_sprint_top60 always finds it
+        key_v  <- paste0(info$series, "|", as.character(info$round %||% ""), "|",
+                         info$venue_id, "|", info$gender)
+        key_nv <- paste0(info$series, "|", as.character(info$round %||% ""), "|",
+                         info$gender)
+
         fr <- final_results()
-        
-        # final_results() in your code path is what you already use for SPPU next-race
-        # and should include rank + race_seconds. :contentReference[oaicite:2]{index=2}
         sr60 <- fr |>
           dplyr::arrange(.data$rank) |>
           dplyr::slice_head(n = 60) |>
@@ -1153,19 +1476,15 @@ observeEvent(input$startlist_dbl,         go_biathlete(input$startlist_dbl))
             rank         = as.integer(.data$rank),
             race_seconds = as.numeric(.data$race_seconds)
           )
-        
+
         if (nrow(sr60) > 0) {
           st <- session$userData$career_state()
           st <- st %||% list()
           st$links <- st$links %||% list()
           st$links$sprint_to_pursuit <- st$links$sprint_to_pursuit %||% list()
-          
-          st$links$sprint_to_pursuit[[key]] <- list(
-            created_at = as.character(Sys.time()),
-            sprint_info = info,
-            top60 = sr60
-          )
-          
+          entry <- list(created_at = as.character(Sys.time()), sprint_info = info, top60 = sr60)
+          st$links$sprint_to_pursuit[[key_v]]  <- entry
+          st$links$sprint_to_pursuit[[key_nv]] <- entry
           session$userData$career_state(st)
         }
       }
@@ -1194,9 +1513,132 @@ observeEvent(input$startlist_dbl,         go_biathlete(input$startlist_dbl))
     
     # 4) Exit to Career HQ
     if (is.function(session$userData$set_mode)) session$userData$set_mode("career")
-    updateTabsetPanel(session, "career_tabs", selected = "HQ")
+    if (is.function(session$userData$go_career_tab)) session$userData$go_career_tab("HQ")
   }, ignoreInit = TRUE)
   
+  # ---------------------------------------------------------------
+  # Your Athletes panel (left column of race body)
+  # ---------------------------------------------------------------
+  output$your_team_col_title <- renderUI({
+    user_nat <- ""
+    if (is.function(session$userData$get_mode) && identical(session$userData$get_mode(), "career_race")) {
+      cs <- session$userData$career_state
+      if (is.function(cs)) user_nat <- toupper(trimws(cs()$roster$nation %||% ""))
+    } else {
+      user_nat <- toupper(trimws(input$fav_nation %||% ""))
+    }
+    if (nzchar(user_nat)) {
+      HTML(paste0(flag_img(user_nat, height = 13), "&nbsp;<strong>", user_nat, "</strong> Athletes"))
+    } else {
+      tags$span("Your Athletes")
+    }
+  })
+
+  output$your_athletes_panel <- renderUI({
+    # Poll every 500ms — isolate sim_time so ticks don't rebuild the DOM directly.
+    # input$checkpoint_view and input$fav_nation remain reactive (instant response).
+    invalidateLater(500, session)
+
+    fe <- field_events()
+    if (is.null(fe) || nrow(fe) == 0) {
+      return(tags$div(
+        style = "padding:10px; color:var(--text-dim); font-size:12px;",
+        "Waiting for race..."
+      ))
+    }
+
+    user_nat <- ""
+    if (is.function(session$userData$get_mode) && identical(session$userData$get_mode(), "career_race")) {
+      cs <- session$userData$career_state
+      if (is.function(cs)) user_nat <- toupper(trimws(cs()$roster$nation %||% ""))
+    } else {
+      user_nat <- toupper(trimws(input$fav_nation %||% ""))
+    }
+
+    if (!nzchar(user_nat)) return(NULL)
+
+    st      <- isolate(state())
+    user_st <- st |> dplyr::filter(toupper(.data$nation) == user_nat)
+    if (nrow(user_st) == 0) return(NULL)
+
+    t_now          <- isolate(sim_time())
+    is_pursuit_now <- isolate(identical(race_phase(), "PURSUIT"))
+
+    # Rank at the SAME checkpoint the leaderboard is showing (input$checkpoint_view)
+    # This keeps the # badges in sync with the leaderboard
+    k_raw <- suppressWarnings(as.integer(input$checkpoint_view %||% "0"))
+    k     <- if (!is.na(k_raw) && k_raw > 0) k_raw else 0L
+
+    checkpoint_ranks <- if (k > 0L) {
+      fe |>
+        dplyr::filter(
+          .data$checkpoint_type %in% c("LAP", "SHOOT", "SPLIT"),
+          .data$checkpoint_index <= k,
+          .data$t_end <= t_now
+        ) |>
+        dplyr::group_by(fullName, start_offset) |>
+        dplyr::summarise(
+          cum_seconds = sum(as.numeric(.data$segment_seconds), na.rm = TRUE),
+          completed_k = any(.data$checkpoint_index == k),
+          .groups     = "drop"
+        ) |>
+        dplyr::filter(completed_k) |>
+        dplyr::mutate(
+          time_for_rank = if (is_pursuit_now) start_offset + cum_seconds else cum_seconds
+        ) |>
+        dplyr::arrange(time_for_rank) |>
+        dplyr::mutate(pos = dplyr::row_number())
+    } else {
+      dplyr::tibble(fullName = character(), start_offset = numeric(),
+                    cum_seconds = numeric(), completed_k = logical(),
+                    time_for_rank = numeric(), pos = integer())
+    }
+
+    user_ranked <- st |>
+      dplyr::filter(toupper(.data$nation) == user_nat) |>
+      dplyr::left_join(dplyr::select(checkpoint_ranks, fullName, pos), by = "fullName")
+
+    # Check if anyone is at the range right now
+    on_range_names <- fe |>
+      dplyr::filter(
+        toupper(.data$nation) == user_nat,
+        .data$checkpoint_type == "SHOOT",
+        .data$t_start <= t_now,
+        .data$t_end   >  t_now
+      ) |>
+      dplyr::pull(.data$fullName)
+
+    rows <- lapply(seq_len(nrow(user_ranked)), function(i) {
+      row <- user_ranked[i, ]
+      at_range  <- row$fullName %in% on_range_names
+      is_finish <- row$status == "Finished"
+
+      row_class <- paste0(
+        "your-athlete-row",
+        if (at_range)  " at-range"  else "",
+        if (is_finish) " finished"  else ""
+      )
+
+      status_txt <- dplyr::case_when(
+        at_range           ~ "At Range",
+        is_finish          ~ "Finished",
+        row$status == "On course" ~ paste0(row$checkpoint_label),
+        TRUE               ~ row$status
+      )
+
+      pos_label <- if (!is.na(row$pos)) paste0("#", row$pos) else "—"
+
+      tags$div(
+        class = row_class,
+        tags$div(class = "your-athlete-name", row$fullName),
+        tags$div(class = "your-athlete-status", status_txt),
+        tags$div(class = "your-athlete-pos", pos_label)
+      )
+    })
+
+    tags$div(class = "your-athletes-panel", rows)
+  })
+
   output$startlist_title <- renderUI({
     rt <- input$race_type
     phase <- race_phase()

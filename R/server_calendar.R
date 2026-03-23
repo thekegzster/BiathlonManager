@@ -1,5 +1,24 @@
 server_calendar <- function(input, output, session, career_state) {
-  
+
+  # Label for the pre-race team select screen topbar
+  output$career_team_select_race_label <- renderUI({
+    st <- career_state()
+    cr <- st$calendar$current_race %||% list()
+    if (length(cr) == 0) return(tags$span("Select Team"))
+
+    vname <- cr$venue_id %||% ""
+    if (exists("venue_details") && is.data.frame(venue_details)) {
+      v <- venue_details |> dplyr::filter(.data$venue_id == vname) |> dplyr::slice(1)
+      if (nrow(v) > 0) vname <- v$name[1]
+    }
+    rt_label <- switch(cr$race_type %||% "",
+      IN = "Individual", SP = "Sprint", PU = "Pursuit",
+      MS = "Mass Start", M6 = "Mass Start 60", RL = "Relay",
+      SI = "Short Individual", cr$race_type %||% ""
+    )
+    tags$span(paste0(vname, "  —  ", rt_label, " (", cr$gender %||% "", ")"))
+  })
+
   next_race_no_for <- function(series, round, cal_df, st) {
     # Default is first race_no in that stop
     df_sr <- cal_df |> filter(.data$series == series, .data$round == round)
@@ -69,8 +88,12 @@ server_calendar <- function(input, output, session, career_state) {
           remaining <- setdiff(remaining, fixed_id)
         }
         
-        out[is.na(out)] <- sample(remaining, sum(is.na(out)), replace = FALSE)
-        
+        n_empty <- sum(is.na(out))
+        if (n_empty > 0L) {
+          if (length(remaining) == 0L) remaining <- selected_ids
+          out[is.na(out)] <- sample(remaining, n_empty,
+                                    replace = (length(remaining) < n_empty))
+        }
         return(out)
       }
       
@@ -136,13 +159,21 @@ server_calendar <- function(input, output, session, career_state) {
       }
       
       # Fill remaining positions with the remaining venues
-      used <- out[!is.na(out)]
+      used      <- out[!is.na(out)]
       remaining <- setdiff(selected_ids, used)
-      out[is.na(out)] <- sample(remaining, sum(is.na(out)), replace = FALSE)
-      
+      n_empty   <- sum(is.na(out))
+      if (n_empty > 0L) {
+        if (length(remaining) == 0L) {
+          # Extreme fallback: reuse any selected venue to fill empties
+          remaining <- selected_ids
+        }
+        out[is.na(out)] <- sample(remaining, n_empty,
+                                  replace = (length(remaining) < n_empty))
+      }
+
       # Enforce consecutiveness: all NA venues must appear in a contiguous run
       na_in_out <- which(out %in% na_ids)
-      
+
       out
     }
     
@@ -367,11 +398,14 @@ server_calendar <- function(input, output, session, career_state) {
               # Sample remaining needed from the remaining pool
               need <- remaining_slots - length(picks)
               if (length(pick_pool) < need) {
-                # Should not happen with your constraints, but guard anyway
-                pick_pool <- unique(c(pick_pool, "RL", "IN"))
+                pick_pool <- unique(c(pick_pool, "RL", "IN", ms_type))
                 pick_pool <- setdiff(pick_pool, picks)
               }
-              picks <- c(picks, sample(pick_pool, need, replace = FALSE))
+              # Final safety: if still under-supplied use replace = TRUE
+              if (length(pick_pool) == 0L) pick_pool <- c("RL", "IN")
+              actual_need <- min(need, length(pick_pool))
+              picks <- c(picks, sample(pick_pool, actual_need,
+                                       replace = (length(pick_pool) < need)))
             }
             
             pairs <- c(pairs, picks)
@@ -461,16 +495,41 @@ server_calendar <- function(input, output, session, career_state) {
       st$calendar$seed <- seed
     }
     
-    withr::with_seed(seed, {
-      schedules <- create_venue_schedules(vd)
-      races <- create_season_race_calendar(schedules)
-      
-      st$calendar$world_cup_stops <- schedules$world_cup
-      st$calendar$ibu_cup_stops   <- schedules$ibu_cup
-      st$calendar$race_calendar   <- races
-      st$calendar$generated <- TRUE
-    })
-    
+    # Try to generate calendar; retry with a fresh seed if an edge-case fails
+    gen_ok <- FALSE
+    max_tries <- 8L
+    attempt   <- 0L
+    while (!gen_ok && attempt < max_tries) {
+      attempt <- attempt + 1L
+      result <- tryCatch({
+        withr::with_seed(seed, {
+          schedules <- create_venue_schedules(vd)
+          races     <- create_season_race_calendar(schedules)
+        })
+        list(ok = TRUE, schedules = schedules, races = races)
+      }, error = function(e) {
+        list(ok = FALSE, msg = conditionMessage(e))
+      })
+
+      if (isTRUE(result$ok)) {
+        gen_ok <- TRUE
+      } else {
+        # Rotate to a new seed and try again
+        seed <- as.integer((seed * 1103515245L + 12345L) %% 2147483647L)
+        st$calendar$seed <- seed
+      }
+    }
+
+    if (!gen_ok) {
+      warning("Calendar generation failed after ", max_tries, " attempts: ",
+              result$msg %||% "unknown error")
+      return(st)
+    }
+
+    st$calendar$world_cup_stops <- result$schedules$world_cup
+    st$calendar$ibu_cup_stops   <- result$schedules$ibu_cup
+    st$calendar$race_calendar   <- result$races
+    st$calendar$generated       <- TRUE
     st
   }
   
@@ -853,7 +912,6 @@ server_calendar <- function(input, output, session, career_state) {
     st <- career_state(); req(st)
     st <- ensure_race_progress_in_state(st)
     
-    # Store “current career race context” in state so server_race can read it later
     st$calendar$current_race <- list(
       series   = as.character(x$series),
       round    = as.integer(x$round),
@@ -864,9 +922,13 @@ server_calendar <- function(input, output, session, career_state) {
     
     career_state(st)
     
-    # Existing navigation (you likely already do something like this elsewhere):
+    # Navigation
     if (is.function(session$userData$set_mode)) {
-      session$userData$set_mode("career_team_select")
+      if (identical(as.character(x$race_type), "PU")) {
+        session$userData$set_mode("career_race")
+      } else {
+        session$userData$set_mode("career_team_select")
+      }
     }
   }, ignoreInit = TRUE)
   

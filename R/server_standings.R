@@ -164,6 +164,29 @@ server_standings <- function(input, output, session, career_state) {
       }
     }
 
+    # --- store per-race history for athlete drill-down ---
+    race_key <- paste0(ctx$series, "|", as.character(ctx$round), "|",
+                       ctx$race_type, "|", ctx$gender)
+    race_idx <- data.frame(
+      week      = as.integer(st$time$week %||% NA_integer_),
+      series    = as.character(ctx$series),
+      round     = as.integer(ctx$round),
+      venue_id  = as.character(ctx$venue_id %||% ""),
+      race_type = as.character(ctx$race_type),
+      gender    = as.character(ctx$gender),
+      key       = race_key,
+      stringsAsFactors = FALSE
+    )
+    existing_idx <- st$history$races
+    if (!is.data.frame(existing_idx) || nrow(existing_idx) == 0 || !"key" %in% names(existing_idx)) {
+      st$history$races <- race_idx
+    } else if (!race_key %in% existing_idx$key) {
+      st$history$races <- dplyr::bind_rows(existing_idx, race_idx)
+    }
+    stored_res <- final_df |>
+      dplyr::select(dplyr::any_of(c("rank", "fullName", "nation", "total_misses", "gap", "race_seconds")))
+    st$history$results[[race_key]] <- stored_res
+
     # write back
     career_state(st)
 
@@ -245,23 +268,24 @@ server_standings <- function(input, output, session, career_state) {
     
     DT::datatable(
       df2,
-      rownames = FALSE,
-      escape = FALSE,
-      class = "bm-dt bm-standings-dt",
-      options = list(
-        dom = "t",
-        paging = FALSE,
-        ordering = FALSE,
-        info = FALSE,
+      rownames  = FALSE,
+      escape    = FALSE,
+      class     = "bm-dt bm-standings-dt",
+      selection = list(mode = "single", target = "row"),
+      options   = list(
+        dom       = "t",
+        paging    = FALSE,
+        ordering  = FALSE,
+        info      = FALSE,
         searching = FALSE,
         rowCallback = row_cb,
         columnDefs = list(
-          list(targets = 0, width = "70px", className = "dt-right"),
+          list(targets = 0, width = "70px",  className = "dt-right"),
           list(targets = 1, width = "120px"),
           list(targets = 2, width = "320px"),
-          list(targets = 3, width = "90px", className = "dt-right"),
-          list(targets = 4, width = "90px", className = "dt-right"),
-          list(targets = 5, width = "80px", className = "dt-right")
+          list(targets = 3, width = "90px",  className = "dt-right"),
+          list(targets = 4, width = "90px",  className = "dt-right"),
+          list(targets = 5, width = "80px",  className = "dt-right")
         )
       )
     )
@@ -287,4 +311,33 @@ server_standings <- function(input, output, session, career_state) {
     st <- ensure_standings(career_state())
     render_standings_dt(st$standings[["ibu_cup_w"]])
   })
+
+  # --- Click-through: row selection → Biathlete profile ---
+  go_biathlete_from_standings <- function(series_key) {
+    function(sel) {
+      if (!length(sel)) return()
+      st  <- ensure_standings(career_state())
+      df  <- st$standings[[series_key]]
+      if (!is.data.frame(df) || nrow(df) < sel[1]) return()
+      name <- df$fullName[[sel[1]]]
+      if (nzchar(name %||% "") && is.function(session$userData$go_biathlete))
+        session$userData$go_biathlete(name)
+    }
+  }
+
+  observeEvent(input$standings_wc_m_rows_selected,
+    go_biathlete_from_standings("world_cup_m")(input$standings_wc_m_rows_selected),
+    ignoreNULL = TRUE, ignoreInit = TRUE)
+
+  observeEvent(input$standings_wc_w_rows_selected,
+    go_biathlete_from_standings("world_cup_w")(input$standings_wc_w_rows_selected),
+    ignoreNULL = TRUE, ignoreInit = TRUE)
+
+  observeEvent(input$standings_ibu_m_rows_selected,
+    go_biathlete_from_standings("ibu_cup_m")(input$standings_ibu_m_rows_selected),
+    ignoreNULL = TRUE, ignoreInit = TRUE)
+
+  observeEvent(input$standings_ibu_w_rows_selected,
+    go_biathlete_from_standings("ibu_cup_w")(input$standings_ibu_w_rows_selected),
+    ignoreNULL = TRUE, ignoreInit = TRUE)
 }
