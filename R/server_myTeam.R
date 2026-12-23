@@ -1,116 +1,53 @@
-# R/server_myTeam.R
-server_myTeam <- function(input, output, session, career_state, nation_scores, selected_nat = NULL) {
+# Career "My Team" tab: World Cup / IBU Cup squads.
 
-  ui_bump <- reactiveVal(0L)
-  
-  # --- Helper: pull nation + spots per gender
-  my_team_nation <- reactive({
-    st <- career_state()
-    if (is.null(st)) return(NULL)
-    
-    # Prefer the roster nation (selected team) for My Team
-    nat_roster <- st$roster$nation %||% ""
-    nat_roster <- toupper(trimws(nat_roster))
-    if (nzchar(nat_roster)) return(nat_roster)
-    
-    # fallback to view_nat only if roster nation isn't set
-    nat_view <- st$ui$view_nat %||% ""
-    nat_view <- toupper(trimws(nat_view))
-    if (nzchar(nat_view)) return(nat_view)
-    
-    NULL
-  })
-  
-  request_autosave <- function() {
-    fn <- session$userData$request_career_save
-    if (is.function(fn)) fn()
-  }
-  
-  # -----------------------------
-  # Spots lookup (NEW, robust)
-  # -----------------------------
-  
-  # Clean + validate nation_scores once (reactive-safe)
-  spots_table <- reactive({
-    ns <- if (is.function(nation_scores)) nation_scores() else nation_scores
-    req(is.data.frame(ns))
-    req(all(c("nat", "gender", "spots") %in% names(ns)))
-    
-    ns2 <- ns |>
-      transmute(
-        nat    = toupper(trimws(.data$nat)),
-        gender = toupper(trimws(.data$gender)),
-        spots  = suppressWarnings(as.integer(.data$spots))
-      ) |>
-      filter(nzchar(.data$nat), nzchar(.data$gender)) |>
-      distinct(.data$nat, .data$gender, .keep_all = TRUE)
-    
-    ns2
-  })
-  
-  spots_keyed <- reactive({
-    st <- spots_table()
-    stats::setNames(st$spots, paste0(st$nat, "|", st$gender))
-  })
-  
-  # Public helper used everywhere else in this module
-  spots_for_gender <- function(g) {
-    nat <- my_team_nation()
-    req(nat)
-    
-    g <- toupper(trimws(g))
-    nat <- toupper(trimws(nat))
-    
-    key <- paste0(nat, "|", g)
-    vec <- spots_keyed()
-    
-    s <- unname(vec[[key]])
-    
-    if (is.null(s) || length(s) != 1L || is.na(s)) {
-      showNotification(
-        paste0("No nation_scores match for nat=", nat, " gender=", g,
-               ". Using fallback cap=6. Check nation_scores_2526.csv."),
-        type = "warning",
-        duration = 6
-      )
-      s <- 6L
-    }
-    
-    s <- as.integer(s)
-    if (is.na(s) || s < 0L) s <- 0L
-    s
-  }
-  
-  # Pull roster data from career_state
+TIER_COLORS <- c("#6B7A8D", "#C07030", "#B8C0C8", "#D4AA3A", "#B8E6FF")
+
+# Split a gender's athletes into squads: keep the World Cup picks up to `cap`,
+# everyone else races the IBU Cup.
+split_squads <- function(wc, ibu, all_ids, cap) {
+  wc <- intersect(wc, all_ids)
+  list(
+    wc  = head(wc, cap),
+    ibu = union(tail(wc, -cap), union(intersect(ibu, setdiff(all_ids, wc)), setdiff(all_ids, wc)))
+  )
+}
+
+server_myTeam <- function(input, output, session, career_state) {
+
+  # Only the roster part of the save, so unrelated changes don't redraw the squads
+  roster <- reactiveVal(NULL)
+  observe(roster(career_state()$roster))
+
+  # Bumped to redraw the squad lists when the player drags in too many athletes
+  redraw <- reactiveVal(0L)
+
   my_team_df <- reactive({
-    nat <- my_team_nation()
-    req(nat)
-    
-    st <- career_state()
-    df <- NULL
-    
-    if (!is.null(st$roster$athletes)) {
-      df <- st$roster$athletes
-    } else {
-      req(exists("combined_df", inherits = TRUE))
-      df <- get("combined_df", inherits = TRUE) |>
-        filter(nation == nat)
-    }
-    
-    req(is.data.frame(df))
-    req(all(c("fullName", "gender") %in% names(df)))
-    
-    # overall_rating must exist; if it doesn't, create NA to avoid crashing
-    if (!("overall_rating" %in% names(df))) {
-      df$overall_rating <- NA_real_
-    }
-    
-    df |>
-      mutate(
-        overall_rating = round(as.numeric(overall_rating), 0)
-      )
+    req(nzchar(norm_code(roster()$nation)))
+    mutate(roster()$athletes, overall_rating = round(overall_rating))
   })
-  
+  my_team <- function(g) my_team_df() |> filter(gender == g) |> arrange(desc(overall_rating))
+
+  save_squads <- function(g, wc, ibu) {
+    st      <- career_state()
+    squads  <- split_squads(wc, ibu, my_team(g)$fullName, nation_spots(st$roster$nation, g))
+    changed <- !identical(squads, st$roster$assignments[[g]])
+    if (changed) {
+      st$roster$assignments[[g]] <- squads
+      career_state(st)
+      session$userData$request_career_save()
+    }
+    squads
+  }
+
+  # Make sure every athlete is in a squad
+  observe({
+    req(my_team_df())
+    for (g in c("M", "W")) {
+      current <- isolate(career_state())$roster$assignments[[g]]
+      isolate(save_squads(g, current$wc, current$ibu))
+    }
+  })
+
   # --- Helper: build the draggable "card" label
   athlete_card <- function(row) {
     ovr <- as.integer(round(as.numeric(row$overall_rating %||% 0)))
@@ -156,280 +93,63 @@ server_myTeam <- function(input, output, session, career_state, nation_scores, s
       )
     )
   }
-  
-  # --- Build lists (ids + labels) for a gender
-  labels_for_gender <- function(g) {
-    df <- my_team_df() |>
-      filter(gender == g) |>
-      arrange(desc(overall_rating))
-    
-    ids <- df$fullName
-    labs <- lapply(seq_len(nrow(df)), \(i) athlete_card(df[i, , drop = FALSE]))
-    names(labs) <- ids
-    list(ids = ids, labels = labs)
-  }
-  
-  # --- Persist assignments inside career_state
-  ensure_assignment_state <- function(st, g, all_ids) {
-    st$roster$assignments <- st$roster$assignments %||% list()
-    
-    st$roster$assignments[[g]] <- st$roster$assignments[[g]] %||% list(wc = character(), ibu = character())
-    
-    wc <- st$roster$assignments[[g]]$wc %||% character()
-    ibu <- st$roster$assignments[[g]]$ibu %||% character()
-    
-    # remove ids not in roster
-    wc <- wc[wc %in% all_ids]
-    ibu <- ibu[ibu %in% all_ids]
-    ibu <- setdiff(ibu, wc)
-    
-    # put any unassigned into IBU by default
-    unassigned <- setdiff(all_ids, c(wc, ibu))
-    ibu <- c(ibu, unassigned)
-    
-    st$roster$assignments[[g]]$wc <- wc
-    st$roster$assignments[[g]]$ibu <- ibu
-    st
-  }
-  
-  observeEvent(list(my_team_nation(), my_team_df()), {
-    nat <- my_team_nation()
-    req(nat)
-    
-    men   <- labels_for_gender("M")
-    women <- labels_for_gender("W")
-    
-    st <- career_state() %||% list(roster = list())
-    st <- ensure_assignment_state(st, "M", men$ids)
-    st <- ensure_assignment_state(st, "W", women$ids)
-    
-    # --- ENFORCE CAPS ON NATION CHANGE / RELOAD
-    m_cap <- spots_for_gender("M")
-    w_cap <- spots_for_gender("W")
-    
-    m_res <- enforce_capacity(
-      g = "M",
-      wc_ids  = st$roster$assignments$M$wc,
-      ibu_ids = st$roster$assignments$M$ibu,
-      cap     = m_cap,
-      all_ids = men$ids
-    )
-    
-    w_res <- enforce_capacity(
-      g = "W",
-      wc_ids  = st$roster$assignments$W$wc,
-      ibu_ids = st$roster$assignments$W$ibu,
-      cap     = w_cap,
-      all_ids = women$ids
-    )
-    
-    st$roster$assignments$M$wc  <- m_res$wc
-    st$roster$assignments$M$ibu <- m_res$ibu
-    st$roster$assignments$W$wc  <- w_res$wc
-    st$roster$assignments$W$ibu <- w_res$ibu
-    
-    career_state(st)
-    ui_bump(ui_bump() + 1L)
-  }, ignoreInit = FALSE)
-  
-  
-  # --- UI for drag/drop bins
-  output$myteam_assignment_ui <- renderUI({
-    ui_bump()
-    
-    nat <- my_team_nation()
-    req(nat)
-    
-    men <- labels_for_gender("M")
-    women <- labels_for_gender("W")
-    
-    st <- career_state()
-    req(!is.null(st))
-    st$roster$assignments <- st$roster$assignments %||% list()
-    
-    m_wc  <- st$roster$assignments$M$wc  %||% character()
-    m_ibu <- st$roster$assignments$M$ibu %||% character()
-    w_wc  <- st$roster$assignments$W$wc  %||% character()
-    w_ibu <- st$roster$assignments$W$ibu %||% character()
-    
-    m_spots <- spots_for_gender("M")
-    w_spots <- spots_for_gender("W")
 
-    # capacity fill %
-    m_pct <- min(100L, round(length(m_wc) / max(1L, m_spots) * 100L))
-    w_pct <- min(100L, round(length(w_wc) / max(1L, w_spots) * 100L))
-    m_full <- length(m_wc) >= m_spots
-    w_full <- length(w_wc) >= w_spots
+  squad_column <- function(g, title) {
+    df     <- my_team(g)
+    cards  <- setNames(lapply(seq_len(nrow(df)), function(i) athlete_card(df[i, ])), df$fullName)
+    squads <- roster()$assignments[[g]]
+    spots  <- nation_spots(roster()$nation, g)
+    n_wc   <- length(squads$wc)
+    prefix <- paste0("myteam_", tolower(g))
 
     tags$div(
-      class = "mt-assign",
+      class = "mt-assign__col",
       tags$div(
-        class = "mt-assign__info",
-        tags$span(class = "mt-assign__tip",
-          "Drag athletes between World Cup and IBU squads. World Cup capacity is enforced automatically."
+        class = "mt-assign__col-header",
+        tags$div(class = "mt-assign__col-title", title),
+        tags$div(
+          class = "mt-assign__col-cap",
+          tags$span(class = "mt-cap__label", paste0(n_wc, " / ", spots, " WC spots")),
+          tags$div(class = "mt-cap__bar",
+            tags$div(
+              class = paste("mt-cap__fill", if (n_wc >= spots) "mt-cap__fill--full" else "mt-cap__fill--ok"),
+              style = paste0("width:", min(100, round(n_wc / max(1, spots) * 100)), "%")
+            )
+          )
         )
       ),
-
-      tags$div(
-        class = "mt-assign__grid",
-
-        # ── MEN ──────────────────────────────────────────────────
-        tags$div(
-          class = "mt-assign__col",
-          tags$div(
-            class = "mt-assign__col-header",
-            tags$div(class = "mt-assign__col-title", "Men"),
-            tags$div(
-              class = "mt-assign__col-cap",
-              tags$span(class = "mt-cap__label",
-                paste0(length(m_wc), " / ", m_spots, " WC spots")
-              ),
-              tags$div(class = "mt-cap__bar",
-                tags$div(
-                  class = paste("mt-cap__fill",
-                                if (m_full) "mt-cap__fill--full" else "mt-cap__fill--ok"),
-                  style = paste0("width:", m_pct, "%")
-                )
-              )
-            )
-          ),
-          sortable::bucket_list(
-            header = NULL,
-            group_name = "myteam_m",
-            orientation = "horizontal",
-            class = "mt-bucket",
-            sortable::add_rank_list(
-              text = "World Cup",
-              labels = men$labels[m_wc],
-              input_id = "myteam_m_wc"
-            ),
-            sortable::add_rank_list(
-              text = "IBU Cup",
-              labels = men$labels[m_ibu],
-              input_id = "myteam_m_ibu"
-            )
-          )
-        ),
-
-        # ── WOMEN ────────────────────────────────────────────────
-        tags$div(
-          class = "mt-assign__col",
-          tags$div(
-            class = "mt-assign__col-header",
-            tags$div(class = "mt-assign__col-title", "Women"),
-            tags$div(
-              class = "mt-assign__col-cap",
-              tags$span(class = "mt-cap__label",
-                paste0(length(w_wc), " / ", w_spots, " WC spots")
-              ),
-              tags$div(class = "mt-cap__bar",
-                tags$div(
-                  class = paste("mt-cap__fill",
-                                if (w_full) "mt-cap__fill--full" else "mt-cap__fill--ok"),
-                  style = paste0("width:", w_pct, "%")
-                )
-              )
-            )
-          ),
-          sortable::bucket_list(
-            header = NULL,
-            group_name = "myteam_w",
-            orientation = "horizontal",
-            class = "mt-bucket",
-            sortable::add_rank_list(
-              text = "World Cup",
-              labels = women$labels[w_wc],
-              input_id = "myteam_w_wc"
-            ),
-            sortable::add_rank_list(
-              text = "IBU Cup",
-              labels = women$labels[w_ibu],
-              input_id = "myteam_w_ibu"
-            )
-          )
-        )
+      sortable::bucket_list(
+        header = NULL, group_name = prefix, orientation = "horizontal", class = "mt-bucket",
+        sortable::add_rank_list("World Cup", (cards[squads$wc]),  paste0(prefix, "_wc")),
+        sortable::add_rank_list("IBU Cup",   (cards[squads$ibu]), paste0(prefix, "_ibu"))
       )
     )
-  })
-  
-  # --- Capacity enforcement: if WC exceeds spots, spill extras into IBU
-  enforce_capacity <- function(g, wc_ids, ibu_ids, cap, all_ids) {
-    wc_ids <- wc_ids %||% character()
-    ibu_ids <- ibu_ids %||% character()
-    
-    wc_ids <- wc_ids[wc_ids %in% all_ids]
-    ibu_ids <- ibu_ids[ibu_ids %in% all_ids]
-    
-    # Ensure no duplicates across lists
-    ibu_ids <- setdiff(ibu_ids, wc_ids)
-    
-    if (length(wc_ids) > cap) {
-      overflow <- wc_ids[(cap + 1):length(wc_ids)]
-      wc_ids <- wc_ids[1:cap]
-      ibu_ids <- c(overflow, ibu_ids)
-    }
-    
-    # Everyone must be in one of the two bins
-    unassigned <- setdiff(all_ids, c(wc_ids, ibu_ids))
-    ibu_ids <- c(ibu_ids, unassigned)
-    
-    list(wc = wc_ids, ibu = ibu_ids)
   }
-  
-  observeEvent(input$myteam_m_wc, {
-    men <- labels_for_gender("M")
-    cap <- spots_for_gender("M")
-    
-    res <- enforce_capacity(
-      g = "M",
-      wc_ids = input$myteam_m_wc,
-      ibu_ids = input$myteam_m_ibu,
-      cap = cap,
-      all_ids = men$ids
+
+  output$myteam_assignment_ui <- renderUI({
+    redraw()
+    req(my_team_df())
+    tags$div(
+      class = "mt-assign",
+      tags$div(class = "mt-assign__info", tags$span(class = "mt-assign__tip",
+        "Drag athletes between World Cup and IBU squads. World Cup capacity is enforced automatically.")),
+      tags$div(class = "mt-assign__grid", squad_column("M", "Men"), squad_column("W", "Women"))
     )
-    
-    st <- career_state()
-    st <- ensure_assignment_state(st, "M", men$ids)
-    st$roster$assignments$M$wc <- res$wc
-    st$roster$assignments$M$ibu <- res$ibu
-    
-    career_state(st)
-    request_autosave()
-    
-    # Re-render UI so bins reflect enforced order/cap
-    ui_bump(ui_bump() + 1L)
-  }, ignoreInit = TRUE)
-  
-  observeEvent(input$myteam_w_wc, {
-    women <- labels_for_gender("W")
-    cap <- spots_for_gender("W")
-    
-    res <- enforce_capacity(
-      g = "W",
-      wc_ids = input$myteam_w_wc,
-      ibu_ids = input$myteam_w_ibu,
-      cap = cap,
-      all_ids = women$ids
-    )
-    
-    st <- career_state()
-    st <- ensure_assignment_state(st, "W", women$ids)
-    st$roster$assignments$W$wc <- res$wc
-    st$roster$assignments$W$ibu <- res$ibu
-    
-    career_state(st)
-    request_autosave()
-    
-    ui_bump(ui_bump() + 1L)
-  }, ignoreInit = TRUE)
-  
-  
+  })
+
+  walk(c("M", "W"), function(g) {
+    wc_id  <- paste0("myteam_", tolower(g), "_wc")
+    ibu_id <- paste0("myteam_", tolower(g), "_ibu")
+    observeEvent(input[[wc_id]], {
+      squads <- save_squads(g, input[[wc_id]], input[[ibu_id]])
+      if (!identical(squads$wc, as.character(input[[wc_id]]))) redraw(redraw() + 1L)
+    }, ignoreInit = TRUE)
+  })
+
   # Shared DT renderer for a gender
   render_squad_dt <- function(g) {
     DT::renderDT({
-      st    <- career_state()
-      asg_g <- st$roster$assignments[[g]] %||% list(wc = character(), ibu = character())
-      wc_ids <- asg_g$wc %||% character()
+      wc_ids <- roster()$assignments[[g]]$wc
 
       df <- my_team_df() |>
         filter(gender == g) |>
@@ -490,33 +210,13 @@ server_myTeam <- function(input, output, session, career_state, nation_scores, s
               "rgba(212,170,58,0.18)",
               "rgba(104,197,234,0.18)")
           ),
-          color = DT::styleInterval(
-            c(60, 70, 80, 90),
-            c("#6B7A8D", "#C07030", "#B8C0C8", "#D4AA3A", "#B8E6FF")
-          ),
+          color = DT::styleInterval(c(60, 70, 80, 90), TIER_COLORS),
           fontWeight = "800",
           textAlign  = "center"
         ) |>
         DT::formatStyle(
-          "Ski",
-          color = DT::styleInterval(
-            c(60, 70, 80, 90),
-            c("#6B7A8D", "#C07030", "#B8C0C8", "#D4AA3A", "#B8E6FF")
-          )
-        ) |>
-        DT::formatStyle(
-          "Acc",
-          color = DT::styleInterval(
-            c(60, 70, 80, 90),
-            c("#6B7A8D", "#C07030", "#B8C0C8", "#D4AA3A", "#B8E6FF")
-          )
-        ) |>
-        DT::formatStyle(
-          "Speed",
-          color = DT::styleInterval(
-            c(60, 70, 80, 90),
-            c("#6B7A8D", "#C07030", "#B8C0C8", "#D4AA3A", "#B8E6FF")
-          )
+          c("Ski", "Acc", "Speed"),
+          color = DT::styleInterval(c(60, 70, 80, 90), TIER_COLORS)
         )
     }, server = FALSE)
   }
@@ -524,36 +224,19 @@ server_myTeam <- function(input, output, session, career_state, nation_scores, s
   output$myteam_men   <- render_squad_dt("M")
   output$myteam_women <- render_squad_dt("W")
 
-  # --- Click row in My Team → go to Biathlete profile ---
-  observeEvent(input$myteam_men_rows_selected, {
-    sel <- input$myteam_men_rows_selected
-    if (!length(sel)) return()
-    df <- my_team_df() |> dplyr::filter(gender == "M") |> dplyr::arrange(dplyr::desc(overall_rating))
-    if (nrow(df) >= sel[1]) {
-      name <- df$fullName[[sel[1]]]
-      if (nzchar(name %||% "") && is.function(session$userData$go_biathlete))
-        session$userData$go_biathlete(name)
-    }
-  }, ignoreNULL = TRUE, ignoreInit = TRUE)
-
-  observeEvent(input$myteam_women_rows_selected, {
-    sel <- input$myteam_women_rows_selected
-    if (!length(sel)) return()
-    df <- my_team_df() |> dplyr::filter(gender == "W") |> dplyr::arrange(dplyr::desc(overall_rating))
-    if (nrow(df) >= sel[1]) {
-      name <- df$fullName[[sel[1]]]
-      if (nzchar(name %||% "") && is.function(session$userData$go_biathlete))
-        session$userData$go_biathlete(name)
-    }
-  }, ignoreNULL = TRUE, ignoreInit = TRUE)
+  # Click a row to open the athlete's profile
+  iwalk(c(M = "myteam_men", W = "myteam_women"), function(id, g) {
+    observeEvent(input[[paste0(id, "_rows_selected")]], {
+      session$userData$go_biathlete(my_team(g)$fullName[input[[paste0(id, "_rows_selected")]]])
+    })
+  })
 
   output$myteam_team_header <- renderUI({
-    st <- career_state()
-    nat <- st$roster$nation %||% ""
+    nat <- roster()$nation %||% ""
     req(nzchar(nat))
-    
+
     flag_src <- paste0("CountryFlags/", nat, ".png")
-    
+
     tags$div(
       class = "bm-myteam__header",
       tags$div(
@@ -569,5 +252,5 @@ server_myTeam <- function(input, output, session, career_state, nation_scores, s
       )
     )
   })
-  
+
 }

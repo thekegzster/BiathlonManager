@@ -1,8 +1,4 @@
-# R/venue_details.R
-
-#---------------------------------------------------------------------------
-# 1) Venue table
-# ------------------------------------------------------------------------------
+# Venues and their effect on ski speed and shooting accuracy.
 
 venue_details <- data.frame(
   venue_id = c(
@@ -41,38 +37,19 @@ venue_details <- data.frame(
   stringsAsFactors = FALSE
 )
 
-rownames(venue_details) <- venue_details$venue_id
-
-# ------------------------------------------------------------------------------
-# 2) Helpers
-# ------------------------------------------------------------------------------
-
-get_venue_details <- function(venue_id) {
-  if (is.null(venue_id) || is.na(venue_id) || venue_id == "") return(NULL)
-  if (!venue_id %in% venue_details$venue_id) return(NULL)
-  venue_details[venue_details$venue_id == venue_id, , drop = FALSE]
+venue_info <- function(venue_id) {
+  id <- as.character(venue_id %||% "")
+  v  <- venue_details[venue_details$venue_id == id, , drop = FALSE]
+  if (nrow(v) == 0) return(list(name = id, country = ""))
+  list(name = v$name[1], country = v$country[1])
 }
 
 apply_venue_to_field <- function(df, venue_id) {
-  vd <- get_venue_details(venue_id)
-  if (is.null(vd) || nrow(vd) == 0) return(df)
-  
-  ski_mult   <- vd$ski_speed_mult[1]
-  shoot_mult <- vd$shoot_acc_mult[1]
-  
-  df[["skiSpeedKPH"]] <- df[["skiSpeedKPH"]] * ski_mult
-  df[["prone"]] <- pmin(1, pmax(0, df[["prone"]] * shoot_mult))
-  df[["stand"]] <- pmin(1, pmax(0, df[["stand"]] * shoot_mult))
-  
+  vd <- venue_details[venue_details$venue_id == (venue_id %||% ""), , drop = FALSE]
+  if (nrow(vd) == 0) return(df)
+
+  df$skiSpeedKPH <- df$skiSpeedKPH * vd$ski_speed_mult[1]
+  df$prone       <- pmin(1, pmax(0, df$prone * vd$shoot_acc_mult[1]))
+  df$stand       <- pmin(1, pmax(0, df$stand * vd$shoot_acc_mult[1]))
   df
 }
-
-# ------------------------------------------------------------------------------
-# 3) Suggested UI convenience
-# ------------------------------------------------------------------------------
-
-list_venues <- function() {
-  venue_details[, c("venue_id", "name", "country", "ski_speed_mult", "shoot_acc_mult")]
-}
-
-

@@ -1,50 +1,30 @@
-# R/ui_shell.R
 build_ui <- function() {
   fluidPage(
     tags$head(
       includeCSS("www/css/app.css"),
       tags$title("Biathlon Manager 2026"),
       tags$script(HTML("
-        // Sidebar nav active state
+        function setActive(selector, isActive) {
+          document.querySelectorAll(selector).forEach(function(el) {
+            el.classList.toggle('active', isActive(el));
+          });
+        }
         Shiny.addCustomMessageHandler('set_career_nav_active', function(tab) {
-          var map = {
-            'HQ':          'nav_hq',
-            'My Team':     'nav_myteam',
-            'Training':    'nav_training',
-            'Calendar':    'nav_calendar',
-            'Standings':   'nav_standings',
-            'Biathletes':  'nav_biathletes'
-          };
-          Object.values(map).forEach(function(id) {
-            var el = document.getElementById(id);
-            if (el) el.classList.remove('active');
-          });
-          var activeId = map[tab];
-          if (activeId) {
-            var el = document.getElementById(activeId);
-            if (el) el.classList.add('active');
-          }
+          setActive('.career-nav-item', function(el) { return el.dataset.tab === tab; });
         });
-
-        // Speed button active state
         Shiny.addCustomMessageHandler('set_speed_active', function(speed) {
-          ['speed_1x', 'speed_5x', 'speed_15x'].forEach(function(id) {
-            var el = document.getElementById(id);
-            if (el) el.classList.remove('active');
-          });
-          var activeId = 'speed_' + speed;
-          var el = document.getElementById(activeId);
-          if (el) el.classList.add('active');
+          setActive('.bm-btn--speed', function(el) { return el.id === 'speed_' + speed; });
+        });
+        Shiny.addCustomMessageHandler('set_auto_pause_active', function(active) {
+          setActive('#auto_pause_toggle', function() { return active; });
         });
 
-        // Auto-pause toggle button active state
-        Shiny.addCustomMessageHandler('set_auto_pause_active', function(active) {
-          var el = document.getElementById('auto_pause_toggle');
-          if (el) {
-            if (active) { el.classList.add('active'); }
-            else { el.classList.remove('active'); }
-          }
-        });
+        // Left column of the race screen: Startlist / Athlete
+        function leftColTab(tab) {
+          setActive('.left-tab-btn', function(el) { return el.id === 'left_tab_' + tab; });
+          setActive('.left-tab-panel', function(el) { return el.id === 'left-panel-' + tab; });
+        }
+        Shiny.addCustomMessageHandler('showAthleteTab', function(msg) { leftColTab('athlete'); });
       "))
     ),
     uiOutput("app_shell")

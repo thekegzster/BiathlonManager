@@ -13,6 +13,8 @@ library(purrr)
 library(httr2)
 library(janitor)
 library(jsonlite)
+library(furrr)
+library(future)
 
 
 url_start <- "https://www.realbiathlon.com/races.html?raceId=BT2526SWRLCP0"
@@ -38,42 +40,60 @@ create_url <- function(venue, gender, race, year){
   
 }
 
-is_valid_url <- function(url, wait_sec = 3) {
+is_valid_url <- function(url, wait_sec = 3, retries = 3) {
+  for (attempt in seq_len(retries)) {
+    result <- tryCatch({
+      b <- ChromoteSession$new()
+      tryCatch({
+        b$Page$navigate(url, timeout_ = 30000)
+        b$Page$loadEventFired(timeout_ = 30000)
+        Sys.sleep(wait_sec)
 
-  b <- ChromoteSession$new()
-  on.exit(try(b$close(), silent = TRUE), add = TRUE)
-
-  b$Page$navigate(url)
-  b$Page$loadEventFired()
-  Sys.sleep(wait_sec)
-
-  doc  <- b$DOM$getDocument()
-  resp <- b$DOM$getOuterHTML(nodeId = doc$root$nodeId)
-
-  page <- read_html(resp$outerHTML)
-
-  n_rows <- length(html_elements(page, "#thistable tbody tr"))
-
-  n_rows > 0
+        doc  <- b$DOM$getDocument()
+        resp <- b$DOM$getOuterHTML(nodeId = doc$root$nodeId)
+        page <- read_html(resp$outerHTML)
+        n_rows <- length(html_elements(page, "#thistable tbody tr"))
+        n_rows > 0
+      }, finally = {
+        try(b$close(), silent = TRUE)
+      })
+    }, error = function(e) {
+      if (attempt < retries) {
+        message(sprintf("is_valid_url attempt %d/%d failed (%s). Retrying in %ds...",
+                        attempt, retries, conditionMessage(e), 2^attempt))
+        Sys.sleep(2^attempt)
+        NULL
+      } else {
+        message(sprintf("is_valid_url gave up on %s after %d attempts: %s", url, retries, conditionMessage(e)))
+        FALSE
+      }
+    })
+    if (!is.null(result)) return(result)
+  }
+  FALSE
 }
 
 
-build_valid_urls <- function(venues = 1:5, genders = c("W", "M"), 
-                             races = c("IN","SP","PU","MS","SI", "M6"), years = 2026, check = TRUE) {
+build_valid_urls <- function(venues = 1:9, genders = c("W", "M"),
+                             races = c("IN","SP","PU","MS","SI", "M6"), years = 2026, check = TRUE,
+                             workers = 5) {
 
   combos <- expand_grid(
     venue = venues,
     gender = genders,
     race = races,
     year = years
-  ) |> 
+  ) |>
     mutate(url = pmap_chr(list(venue, gender, race, year), create_url))
 
   if (!check) return(combos)
 
-  combos |> 
-    mutate(valid = map_lgl(url, is_valid_url))  |> 
-    filter(valid) |> 
+  plan(multisession, workers = workers)
+  on.exit(plan(sequential), add = TRUE)
+
+  combos |>
+    mutate(valid = future_map_lgl(url, is_valid_url, .options = furrr_options(seed = NULL))) |>
+    filter(valid) |>
     select(-valid)
 }
 
@@ -119,49 +139,69 @@ wait_for_wide_thistable <- function(b, min_tds = 6, timeout_sec = 25) {
 `%||%` <- function(a, b) if (!is.null(a) && length(a) && !is.na(a) && a != "") a else b
 
 
-scrape_results_table <- function(url, min_tds = 6, timeout_sec = 25) {
-  b <- ChromoteSession$new()
-  on.exit(try(b$close(), silent = TRUE), add = TRUE)
+scrape_results_table <- function(url, min_tds = 6, timeout_sec = 25, retries = 3) {
+  attempt_scrape <- function() {
+    b <- ChromoteSession$new()
+    tryCatch({
+      b$Page$navigate(url, timeout_ = 30000)
+      b$Page$loadEventFired(timeout_ = 30000)
+      Sys.sleep(3)
 
-  b$Page$navigate(url)
-  b$Page$loadEventFired()
+      best <- wait_for_wide_thistable(b, min_tds = min_tds, timeout_sec = timeout_sec)
+      idx  <- best$idx
 
-  best <- wait_for_wide_thistable(b, min_tds = min_tds, timeout_sec = timeout_sec)
-  idx  <- best$idx
+      js <- sprintf("
+      (() => {
+        const tables = Array.from(document.querySelectorAll('table#thistable'));
+        const tbl = tables[%d];
+        if (!tbl) return {error: 'No table at idx', idx: %d, nTables: tables.length};
 
-  js <- sprintf("
-  (() => {
-    const tables = Array.from(document.querySelectorAll('table#thistable'));
-    const tbl = tables[%d];
-    if (!tbl) return {error: 'No table at idx', idx: %d, nTables: tables.length};
+        const rows = Array.from(tbl.querySelectorAll('tbody tr'));
+        const out = rows.map(tr => {
+          const obj = {};
+          const tds = Array.from(tr.querySelectorAll('td'));
+          tds.forEach(td => {
+            const key = td.getAttribute('data-th') || '';
+            const txt  = (td.innerText || '').replace(/\\s+/g,' ').trim();
+            const ttl  = (td.getAttribute('title') || '').replace(/\\s+/g,' ').trim();
+            const aria = (td.getAttribute('aria-label') || '').replace(/\\s+/g,' ').trim();
+            const val = txt || ttl || aria || null;
 
-    const rows = Array.from(tbl.querySelectorAll('tbody tr'));
-    const out = rows.map(tr => {
-      const obj = {};
-      const tds = Array.from(tr.querySelectorAll('td'));
-      tds.forEach(td => {
-        const key = td.getAttribute('data-th') || '';
-        const txt  = (td.innerText || '').replace(/\\s+/g,' ').trim();
-        const ttl  = (td.getAttribute('title') || '').replace(/\\s+/g,' ').trim();
-        const aria = (td.getAttribute('aria-label') || '').replace(/\\s+/g,' ').trim();
-        const val = txt || ttl || aria || null;
+            if (key) obj[key] = val;
+          });
+          return obj;
+        });
 
-        if (key) obj[key] = val;
-      });
-      return obj;
-    });
+        return {nRows: out.length, rows: out, idx: %d, nTables: tables.length};
+      })()
+      ", idx, idx, idx)
 
-    return {nRows: out.length, rows: out, idx: %d, nTables: tables.length};
-  })()
-  ", idx, idx, idx)
+      res <- b$Runtime$evaluate(expression = js, returnByValue = TRUE)$result$value
+      if (!is.null(res$error)) stop(res$error)
 
-  res <- b$Runtime$evaluate(expression = js, returnByValue = TRUE)$result$value
-  if (!is.null(res$error)) stop(res$error)
+      fromJSON(toJSON(res$rows, auto_unbox = TRUE), flatten = TRUE) |>
+        as_tibble()
+    }, finally = {
+      try(b$close(), silent = TRUE)
+    })
+  }
 
-  df <- fromJSON(toJSON(res$rows, auto_unbox = TRUE), flatten = TRUE) |>
-    as_tibble()
-
-  df
+  for (attempt in seq_len(retries)) {
+    result <- tryCatch(
+      attempt_scrape(),
+      error = function(e) {
+        if (attempt < retries) {
+          message(sprintf("scrape attempt %d/%d failed for %s: %s. Retrying in %ds...",
+                          attempt, retries, url, conditionMessage(e), 2^attempt))
+          Sys.sleep(2^attempt)
+          NULL
+        } else {
+          stop(sprintf("All %d attempts failed for %s: %s", retries, url, conditionMessage(e)))
+        }
+      }
+    )
+    if (!is.null(result)) return(result)
+  }
 }
 ```
 Helper Functions
@@ -218,13 +258,13 @@ men_results_df <- all_results |>  filter(gender == "M")
 women_results_df <- all_results |>  filter(gender == "W")
 
 #SHOOTING
-all_shooting <- valid_urls_df |> 
+all_shooting <- valid_urls_df |>
   mutate(
     results = map(shooting_url, \(u) {
-      scrape_results_table(u) |> 
+      scrape_results_table(u, min_tds = 3) |>
         mutate(across(everything(), to_chr_safe))
     })
-  ) |> 
+  ) |>
   unnest(results) |> 
   relocate(venue, gender, race, year, .before = 1) |> 
   mutate(rank = as.integer(rank)) |> 
@@ -555,10 +595,10 @@ men_IBU_results_df <- all_IBU_results |>  filter(gender == "M")
 women_IBU_results_df <- all_IBU_results |>  filter(gender == "W")
 
 #SHOOTING
-all_IBU_shooting <- valid_IBU_urls_df |> 
+all_IBU_shooting <- valid_IBU_urls_df |>
   mutate(
     results = map(shooting_url, \(u) {
-      scrape_results_table(u) |> 
+      scrape_results_table(u, min_tds = 3) |>
         mutate(across(everything(), to_chr_safe))
     })
   ) |> 

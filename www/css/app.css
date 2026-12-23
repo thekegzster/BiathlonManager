@@ -91,35 +91,6 @@ html, body {
 /* ================================================================
    UTILITY CLASSES
    ================================================================ */
-.bm-label {
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--text-dim);
-  margin-bottom: 4px;
-}
-
-.bm-value {
-  font-size: 18px;
-  font-weight: 700;
-  color: var(--text);
-}
-
-.bm-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 8px;
-  border-radius: 99px;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-}
-
-.bm-badge--green  { background: var(--green-dim);  color: var(--green);  border: 1px solid rgba(52,211,153,0.25); }
-.bm-badge--yellow { background: var(--yellow-dim); color: var(--yellow); border: 1px solid rgba(251,191,36,0.25); }
-.bm-badge--red    { background: var(--red-dim);    color: var(--red);    border: 1px solid rgba(248,113,113,0.25); }
-.bm-badge--blue   { background: var(--accent-dim); color: var(--accent); border: 1px solid rgba(56,189,248,0.25); }
 
 /* Pill (used in startlist athlete cards) */
 .pill {
@@ -428,13 +399,6 @@ html, body {
 .home-menu-item--primary         { color: var(--accent); }
 .home-menu-item--primary:hover   { color: #fff; }
 
-/* Disabled / coming-soon */
-.home-menu-item--dim {
-  opacity: 0.28;
-  cursor: default;
-  pointer-events: none;
-}
-
 /* Pip, label, arrow */
 .menu-item-pip {
   width: 6px;
@@ -458,12 +422,6 @@ html, body {
 .home-menu-item:hover .menu-item-arrow {
   opacity: 0.75;
   transform: translateX(0);
-}
-
-.home-menu-divider {
-  height: 1px;
-  background: rgba(255,255,255,0.06);
-  margin: 6px 0;
 }
 
 /* Footer */
@@ -702,13 +660,6 @@ html, body {
   border-color: var(--accent-dim);
 }
 
-.career-nav-item .nav-icon {
-  font-size: 15px;
-  width: 18px;
-  text-align: center;
-  flex-shrink: 0;
-}
-
 .career-nav-divider {
   height: 1px;
   background: var(--border);
@@ -844,16 +795,6 @@ html, body {
   margin-top: 1px;
 }
 
-.upcoming-race__badge {
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--accent);
-  background: var(--accent-dim);
-  padding: 2px 7px;
-  border-radius: 99px;
-  white-space: nowrap;
-}
-
 .upcoming-race__go-btn {
   flex-shrink: 0;
   padding: 4px 12px;
@@ -908,7 +849,10 @@ html, body {
 .form-bar-label {
   font-size: 10px;
   color: var(--text-dim);
-  min-width: 28px;
+  min-width: 44px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
 }
 
 .form-bar {
@@ -925,34 +869,6 @@ html, body {
   background: var(--green);
   transition: width 0.3s;
 }
-
-/* Mini standings table */
-.mini-standings {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 12px;
-}
-
-.mini-standings th {
-  text-align: left;
-  padding: 4px 6px;
-  color: var(--text-dim);
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  font-weight: 700;
-  border-bottom: 1px solid var(--border);
-}
-
-.mini-standings td {
-  padding: 5px 6px;
-  border-bottom: 1px solid rgba(255,255,255,0.04);
-  color: var(--text);
-}
-
-.mini-standings tr:last-child td { border-bottom: none; }
-
-.mini-standings .highlight-you { color: var(--accent); font-weight: 700; }
 
 /* ================================================================
    HQ CARD SCROLL BODY
@@ -1296,7 +1212,7 @@ html, body {
   padding: 0 !important;
 }
 
-.mt-bucket .bucket-list-group {
+.mt-bucket .rank-list-container {
   flex: 1 !important;
   border-radius: var(--radius) !important;
   overflow: hidden !important;
@@ -1307,28 +1223,28 @@ html, body {
 }
 
 /* WC group — gold top accent */
-.mt-bucket .bucket-list-group:first-child {
+.mt-bucket .rank-list-container.column_1 {
   border-top: 3px solid var(--yellow) !important;
 }
 
-.mt-bucket .bucket-list-group:first-child .rank-list-header {
+.mt-bucket .rank-list-container.column_1 .rank-list-title {
   color: var(--yellow) !important;
   background: rgba(251,191,36,0.07) !important;
   border-bottom: 1px solid rgba(251,191,36,0.18) !important;
 }
 
 /* IBU group — blue top accent */
-.mt-bucket .bucket-list-group:last-child {
+.mt-bucket .rank-list-container.column_2 {
   border-top: 3px solid var(--accent) !important;
 }
 
-.mt-bucket .bucket-list-group:last-child .rank-list-header {
+.mt-bucket .rank-list-container.column_2 .rank-list-title {
   color: var(--accent) !important;
   background: rgba(56,189,248,0.07) !important;
   border-bottom: 1px solid rgba(56,189,248,0.18) !important;
 }
 
-.mt-bucket .rank-list-header {
+.mt-bucket .rank-list-title {
   font-size: 11px !important;
   font-weight: 700 !important;
   text-transform: uppercase !important;
@@ -1530,6 +1446,51 @@ html, body {
   gap: 12px;
 }
 
+/* Injured / ill card states */
+.training-card--injured {
+  border-color: #c0392b !important;
+  background: color-mix(in srgb, var(--bg-card) 92%, #c0392b 8%);
+}
+.training-card--ill {
+  border-color: #e8a838 !important;
+  background: color-mix(in srgb, var(--bg-card) 92%, #e8a838 8%);
+}
+
+/* Card header: name + status badge side by side */
+.training-card-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 2px;
+}
+
+/* Status badges */
+.training-status-badge {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  padding: 2px 6px;
+  border-radius: 4px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.training-status-badge--healthy {
+  background: rgba(80, 200, 120, 0.15);
+  color: var(--green);
+  border: 1px solid var(--green);
+}
+.training-status-badge--injured {
+  background: rgba(192, 57, 43, 0.20);
+  color: #e05c5c;
+  border: 1px solid #e05c5c;
+}
+.training-status-badge--ill {
+  background: rgba(232, 168, 56, 0.20);
+  color: #e8a838;
+  border: 1px solid #e8a838;
+}
+
 .training-card {
   background: var(--bg-card);
   border: 1px solid var(--border);
@@ -1558,85 +1519,106 @@ html, body {
   margin-bottom: 10px;
 }
 
-.training-focus-select select {
-  width: 100%;
-  background: var(--bg-panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  color: var(--text);
-  padding: 6px 8px;
-  font-size: 12px;
-  font-family: var(--font);
-}
-
-.training-focus-select select:focus {
-  outline: none;
-  border-color: var(--accent);
-}
-
-.training-bonus-row {
-  display: flex;
-  gap: 6px;
-  margin-top: 8px;
-  flex-wrap: wrap;
-}
-
-.training-bonus {
-  font-size: 10px;
-  font-weight: 700;
-  padding: 2px 6px;
-  border-radius: 99px;
-  background: var(--accent-dim);
-  color: var(--accent);
-}
-
 /* ================================================================
    CALENDAR
    ================================================================ */
-.calendar-venue-list {
+
+/* Two-column layout — fits inside career-content__body (overflow-y:auto, padding:20px) */
+.calendar-layout {
+  display: flex;
+  gap: 20px;
+  min-height: 0;
+  align-items: flex-start;
+}
+
+.calendar-left {
+  width: 260px;
+  min-width: 260px;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 6px;
 }
 
-.calendar-venue-item {
+/* Venue list inside the tabset — scrollable */
+.calendar-left .bm-nation-list {
+  max-height: calc(100vh - 280px);
+  overflow-y: auto;
+  padding-top: 6px;
+}
+
+/* Venue list item spacing in calendar context */
+.calendar-left .bm-nation {
+  padding: 7px 10px;
+}
+.calendar-left .bm-nation__code { font-size: 11px; color: var(--text-muted); font-weight: 600; }
+.calendar-left .bm-nation__hint { font-size: 12px; font-weight: 600; color: var(--text); margin-top: 1px; }
+
+.calendar-right {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+/* Venue header in calendar right panel */
+.calendar-venue-header {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
+  gap: 12px;
+  padding: 10px 14px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  margin-bottom: 0;
+}
+.calendar-venue-header__flag { flex-shrink: 0; }
+.calendar-venue-header__meta { display: flex; flex-direction: column; gap: 2px; }
+.calendar-venue-header__series { font-size: 10px; font-weight: 700; text-transform: uppercase;
+  letter-spacing: .06em; color: var(--text-muted); }
+.calendar-venue-header__name { font-size: 14px; font-weight: 700; color: var(--text); }
+
+.calendar-schedule-wrap {
+  flex: 1;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-top: none;
+  border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+  background: var(--bg-card);
+}
+
+/* DT table inside schedule — clean, no stripes, hidden header */
+.calendar-schedule-wrap .dataTables_wrapper { padding: 0; }
+.calendar-schedule-wrap thead { display: none; }
+.calendar-schedule-wrap table.dataTable { width: 100% !important; border-collapse: collapse; margin: 0 !important; }
+.calendar-schedule-wrap table.dataTable td {
+  padding: 10px 14px;
+  font-size: 13px;
+  color: var(--text);
+  border-bottom: 1px solid var(--border-subtle, rgba(255,255,255,0.06));
+  vertical-align: middle;
+}
+.calendar-schedule-wrap table.dataTable tr:last-child td { border-bottom: none; }
+.calendar-schedule-wrap table.dataTable tr:hover td { background: var(--bg-hover, rgba(255,255,255,0.03)); }
+.calendar-schedule-wrap table.dataTable td:last-child { text-align: right; padding-right: 12px; width: 90px; }
+
+/* Race button inside calendar DT */
+.bm-btn--race {
+  padding: 3px 12px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  background: transparent;
+  color: var(--accent);
+  border: 1px solid rgba(56,189,248,0.35);
   border-radius: var(--radius-sm);
   cursor: pointer;
-  border: 1px solid transparent;
-  transition: all 0.12s;
+  transition: background 0.12s, border-color 0.12s;
+  white-space: nowrap;
 }
-
-.calendar-venue-item:hover {
-  background: var(--bg-panel);
-  border-color: var(--border);
-}
-
-.calendar-venue-item.active {
-  background: var(--bg-active);
-  border-color: rgba(56,189,248,0.35);
-}
-
-.calendar-venue-round {
-  font-size: 10px;
-  font-weight: 700;
-  color: var(--text-dim);
-  min-width: 24px;
-}
-
-.calendar-venue-name {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text);
-}
-
-.calendar-venue-done {
-  font-size: 11px;
-  color: var(--green);
-  margin-left: auto;
+.bm-btn--race:hover {
+  background: rgba(56,189,248,0.12);
+  border-color: var(--accent);
 }
 
 /* ================================================================
@@ -1649,7 +1631,7 @@ html, body {
 /* ================================================================
    CAREER SETUP (nation select)
    ================================================================ */
-.bm-career { /* legacy compat - keep for nation select */
+.bm-career { 
   height: 100vh;
   overflow: hidden;
   min-height: 100vh;
@@ -1682,28 +1664,6 @@ html, body {
   overflow-y: auto;
   max-height: calc(100vh - 180px);
   padding-right: 4px;
-}
-
-.bm-natrow {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 10px;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  border: 1px solid transparent;
-  transition: all 0.12s;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--text-muted);
-}
-
-.bm-natrow:hover { background: var(--bg-panel); color: var(--text); }
-.bm-natrow.selected {
-  background: var(--bg-active);
-  border-color: rgba(56,189,248,0.35);
-  color: var(--accent);
-  font-weight: 700;
 }
 
 .bm-actions {
@@ -1824,12 +1784,9 @@ html, body {
   display: block;
 }
 
-/* ---- Left column: tab switcher ---- */
-
 /* The Shiny output wrapper for your_athletes_panel must not shrink */
 #your_athletes_panel { flex-shrink: 0; }
 /* The inner rendered div also stays fixed */
-.your-athletes-panel { flex-shrink: 0; }
 
 .left-col-tabs-wrapper {
   flex: 1;
@@ -1877,112 +1834,9 @@ html, body {
 .left-tab-panel          { display: none; }
 .left-tab-panel.active   { display: block; }
 
-/* Sub-section dividers inside a race column */
-.race-subpanel {
-  border-top: 1px solid var(--border);
-}
-
-.race-subpanel__title {
-  font-size: 10px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--text-dim);
-  padding: 6px 12px 5px;
-  background: var(--bg-dark);
-  border-bottom: 1px solid var(--border);
-}
-
-/* Race panel (legacy – keep for New Game mode) */
-.race-panel {
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  overflow: hidden;
-  margin-bottom: 10px;
-}
-
-.race-panel__title {
-  padding: 8px 12px;
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
-  color: var(--text-dim);
-  background: var(--bg-panel);
-  border-bottom: 1px solid var(--border);
-}
-
-.race-panel__body { padding: 4px; }
-
-.race-leftstack {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-/* Race tactics panel (pre-race) */
-.race-tactics-panel {
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  overflow: hidden;
-  margin-bottom: 14px;
-}
-
-.race-tactics-header {
-  padding: 10px 14px;
-  background: var(--bg-panel);
-  border-bottom: 1px solid var(--border);
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--text-dim);
-}
-
-.tactics-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 14px;
-  border-bottom: 1px solid rgba(255,255,255,0.04);
-  gap: 10px;
-}
-
-.tactics-row:last-child { border-bottom: none; }
-
-.tactics-athlete {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text);
-  flex: 1;
-}
-
-.tactics-select {
-  min-width: 160px;
-}
-
-.tactics-select select {
-  background: var(--bg-panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  color: var(--text);
-  padding: 4px 8px;
-  font-size: 12px;
-  font-family: var(--font);
-  width: 100%;
-}
-
-.tactics-desc {
-  font-size: 11px;
-  color: var(--text-muted);
-  min-width: 160px;
-  text-align: right;
-}
-
 /* Your athletes status panel */
 .your-athletes-panel {
+  flex-shrink: 0;
   padding: 6px;
 }
 
@@ -2031,93 +1885,241 @@ html, body {
   text-align: right;
 }
 
-/* Range feed */
-.range-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
-  margin-bottom: 3px;
-  border-radius: var(--radius-sm);
-  background: var(--bg-panel);
-  border: 1px solid var(--border);
-}
-
-.range-row--highlight {
-  background: rgba(56,189,248,0.08);
-  border-color: rgba(56,189,248,0.30);
-}
-
-.range-name {
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--text);
-  flex: 1;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.range-stage {
-  font-size: 10px;
-  color: var(--text-dim);
-  font-weight: 700;
-  text-transform: uppercase;
-}
-
-.range-targets {
-  display: flex;
-  gap: 3px;
-}
-
-.target {
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  border: 2px solid;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 8px;
-  font-weight: 700;
-}
-
-.target-hit     { background: var(--green);         border-color: var(--green);   color: #000; }
-.target-miss    { background: transparent;           border-color: var(--red);     color: var(--red); }
-.target-spare   { background: rgba(251,191,36,0.3); border-color: var(--yellow);  color: var(--yellow); }
-.target-pending { background: transparent;           border-color: var(--border-light); color: transparent; }
-
 /* ================================================================
-   RESULTS SCREEN
+   RESULTS DASHBOARD
    ================================================================ */
 .bm-results-screen {
   display: flex;
   flex-direction: column;
-  height: calc(100vh - var(--topbar-h));
+  flex: 1;
+  min-height: 0;
   overflow: hidden;
+  background: var(--bg-darkest);
 }
 
 .bm-results-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 16px;
+  padding: 10px 16px;
   background: var(--bg-dark);
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
+  gap: 12px;
 }
 
 .bm-results-title {
   font-size: 15px;
   font-weight: 700;
   color: var(--text);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
 }
 
-.bm-results-body {
+/* Two-column dashboard body */
+.bm-results-dashboard {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 360px 1fr;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Left: your team panel */
+.bm-results-team-col {
+  overflow-y: auto;
+  border-right: 1px solid var(--border);
+  padding: 14px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  background: var(--bg-dark);
+}
+
+/* Right: full results table */
+.bm-results-full-col {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 14px 12px 10px;
+  gap: 8px;
+}
+
+.bm-results-table-wrap {
   flex: 1;
   overflow-y: auto;
-  padding: 12px;
+  min-height: 0;
 }
+
+/* Section label (small caps heading) */
+.bm-results-section-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  margin-bottom: 10px;
+}
+
+/* Team section wrapper */
+.bm-results-team-section {
+  display: flex;
+  flex-direction: column;
+}
+
+.bm-results-team-empty {
+  font-size: 13px;
+  color: var(--text-dim);
+  font-style: italic;
+  padding: 6px 0;
+}
+
+/* Relay header (rank + gap + shooting summary) */
+.bm-results-relay-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  margin-bottom: 12px;
+}
+
+.bm-results-team-rank {
+  font-size: 22px;
+  font-weight: 900;
+  color: var(--text-muted);
+  min-width: 40px;
+}
+.bm-results-team-rank.gold   { color: #D4AA3A; }
+.bm-results-team-rank.silver { color: #B4BCC8; }
+.bm-results-team-rank.bronze { color: #C07030; }
+
+.bm-results-team-gap {
+  font-size: 13px;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.bm-results-team-shoot {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-left: auto;
+}
+
+/* Relay leg table */
+.bm-results-leg-table {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.bm-results-leg-head,
+.bm-results-leg-row {
+  display: grid;
+  grid-template-columns: 32px 1fr 68px 72px;
+  gap: 8px;
+  align-items: center;
+  padding: 7px 10px;
+}
+
+.bm-results-leg-head {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  background: var(--bg-darkest);
+  border-bottom: 1px solid var(--border);
+}
+
+.bm-results-leg-row {
+  font-size: 13px;
+  color: var(--text);
+  border-bottom: 1px solid rgba(255,255,255,0.04);
+  transition: background 0.1s;
+}
+.bm-results-leg-row:last-child { border-bottom: none; }
+.bm-results-leg-row:hover { background: var(--bg-hover, rgba(255,255,255,0.04)); }
+
+.bm-results-leg-num  { color: var(--accent); font-weight: 700; font-size: 11px; }
+.bm-results-leg-name { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bm-results-leg-shoot { font-size: 12px; color: var(--text-muted); }
+.bm-results-leg-shoot.miss { color: #f87171; }
+.bm-results-leg-time { font-size: 12px; color: var(--text-muted); text-align: right; font-variant-numeric: tabular-nums; }
+
+/* Individual athlete cards (non-relay) */
+.bm-results-ath-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bm-results-ath-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  transition: border-color 0.15s;
+}
+.bm-results-ath-card:hover { border-color: var(--border-light); }
+
+.bm-results-ath-rank {
+  font-size: 20px;
+  font-weight: 900;
+  min-width: 38px;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+.bm-results-ath-rank.gold   { color: #D4AA3A; }
+.bm-results-ath-rank.silver { color: #B4BCC8; }
+.bm-results-ath-rank.bronze { color: #C07030; }
+
+.bm-results-ath-info { flex: 1; min-width: 0; }
+
+.bm-results-ath-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bm-results-ath-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.bm-results-ath-time {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.bm-results-ath-sep { color: var(--text-dim); font-size: 11px; }
+
+.bm-results-ath-gap {
+  font-size: 12px;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  flex-shrink: 0;
+}
+
+/* Shoot hit/miss colour coding */
+.bm-shoot-clean { font-size: 12px; color: var(--green); }
+.bm-shoot-miss  { font-size: 12px; color: #f87171; }
 
 /* ================================================================
    BIATHLETE BIO CARD
@@ -2243,7 +2245,7 @@ html, body {
   margin-top: 4px;
 }
 
-.bio-empty, .bio-error {
+.bio-empty {
   padding: 20px;
   color: var(--text-dim);
   text-align: center;
@@ -2317,7 +2319,6 @@ html, body {
   background: var(--bg-panel) !important;
 }
 
-/* Legacy .bm-modal class kept for compatibility */
 .bm-modal .modal-content { background: var(--bg-card); }
 .bm-modal .close { color: var(--text-muted); }
 
@@ -2364,10 +2365,6 @@ html, body {
 
 /* Radio / checkbox overrides */
 input[type="radio"], input[type="checkbox"] { accent-color: var(--accent); }
-
-/* Shiny slider override */
-.irs--shiny .irs-bar, .irs--shiny .irs-bar--single { background: var(--accent-dark); border-color: var(--accent-dark); }
-.irs--shiny .irs-handle { border-color: var(--accent-dark); background: var(--accent); }
 
 /* ================================================================
    DATATABLE OVERRIDES
@@ -2466,59 +2463,6 @@ table.dataTable tbody tr.selected td { background: rgba(56,189,248,0.10) !import
 /* ================================================================
    NEW GAME MODE SETUP
    ================================================================ */
-.bm-setup-grid {
-  display: grid;
-  grid-template-columns: 280px 1fr;
-  gap: 16px;
-  height: calc(100vh - 80px);
-  padding: 14px;
-  overflow: hidden;
-}
-
-.setup-controls {
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 14px;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.startlist-panel {
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-}
-
-.startlist-header {
-  padding: 10px 14px;
-  background: var(--bg-panel);
-  border-bottom: 1px solid var(--border);
-  flex-shrink: 0;
-}
-
-.startlist-title {
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--text);
-}
-
-.startlist-meta {
-  font-size: 11px;
-  color: var(--text-muted);
-  margin-top: 1px;
-}
-
-.startlist-body {
-  flex: 1;
-  overflow-y: auto;
-  padding: 4px;
-}
 
 /* Athlete cards in setup startlist */
 .bm-startlist-cards {
@@ -2587,6 +2531,17 @@ table.dataTable tbody tr.selected td { background: rgba(56,189,248,0.10) !import
   color: var(--text-dim);
   margin-top: 1px;
 }
+
+.bm-athrow__remove {
+  background: none;
+  border: none;
+  color: var(--text-dim);
+  font-size: 16px;
+  line-height: 1;
+  padding: 0 4px;
+  cursor: pointer;
+}
+.bm-athrow__remove:hover { color: var(--red); }
 
 .bm-athrow__right {
   display: flex;
@@ -2739,6 +2694,53 @@ table.dataTable tbody tr.selected td { background: rgba(56,189,248,0.10) !import
   width: 100% !important;
 }
 
+/* ---- Mixed Relay gender-split layout ---- */
+.bm-teamselect__split {
+  flex: 1;
+  display: flex;
+  gap: 12px;
+  overflow: hidden;
+  min-height: 0;
+}
+
+.bm-teamselect__split-col {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.bm-teamselect__split-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  padding: 0 4px 6px;
+}
+
+/* Reuse the same table styles for each split column's DT */
+.bm-teamselect__split-col .dataTables_wrapper,
+.bm-teamselect__split-col table.dataTable {
+  width: 100% !important;
+}
+.bm-teamselect__split-col > .dataTables_wrapper { overflow-y: auto; flex: 1; }
+.bm-teamselect__split-col table.dataTable thead { display: none; }
+.bm-teamselect__split-col table.dataTable tbody tr.selected td {
+  background: rgba(56,189,248,0.13) !important;
+  border-left: 3px solid var(--accent) !important;
+}
+.bm-teamselect__split-col table.dataTable tbody tr:not(.selected):hover td {
+  background: rgba(255,255,255,0.04) !important;
+}
+.bm-teamselect__split-col table.dataTable tbody td.bm-teamselect-col {
+  padding: 0 !important;
+  width: 100% !important;
+}
+.bm-teamselect__split-col .dataTables_wrapper > .row { margin: 0 !important; }
+.bm-teamselect__split-col .dataTables_wrapper > .row > .col-sm-12 { padding: 0 !important; }
+
 /* Athlete row inside the DT cell */
 .bm-athpick--row {
   display: flex !important;
@@ -2820,24 +2822,6 @@ table.dataTable tbody tr.selected td { background: rgba(56,189,248,0.10) !import
   justify-content: center;
 }
 
-/* Generic subtitle / caption text */
-.bm-sub {
-  font-size: 11px;
-  color: var(--text-dim);
-  letter-spacing: 0.04em;
-}
-
-/* Week banner in career */
-.bm-week-banner {
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--accent);
-  background: var(--accent-dim);
-  border: 1px solid rgba(56,189,248,0.25);
-  border-radius: var(--radius-sm);
-  padding: 4px 10px;
-}
-
 /* ================================================================
    SHOOTING RANGE DOTS  (the core race visual)
    ================================================================ */
@@ -2869,7 +2853,7 @@ table.dataTable tbody tr.selected td { background: rgba(56,189,248,0.10) !import
   border-color: #f87171;
 }
 
-/* Range row — full redesign for maximum drama */
+/* Range feed row */
 .range-row {
   display: flex;
   flex-direction: column;
@@ -2910,6 +2894,7 @@ table.dataTable tbody tr.selected td { background: rgba(56,189,248,0.10) !import
 }
 
 .range-name {
+  flex: 1;
   font-size: 12px;
   font-weight: 700;
   color: var(--text);
@@ -2944,12 +2929,6 @@ table.dataTable tbody tr.selected td { background: rgba(56,189,248,0.10) !import
   background: rgba(255,255,255,0.07);
   color: var(--text-dim);
   border: 1px solid rgba(255,255,255,0.10);
-}
-
-.range-miss-count {
-  font-size: 11px;
-  font-weight: 800;
-  color: var(--red);
 }
 
 .range-feed-empty {
@@ -3139,14 +3118,14 @@ table.dataTable tbody tr.selected td { background: rgba(56,189,248,0.10) !import
   gap: 10px !important;
 }
 
-.bucket-list-group {
+.rank-list-container {
   background: var(--bg-card) !important;
   border: 1px solid var(--border) !important;
   border-radius: var(--radius-lg) !important;
   overflow: hidden !important;
 }
 
-.rank-list-header,
+.rank-list-title,
 .bucket-list-header {
   background: var(--bg-panel) !important;
   color: var(--text-muted) !important;
@@ -3199,20 +3178,6 @@ table.dataTable tbody tr.selected td { background: rgba(56,189,248,0.10) !import
   opacity: 0.4 !important;
 }
 
-/* legacy athcard (non-My-Team sortable uses) */
-.bm-athcard {
-  margin: 0 !important;
-  padding: 0 !important;
-  background: transparent !important;
-  border: none !important;
-}
-
-.bm-athcard__name {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text);
-}
-
 /* ================================================================
    NATION SELECT BUTTONS (career setup)
    ================================================================ */
@@ -3251,6 +3216,7 @@ table.dataTable tbody tr.selected td { background: rgba(56,189,248,0.10) !import
 .bm-flag { width: 24px; height: auto; border-radius: 2px; }
 .bm-nation__meta { flex: 1; min-width: 0; }
 .bm-nation__code { font-size: 13px; font-weight: 700; }
+.bm-nation__hint { font-size: 11px; color: var(--text-muted); margin-top: 1px; }
 
 .bm-h2 {
   font-size: 18px;
@@ -3652,35 +3618,6 @@ table.dataTable tbody tr.selected td { background: rgba(56,189,248,0.10) !import
   border-bottom: 1px solid rgba(37,51,82,0.6) !important;
   vertical-align: middle !important;
 }
-/* Tier legend row below the table */
-.mt-tier-legend {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 8px 2px 0;
-  flex-wrap: wrap;
-}
-.mt-tier-dot {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 10px;
-  font-weight: 600;
-  color: var(--text-dim);
-}
-.mt-tier-dot::before {
-  content: "";
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-}
-.mt-tier-dot--plat::before   { background: #B8E6FF; }
-.mt-tier-dot--gold::before   { background: #D4AA3A; }
-.mt-tier-dot--silver::before { background: #B8C0C8; }
-.mt-tier-dot--bronze::before { background: #C07030; }
-.mt-tier-dot--gray::before   { background: #6B7A8D; }
-
 /* ================================================================
    RESPONSIVE (very basic — game is desktop-first)
    ================================================================ */
@@ -3695,3 +3632,107 @@ table.dataTable tbody tr.selected td { background: rgba(56,189,248,0.10) !import
   .career-sidebar { display: none; }
   .race-body { grid-template-columns: 1fr; }
 }
+
+/* ── Training card enhancements ─────────────────────────────────────── */
+
+.training-archetype-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 20px;
+  white-space: nowrap;
+  letter-spacing: 0.02em;
+}
+
+.training-card-sub {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.training-arch-desc {
+  font-size: 11px;
+  color: var(--text-dim);
+  line-height: 1.4;
+  margin-bottom: 2px;
+}
+
+.training-card-divider {
+  height: 1px;
+  background: rgba(255,255,255,0.07);
+  margin: 8px 0;
+}
+
+/* Objectives */
+.training-objectives { margin-bottom: 2px; }
+.training-objectives-title {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  margin-bottom: 6px;
+}
+
+.training-obj {
+  margin-bottom: 6px;
+}
+.training-obj--done .training-obj-label {
+  color: var(--green);
+  text-decoration: line-through;
+  opacity: 0.7;
+}
+.training-obj-label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--text-muted);
+}
+.training-obj-icon { font-size: 10px; flex-shrink: 0; }
+.training-obj--done .training-obj-icon { color: var(--green); }
+
+/* Training log */
+.training-log-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.training-log-label {
+  font-size: 10px;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+.training-log-dots {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+}
+.tlog-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  cursor: default;
+}
+
+/* Recommendation */
+.training-rec {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  font-size: 11px;
+  margin-top: 4px;
+  padding: 4px 6px;
+  background: rgba(255,255,255,0.04);
+  border-radius: 4px;
+  border-left: 2px solid var(--accent);
+}
+.training-rec-icon { font-size: 12px; }
+.training-rec-focus { font-weight: 700; color: var(--accent); }
+.training-rec-reason { color: var(--text-dim); }
+
+/* Context line */
+.training-context { line-height: 1.3; }

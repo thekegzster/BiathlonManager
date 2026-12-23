@@ -1,28 +1,9 @@
-#R/ui_race.R
-
 race_tab_ui <- function() {
   tabPanel(
     "Race",
-    # Tab-switcher JS for the left column
-    tags$script(HTML(
-      "function leftColTab(tab) {",
-      "  document.querySelectorAll('.left-tab-btn').forEach(function(b) { b.classList.remove('active'); });",
-      "  var btn = document.getElementById('left_tab_' + tab);",
-      "  if (btn) btn.classList.add('active');",
-      "  document.querySelectorAll('.left-tab-panel').forEach(function(p) { p.classList.remove('active'); });",
-      "  var panel = document.getElementById('left-panel-' + tab);",
-      "  if (panel) panel.classList.add('active');",
-      "}",
-      "Shiny.addCustomMessageHandler('scrollLeftCol', function(msg) {",
-      "  leftColTab('athlete');",
-      "});"
-    )),
     div(
       class = "race-shell",
 
-      # ==============================================================
-      # VIEW 1: IN-RACE SCREEN
-      # ==============================================================
       conditionalPanel(
         condition = "output.race_view == 'race'",
 
@@ -85,9 +66,7 @@ race_tab_ui <- function() {
         div(
           class = "race-body",
 
-          # ----------------------------------------------------------
           # Column 1: Your team (pinned) + Startlist/Athlete tabs
-          # ----------------------------------------------------------
           div(
             class = "race-col",
 
@@ -142,9 +121,7 @@ race_tab_ui <- function() {
             )
           ),
 
-          # ----------------------------------------------------------
           # Column 2: Leaderboard
-          # ----------------------------------------------------------
           div(
             class = "race-col",
             div(
@@ -164,9 +141,7 @@ race_tab_ui <- function() {
             )
           ),
 
-          # ----------------------------------------------------------
           # Column 3: Range feed only
-          # ----------------------------------------------------------
           div(
             class = "race-col",
             div(class = "race-col__title", "Range Feed"),
@@ -179,26 +154,70 @@ race_tab_ui <- function() {
             )
           )
         )
+      )
+    )
+  )
+}
+
+# Full-screen results dashboard for the quick-simulate path.
+# Uses sim_results_* outputs so it doesn't conflict with the race server.
+sim_results_dashboard_ui <- function() {
+  div(
+    class = "bm-results-screen",
+
+    div(
+      class = "bm-results-header",
+      uiOutput("sim_results_race_title"),
+      div(
+        style = "display:flex; gap:10px; align-items:center; flex-shrink:0;",
+        actionButton("simulate_to_hq", "Back to HQ \u2192", class = "bm-btn bm-btn--primary")
+      )
+    ),
+
+    div(
+      class = "bm-results-dashboard",
+      div(class = "bm-results-team-col", uiOutput("sim_results_team_panel")),
+      div(
+        class = "bm-results-full-col",
+        div(class = "bm-results-section-label", "Full Results"),
+        div(class = "bm-results-table-wrap", DTOutput("simulate_results_dt"))
+      )
+    )
+  )
+}
+
+# Standalone full-screen results dashboard.
+# Placed OUTSIDE any tabsetPanel so it occupies the full mode-shell area.
+results_dashboard_ui <- function() {
+  div(
+    class = "bm-results-screen",
+
+    # --- Header bar -----------------------------------------------
+    div(
+      class = "bm-results-header",
+      uiOutput("results_race_title"),
+      div(
+        style = "display:flex; gap:10px; align-items:center; flex-shrink:0;",
+        actionButton("back_to_race", "\u2190 Back to Race", class = "bm-btn"),
+        uiOutput("finish_race_btn")
+      )
+    ),
+
+    # --- Two-column dashboard body --------------------------------
+    div(
+      class = "bm-results-dashboard",
+
+      # Left: your team
+      div(
+        class = "bm-results-team-col",
+        uiOutput("results_team_panel")
       ),
 
-      # ==============================================================
-      # VIEW 2: RESULTS SCREEN
-      # ==============================================================
-      conditionalPanel(
-        condition = "output.race_view == 'results'",
-        div(
-          class = "bm-results-screen",
-          div(
-            class = "bm-results-header",
-            div(class = "bm-results-title", "Final Results"),
-            div(
-              style = "display:flex; gap:10px; align-items:center;",
-              actionButton("finish_race",  "Finish Race",      class = "bm-btn bm-btn--primary"),
-              actionButton("back_to_race", "\u2190 Back to Race", class = "bm-btn")
-            )
-          ),
-          div(class = "bm-results-body", DTOutput("results_table"))
-        )
+      # Right: full field results
+      div(
+        class = "bm-results-full-col",
+        div(class = "bm-results-section-label", "Full Results"),
+        div(class = "bm-results-table-wrap", DTOutput("results_table"))
       )
     )
   )

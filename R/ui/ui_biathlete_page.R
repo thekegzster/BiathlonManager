@@ -1,4 +1,3 @@
-# R/ui_biathlete.R
 biathlete_tab_ui <- function() {
   tabPanel(
     "Biathlete",
@@ -18,7 +17,7 @@ biathlete_tab_ui <- function() {
             ),
             tags$div(
               class = "bm-bio__tip",
-              "Tip: Double-click any athlete in the Startlist, Leaderboard, Startlist Builder, or Range Feed."
+              "Tip: double-click any athlete in the Setup startlist to open their page here."
             )
           )
         ),
@@ -30,4 +29,3 @@ biathlete_tab_ui <- function() {
     )
   )
 }
-

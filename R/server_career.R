@@ -1,4 +1,5 @@
-server_career <- function(input, output, session, career_state) {
+# Career hub: sidebar, week progression, saving, HQ dashboard and athlete profiles.
+server_career <- function(input, output, session, career_state, race) {
 
   # ---------------------------------------------------------------
   # Sidebar navigation state
@@ -6,46 +7,36 @@ server_career <- function(input, output, session, career_state) {
   career_nav_tab     <- reactiveVal("HQ")
   selected_biathlete <- reactiveVal(NULL)
 
-  # Listen for sidebar nav clicks (JS sets input$career_nav)
-  observeEvent(input$career_nav, {
-    career_nav_tab(input$career_nav)
-    session$sendCustomMessage("set_career_nav_active", input$career_nav)
-  }, ignoreInit = TRUE)
+  # Used by the sidebar buttons and by other modules (e.g. after a race)
+  go_career_tab <- function(tab) career_nav_tab(tab)
+  session$userData$go_career_tab <- go_career_tab
+  observeEvent(input$career_nav, go_career_tab(input$career_nav))
 
-  # Server-side navigation (e.g. after finishing a race)
-  session$userData$go_career_tab <- function(tab) {
-    career_nav_tab(tab)
-    session$sendCustomMessage("set_career_nav_active", tab)
-  }
+  # Highlight the current tab, once the sidebar has been drawn
+  observe({
+    req(session$userData$get_mode() == "career")
+    tab <- career_nav_tab()
+    session$onFlushed(function() session$sendCustomMessage("set_career_nav_active", tab))
+  })
 
   # Navigate to Biathlete profile from any other tab/module
   session$userData$go_biathlete <- function(name) {
     selected_biathlete(name)
-    career_nav_tab("Biathletes")
-    session$sendCustomMessage("set_career_nav_active", "Biathletes")
-    # The observeEvent(career_nav_tab()) below will repopulate choices + set selected
+    go_career_tab("Biathletes")
   }
 
-  # Populate biathlete search when tab opens — single atomic call (server=FALSE)
-  # to avoid the two-step reset+select race condition that caused snapping.
+  # Fill the search box when the tab opens. Choices and selection go in one call;
+  # splitting them makes the box briefly reset and the profile jump.
   observeEvent(career_nav_tab(), {
-    if (!identical(career_nav_tab(), "Biathletes")) return()
-    all_names <- sort(unique(combined_df$fullName))
-    cur <- isolate(selected_biathlete())
+    req(career_nav_tab() == "Biathletes")
     updateSelectizeInput(session, "biathlete_search",
-      choices  = all_names,
-      server   = FALSE,
-      selected = if (!is.null(cur) && nzchar(cur)) cur else character(0))
-  }, ignoreInit = FALSE)
+                         choices  = sort(combined_df$fullName),
+                         selected = selected_biathlete() %||% character(0))
+  })
 
-  # Sync search box → selected_biathlete (manual user searches only)
-  # NOTE: biathlete_profile_ui reads input$biathlete_search directly, so this
-  # observer only needs to keep selected_biathlete() in sync for go_biathlete()
-  # callers that navigate away and back.
   observeEvent(input$biathlete_search, {
-    val <- input$biathlete_search %||% ""
-    if (nzchar(val)) selected_biathlete(val)
-  }, ignoreNULL = TRUE, ignoreInit = TRUE)
+    if (nzchar(input$biathlete_search)) selected_biathlete(input$biathlete_search)
+  })
 
   # Main tab content switcher
   output$career_tab_content <- renderUI({
@@ -71,8 +62,6 @@ server_career <- function(input, output, session, career_state) {
     )
     tags$span(titles[[career_nav_tab()]] %||% career_nav_tab())
   })
-
-  output$career_content_topbar_right <- renderUI({ NULL })
 
   # ---------------------------------------------------------------
   # Sidebar info outputs
@@ -111,37 +100,10 @@ server_career <- function(input, output, session, career_state) {
     st
   }
 
-  ensure_standings_in_state <- function(st) {
-    st <- st %||% list()
-    st$standings <- st$standings %||% list()
-
-    st$standings$points_table <- st$standings$points_table %||% data.frame(
-      place  = 1:60,
-      points = pmax(0, 60 - (1:60)),
-      stringsAsFactors = FALSE
-    )
-
-    empty_tbl <- data.frame(
-      rank      = integer(),
-      nation    = character(),
-      fullName  = character(),
-      points    = numeric(),
-      starts    = integer(),
-      wins      = integer(),
-      podiums   = integer(),
-      stringsAsFactors = FALSE
-    )
-
-    st$standings$world_cup <- st$standings$world_cup %||% empty_tbl
-    st$standings$ibu_cup   <- st$standings$ibu_cup   %||% empty_tbl
-    st
-  }
-
   observe({
     st <- career_state()
     req(st)
     st2 <- ensure_time_in_state(st)
-    st2 <- ensure_standings_in_state(st2)
     if (!identical(st, st2)) career_state(st2)
   })
 
@@ -149,65 +111,16 @@ server_career <- function(input, output, session, career_state) {
   # Advance — go to next pending race this week, or advance week
   # ---------------------------------------------------------------
 
-  # Helper: find the next unfinished race in the current week across WC + IBU
-  find_next_pending_race_in_week <- function(st, cal) {
-    round <- as.integer(st$time$week)
-    if (is.na(round) || round < 1L) return(NULL)
-    prog <- st$calendar$progress %||% list()
-
-    for (series in c("World Cup", "IBU Cup")) {
-      df_sr <- cal |> dplyr::filter(.data$series == series, .data$round == round)
-      if (nrow(df_sr) == 0) next
-
-      min_no <- suppressWarnings(min(df_sr$race_no, na.rm = TRUE))
-      max_no <- suppressWarnings(max(df_sr$race_no, na.rm = TRUE))
-      if (!is.finite(min_no)) next
-
-      series_bucket <- prog[[series]]
-      next_no <- if (is.list(series_bucket)) {
-        val <- series_bucket[[as.character(round)]]
-        if (is.null(val)) as.integer(min_no)   # round not started yet
-        else if (is.na(val)) NA_integer_         # round fully complete
-        else as.integer(val)
-      } else {
-        as.integer(min_no)
-      }
-
-      if (!is.na(next_no) && is.finite(next_no) && next_no <= max_no) {
-        race_row <- df_sr |> dplyr::filter(.data$race_no == next_no) |> dplyr::slice(1)
-        if (nrow(race_row) == 0) next
-        return(list(
-          series    = series,
-          round     = as.integer(round),
-          venue_id  = as.character(race_row$venue_id),
-          race_type = as.character(race_row$race_type),
-          gender    = as.character(race_row$gender)
-        ))
-      }
-    }
-    return(NULL)
-  }
-
   observeEvent(input$career_advance_week_btn, {
     st <- career_state()
     req(st)
     st <- ensure_time_in_state(st)
 
-    cal <- st$calendar$race_calendar
-
-    # If there are pending races this week, go to the next one
-    if (!is.null(cal) && is.data.frame(cal) && nrow(cal) > 0 && st$time$week >= 1L) {
-      next_race <- find_next_pending_race_in_week(st, cal)
-
-      if (!is.null(next_race)) {
-        # Store current_race context then launch team select
-        st$calendar$current_race <- next_race
-        career_state(st)
-        if (is.function(session$userData$launch_career_race_from_info)) {
-          session$userData$launch_career_race_from_info(next_race)
-        }
-        return()
-      }
+    # Races still to run this week come first
+    next_race <- find_next_pending_race(st)
+    if (!is.null(next_race)) {
+      session$userData$launch_career_race(next_race)
+      return()
     }
 
     # All races done (or no calendar yet) — advance the week
@@ -228,14 +141,30 @@ server_career <- function(input, output, session, career_state) {
     request_save()
     showNotification(paste0("Advanced to Week ", st$time$week, ". Training effects applied."),
                      type = "message", duration = 2)
-  }, ignoreInit = TRUE)
+
+    for (msg in st$training$week_messages) {
+      showNotification(msg$msg, duration = 6,
+                       type = switch(msg$type, injury = "error", illness = "warning", "message"))
+    }
+  })
 
   # ---------------------------------------------------------------
   # Save
   # ---------------------------------------------------------------
+  # Autosave requests made in the same moment are combined into one write
   save_pending <- reactiveVal(FALSE)
   request_save <- function() save_pending(TRUE)
   session$userData$request_career_save <- request_save
+
+  observe({
+    req(save_pending())
+    save_pending(FALSE)
+    st <- isolate(career_state())
+    req(st)
+    tryCatch(save_career_state(st), error = function(e) {
+      showNotification(paste("Autosave failed:", conditionMessage(e)), type = "error")
+    })
+  })
 
   observeEvent(input$career_save_btn, {
     st <- career_state()
@@ -247,17 +176,6 @@ server_career <- function(input, output, session, career_state) {
     if (ok) showNotification("Saved.", type = "message", duration = 2)
   }, ignoreInit = TRUE)
 
-  observe({
-    if (!isTRUE(save_pending())) return()
-    invalidateLater(800, session)
-    if (!isTRUE(save_pending())) return()
-    save_pending(FALSE)
-    st <- career_state()
-    req(st)
-    tryCatch(save_career_state(st),
-      error = function(e) showNotification(paste("Autosave failed:", e$message), type = "error"))
-  })
-
   # ---------------------------------------------------------------
   # Exit race
   # ---------------------------------------------------------------
@@ -267,7 +185,7 @@ server_career <- function(input, output, session, career_state) {
       "Are you sure you want to leave this race and return to HQ?",
       footer = tagList(
         modalButton("Cancel"),
-        actionButton("career_exit_race_confirm", "Leave", class = "btn-primary")
+        actionButton("career_exit_race_confirm", "Leave", class = "bm-btn bm-btn--primary")
       ),
       easyClose = TRUE, class = "bm-modal"
     ))
@@ -275,18 +193,14 @@ server_career <- function(input, output, session, career_state) {
 
   observeEvent(input$career_exit_race_confirm, {
     removeModal()
-    if (is.function(session$userData$set_mode)) session$userData$set_mode("career")
-    career_nav_tab("HQ")
-  }, ignoreInit = TRUE)
+    session$userData$set_mode("career")
+    go_career_tab("HQ")
+    reset_race(race)
+  })
 
   # ---------------------------------------------------------------
   # HQ Dashboard outputs
   # ---------------------------------------------------------------
-
-  # Career race label (shown in topbar of race mode)
-  output$career_race_label <- renderUI({
-    tags$div(class = "bm-topbar__title", "Career Race")
-  })
 
   output$hq_team_nation_label <- renderUI({
     st <- career_state()
@@ -298,169 +212,71 @@ server_career <- function(input, output, session, career_state) {
 
   output$hq_upcoming_races <- renderUI({
     st <- career_state()
-    req(st)
-    cal      <- st$calendar %||% list()
-    race_cal <- cal$race_calendar
-    progress <- cal$progress %||% list()
+    req(st, st$calendar$race_calendar)
 
-    if (is.null(race_cal) || nrow(race_cal) == 0) {
-      return(div(style = "color:var(--text-dim); font-size:13px;",
-        "No races scheduled yet. Go to Calendar to set up your season."))
-    }
-
-    race_label_short <- function(rt, g) {
-      rn <- switch(rt,
-        SP = "Sprint", PU = "Pursuit", IN = "Individual", SI = "Short Individual",
-        RL = "Relay", MS = "Mass Start", M6 = "Mass Start 60",
-        MX = "Mixed Relay", SMX = "Single Mixed", rt
-      )
-      gn <- switch(g, M = "Men's", W = "Women's", X = "Mixed", "")
-      paste0(gn, " ", rn)
-    }
-
-    # Collect up to `max_items` pending races from one series
+    # Always show both series: up to 3 World Cup races, then 2 IBU Cup races
     collect_series_pending <- function(series_name, max_items) {
-      result      <- list()
-      prog_series <- progress[[series_name]] %||% list()
-      df_series   <- race_cal |>
-        dplyr::filter(.data$series == series_name) |>
-        dplyr::arrange(.data$round, .data$race_no)
-
-      for (rnd in sort(unique(df_series$round))) {
-        if (length(result) >= max_items) break
-        df_rnd <- df_series |> dplyr::filter(.data$round == rnd)
-        min_no <- suppressWarnings(min(df_rnd$race_no, na.rm = TRUE))
-        max_no <- suppressWarnings(max(df_rnd$race_no, na.rm = TRUE))
-        if (!is.finite(min_no)) next
-
-        nv      <- prog_series[[as.character(rnd)]]
-        next_no <- if (is.null(nv)) as.integer(min_no)
-                   else if (is.na(nv)) NA_integer_
-                   else as.integer(nv)
-
-        if (!is.na(next_no) && is.finite(next_no) && next_no <= max_no) {
-          pending_rows <- df_rnd |> dplyr::filter(.data$race_no >= next_no)
-          for (j in seq_len(nrow(pending_rows))) {
-            if (length(result) >= max_items) break
-            r_row <- pending_rows[j, ]
-            result[[length(result) + 1]] <- list(
-              series   = series_name,
-              round    = rnd,
-              venue_id = as.character(r_row$venue_id),
-              venue    = as.character(r_row$venue %||% r_row$venue_id),
-              country  = as.character(r_row$country %||% ""),
-              rt       = as.character(r_row$race_type),
-              gender   = as.character(r_row$gender),
-              label    = race_label_short(r_row$race_type, r_row$gender)
-            )
-          }
-        }
-      }
-      result
+      rows <- lapply(1:10, function(r) pending_races(st, series_name, r))
+      head(do.call(rbind, rows), max_items)
     }
-
-    # Collect separately so both series are always represented
     pending_wc  <- collect_series_pending("World Cup", 3L)
     pending_ibu <- collect_series_pending("IBU Cup",   2L)
-    # World Cup next race goes first; IBU Cup races follow
-    pending <- c(pending_wc, pending_ibu)
+    pending     <- rbind(pending_wc, pending_ibu)
 
-    if (length(pending) == 0) {
+    if (nrow(pending) == 0) {
       return(div(style = "color:var(--text-dim); font-size:13px;", "Season complete!"))
     }
 
-    items <- lapply(seq_along(pending), function(i) {
-      u         <- pending[[i]]
-      is_next   <- (i == 1)
-      cls       <- paste0("upcoming-race__item",
-                          if (is_next) " upcoming-race__item--next" else "")
-      flag_html <- if (nzchar(u$country)) HTML(flag_img(u$country, height = 14)) else NULL
+    # The first race of each series is up next
+    next_rows <- c(if (nrow(pending_wc)) 1L, if (nrow(pending_ibu)) nrow(pending_wc) + 1L)
 
-      js_payload <- sprintf(
-        "Shiny.setInputValue('upcoming_race_go', {series:'%s',round:%d,venue_id:'%s',race_type:'%s',gender:'%s'}, {priority:'event'})",
-        gsub("'", "\\'", u$series,   fixed = TRUE),
-        as.integer(u$round),
-        gsub("'", "\\'", u$venue_id, fixed = TRUE),
-        gsub("'", "\\'", u$rt,       fixed = TRUE),
-        gsub("'", "\\'", u$gender,   fixed = TRUE)
-      )
+    items <- lapply(seq_len(nrow(pending)), function(i) {
+      u       <- pending[i, ]
+      is_next <- i %in% next_rows
 
-      div(class = cls,
+      div(class = paste0("upcoming-race__item", if (is_next) " upcoming-race__item--next"),
         div(class = "upcoming-race__left",
-          div(class = "upcoming-race__flag", flag_html),
+          div(class = "upcoming-race__flag", HTML(flag_img(u$country, height = 14))),
           div(
             div(class = "upcoming-race__venue", u$venue),
             div(class = "upcoming-race__detail",
-              paste0(u$series, " R", u$round, "  \u2022  ", u$label)
+              paste0(u$series, " R", u$round, "  \u2022  ", race_title(u$race_type, u$gender))
             )
           )
         ),
-        # Only the very next race gets the Race button
-        if (is_next) {
-          tags$button(class = "upcoming-race__go-btn", onclick = js_payload, "Race \u2192")
+        if (is_next && u$round == st$time$week) {
+          tags$button(
+            class = "upcoming-race__go-btn", "Race \u2192",
+            onclick = sprintf("Shiny.setInputValue('upcoming_race_go', '%s', {priority: 'event'})", u$series)
+          )
         }
       )
     })
     div(class = "upcoming-race", items)
   })
 
-  # ---------------------------------------------------------------
-  # HQ upcoming race "Race →" / "Go →" button handler
-  # ---------------------------------------------------------------
   observeEvent(input$upcoming_race_go, {
-    info <- input$upcoming_race_go
-    req(is.list(info), nzchar(info$venue_id %||% ""))
-
-    race_info <- list(
-      series    = as.character(info$series),
-      round     = as.integer(info$round),
-      venue_id  = as.character(info$venue_id),
-      race_type = as.character(info$race_type),
-      gender    = as.character(info$gender)
-    )
-
-    st <- career_state() %||% list()
-    st$calendar <- st$calendar %||% list()
-    st$calendar$current_race <- race_info
-    career_state(st)
-
-    if (is.function(session$userData$launch_career_race_from_info)) {
-      session$userData$launch_career_race_from_info(race_info)
-    }
-  }, ignoreInit = TRUE)
+    st    <- career_state()
+    races <- pending_races(st, input$upcoming_race_go, st$time$week)
+    req(nrow(races) > 0)
+    session$userData$launch_career_race(race_info(races[1, ]))
+  })
 
   output$hq_season_progress <- renderUI({
     st <- career_state()
-    req(st)
-    st <- ensure_time_in_state(st)
+    req(st, st$time, st$calendar$race_calendar)
 
-    week     <- st$time$week     %||% 1L
-    max_week <- st$time$max_week %||% 26L
-    pct      <- round(week / max(max_week, 1L) * 100)
+    week     <- st$time$week
+    max_week <- st$time$max_week
+    pct      <- round(week / max_week * 100)
 
-    cal <- st$calendar %||% list()
-    rc  <- cal$race_calendar
-    prog <- cal$progress %||% list()
-
-    # Count completed races per series (individual/sprint/pursuit etc, skip mixed/relay)
+    # Completed / total races per series, not counting relays
     count_races <- function(series_name) {
-      if (!is.data.frame(rc)) return(list(done = 0L, total = 0L))
-      df    <- dplyr::filter(rc, .data$series == series_name,
-                             !(.data$race_type %in% c("RL","MX","SMX")))
-      total <- nrow(df)
-      p     <- prog[[series_name]] %||% list()
-      done  <- 0L
-      for (rnd_chr in names(p)) {
-        rnd_rows <- dplyr::filter(df, .data$round == as.integer(rnd_chr))
-        v <- p[[rnd_chr]]
-        if (is.na(v)) {
-          done <- done + nrow(rnd_rows)
-        } else if (!is.null(v) && is.finite(v)) {
-          mn <- suppressWarnings(min(rnd_rows$race_no, na.rm = TRUE))
-          if (is.finite(mn)) done <- done + max(0L, as.integer(v) - as.integer(mn))
-        }
-      }
-      list(done = done, total = total)
+      solo   <- function(df) sum(!df$race_type %in% c("RL", "MX", "SMX"))
+      cal    <- st$calendar$race_calendar
+      total  <- solo(cal[cal$series == series_name, ])
+      left   <- sum(vapply(1:10, function(r) solo(pending_races(st, series_name, r)), numeric(1)))
+      list(done = total - left, total = total)
     }
 
     wc_r  <- count_races("World Cup")
@@ -469,39 +285,24 @@ server_career <- function(input, output, session, career_state) {
     wc_pct  <- if (wc_r$total  > 0) round(wc_r$done  / wc_r$total  * 100) else 0L
     ibu_pct <- if (ibu_r$total > 0) round(ibu_r$done / ibu_r$total * 100) else 0L
 
-    # My team results from history
-    nat      <- toupper(trimws(st$roster$nation %||% ""))
-    hist_res <- st$history$results %||% list()
-    asg      <- st$roster$assignments %||% list()
-    my_names <- unique(c(
-      asg[["M"]]$wc %||% character(), asg[["M"]]$ibu %||% character(),
-      asg[["W"]]$wc %||% character(), asg[["W"]]$ibu %||% character()
-    ))
-    my_names <- my_names[nzchar(my_names)]
+    # Every finish by one of the player's athletes, best first
+    m_names <- squad_names(st, "M")
+    w_names <- squad_names(st, "W")
+    finishes <- imap(st$history$results, function(df, key) {
+      if (!"fullName" %in% names(df)) return(NULL)   # relays are scored by nation
+      df |>
+        filter(fullName %in% c(m_names, w_names)) |>
+        transmute(rank, fullName, key = key)
+    }) |> bind_rows()
 
-    my_pos <- integer(0); best_pos <- NULL; best_lbl <- NULL; best_nm <- NULL
-    if (length(my_names) > 0 && length(hist_res) > 0) {
-      for (key in names(hist_res)) {
-        df <- hist_res[[key]]
-        if (!is.data.frame(df) || !"rank" %in% names(df)) next
-        for (nm in my_names) {
-          r_row <- df[df$fullName == nm & !is.na(df$rank), , drop = FALSE]
-          if (nrow(r_row) == 0L) next
-          pos <- as.integer(r_row$rank[[1L]])
-          my_pos <- c(my_pos, pos)
-          if (is.null(best_pos) || pos < best_pos) {
-            best_pos <- pos
-            best_nm  <- nm
-            pts <- strsplit(key, "\\|")[[1L]]
-            if (length(pts) >= 4L) {
-              rt <- switch(pts[3L], SP="Sprint", PU="Pursuit", IN="Individual",
-                           MS="Mass Start", SI="Short Ind.", pts[3L])
-              gn <- switch(pts[4L], M="Men's", W="Women's", "")
-              best_lbl <- paste0(gn, " ", rt, " \u00b7 R", pts[2L])
-            }
-          }
-        }
-      }
+    my_pos   <- as.integer(finishes[["rank"]])
+    best_pos <- NULL
+    if (length(my_pos) > 0) {
+      best     <- finishes[which.min(my_pos), ]
+      best_pos <- as.integer(best$rank)
+      best_nm  <- best$fullName
+      parts    <- strsplit(best$key, "|", fixed = TRUE)[[1]]
+      best_lbl <- paste0(race_title(parts[3], parts[4]), " \u00b7 R", parts[2])
     }
 
     golds   <- sum(my_pos == 1L)
@@ -509,27 +310,16 @@ server_career <- function(input, output, session, career_state) {
     bronzes <- sum(my_pos == 3L)
     top10s  <- sum(my_pos <= 10L)
 
-    # WC standings — find best-ranked athlete from MY team
-    stand   <- st$standings %||% list()
-    wc_m_df <- stand$world_cup_m
-    wc_w_df <- stand$world_cup_w
-
-    m_names <- unique(c(asg[["M"]]$wc %||% character(), asg[["M"]]$ibu %||% character()))
-    m_names <- m_names[nzchar(m_names)]
-    w_names <- unique(c(asg[["W"]]$wc %||% character(), asg[["W"]]$ibu %||% character()))
-    w_names <- w_names[nzchar(w_names)]
-
-    find_my_best <- function(std_df, name_pool) {
-      if (!is.data.frame(std_df) || nrow(std_df) == 0 || length(name_pool) == 0)
-        return(NULL)
-      my_rows <- std_df[std_df$fullName %in% name_pool, , drop = FALSE]
-      if (nrow(my_rows) == 0L) return(NULL)
-      my_rows <- my_rows[order(my_rows$rank), ]
-      list(rank = my_rows$rank[1L], name = my_rows$fullName[1L], pts = my_rows$points[1L])
+    # Best-ranked squad member in the World Cup standings
+    find_my_best <- function(standings, squad) {
+      mine <- standings[standings$fullName %in% squad, ]
+      if (NROW(mine) == 0) return(NULL)
+      best <- mine[which.min(mine$rank), ]
+      list(rank = best$rank, name = best$fullName, pts = best$points)
     }
 
-    my_ldr_m <- find_my_best(wc_m_df, m_names)
-    my_ldr_w <- find_my_best(wc_w_df, w_names)
+    my_ldr_m <- find_my_best(st$standings$world_cup_m, m_names)
+    my_ldr_w <- find_my_best(st$standings$world_cup_w, w_names)
 
     fmt_ldr <- function(ldr) {
       if (is.null(ldr)) return(div(class = "sp-leader__name sp-dim", "\u2014 not ranked"))
@@ -538,12 +328,6 @@ server_career <- function(input, output, session, career_state) {
         div(class = "sp-leader__name", ldr$name),
         div(class = "sp-leader__pts",  paste0(ldr$pts, " pts"))
       )
-    }
-
-    ordinal <- function(n) {
-      if (is.null(n)) return("\u2014")
-      sfx <- c("th","st","nd","rd","th","th","th","th","th","th")
-      paste0(n, sfx[(n %% 10L) + 1L])
     }
 
     div(
@@ -612,10 +396,8 @@ server_career <- function(input, output, session, career_state) {
           if (!is.null(best_pos)) {
             div(class = "sp-best",
               tags$span(class = "sp-best__pos", ordinal(best_pos)),
-              if (!is.null(best_nm))
-                tags$span(class = "sp-best__athlete", paste0(" \u2013 ", best_nm)),
-              if (!is.null(best_lbl))
-                tags$span(class = "sp-best__race", paste0(" (", best_lbl, ")"))
+              tags$span(class = "sp-best__athlete", paste0(" \u2013 ", best_nm)),
+              tags$span(class = "sp-best__race", paste0(" (", best_lbl, ")"))
             )
           }
         )
@@ -646,13 +428,8 @@ server_career <- function(input, output, session, career_state) {
     nat <- toupper(trimws(st$roster$nation %||% ""))
     if (!nzchar(nat)) return(div(style = "color:var(--text-dim);", "Select a nation first"))
 
-    asg  <- st$roster$assignments %||% list()
-    devs <- st$athlete_development %||% list()
-
-    men_names <- unique(c(asg[["M"]]$wc %||% character(), asg[["M"]]$ibu %||% character()))
-    men_names <- men_names[nzchar(men_names)]
-    wom_names <- unique(c(asg[["W"]]$wc %||% character(), asg[["W"]]$ibu %||% character()))
-    wom_names <- wom_names[nzchar(wom_names)]
+    men_names <- squad_names(st, "M")
+    wom_names <- squad_names(st, "W")
 
     if (length(men_names) == 0 && length(wom_names) == 0) {
       return(div(style = "color:var(--text-dim); font-size:13px;",
@@ -660,16 +437,15 @@ server_career <- function(input, output, session, career_state) {
     }
 
     make_card <- function(nm) {
-      dev         <- devs[[nm]] %||% list(form = 1.0, fatigue = 0.0)
-      form_pct    <- round((dev$form    %||% 1.0) * 100)
-      fc <- if (form_pct >= 105) "var(--green)" else if (form_pct >= 95) "var(--yellow)" else "var(--red)"
+      form_pct <- round(get_dev(st, nm)$form * 100)
+      fc <- if (form_pct >= 105) "var(--green)" else if (form_pct >= 88) "var(--yellow)" else "var(--red)"
       div(class = "athlete-health-card",
         div(class = "athlete-health-name", nm),
         div(class = "form-bar-wrap",
           div(class = "form-bar-label", "Form"),
           div(class = "form-bar",
             div(class = "form-bar-fill",
-              style = paste0("width:", min(100, max(0, form_pct - 80) * 5), "%;",
+              style = paste0("width:", round((form_pct - 55) / (120 - 55) * 100), "%;",
                              " background:", fc, ";"))
           ),
           div(style = paste0("font-size:11px; font-weight:700; color:", fc, ";"),
@@ -701,7 +477,7 @@ server_career <- function(input, output, session, career_state) {
     std <- st$standings %||% list()
 
     render_hq_col <- function(df, gender_lbl) {
-      if (!is.data.frame(df) || nrow(df) == 0) {
+      if (NROW(df) == 0) {
         return(div(class = "hq-std-col",
           div(class = "hq-std-col__hdr", gender_lbl),
           div(class = "hq-std-empty", "No results yet")
@@ -711,8 +487,7 @@ server_career <- function(input, output, session, career_state) {
       rows <- lapply(seq_len(nrow(top8)), function(i) {
         r      <- top8[i, ]
         is_you <- nzchar(nat) && toupper(trimws(as.character(r$nation %||% ""))) == nat
-        pos_cl <- switch(as.character(i), "1"="hq-std-pos--gold",
-                         "2"="hq-std-pos--silver", "3"="hq-std-pos--bronze", "")
+        pos_cl <- medal_class(i, "hq-std-pos--")
         div(class = paste("hq-std-row", if (is_you) "hq-std-row--you" else ""),
           div(class = paste("hq-std-pos", pos_cl), i),
           div(class = "hq-std-flag", HTML(flag_img(as.character(r$nation %||% ""), height = 12))),
@@ -756,56 +531,34 @@ server_career <- function(input, output, session, career_state) {
     nat  <- toupper(trimws(st$roster$nation %||% ""))
     top5 <- head(res[order(res$rank, na.last = TRUE), ], 5L)
 
-    # Race label from key: series|round|race_type|gender
-    pts <- strsplit(key, "\\|")[[1L]]
-    rt_lbl  <- if (length(pts) >= 3L) switch(pts[3L], SP="Sprint", PU="Pursuit",
-      IN="Individual", MS="Mass Start", SI="Short Ind.", RL="Relay", pts[3L]) else ""
-    gn_lbl  <- if (length(pts) >= 4L) switch(pts[4L], M="Men's", W="Women's", "") else ""
-    ser_lbl <- if (length(pts) >= 1L) pts[1L] else ""
-    rnd_lbl <- if (length(pts) >= 2L) paste0("R", pts[2L]) else ""
-
     rows <- lapply(seq_len(nrow(top5)), function(i) {
       r      <- top5[i, ]
       rnk    <- as.integer(r$rank)
       is_you <- nzchar(nat) && toupper(trimws(as.character(r$nation %||% ""))) == nat
-      pos_cl <- switch(as.character(rnk), "1"="rr-pos--gold", "2"="rr-pos--silver",
-                       "3"="rr-pos--bronze", "")
-      gap_str <- if ("gap" %in% names(r) && !is.na(r$gap)) as.character(r$gap) else ""
+      pos_cl <- medal_class(rnk, "rr-pos--")
       div(class = paste("rr-row", if (is_you) "rr-row--you" else ""),
         div(class = paste("rr-pos", pos_cl), rnk),
         div(class = "rr-flag", HTML(flag_img(as.character(r$nation %||% ""), height = 12))),
-        div(class = "rr-name", as.character(r$fullName)),
-        div(class = "rr-gap", gap_str)
+        div(class = "rr-name", if ("fullName" %in% names(r)) r$fullName else r$nation),
+        div(class = "rr-gap", r$gap)
       )
     })
 
     div(
       div(class = "rr-header",
-        div(class = "rr-header__series", paste(ser_lbl, rnd_lbl)),
-        div(class = "rr-header__race",   paste(gn_lbl, rt_lbl))
+        div(class = "rr-header__series", paste0(recent$series, " R", recent$round)),
+        div(class = "rr-header__race",   race_title(recent$race_type, recent$gender))
       ),
       div(class = "rr-list", rows)
     )
   })
 
   # ---------------------------------------------------------------
-  # Career race topbar label
-  # ---------------------------------------------------------------
-  output$career_week_banner <- renderUI({
-    st <- career_state()
-    req(st)
-    st <- ensure_time_in_state(st)
-    div(class = "bm-week-banner", paste0("Week ", st$time$week, " / ", st$time$max_week))
-  })
-
-  # ---------------------------------------------------------------
   # Biathlete profile
   # ---------------------------------------------------------------
   output$biathlete_profile_ui <- renderUI({
-    # Prefer the live widget value; fall back to the programmatic selection
-    # (selected_biathlete). This avoids the snap: when the selectize is reset
-    # during tab navigation, input$biathlete_search briefly becomes "" so we
-    # fall back to selected_biathlete() which still holds the correct name.
+    # The search box is briefly empty while the tab loads, so fall back to the
+    # last selected athlete.
     search_val <- input$biathlete_search %||% ""
     name <- if (nzchar(search_val)) search_val else selected_biathlete()
 
@@ -822,10 +575,10 @@ server_career <- function(input, output, session, career_state) {
       div(class = "bm-biathletes__empty-text", "Athlete not found in database.")))
 
     st  <- career_state()
-    dev <- if (!is.null(st)) st$athlete_development[[name]] %||% list() else list()
+    dev <- get_dev(st, name)
 
     gender_str   <- toupper(as.character(ath$gender %||% "M"))
-    gender_label <- if (gender_str == "M") "Men" else "Women"
+    gender_name  <- if (gender_str == "M") "Men" else "Women"
     gender_key   <- if (gender_str == "M") "m" else "w"
     nation_code  <- toupper(trimws(as.character(ath$nation %||% "")))
 
@@ -845,58 +598,33 @@ server_career <- function(input, output, session, career_state) {
       as.character(ath$level %||% "")
     }
 
-    training_raw   <- if (is_my_team && !is.null(st)) st$training$assignments[[name]] %||% "none" else "none"
-    training_label <- switch(training_raw,
-      ski = "Skiing", prone = "Prone Shooting", stand = "Standing Shooting",
-      recovery = "Recovery", prep = "Race Prep", "\u2014")
+    training_label <- FOCUS_LABELS[st$training$assignments[[name]] %||% "race_prep"]
 
-    form    <- as.numeric(dev$form    %||% 1.0)
-    fatigue <- as.numeric(dev$fatigue %||% 0.0)
+    form    <- dev$form
+    fatigue <- dev$fatigue
 
-    ski_rat <- pmin(99L, as.integer(ath$ski_rating)             + as.integer(dev$ski_bonus   %||% 0))
-    acc_rat <- pmin(99L, as.integer(ath$shoot_accuracy_rating)  + as.integer(dev$prone_bonus %||% 0))
-    spd_rat <- pmin(99L, as.integer(ath$shoot_speed_rating)     + as.integer(dev$stand_bonus %||% 0))
+    ski_rat <- min(99L, as.integer(ath$ski_rating) + as.integer(dev$ski_bonus))
+    acc_rat <- as.integer(ath$shoot_accuracy_rating)
+    spd_rat <- as.integer(ath$shoot_speed_rating)
     ovr_rat <- as.integer(ath$overall_rating)
 
-    wc_stand  <- if (!is.null(st)) st$standings[[paste0("world_cup_", gender_key)]]  %||% data.frame() else data.frame()
-    ibu_stand <- if (!is.null(st)) st$standings[[paste0("ibu_cup_",   gender_key)]]  %||% data.frame() else data.frame()
-    wc_row    <- if (is.data.frame(wc_stand)  && nrow(wc_stand)  > 0) dplyr::filter(wc_stand,  .data$fullName == name) else data.frame()
-    ibu_row   <- if (is.data.frame(ibu_stand) && nrow(ibu_stand) > 0) dplyr::filter(ibu_stand, .data$fullName == name) else data.frame()
-
-    # Race history for this athlete
-    race_hist <- NULL
-    if (!is.null(st) && is.list(st$history$results) && length(st$history$results) > 0) {
-      hist_idx <- st$history$races
-      if (is.data.frame(hist_idx) && nrow(hist_idx) > 0) {
-        rows_list <- lapply(seq_len(nrow(hist_idx)), function(i) {
-          ri     <- hist_idx[i, ]
-          res_df <- st$history$results[[ri$key]]
-          if (is.null(res_df) || !is.data.frame(res_df)) return(NULL)
-          ath_r  <- dplyr::filter(res_df, .data$fullName == name)
-          if (nrow(ath_r) == 0) return(NULL)
-          data.frame(
-            week         = as.integer(ri$week),
-            series       = as.character(ri$series),
-            round        = as.integer(ri$round),
-            venue_id     = as.character(ri$venue_id),
-            race_type    = as.character(ri$race_type),
-            gender       = as.character(ri$gender),
-            rank         = as.integer(ath_r$rank[[1]]),
-            total_misses = as.integer(ath_r$total_misses[[1]]),
-            gap          = as.character(ath_r$gap[[1]]),
-            stringsAsFactors = FALSE
-          )
-        })
-        rows_list <- Filter(Negate(is.null), rows_list)
-        if (length(rows_list) > 0)
-          race_hist <- dplyr::bind_rows(rows_list) |> dplyr::arrange(.data$week, .data$round)
-      }
+    standing_row <- function(series) {
+      s <- st$standings[[paste0(series, "_", gender_key)]]
+      s[s$fullName == name, ]
     }
+    wc_row  <- standing_row("world_cup")
+    ibu_row <- standing_row("ibu_cup")
 
-    # Headshot
-    headshot_file <- paste0(tolower(gsub(" ", "_", name)), ".png")
-    headshot_src  <- paste0("headshots/", headshot_file)
-    has_headshot  <- file.exists(file.path("www", "headshots", headshot_file))
+    # This athlete's race history (relays have no per-athlete result)
+    race_hist <- pmap(st$history$races, function(key, week, series, race_type, ...) {
+      res <- st$history$results[[key]]
+      if (!"fullName" %in% names(res)) return(NULL)
+      res |>
+        filter(fullName == name) |>
+        transmute(week, series, race_type, rank, total_misses, gap)
+    }) |> bind_rows()
+
+    headshot <- headshot_src(name)
 
     # Helper: rating tier class — matches race biathlete page medal system
     rating_col <- function(v) {
@@ -934,10 +662,10 @@ server_career <- function(input, output, session, career_state) {
 
     # Season standing blocks
     season_block <- function(series_label, srow) {
-      if (nrow(srow) > 0) {
+      if (NROW(srow) > 0) {
         div(class = "bm-ath-season__series",
           div(class = "bm-ath-season__series-title",
-            paste0(series_label, " \u2014 ", gender_label)),
+            paste0(series_label, " \u2014 ", gender_name)),
           div(class = "bm-ath-season__rank",  paste0("#", srow$rank[1])),
           div(class = "bm-ath-season__points", paste0(as.integer(srow$points[1]), " pts")),
           div(class = "bm-ath-season__stats",
@@ -949,19 +677,14 @@ server_career <- function(input, output, session, career_state) {
       } else {
         div(class = "bm-ath-season__series",
           div(class = "bm-ath-season__series-title",
-            paste0(series_label, " \u2014 ", gender_label)),
+            paste0(series_label, " \u2014 ", gender_name)),
           div(class = "bm-ath-season__none", "No results yet")
         )
       }
     }
 
-    # Race type label
-    race_type_lbl <- function(rt) switch(rt,
-      SP = "Sprint", PU = "Pursuit", IN = "Individual", MS = "Mass Start",
-      RL = "Relay", MX = "Mixed Relay", SMX = "Single Mixed", rt)
-
     # Race results section
-    results_section <- if (!is.null(race_hist) && nrow(race_hist) > 0) {
+    results_section <- if (nrow(race_hist) > 0) {
       result_rows <- lapply(seq_len(nrow(race_hist)), function(i) {
         r       <- race_hist[i, ]
         pos_cls <- if (!is.na(r$rank) && r$rank == 1L)  "bm-ath-result__pos--gold"
@@ -971,7 +694,7 @@ server_career <- function(input, output, session, career_state) {
         div(class = "bm-ath-result__row",
           div(class = "bm-ath-result__week",   paste0("Wk ", r$week)),
           div(class = "bm-ath-result__series", r$series),
-          div(class = "bm-ath-result__type",   race_type_lbl(r$race_type)),
+          div(class = "bm-ath-result__type",   race_label(r$race_type)),
           div(class = paste0("bm-ath-result__pos ", pos_cls), paste0("#", r$rank)),
           div(class = "bm-ath-result__miss",   paste0(r$total_misses, "M")),
           div(class = "bm-ath-result__gap",    r$gap)
@@ -1009,9 +732,9 @@ server_career <- function(input, output, session, career_state) {
       # Header card
       div(class = "bm-ath-header",
         # Portrait headshot
-        if (has_headshot) {
+        if (!is.null(headshot)) {
           div(class = "bm-ath-header__headshot",
-            tags$img(src = headshot_src, class = "bm-ath-headshot", alt = name)
+            tags$img(src = headshot, class = "bm-ath-headshot", alt = name)
           )
         },
         div(class = "bm-ath-header__flag",
@@ -1021,14 +744,14 @@ server_career <- function(input, output, session, career_state) {
           div(class = "bm-ath-header__name", name),
           div(class = "bm-ath-header__sub",
             span(class = "bm-ath-header__nat", nation_code),
-            if (TRUE) {
-              lvl_mod <- if (!is_my_team) ""
-                         else if (level_label == "World Cup") "--wc"
-                         else if (level_label == "IBU Cup")   "--ibu"
-                         else "--none"
-              span(class = paste0("bm-ath-header__level", if (nzchar(lvl_mod)) paste0(" bm-ath-header__level", lvl_mod) else ""),
-                   level_label)
-            }
+            span(
+              class = paste0("bm-ath-header__level", if (is_my_team) switch(level_label,
+                "World Cup" = " bm-ath-header__level--wc",
+                "IBU Cup"   = " bm-ath-header__level--ibu",
+                " bm-ath-header__level--none"
+              )),
+              level_label
+            )
           )
         ),
         div(class = "bm-ath-header__status",

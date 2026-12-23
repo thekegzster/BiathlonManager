@@ -1,4 +1,9 @@
-# R/ui/ui_home.R
+home_stat <- function(value, label) {
+  div(class = "home-stat",
+      div(class = "home-stat-value", value),
+      div(class = "home-stat-label", label))
+}
+
 home_screen_ui <- function() {
   div(
     class = "home-screen",
@@ -10,9 +15,7 @@ home_screen_ui <- function() {
     div(
       class = "home-layout",
 
-      # ================================================================
       # LEFT PANEL — Navigation
-      # ================================================================
       div(
         class = "home-panel",
 
@@ -51,24 +54,6 @@ home_screen_ui <- function() {
             div(class = "menu-item-pip"),
             div(class = "menu-item-label", "Career Mode"),
             div(class = "menu-item-arrow", "\u203a")
-          ),
-
-          div(class = "home-menu-divider"),
-
-          tags$button(
-            class    = "home-menu-item home-menu-item--dim",
-            disabled = "disabled",
-            div(class = "menu-item-pip"),
-            div(class = "menu-item-label", "Options"),
-            div(class = "menu-item-arrow", "\u203a")
-          ),
-
-          tags$button(
-            class    = "home-menu-item home-menu-item--dim",
-            disabled = "disabled",
-            div(class = "menu-item-pip"),
-            div(class = "menu-item-label", "History"),
-            div(class = "menu-item-arrow", "\u203a")
           )
         ),
 
@@ -80,9 +65,7 @@ home_screen_ui <- function() {
         )
       ),
 
-      # ================================================================
       # RIGHT VISUAL AREA — Atmospheric decoration
-      # ================================================================
       div(
         class = "home-visual",
 
@@ -98,18 +81,10 @@ home_screen_ui <- function() {
           # Season quick-stats
           div(
             class = "home-stat-grid",
-            div(class = "home-stat",
-                div(class = "home-stat-value", "24"),
-                div(class = "home-stat-label", "Race Events")),
-            div(class = "home-stat",
-                div(class = "home-stat-value", "32"),
-                div(class = "home-stat-label", "Nations")),
-            div(class = "home-stat",
-                div(class = "home-stat-value", "800+"),
-                div(class = "home-stat-label", "Athletes")),
-            div(class = "home-stat",
-                div(class = "home-stat-value", "5"),
-                div(class = "home-stat-label", "Race Types"))
+            home_stat(10, "World Cup Rounds"),
+            home_stat(n_distinct(combined_df$nation), "Nations"),
+            home_stat(nrow(combined_df), "Athletes"),
+            home_stat(length(RACE_FORMATS), "Race Types")
           ),
 
           # Nation flags strip

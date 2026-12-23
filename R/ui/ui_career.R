@@ -1,5 +1,3 @@
-# R/ui/ui_career.R
-
 # ============================================================
 # Career Setup — nation selection (initial screen)
 # ============================================================
@@ -15,7 +13,7 @@ career_team_select_ui <- function() {
       tags$div(
         class = "bm-panel bm-panel--left",
         tags$div(class = "bm-panel__title", "Select your nation"),
-        tags$div(class = "bm-nation-list", uiOutput("career_nation_list"))
+        uiOutput("career_nation_list", class = "bm-nation-list")
       ),
       tags$div(
         class = "bm-panel bm-panel--right",
@@ -36,22 +34,34 @@ career_team_select_ui <- function() {
 career_team_select_screen_ui <- function() {
   div(
     class = "mode-shell",
-    div(
-      class = "mode-topbar",
-      div(class = "mode-topbar__left",
-        actionButton("career_team_back", "← Back", class = "bm-topbtn")
+
+    # Normal team selection (hidden after simulate)
+    conditionalPanel(
+      condition = "!output.sim_results_shown",
+      div(
+        class = "mode-topbar",
+        div(class = "mode-topbar__left",
+          actionButton("career_team_back", "\u2190 Back", class = "bm-topbtn")
+        ),
+        div(class = "mode-topbar__center",
+          tags$div(class = "bm-topbar__title", uiOutput("career_team_select_race_label"))
+        ),
+        div(class = "mode-topbar__right",
+          actionButton("career_team_simulate", "Simulate", class = "bm-topbtn"),
+          actionButton("career_team_race", "Full Race \u2192", class = "bm-topbtn")
+        )
       ),
-      div(class = "mode-topbar__center",
-        tags$div(class = "bm-topbar__title", uiOutput("career_team_select_race_label"))
-      ),
-      div(class = "mode-topbar__right",
-        actionButton("career_team_simulate", "Simulate", class = "bm-topbtn"),
-        actionButton("career_team_race", "Full Race →", class = "bm-topbtn")
+      div(
+        style = "flex:1; overflow:hidden; padding:16px; display:flex; flex-direction:column;",
+        uiOutput("career_team_select_ui", style = "flex:1; display:flex; flex-direction:column;")
       )
     ),
-    div(
-      style = "flex:1; overflow:hidden; padding:16px; display:flex; flex-direction:column;",
-      uiOutput("career_team_select_ui", style = "flex:1; display:flex; flex-direction:column;")
+
+    # Full-screen sim results dashboard (shown after Simulate)
+    conditionalPanel(
+      condition = "output.sim_results_shown",
+      style = "flex:1; min-height:0; display:flex; flex-direction:column;",
+      sim_results_dashboard_ui()
     )
   )
 }
@@ -59,6 +69,13 @@ career_team_select_screen_ui <- function() {
 # ============================================================
 # Main Career UI — PCM-style sidebar layout
 # ============================================================
+career_nav_item <- function(tab, active = FALSE) {
+  tags$button(
+    class = paste("career-nav-item", if (active) "active"), `data-tab` = tab, tab,
+    onclick = sprintf("Shiny.setInputValue('career_nav', '%s', {priority: 'event'})", tab)
+  )
+}
+
 career_ui <- function() {
   div(
     class = "career-shell",
@@ -78,31 +95,13 @@ career_ui <- function() {
       ),
       div(
         class = "career-nav",
-        tags$button(class = "career-nav-item active", id = "nav_hq",
-          "HQ",
-          onclick = "Shiny.setInputValue('career_nav', 'HQ', {priority: 'event'})"
-        ),
-        tags$button(class = "career-nav-item", id = "nav_myteam",
-          "My Team",
-          onclick = "Shiny.setInputValue('career_nav', 'My Team', {priority: 'event'})"
-        ),
-        tags$button(class = "career-nav-item", id = "nav_training",
-          "Training",
-          onclick = "Shiny.setInputValue('career_nav', 'Training', {priority: 'event'})"
-        ),
+        career_nav_item("HQ", active = TRUE),
+        career_nav_item("My Team"),
+        career_nav_item("Training"),
         div(class = "career-nav-divider"),
-        tags$button(class = "career-nav-item", id = "nav_calendar",
-          "Calendar",
-          onclick = "Shiny.setInputValue('career_nav', 'Calendar', {priority: 'event'})"
-        ),
-        tags$button(class = "career-nav-item", id = "nav_standings",
-          "Standings",
-          onclick = "Shiny.setInputValue('career_nav', 'Standings', {priority: 'event'})"
-        ),
-        tags$button(class = "career-nav-item", id = "nav_biathletes",
-          "Biathletes",
-          onclick = "Shiny.setInputValue('career_nav', 'Biathletes', {priority: 'event'})"
-        )
+        career_nav_item("Calendar"),
+        career_nav_item("Standings"),
+        career_nav_item("Biathletes")
       ),
       div(
         class = "career-sidebar__actions",
@@ -117,8 +116,7 @@ career_ui <- function() {
       class = "career-content",
       div(
         class = "career-content__topbar",
-        div(class = "career-content__title", uiOutput("career_content_title")),
-        uiOutput("career_content_topbar_right")
+        div(class = "career-content__title", uiOutput("career_content_title"))
       ),
       div(
         class = "career-content__body",
@@ -216,7 +214,7 @@ career_training_ui <- function() {
       style = "margin-bottom:14px; display:flex; align-items:center; justify-content:space-between;",
       div(
         style = "font-size:13px; color:var(--text-muted);",
-        "Assign a training focus to each athlete. Effects apply when you advance the week."
+        "Assign a training focus to each athlete. Each athlete has an archetype that shapes how they respond to training. Smart recommendations and season objectives guide your decisions. Effects apply when you advance the week."
       ),
       actionButton("training_save_btn", "Apply Training Plans", class = "bm-btn bm-btn--primary bm-btn--sm")
     ),
@@ -230,23 +228,20 @@ career_training_ui <- function() {
 
 career_calendar_ui <- function() {
   div(
-    class = "bm-career__body",
+    class = "calendar-layout",
     div(
-      class = "bm-panel bm-panel--left",
+      class = "calendar-left",
       div(class = "bm-panel__title", "Schedule"),
-      div(
-        class = "bm-nation-list",
-        tabsetPanel(
-          id = "calendar_series",
-          tabPanel("World Cup", uiOutput("calendar_venue_list_wc")),
-          tabPanel("IBU Cup",   uiOutput("calendar_venue_list_ibu"))
-        )
+      tabsetPanel(
+        id = "calendar_series",
+        tabPanel("World Cup", uiOutput("calendar_venue_list_wc")),
+        tabPanel("IBU Cup",   uiOutput("calendar_venue_list_ibu"))
       )
     ),
     div(
-      class = "bm-panel bm-panel--right",
+      class = "calendar-right",
       uiOutput("calendar_venue_header"),
-      DT::DTOutput("calendar_venue_schedule")
+      div(class = "calendar-schedule-wrap", DT::DTOutput("calendar_venue_schedule"))
     )
   )
 }
@@ -261,7 +256,8 @@ career_standings_ui <- function() {
         tabsetPanel(
           id = "standings_gender_wc",
           tabPanel("Men",   div(style="padding-top:10px;", DT::DTOutput("standings_wc_m"))),
-          tabPanel("Women", div(style="padding-top:10px;", DT::DTOutput("standings_wc_w")))
+          tabPanel("Women", div(style="padding-top:10px;", DT::DTOutput("standings_wc_w"))),
+          tabPanel("Relay", div(style="padding-top:10px;", DT::DTOutput("standings_relay_wc")))
         )
       ),
       tabPanel(
@@ -269,7 +265,8 @@ career_standings_ui <- function() {
         tabsetPanel(
           id = "standings_gender_ibu",
           tabPanel("Men",   div(style="padding-top:10px;", DT::DTOutput("standings_ibu_m"))),
-          tabPanel("Women", div(style="padding-top:10px;", DT::DTOutput("standings_ibu_w")))
+          tabPanel("Women", div(style="padding-top:10px;", DT::DTOutput("standings_ibu_w"))),
+          tabPanel("Relay", div(style="padding-top:10px;", DT::DTOutput("standings_relay_ibu")))
         )
       )
     )
@@ -300,53 +297,37 @@ career_biathletes_ui <- function() {
 }
 
 # ============================================================
-# Biathlete tab (used inside race modes)
-# ============================================================
-biathlete_tab_ui <- function() {
-  tabPanel(
-    "Biathlete",
-    tags$div(
-      class = "mode-shell bm-bio",
-      tags$div(
-        class = "bm-bio__search",
-        selectizeInput(
-          "bio_search",
-          "Search biathlete",
-          choices = NULL,
-          options = list(placeholder = "Type a name…")
-        ),
-        tags$div(
-          class = "bm-bio__tip",
-          style = "font-size:11px; color:var(--text-dim); margin-top:4px;",
-          "Tip: double-click an athlete in Startlist / Leaderboard to jump here."
-        )
-      ),
-      tags$div(style = "height: 12px;"),
-      uiOutput("biathlete_page")
-    )
-  )
-}
-
-# ============================================================
 # Career Race mode
 # ============================================================
 career_race_ui <- function() {
   div(
     class = "mode-shell",
-    div(
-      class = "mode-topbar",
-      div(class = "mode-topbar__left",
-        uiOutput("career_race_label")
+
+    # --- Normal race interface (hidden when results are shown) ---
+    conditionalPanel(
+      condition = "output.race_view != 'results'",
+      div(
+        class = "mode-topbar",
+        div(class = "mode-topbar__left",
+          uiOutput("career_race_label")
+        ),
+        div(class = "mode-topbar__right",
+          actionButton("career_exit_race_btn", "Exit Race", class = "bm-topbtn")
+        )
       ),
-      div(class = "mode-topbar__right",
-        actionButton("career_exit_race_btn", "Exit Race", class = "bm-topbtn")
+      tabsetPanel(
+        id = "career_race_tabs",
+        setup_tab_ui(),
+        race_tab_ui(),
+        biathlete_tab_ui()
       )
     ),
-    tabsetPanel(
-      id = "career_race_tabs",
-      setup_tab_ui(),
-      race_tab_ui(),
-      biathlete_tab_ui()
+
+    # --- Full-screen results dashboard (takes over when race ends) ---
+    conditionalPanel(
+      condition = "output.race_view == 'results'",
+      style = "flex:1; min-height:0; display:flex; flex-direction:column;",
+      results_dashboard_ui()
     )
   )
 }

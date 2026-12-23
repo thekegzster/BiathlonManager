@@ -1,49 +1,30 @@
-#R/race_details.R
-getRaceDetails <- function(race_type, gender){
-  if (race_type == "IN") {
-    details <- list(ski_length = 4, ski_laps = 5, num_shoot = 4,
-                    shoots = c("prone","stand","prone","stand"), penalty = 60)
-    if (gender == "W") details$ski_length <- 3
-    return(details)
+# Course and shooting format of each race type. ski_km is per lap.
+RACE_FORMATS <- local({
+  psps <- c("prone", "stand", "prone", "stand")
+  ppss <- c("prone", "prone", "stand", "stand")
+  ps   <- c("prone", "stand")
+
+  fmt <- function(men_km, women_km, laps, shoots, penalty, spares = 0L) {
+    list(ski_km = c(M = men_km, W = women_km), ski_laps = laps, shoots = shoots,
+         penalty = penalty, relay_spares = spares)
   }
-  if (race_type == "SI") {
-    details <- list(ski_length = 3, ski_laps = 5, num_shoot = 4,
-                    shoots = c("prone","stand","prone","stand"), penalty = 45)
-    if (gender == "W") details$ski_length <- 2.5
-    return(details)
-  }
-  if (race_type == "SP") {
-    details <- list(ski_length = 3.33, ski_laps = 3, num_shoot = 2,
-                    shoots = c("prone","stand"), penalty = 25)
-    if (gender == "W") details$ski_length <- 2.5
-    return(details)
-  }
-  if (race_type == "PU") {
-    details <- list(ski_length = 2.5, ski_laps = 5, num_shoot = 4,
-                    shoots = c("prone","prone","stand","stand"), penalty = 25)
-    if (gender == "W") details$ski_length <- 2
-    return(details)
-  }
-  if (race_type %in% c("MS", "M6")) {
-    details <- list(ski_length = 3, ski_laps = 5, num_shoot = 4,
-                    shoots = c("prone","prone","stand","stand"), penalty = 25)
-    if (gender == "W") details$ski_length <- 2.5
-    return(details)
-  }
-  if (race_type == "RL") {
-    details <- list(
-      ski_length = 2.5,
-      ski_laps   = 3,
-      num_shoot  = 2,
-      shoots     = c("prone", "stand"),
-      penalty    = 25,
-      relay_spares = 3
-    )
-    if (gender == "W") details$ski_length <- 2
-    return(details)
-  }
-  
-  
-  stop("Unknown race_type")
+
+  list(
+    IN  = fmt(4,    3,   5, psps, 60),
+    SI  = fmt(3,    2.5, 5, psps, 45),
+    SP  = fmt(3.33, 2.5, 3, ps,   25),
+    PU  = fmt(2.5,  2,   5, ppss, 25),
+    MS  = fmt(3,    2.5, 5, ppss, 25),
+    M6  = fmt(3,    2.5, 5, ppss, 25),
+    RL  = fmt(2.5,  2,   3, ps,   25, spares = 3L),
+    MX  = fmt(2.5,  2,   3, ps,   25, spares = 3L),
+    SMX = fmt(2.5,  2,   2, ps,   25, spares = 3L)
+  )
+})
+
+getRaceDetails <- function(race_type) {
+  RACE_FORMATS[[race_type]] %||% stop("Unknown race_type: ", race_type)
 }
 
+# Largest allowed field (Inf when the race has no limit)
+field_cap_for <- function(race_type) switch(race_type, MS = 30, M6 = 60, Inf)

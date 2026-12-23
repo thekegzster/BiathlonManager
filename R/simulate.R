@@ -1,476 +1,276 @@
-#R/simulate.R
-getCheckpointTimeSeconds <- function(speed_kph, distance_km){
-  segmentSpeed <- rnorm(1, mean = speed_kph, sd = 0.5)
-  segmentSpeed <- max(segmentSpeed, 0.1)
-  time_seconds <- (distance_km / segmentSpeed) * 3600
-  max(time_seconds, 0)
+# ==============================================================================
+# Startlists
+# ==============================================================================
+
+EMPTY_STARTLIST <- tibble(fullName = character(), nation = character(),
+                          gender = character(), order = integer())
+
+# Overall rating scaled to 0-1; unrated athletes count as 60.
+rating_score <- function(overall_rating) {
+  r <- suppressWarnings(as.numeric(overall_rating))
+  r[is.na(r)] <- 60
+  pmin(99, pmax(1, r)) / 99
 }
 
-simulateOneShootDetail <- function(athlete_row, shootType, n_shots = 5){
-  draw <- function(mu, sd, fallback = 2.5) {
-    if (is.na(mu) || is.na(sd) || sd <= 0) return(fallback)
-    max(rnorm(1, mu, sd), 0.3)
-  }
-  
-  if (shootType == "prone") {
-    shot_times <- c(
-      draw(athlete_row$prone_shot1_avgSpeed, athlete_row$prone_shot1_sdSpeed),
-      draw(athlete_row$prone_shot2_avgSpeed, athlete_row$prone_shot2_sdSpeed),
-      draw(athlete_row$prone_shot3_avgSpeed, athlete_row$prone_shot3_sdSpeed),
-      draw(athlete_row$prone_shot4_avgSpeed, athlete_row$prone_shot4_sdSpeed),
-      draw(athlete_row$prone_shot5_avgSpeed, athlete_row$prone_shot5_sdSpeed)
-    )
-  } else if (shootType == "stand") {
-    shot_times <- c(
-      draw(athlete_row$stand_shot1_avgSpeed, athlete_row$stand_shot1_sdSpeed),
-      draw(athlete_row$stand_shot2_avgSpeed, athlete_row$stand_shot2_sdSpeed),
-      draw(athlete_row$stand_shot3_avgSpeed, athlete_row$stand_shot3_sdSpeed),
-      draw(athlete_row$stand_shot4_avgSpeed, athlete_row$stand_shot4_sdSpeed),
-      draw(athlete_row$stand_shot5_avgSpeed, athlete_row$stand_shot5_sdSpeed)
-    )
-  }
-  if (n_shots > 5) {
-    reload_time <- 6
-    extra_n <- n_shots - 5
-    if (shootType == "prone") {
-      extra <- replicate(
-        extra_n,
-        draw(athlete_row$prone_shot5_avgSpeed + reload_time, athlete_row$prone_shot5_sdSpeed)
-      )
-    } else {
-      extra <- replicate(
-        extra_n,
-        draw(athlete_row$stand_shot5_avgSpeed + reload_time, athlete_row$stand_shot5_sdSpeed)
-      )
-    }
-    shot_times <- c(shot_times, extra)
-  }
-  
-  time_leaving_range <- 5
-  list(shot_times = shot_times, total_sec  = sum(shot_times) + time_leaving_range)
+# Best rank across World Cup and IBU Cup standings, scaled to 0-1. Everyone is
+# neutral (0.5) before the first race; unranked athletes get 0.25 after that.
+standings_score <- function(athlete_names, standings, g) {
+  key <- if (g == "M") "m" else "w"
+  ranked <- bind_rows(standings[[paste0("world_cup_", key)]],
+                      standings[[paste0("ibu_cup_", key)]])
+  if (nrow(ranked) == 0) return(rep(0.5, length(athlete_names)))
+
+  best  <- tapply(ranked$rank, ranked$fullName, min)
+  max_r <- max(best)
+  if (max_r <= 1) return(rep(0.5, length(athlete_names)))
+  coalesce(as.numeric(1 - (best[athlete_names] - 1) / (max_r - 1)), 0.25)
 }
 
-simulateShotHits <- function(p_hit, n_shots = 5){
-  p_hit <- suppressWarnings(as.numeric(p_hit))
-  runif(n_shots) < p_hit
+# Average finish percentile over each athlete's last three races (0.5 = no data).
+recent_form_score <- function(athlete_names, history) {
+  races <- history$races
+  if (!is.data.frame(races) || nrow(races) == 0) return(rep(0.5, length(athlete_names)))
+
+  total  <- numeric(length(athlete_names))
+  n_seen <- integer(length(athlete_names))
+  for (key in rev(arrange(races, week, round)$key)) {
+    res <- history$results[[key]]
+    if (!is.data.frame(res) || !"fullName" %in% names(res)) next
+    pct <- 1 - (res$rank[match(athlete_names, res$fullName)] - 1) / max(nrow(res) - 1, 1)
+    use <- !is.na(pct) & n_seen < 3L
+    total[use]  <- total[use] + pct[use]
+    n_seen[use] <- n_seen[use] + 1L
+    if (all(n_seen >= 3L)) break
+  }
+  ifelse(n_seen > 0L, total / n_seen, 0.5)
 }
 
+# Pick each nation's athletes for an individual race.
+# Selection = 50% rating, 30% standings, 20% recent form, plus a little noise.
 build_base_startlist <- function(athletes_df, nation_spots_df, g,
-                                  standings      = NULL,
-                                  race_history   = NULL,
-                                  max_spots_cap  = Inf,
-                                  is_ibu         = FALSE,
-                                  player_nation  = NULL,
-                                  player_wc_excl = character()) {
-  athletes_df     <- athletes_df |> filter(gender == g)
-  nation_spots_df <- nation_spots_df |> filter(gender == g)
-
+                                 standings = NULL, race_history = NULL,
+                                 max_spots_cap = Inf, is_ibu = FALSE,
+                                 player_nation = "", player_wc_excl = character()) {
+  athletes_df <- athletes_df |> filter(gender == g)
   spots <- nation_spots_df |>
-    transmute(
-      nation    = as.character(nat),
-      wc_spots  = as.integer(spots),   # original WC allocation — used for IBU exclusion
-      # Use as.double so Inf stays Inf and is not coerced to NA_integer_
-      max_spots = as.integer(pmin(as.double(spots), as.double(max_spots_cap)))
-    ) |>
-    filter(!is.na(nation), nation != "", !is.na(max_spots), max_spots > 0) |>
-    distinct(nation, wc_spots, max_spots)
+    filter(gender == g, spots > 0) |>
+    distinct(nat, spots)
 
-  n_ath <- nrow(athletes_df)
-  if (n_ath == 0 || nrow(spots) == 0)
-    return(tibble(fullName = character(), nation = character(), gender = character()))
+  athletes_df$.score <-
+    0.50 * rating_score(athletes_df$overall_rating) +
+    0.30 * standings_score(athletes_df$fullName, standings, g) +
+    0.20 * recent_form_score(athletes_df$fullName, race_history)
 
-  # ---- 1. Rating score (normalised 0–1) ----
-  ovr_raw      <- suppressWarnings(as.numeric(athletes_df$overall_rating))
-  ovr_raw[is.na(ovr_raw)] <- 60
-  rating_score <- pmin(99, pmax(1, ovr_raw)) / 99
+  picked <- map2(spots$nat, spots$spots, function(nat, wc_spots) {
+    pool <- athletes_df[athletes_df$nation == nat, ]
+    pool <- pool[order(-(pool$.score + rnorm(nrow(pool), 0, 0.04))), ]
 
-  # ---- 2. Standings score ----
-  # Combine WC + IBU standings; use each athlete's best rank across both series.
-  # Athletes absent from standings get a small penalty (0.25) — they're unknowns.
-  stand_score <- rep(0.5, n_ath)
-  if (is.list(standings) && length(standings) > 0) {
-    gender_key <- if (toupper(g) == "M") "m" else "w"
-    all_stands <- dplyr::bind_rows(
-      standings[[paste0("world_cup_", gender_key)]] %||% data.frame(),
-      standings[[paste0("ibu_cup_",   gender_key)]] %||% data.frame()
-    )
-    if (is.data.frame(all_stands) && nrow(all_stands) > 0 &&
-        all(c("fullName", "rank") %in% names(all_stands))) {
-      best <- all_stands |>
-        dplyr::filter(!is.na(.data$rank), .data$rank > 0) |>
-        dplyr::group_by(.data$fullName) |>
-        dplyr::summarise(best_rank = min(.data$rank, na.rm = TRUE), .groups = "drop")
-      max_r <- suppressWarnings(max(best$best_rank, na.rm = TRUE))
-      if (is.finite(max_r) && max_r > 1) {
-        lkp <- setNames(1 - (best$best_rank - 1) / (max_r - 1), best$fullName)
-        for (k in seq_len(n_ath)) {
-          nm <- athletes_df$fullName[k]
-          v  <- lkp[nm]   # single-bracket: returns NA (not error) for unknown athletes
-          stand_score[k] <- if (length(v) == 1L && !is.na(v) && is.finite(v)) v else 0.25
-        }
-      }
-    }
-  }
-
-  # ---- 3. Recent form: avg finish percentile over last 3 races ----
-  # Top finish (rank 1 in full field) → 1.0;  last place → 0.0.
-  # Athletes with no history stay neutral at 0.5.
-  form_score <- rep(0.5, n_ath)
-  if (is.list(race_history) &&
-      is.data.frame(race_history$races)   && nrow(race_history$races)   > 0 &&
-      is.list(race_history$results)       && length(race_history$results) > 0) {
-
-    ordered_keys <- rev(race_history$races |>
-      dplyr::arrange(.data$week, .data$round) |>
-      dplyr::pull(.data$key))
-
-    for (k in seq_len(n_ath)) {
-      nm    <- athletes_df$fullName[k]
-      percs <- numeric(0)
-      for (key in ordered_keys) {
-        if (length(percs) >= 3L) break
-        res_df <- race_history$results[[key]]
-        if (!is.data.frame(res_df) || !"fullName" %in% names(res_df)) next
-        r_row <- res_df[res_df$fullName == nm, , drop = FALSE]
-        if (nrow(r_row) == 0L) next
-        rank_val <- suppressWarnings(as.integer(r_row$rank[[1L]]))
-        if (is.na(rank_val)) next
-        n_field <- nrow(res_df)
-        percs   <- c(percs, 1 - (rank_val - 1L) / max(n_field - 1L, 1L))
-      }
-      if (length(percs) > 0L) form_score[k] <- mean(percs)
-    }
-  }
-
-  # ---- Composite score: 50% rating · 30% standings · 20% recent form ----
-  athletes_df$.score <- 0.50 * rating_score + 0.30 * stand_score + 0.20 * form_score
-
-  map_dfr(seq_len(nrow(spots)), function(i) {
-    nat    <- spots$nation[i]
-    nmax   <- spots$max_spots[i]
-    wc_n   <- spots$wc_spots[i]    # WC squad size for this nation
-
-    pool <- athletes_df |> filter(nation == nat)
-    if (nrow(pool) == 0L) return(NULL)
-
-    # Score + noise so each race has slight variation
-    pool$.noisy <- pool$.score + rnorm(nrow(pool), 0, 0.04)
-    pool        <- pool[order(-pool$.noisy), ]
-
-    # IBU Cup: exclude athletes that are on the WC team this week
+    # IBU Cup fields exclude whoever is racing the World Cup that week
     if (is_ibu) {
-      if (!is.null(player_nation) && toupper(nat) == toupper(player_nation)) {
-        # Player's team: exclude their explicitly chosen WC athletes
-        pool <- pool[!pool$fullName %in% player_wc_excl, , drop = FALSE]
+      pool <- if (nat == player_nation) {
+        pool[!pool$fullName %in% player_wc_excl, ]
       } else {
-        # AI team: skip the top wc_n athletes (their virtual WC squad)
-        n_skip <- min(wc_n, nrow(pool))
-        if (n_skip >= nrow(pool)) return(NULL)   # entire roster is on WC
-        pool <- pool[-seq_len(n_skip), , drop = FALSE]
+        tail(pool, -wc_spots)
       }
     }
-
-    num_to_take <- min(nmax, nrow(pool))
-    if (num_to_take <= 0L) return(NULL)
-    pool[seq_len(num_to_take), c("fullName", "nation", "gender"), drop = FALSE]
+    head(pool[c("fullName", "nation", "gender")], min(wc_spots, max_spots_cap))
   })
+
+  bind_rows(EMPTY_STARTLIST[c("fullName", "nation", "gender")], picked)
 }
 
-build_relay_startlist <- function(athletes_df, g, team_size = 4){
+# Shuffle, trim to the race's field limit (never dropping `locked` athletes) and
+# number the bibs.
+finalise_startlist <- function(roster, race_type, locked = character()) {
+  roster    <- roster[sample.int(nrow(roster)), ]
+  is_locked <- roster$fullName %in% locked
+  keep      <- is_locked | cumsum(!is_locked) <= field_cap_for(race_type) - sum(is_locked)
+  roster[keep, ] |>
+    mutate(order = row_number()) |>
+    select(fullName, nation, gender, order)
+}
+
+# Legs per gender for each relay format, in running order.
+relay_legs <- function(race_type, g = "M") {
+  switch(race_type, MX = c(W = 2L, M = 2L), SMX = c(W = 1L, M = 1L), setNames(4L, g))
+}
+
+# One team per nation that can fill every leg, picked by rating plus a little noise.
+build_relay_startlist <- function(athletes_df, race_type, g = "M") {
+  legs <- relay_legs(race_type, g)
+
   pool <- athletes_df |>
-    filter(gender == g) |>
-    filter(!is.na(nation), nation != "") |>
-    select(fullName, nation, gender, dplyr::any_of("overall_rating"))
+    filter(!is.na(nation), nation != "", gender %in% names(legs))
+  pool$.score <- rating_score(pool$overall_rating) + rnorm(nrow(pool), 0, 0.05)
 
-  # Weight selection toward higher-rated relay athletes
-  if ("overall_rating" %in% names(pool)) {
-    pool$.score <- suppressWarnings(as.numeric(pool$overall_rating))
-    pool$.score[is.na(pool$.score)] <- 60
-    pool$.score <- pool$.score / 99
-  } else {
-    pool$.score <- 0.5
+  pool |>
+    arrange(nation, match(gender, names(legs)), desc(.score)) |>
+    group_by(nation, gender) |>
+    filter(row_number() <= legs[gender]) |>
+    group_by(nation) |>
+    filter(n() == sum(legs)) |>
+    mutate(leg = row_number(), team_order = cur_group_id()) |>
+    ungroup() |>
+    mutate(order = row_number()) |>
+    select(fullName, nation, gender, team_order, leg, order)
+}
+
+# Replace one nation's relay team with the player's picks (women first in mixed
+# relays, otherwise in the order they were picked).
+set_relay_team <- function(roster, nation_code, picks) {
+  picks <- if (n_distinct(picks$gender) > 1) arrange(picks, desc(gender)) else picks
+  team  <- picks |>
+    transmute(fullName, nation = nation_code, gender, team_order = 0L, leg = row_number())
+
+  bind_rows(filter(roster, nation != nation_code), team) |>
+    arrange(nation, leg) |>
+    mutate(team_order = dense_rank(nation), order = row_number())
+}
+
+# ==============================================================================
+# Race simulation
+# ==============================================================================
+
+RANGE_EXIT_SEC  <- 5   # time to leave the range after the last shot
+RELOAD_SEC      <- 6   # extra time per hand-loaded relay spare
+FALLBACK_SHOT_S <- 2.5 # shot time when an athlete has no shooting data
+
+# Simulate every athlete in `names` over one race and return one row per
+# athlete per checkpoint. `start_offsets_sec` lines up with `names`.
+simulateFieldEvents <- function(df, race_type, names, start_offsets_sec) {
+  rows    <- match(names, df$fullName)
+  offsets <- as.numeric(start_offsets_sec)[!is.na(rows)]
+  field   <- df[rows[!is.na(rows)], ]
+  n       <- nrow(field)
+  if (n == 0) return(tibble())
+
+  fmt     <- getRaceDetails(race_type)
+  n_laps  <- fmt$ski_laps
+  n_shoot <- length(fmt$shoots)
+
+  # ---- Skiing: one race-day speed per athlete, then lap-to-lap variation ----
+  race_speed <- pmax(0.1, rnorm(n, field$skiSpeedKPH, field$sdSkiSpeedKPH))
+  lap_speed  <- matrix(pmax(0.1, rnorm(n * n_laps, race_speed, 0.5)), nrow = n)
+  lap_sec    <- unname(fmt$ski_km[field$gender]) / lap_speed * 3600
+
+  # ---- Shooting: a [athlete x shot] matrix per stage; unused spares are NA ----
+  shot_time <- function(mean, sd) {
+    ok  <- !is.na(mean) & !is.na(sd) & sd > 0
+    out <- rep(FALLBACK_SHOT_S, n)
+    out[ok] <- pmax(0.3, rnorm(sum(ok), mean[ok], sd[ok]))
+    out
   }
 
-  teams <- pool |>
-    count(nation, name = "n") |>
-    filter(n >= team_size) |>
-    arrange(nation)
+  stages <- lapply(fmt$shoots, function(stance) {
+    avg   <- function(k) field[[paste0(stance, "_shot", k, "_avgSpeed")]]
+    sdev  <- function(k) field[[paste0(stance, "_shot", k, "_sdSpeed")]]
+    p_hit <- pmin(0.99, field[[stance]])
+    shoot <- function() coalesce(runif(n) < p_hit, FALSE)
 
-  if (nrow(teams) == 0) {
-    return(tibble(fullName = character(), nation = character(), gender = character(),
-                  team_order = integer(), leg = integer(), order = integer()))
-  }
+    times <- vapply(1:5, function(k) shot_time(avg(k), sdev(k)), numeric(n))
+    hits  <- vapply(1:5, function(k) shoot(), logical(n))
+    dim(times) <- dim(hits) <- c(n, 5L)
+    missed <- 5L - as.integer(rowSums(hits))
 
-  out <- map_dfr(seq_len(nrow(teams)), function(i){
-    nat   <- teams$nation[i]
-    squad <- pool |> filter(nation == nat)
+    # Relay spares are only used while targets are still standing
+    for (s in seq_len(fmt$relay_spares)) {
+      needs  <- missed > 0L
+      hit    <- shoot()
+      times  <- cbind(times, ifelse(needs, shot_time(avg(5) + RELOAD_SEC, sdev(5)), NA))
+      hits   <- cbind(hits,  ifelse(needs, hit, NA))
+      missed <- missed - (needs & hit)
+    }
 
-    # Pick top team_size by noisy score (best athletes mostly selected, with slight rotation)
-    squad$.noisy <- squad$.score + rnorm(nrow(squad), 0, 0.05)
-    squad        <- squad[order(-squad$.noisy), ]
-    squad[seq_len(team_size), ] |> mutate(leg = row_number())
+    list(
+      misses = missed,
+      sec    = rowSums(times, na.rm = TRUE) + RANGE_EXIT_SEC + fmt$penalty * missed,
+      times  = apply(times, 1, function(x) x[!is.na(x)], simplify = FALSE),
+      hits   = apply(hits,  1, function(x) x[!is.na(x)], simplify = FALSE)
+    )
   })
 
-  out |>
-    arrange(nation, leg) |>
-    mutate(
-      team_order = dense_rank(nation),
-      order = row_number()
-    )
-}
-
-simulateAthleteEvents <- function(df, name, race_type, start_offset_sec = 0,
-                                    tactic = "balanced", form = 1.0){
-  athlete_row <- df |> filter(fullName == name) |> slice(1)
-
-  details <- getRaceDetails(race_type, athlete_row$gender)
-
-  # Tactic modifiers
-  # aggressive: faster shooting but less accurate
-  # conservative: slower but more accurate
-  tac_speed_mult <- switch(tactic,
-    "aggressive"   = 0.82,
-    "conservative" = 1.22,
-    1.0  # balanced
-  )
-  tac_acc_mult <- switch(tactic,
-    "aggressive"   = 0.91,
-    "conservative" = 1.10,
-    1.0  # balanced
-  )
-
-  # Form multiplier affects skiing speed (0.85–1.15 range)
-  form <- max(0.80, min(1.20, as.numeric(form %||% 1.0)))
-
-  skiSpeed <- rnorm(1, athlete_row$skiSpeedKPH * form, athlete_row$sdSkiSpeedKPH)
-  skiSpeed <- max(skiSpeed, 0.1)
-  
-  lap_times <- map_dbl(seq_len(details$ski_laps), ~ getCheckpointTimeSeconds(skiSpeed, details$ski_length))
-  
-  shoot_total_times <- numeric(details$num_shoot)
-  shoot_misses <- integer(details$num_shoot)
-  shoot_shot_times <- vector("list", details$num_shoot)
-  shoot_shot_hits  <- vector("list", details$num_shoot)
-  shoot_extra_used <- integer(details$num_shoot)
-  
-  for (s in seq_len(details$num_shoot)) {
-    stype <- details$shoots[s]
-
-    base_p_hit <- if (stype == "prone") athlete_row$prone else athlete_row$stand
-    p_hit <- min(0.99, as.numeric(base_p_hit) * tac_acc_mult)
-
-    # Apply tactic speed modifier to a temporary copy of athlete_row
-    tac_row <- athlete_row
-    if (stype == "prone") {
-      tac_row$prone_shot1_avgSpeed <- athlete_row$prone_shot1_avgSpeed * tac_speed_mult
-      tac_row$prone_shot2_avgSpeed <- athlete_row$prone_shot2_avgSpeed * tac_speed_mult
-      tac_row$prone_shot3_avgSpeed <- athlete_row$prone_shot3_avgSpeed * tac_speed_mult
-      tac_row$prone_shot4_avgSpeed <- athlete_row$prone_shot4_avgSpeed * tac_speed_mult
-      tac_row$prone_shot5_avgSpeed <- athlete_row$prone_shot5_avgSpeed * tac_speed_mult
-    } else {
-      tac_row$stand_shot1_avgSpeed <- athlete_row$stand_shot1_avgSpeed * tac_speed_mult
-      tac_row$stand_shot2_avgSpeed <- athlete_row$stand_shot2_avgSpeed * tac_speed_mult
-      tac_row$stand_shot3_avgSpeed <- athlete_row$stand_shot3_avgSpeed * tac_speed_mult
-      tac_row$stand_shot4_avgSpeed <- athlete_row$stand_shot4_avgSpeed * tac_speed_mult
-      tac_row$stand_shot5_avgSpeed <- athlete_row$stand_shot5_avgSpeed * tac_speed_mult
-    }
-
-    # Always shoot the first 5
-    detail5 <- simulateOneShootDetail(tac_row, stype, n_shots = 5)
-    hits5   <- simulateShotHits(p_hit, n_shots = 5)
-    
-    shot_times_used <- detail5$shot_times
-    shot_hits_used  <- hits5
-    
-    # Relay spares: only shoot extras IF needed, and stop early once all 5 targets are down
-    extra_used <- 0
-    remaining  <- 5 - as.integer(sum(hits5, na.rm = TRUE))
-    remaining  <- max(0, remaining)
-    
-    if (!is.null(details$relay_spares) && isTRUE(details$relay_spares > 0) && remaining > 0) {
-      max_extra <- as.integer(details$relay_spares)
-      
-      for (k in seq_len(max_extra)) {
-        # Generate one extra shot time (reuse your existing timing generator)
-        extra_detail <- simulateOneShootDetail(athlete_row, stype, n_shots = 6)
-        extra_time   <- extra_detail$shot_times[6]
-        
-        extra_hit <- simulateShotHits(p_hit, n_shots = 1L)[1]
-        
-        shot_times_used <- c(shot_times_used, extra_time)
-        shot_hits_used  <- c(shot_hits_used, extra_hit)
-        
-        extra_used <- extra_used + 1
-        if (isTRUE(extra_hit)) remaining <- remaining - 1
-        
-        if (remaining <= 0) break
-      }
-    }
-    
-    misses <- max(0, remaining)
-    penalty_sec <- details$penalty * misses
-    
-    # total time = time to shoot the shots you actually took + leave range + penalty
-    time_leaving_range <- 5
-    shoot_total_times[s] <- sum(shot_times_used) + time_leaving_range + penalty_sec
-    shoot_misses[s] <- misses
-    shoot_shot_times[[s]] <- shot_times_used
-    shoot_shot_hits[[s]]  <- shot_hits_used
-    shoot_extra_used[s] <- extra_used
-    
+  # ---- Checkpoints: midpoint, lap and (while stages remain) shooting per lap ----
+  no_shots <- vector("list", n)
+  checkpoint <- function(type, label, sec, misses = NA_integer_, times = no_shots, hits = no_shots) {
+    tibble(athlete = seq_len(n), checkpoint_type = type, checkpoint_label = label,
+           segment_seconds = sec, misses = misses, shot_times = times, shot_hits = hits)
   }
-  
+
   checkpoints <- list()
-  idx <- 1
-  for (i in seq_len(details$ski_laps)) {
-    # Split checkpoint at midpoint of each lap
-    half_lap <- lap_times[i] / 2
-    checkpoints[[idx]] <- tibble(
-      checkpoint_index = idx,
-      checkpoint_type  = "SPLIT",
-      checkpoint_label = paste0("Lap ", i, " — Midpoint"),
-      segment_seconds  = half_lap,
-      misses           = NA_integer_,
-      shot_times       = list(NULL),
-      shot_hits        = list(NULL)
-    )
-    idx <- idx + 1
-
-    # Lap checkpoint (second half)
-    checkpoints[[idx]] <- tibble(
-      checkpoint_index = idx,
-      checkpoint_type  = "LAP",
-      checkpoint_label = paste0("Lap ", i),
-      segment_seconds  = lap_times[i] - half_lap,
-      misses           = NA_integer_,
-      shot_times       = list(NULL),
-      shot_hits        = list(NULL)
-    )
-    idx <- idx + 1
-
-    if (i <= details$num_shoot) {
-      checkpoints[[idx]] <- tibble(
-        checkpoint_index = idx,
-        checkpoint_type  = "SHOOT",
-        checkpoint_label = paste0("Shoot ", i, " (", details$shoots[i], ")"),
-        segment_seconds  = shoot_total_times[i],
-        misses           = shoot_misses[i],
-        extra_used       = shoot_extra_used[i],
-        shot_times       = list(shoot_shot_times[[i]]),
-        shot_hits        = list(shoot_shot_hits[[i]])
-      )
-      idx <- idx + 1
+  for (lap in seq_len(n_laps)) {
+    half <- lap_sec[, lap] / 2
+    checkpoints <- c(checkpoints, list(
+      checkpoint("SPLIT", paste0("Lap ", lap, " \u2014 Midpoint"), half),
+      checkpoint("LAP",   paste0("Lap ", lap), half)
+    ))
+    if (lap <= n_shoot) {
+      st <- stages[[lap]]
+      checkpoints <- c(checkpoints, list(
+        checkpoint("SHOOT", paste0("Shoot ", lap, " (", fmt$shoots[lap], ")"),
+                   st$sec, st$misses, st$times, st$hits)
+      ))
     }
   }
-  
-  bind_rows(checkpoints) |>
+
+  bind_rows(checkpoints, .id = "checkpoint_index") |>
+    mutate(checkpoint_index = as.integer(checkpoint_index)) |>
+    arrange(athlete, checkpoint_index) |>
     mutate(
-      fullName = athlete_row$fullName,
-      nation = athlete_row$nation,
-      gender = athlete_row$gender,
-      start_offset = start_offset_sec,
-      t_end = start_offset_sec + cumsum(segment_seconds),
-      t_start = dplyr::lag(t_end, default = start_offset_sec),
-      is_finish = checkpoint_index == max(checkpoint_index)
-    )
-}
-
-simulateFieldEvents <- function(df, race_type, start_interval_sec = 30, field_n = 80,
-                                  names = NULL, tactics_map = list(), form_map = list()){
-  all_names <- unique(df$fullName)
-
-  if (!is.null(names)) {
-    names <- unique(names)
-    names <- names[names %in% all_names]
-  } else {
-    names <- sample(all_names, size = min(field_n, length(all_names)), replace = FALSE)
-  }
-
-  map2_dfr(
-    names,
-    seq_along(names),
-    function(nm, idx) {
-      tac  <- tactics_map[[nm]] %||% "balanced"
-      form <- form_map[[nm]]    %||% 1.0
-      simulateAthleteEvents(df, nm, race_type,
-                            start_offset_sec = (idx - 1) * start_interval_sec,
-                            tactic = tac, form = form)
-    }
-  )
-}
-
-simulateFieldEventsWithOffsets <- function(df, race_type, names, start_offsets_sec,
-                                             tactics_map = list(), form_map = list()){
-  names <- unique(names)
-  all_names <- unique(df$fullName)
-  names <- names[names %in% all_names]
-
-  start_offsets_sec <- as.numeric(start_offsets_sec)
-
-  map2_dfr(
-    names,
-    start_offsets_sec,
-    function(nm, off) {
-      tac  <- tactics_map[[nm]] %||% "balanced"
-      form <- form_map[[nm]]    %||% 1.0
-      simulateAthleteEvents(df, nm, race_type, start_offset_sec = off,
-                            tactic = tac, form = form)
-    }
-  )
-}
-
-simulateRelayFieldEvents <- function(df, roster){
-  
-  roster <- roster |>
-    filter(!is.na(fullName), fullName != "") |>
-    arrange(team_order, leg)
-  
-  # Only complete teams of 4 legs
-  roster <- roster |>
-    group_by(nation) |>
-    filter(n() >= 4) |>
-    slice_head(n = 4) |>
-    ungroup()
-  
-  if (nrow(roster) == 0) return(tibble())
-  
-  ev_all <- list()
-  last_finish_by_nation <- setNames(rep(0, length(unique(roster$nation))), unique(roster$nation))
-  
-  for (lg in 1:4) {
-    leg_roster <- roster |> filter(leg == lg) |> arrange(team_order)
-    
-    start_offsets <- vapply(leg_roster$nation, function(nat) last_finish_by_nation[[nat]], numeric(1))
-    
-    leg_ev <- map2_dfr(
-      leg_roster$fullName,
-      start_offsets,
-      ~ simulateAthleteEvents(df, .x, race_type = "RL", start_offset_sec = .y)
+      fullName     = field$fullName[athlete],
+      nation       = field$nation[athlete],
+      gender       = field$gender[athlete],
+      start_offset = offsets[athlete],
+      t_end        = start_offset + ave(segment_seconds, athlete, FUN = cumsum),
+      t_start      = t_end - segment_seconds,
+      is_finish    = checkpoint_index == max(checkpoint_index)
     ) |>
-      left_join(leg_roster |> select(fullName, nation, leg, team_order), by = c("fullName", "nation"))
-    
-    # --- Relay: make checkpoint indices global across legs ---
-    cp_per_leg <- max(leg_ev$checkpoint_index, na.rm = TRUE)
-    
-    leg_ev <- leg_ev |>
-      mutate(
-        checkpoint_index = (leg - 1L) * cp_per_leg + checkpoint_index,
-        checkpoint_label = paste0("L", leg, " ", checkpoint_label)
-      )
-    
-    # update exchange times: finish time of this leg for each nation
-    leg_finish <- leg_ev |>
-      group_by(nation) |>
-      summarise(finish_time = max(t_end), .groups = "drop")
-    
-    for (i in seq_len(nrow(leg_finish))) {
-      last_finish_by_nation[[ leg_finish$nation[i] ]] <- leg_finish$finish_time[i]
-    }
-    
-    ev_all[[lg]] <- leg_ev
-  }
-  
-  bind_rows(ev_all)
+    select(-athlete)
 }
 
+# Simulate a relay leg by leg; each leg starts when the nation's previous one ends.
+simulateRelayFieldEvents <- function(df, roster, race_type) {
+  n_legs <- sum(relay_legs(race_type))
+  roster <- roster |>
+    arrange(team_order, leg) |>
+    group_by(nation) |>
+    filter(n() == n_legs) |>
+    ungroup()
+  if (nrow(roster) == 0) return(tibble())
 
+  handover <- setNames(rep(0, n_distinct(roster$nation)), unique(roster$nation))
+  legs     <- vector("list", n_legs)
+
+  for (lg in seq_len(n_legs)) {
+    team <- roster[roster$leg == lg, ]
+    ev   <- simulateFieldEvents(df, race_type, team$fullName, handover[team$nation])
+
+    finish <- ev[ev$is_finish, ]
+    handover[finish$nation] <- finish$t_end
+
+    # Checkpoint numbers run on across the whole relay
+    legs[[lg]] <- ev |>
+      mutate(
+        leg              = lg,
+        checkpoint_index = (lg - 1L) * max(checkpoint_index) + checkpoint_index,
+        checkpoint_label = paste0("L", lg, " ", checkpoint_label)
+      )
+  }
+  bind_rows(legs)
+}
+
+# Run any race. `sprint_seed` (fullName, race_seconds) gives a pursuit its
+# staggered start; without it a pursuit is run as an interval start.
+run_race <- function(df, race_type, roster, sprint_seed = NULL) {
+  if (is_team_race(race_type)) return(simulateRelayFieldEvents(df, roster, race_type))
+
+  roster  <- arrange(roster, order)
+  offsets <- if (race_type == "PU" && !is.null(sprint_seed)) {
+    secs <- sprint_seed$race_seconds[match(roster$fullName, sprint_seed$fullName)]
+    secs - min(sprint_seed$race_seconds)
+  } else if (race_type %in% c("MS", "M6")) {
+    rep(0, nrow(roster))
+  } else {
+    (seq_len(nrow(roster)) - 1) * 30
+  }
+  simulateFieldEvents(df, race_type, roster$fullName, offsets)
+}
