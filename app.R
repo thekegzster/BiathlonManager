@@ -34,6 +34,7 @@ server <- function(input, output, session) {
   server_myTeam(input, output, session, career_state)
   server_calendar(input, output, session, career_state)
   server_standings(input, output, session, career_state)
+  server_results(input, output, session, career_state)
   server_training(input, output, session, career_state)
   server_season(input, output, session, career_state)
   server_team_select(input, output, session, career_state, race)

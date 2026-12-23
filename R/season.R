@@ -136,7 +136,7 @@ season_globes <- function(state) {
 finish_season <- function(state) {
   season <- as.character(state$progress$season %||% SEASON_YEAR)
   goals  <- map(state$goals, goal_status, state = state)
-  state$past_seasons[[season]] <- list(globes = season_globes(state), goals = goals)
+  state$past_seasons[[season]] <- list(globes = season_globes(state), goals = goals, history = state$history)
   start_new_season(state, boost = 4 * sum(map_lgl(goals, "done")))
 }
 

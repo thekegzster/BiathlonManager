@@ -58,7 +58,7 @@ highlight_options <- function(highlight_col, hidden = highlight_col, ...) {
   )
 }
 
-results_datatable <- function(results, highlight_nation = "") {
+results_datatable <- function(results, highlight_nation = "", selection = "multiple") {
   is_team <- !"fullName" %in% names(results)
   out <- results |>
     mutate(highlight = highlight_nation != "" & nation == highlight_nation) |>
@@ -68,7 +68,7 @@ results_datatable <- function(results, highlight_nation = "") {
            any_of(c("Total Misses" = "total_misses")),
            Gap = gap, highlight)
 
-  DT::datatable(out, rownames = FALSE, escape = FALSE,
+  DT::datatable(out, rownames = FALSE, escape = FALSE, selection = selection,
                 options = highlight_options(ncol(out) - 1L))
 }
 

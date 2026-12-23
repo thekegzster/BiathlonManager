@@ -101,6 +101,7 @@ career_ui <- function() {
         div(class = "career-nav-divider"),
         career_nav_item("Calendar"),
         career_nav_item("Standings"),
+        career_nav_item("Results"),
         career_nav_item("Biathletes")
       ),
       div(
@@ -261,6 +262,19 @@ career_standings_ui <- function() {
         )
       )
     )
+  )
+}
+
+career_results_ui <- function() {
+  div(
+    class = "race-results",
+    div(
+      class = "race-list",
+      uiOutput("results_season_ui"),
+      radioButtons("results_series", NULL, c("World Cup", "IBU Cup"), inline = TRUE),
+      uiOutput("results_race_list")
+    ),
+    div(class = "race-results__main", uiOutput("results_race_heading"), DT::DTOutput("results_race_table"))
   )
 }
 

@@ -2319,8 +2319,8 @@ table.dataTable tbody tr.selected td { background: rgba(56,189,248,0.10) !import
 .dataTables_wrapper table td, .dataTables_wrapper table th { user-select: none; }
 
 /* Highlighted nation row */
-.highlight-row td { background: rgba(56,189,248,0.08) !important; }
-.highlight-row:hover td { background: rgba(56,189,248,0.14) !important; }
+table.dataTable.display tbody tr.highlight-row > td, table.dataTable tbody tr.highlight-row.highlight-row > td { background: rgba(56,189,248,0.16) !important; }
+table.dataTable tbody tr.highlight-row.highlight-row:hover > td { background: rgba(56,189,248,0.24) !important; }
 
 /* ================================================================
    NOTIFICATION TOASTS
@@ -3671,3 +3671,18 @@ table.dataTable tbody tr.selected td { background: rgba(56,189,248,0.10) !import
 .junior { display: flex; align-items: center; gap: 12px; padding: 8px; border-top: 1px solid var(--border); }
 .junior__name { flex: 1; font-size: 14px; font-weight: 700; color: var(--text); }
 .junior__age { margin-left: 8px; font-size: 12px; font-weight: 400; color: var(--text-dim); }
+
+/* Flag and country code in the standings */
+.bm-nationcell { display: flex; align-items: center; gap: 10px; }
+.bm-flag-mini { flex: 0 0 30px; line-height: 0; }
+
+/* ================================================================
+   RESULTS TAB
+   ================================================================ */
+.race-results { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 20px; align-items: start; }
+.race-list { position: sticky; top: 0; max-height: calc(100vh - 100px); overflow-y: auto; padding-right: 6px; }
+.race-list__event { display: flex; align-items: center; gap: 8px; margin: 14px 0 4px; font-size: 12px; font-weight: 700; color: var(--text-muted); }
+.race-list__race { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 7px 10px; font-size: 13px; text-align: left; color: var(--text); background: none; border: 0; border-radius: 6px; }
+.race-list__race:hover { background: var(--bg-hover); }
+.race-list__race.is-selected { background: var(--accent-dim); font-weight: 700; }
+.race-results__main tbody tr { cursor: pointer; }

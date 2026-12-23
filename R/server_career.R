@@ -46,6 +46,7 @@ server_career <- function(input, output, session, career_state, race) {
       "Training"   = career_training_ui(),
       "Calendar"   = career_calendar_ui(),
       "Standings"  = career_standings_ui(),
+      "Results"    = career_results_ui(),
       "Biathletes" = career_biathletes_ui(),
       career_hq_ui()
     )
@@ -58,6 +59,7 @@ server_career <- function(input, output, session, career_state, race) {
       "Training"   = "Training",
       "Calendar"   = "Season Calendar",
       "Standings"  = "Season Standings",
+      "Results"    = "Race Results",
       "Biathletes" = "Biathletes"
     )
     tags$span(titles[[career_nav_tab()]] %||% career_nav_tab())
