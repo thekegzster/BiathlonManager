@@ -22,21 +22,29 @@ server <- function(input, output, session) {
     )
   })
 
+  # Athletes in the race on screen; in a career at their current level
+  race_athletes <- reactive({
+    if (!identical(session$userData$get_mode(), "career_race")) return(combined_df)
+    st <- career_state()
+    current_athletes(athlete_pool(st), st)
+  })
+
   # Career mode
   server_career(input, output, session, career_state, race)
   server_myTeam(input, output, session, career_state)
   server_calendar(input, output, session, career_state)
   server_standings(input, output, session, career_state)
   server_training(input, output, session, career_state)
+  server_season(input, output, session, career_state)
   server_team_select(input, output, session, career_state, race)
 
   # Quick race team selection
   server_new_game(input, output, session, race)
 
   # Race screens (quick race and career)
-  server_setup(input, output, session, race, race_ctx, career_state)
-  server_race(input, output, session, race, race_ctx)
-  server_biathlete_page(input, output, session, race, race_ctx)
+  server_setup(input, output, session, race, race_ctx, race_athletes, career_state)
+  server_race(input, output, session, race, race_ctx, race_athletes)
+  server_biathlete_page(input, output, session, race, race_ctx, race_athletes)
 }
 
 shinyApp(build_ui(), server)

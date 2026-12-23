@@ -1,5 +1,5 @@
 # Setup tab: build the startlist and start the race.
-server_setup <- function(input, output, session, race, race_ctx, career_state) {
+server_setup <- function(input, output, session, race, race_ctx, race_athletes, career_state) {
 
   is_career_race <- reactive(identical(session$userData$get_mode(), "career_race"))
   output$is_career_race_mode <- reactive(is_career_race())
@@ -8,7 +8,7 @@ server_setup <- function(input, output, session, race, race_ctx, career_state) {
   # Everyone eligible for the selected gender ("X" = mixed)
   field_df <- reactive({
     g <- race_ctx()$gender
-    if (g == "X") combined_df else filter(combined_df, gender == g)
+    if (g == "X") race_athletes() else filter(race_athletes(), gender == g)
   })
 
   # In career mode the race is fixed by the calendar, so describe it instead of
@@ -32,10 +32,10 @@ server_setup <- function(input, output, session, race, race_ctx, career_state) {
       return(tags$div(class = "bm-empty", "The startlist is empty."))
     }
 
-    ratings <- combined_df[match(roster$fullName, combined_df$fullName), ]
+    career  <- is_career_race()
+    ratings <- race_athletes()[match(roster$fullName, race_athletes()$fullName), ]
     is_team <- "leg" %in% names(roster)
     nation  <- race_ctx()$nation
-    career  <- is_career_race()
     pill    <- function(label, value) {
       tags$span(class = "bm-pill", paste(label, coalesce(as.character(round(value)), "--")))
     }
@@ -57,7 +57,8 @@ server_setup <- function(input, output, session, race, race_ctx, career_state) {
           tags$div(class = "bm-athrow__flag", HTML(flag_img(roster$nation[i], height = 18))),
           tags$div(
             class = "bm-athrow__namewrap",
-            tags$div(class = "bm-athrow__name", name),
+            tags$div(class = "bm-athrow__name", name,
+                     if (career) tagList(form_arrow(ratings$form[i]), setback_chip(ratings$setback[[i]]))),
             tags$div(class = "bm-athrow__sub", roster$nation[i])
           )
         ),
@@ -66,7 +67,7 @@ server_setup <- function(input, output, session, race, race_ctx, career_state) {
           if (!is.null(gaps)) tags$span(class = "bm-pill", gaps[i]),
           tags$span(class = "bm-pill bm-pill--bib",
                     if (is_team) paste0(roster$team_order[i], "-", roster$leg[i]) else paste0("#", roster$order[i])),
-          tags$span(class = "bm-pill bm-pill--ovr", paste("OVR", ratings$overall_rating[i])),
+          tags$span(class = "bm-pill bm-pill--ovr", paste("OVR", round(ratings$overall_rating[i]))),
           pill("Ski", ratings$ski_rating[i]),
           pill("Acc", ratings$shoot_accuracy_rating[i]),
           pill("Spd", ratings$shoot_speed_rating[i]),
@@ -84,7 +85,7 @@ server_setup <- function(input, output, session, race, race_ctx, career_state) {
   # ---- My team: click athletes in and out of a quick race ----
   max_picks <- function(ctx) {
     if (is_team_race(ctx$race_type)) return(sum(relay_legs(ctx$race_type, ctx$gender)))
-    spots <- nation_spots(ctx$nation, ctx$gender)
+    spots <- nation_spots(ctx$nation, ctx$gender)  # only used in quick races
     if (spots == 0) IBU_SPOTS else spots
   }
 

@@ -30,7 +30,7 @@ server_career <- function(input, output, session, career_state, race) {
   observeEvent(career_nav_tab(), {
     req(career_nav_tab() == "Biathletes")
     updateSelectizeInput(session, "biathlete_search",
-                         choices  = sort(combined_df$fullName),
+                         choices  = sort(athlete_pool(career_state())$fullName),
                          selected = selected_biathlete() %||% character(0))
   })
 
@@ -93,8 +93,7 @@ server_career <- function(input, output, session, career_state, race) {
     if (is.null(st$time$week) || is.na(st$time$week)) st$time$week <- 0L
     st$time$week <- as.integer(st$time$week)
 
-    if (is.null(st$time$max_week) || is.na(st$time$max_week)) st$time$max_week <- 11L
-    st$time$max_week <- as.integer(st$time$max_week)
+    st$time$max_week <- 10L  # one round of races per week
 
     st$time$week <- max(0L, min(st$time$week, st$time$max_week))
     st
@@ -123,9 +122,9 @@ server_career <- function(input, output, session, career_state, race) {
       return()
     }
 
-    # All races done (or no calendar yet) — advance the week
+    # All races done: next week, or the end of the season
     if (st$time$week >= st$time$max_week) {
-      showNotification("Already at the final week of the season.", type = "message", duration = 2)
+      session$userData$set_mode("career_season")
       return()
     }
 
@@ -144,10 +143,35 @@ server_career <- function(input, output, session, career_state, race) {
                      type = "message", duration = 2)
 
     setbacks <- new_setbacks(before, st)
+    # Rivals only make the news when a big name is out
+    stars     <- current_athletes(athlete_pool(st), st) |> filter(overall_rating >= 93, !fullName %in% squad_names(st))
+    newly_out <- filter(stars, out, !map_lgl(fullName, \(n) is_out(get_dev(before, n))))
+    if (nrow(newly_out) > 0) {
+      showNotification(tagList(pmap(select(newly_out, fullName, nation, setback), function(fullName, nation, setback) {
+        div(HTML(flag_img(nation, height = 12)), fullName, setback_chip(setback))
+      })), duration = 8)
+    }
     if (length(setbacks) > 0) {
       showNotification(tagList(imap(setbacks, \(who, what) div(tags$b(what), " ", paste(who, collapse = ", "))) |> unname()),
                        type = "warning", duration = 8)
     }
+  })
+
+  # Let the rest of this week's races run without watching them
+  observeEvent(input$career_simulate_week_btn, {
+    st <- ensure_time_in_state(req(career_state()))
+    if (is.null(find_next_pending_race(st))) {
+      showNotification("No races left this week.", type = "message", duration = 2)
+      return()
+    }
+    withProgress(message = "Simulating", value = 0, {
+      st <- simulate_week(st, function(share, info) {
+        setProgress(share, detail = paste(info$series, race_title(info$race_type, info$gender)))
+      })
+    })
+    career_state(st)
+    request_save()
+    go_career_tab("HQ")
   })
 
   # ---------------------------------------------------------------
@@ -342,7 +366,11 @@ server_career <- function(input, output, session, career_state, race) {
         div(class = "sp-bar__fill", style = paste0("width:", pct, "%")),
         div(class = "sp-bar__text", paste0(pct, "%"))
       ),
-      div(style = "height:16px;"),
+      div(style = "height:12px;"),
+
+      # --- Federation goals ---
+      lapply(st$goals, \(g) goal_line(goal_status(g, st))),
+      div(style = "height:12px;"),
 
       # --- Series progress ---
       div(class = "sp-series",
@@ -438,7 +466,7 @@ server_career <- function(input, output, session, career_state, race) {
         "No athletes assigned yet. Go to My Team to build your squad."))
     }
 
-    team <- current_athletes(filter(combined_df, fullName %in% c(men_names, wom_names)), st)
+    team <- current_athletes(filter(own_athletes(st), fullName %in% c(men_names, wom_names)), st)
     make_card <- function(nm) {
       a      <- team[match(nm, team$fullName), ]
       energy <- round(a$energy)
@@ -570,11 +598,11 @@ server_career <- function(input, output, session, career_state, race) {
       ))
     }
 
-    ath <- combined_df |> dplyr::filter(.data$fullName == name) |> dplyr::slice(1)
+    st  <- career_state()
+    ath <- filter(athlete_pool(st), fullName == name)
     if (nrow(ath) == 0) return(div(class = "bm-biathletes__empty",
       div(class = "bm-biathletes__empty-text", "Athlete not found in database.")))
 
-    st  <- career_state()
     dev <- get_dev(st, name)
 
     gender_str   <- toupper(as.character(ath$gender %||% "M"))
@@ -582,7 +610,7 @@ server_career <- function(input, output, session, career_state, race) {
     gender_key   <- if (gender_str == "M") "m" else "w"
     nation_code  <- toupper(trimws(as.character(ath$nation %||% "")))
 
-    # Only expose energy/training for athletes on the player's own team
+    # Energy and training are only known for athletes on the player's own team
     my_nation  <- toupper(trimws(st$roster$nation %||% ""))
     is_my_team <- nzchar(my_nation) && nzchar(nation_code) && (nation_code == my_nation)
 
@@ -602,7 +630,7 @@ server_career <- function(input, output, session, career_state, race) {
     energy         <- round(dev$energy)
     energy_cls     <- if (energy >= TIRED_BELOW) "good" else if (energy >= TIRED_BELOW / 2) "warn" else "bad"
 
-    if (is_my_team) ath <- current_athletes(ath, st)
+    ath <- current_athletes(ath, st)
     ski_rat <- round(ath$ski_rating)
     prone_rat <- round(ath$prone_rating)
     stand_rat <- round(ath$stand_rating)
@@ -747,7 +775,8 @@ server_career <- function(input, output, session, career_state, race) {
               )),
               level_label
             ),
-            if (is_my_team) setback_chip(dev$setback)
+            setback_chip(dev$setback),
+            lapply(past_globes(st, name), \(g) span(class = "globe-chip", g))
           )
         ),
         div(class = "bm-ath-header__status",

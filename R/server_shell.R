@@ -18,6 +18,7 @@ server_shell <- function(input, output, session, race) {
       career_setup       = career_team_select_ui(),
       career             = career_ui(),
       career_race        = career_race_ui(),
+      career_season      = season_screen_ui(),
       career_team_select = career_team_select_screen_ui()
     )
   })
@@ -146,12 +147,15 @@ server_shell <- function(input, output, session, race) {
     })
     req(st)
 
+    st <- ensure_rivals(st)
     career_state(st)
     selected_nation(st$roster$nation)
     removeModal()
 
     # A save without a nation was never finished: go back to picking one
-    if (nzchar(st$roster$nation %||% "")) enter_career() else mode("career_setup")
+    if (!is.null(st$offseason)) mode("career_season")
+    else if (nzchar(st$roster$nation %||% "")) enter_career()
+    else mode("career_setup")
     showNotification(paste0("Loaded career: ", save_name), type = "message")
   })
 
@@ -239,7 +243,6 @@ server_shell <- function(input, output, session, race) {
     }
     st <- req(career_state())
     st$roster$nation   <- selected_nation()
-    st$roster$athletes <- nation_roster()
     career_state(st)
     save_career_state(st)
 

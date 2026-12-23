@@ -1,4 +1,4 @@
-# Season standings: recording race results and showing the tables.
+# Season standings: points and tables.
 
 WC_POINTS <- c(60, 54, 48, 43, 40, 38, 36, 34, 32, 31, 30:1)
 
@@ -35,30 +35,8 @@ event_points <- function(st, info) {
 
 server_standings <- function(input, output, session, career_state) {
 
-  # Store a finished race: standings, calendar progress and history
   session$userData$record_race_results <- function(results, info, starters) {
-    st  <- apply_race_effects(career_state(), results, starters)
-    key <- standings_key(info)
-    ids <- if (is_team_race(info$race_type)) "nation" else c("fullName", "nation")
-    st$standings[[key]] <- add_to_standings(st$standings[[key]], results, ids)
-
-    cal  <- st$calendar$race_calendar
-    nos  <- cal$race_no[cal$series == info$series & cal$round == info$round]
-    this <- cal$race_no[cal$series == info$series & cal$round == info$round &
-                          cal$race_type == info$race_type & cal$gender == info$gender]
-    left <- nos[nos > this]
-    st$calendar$progress[[info$series]][[as.character(info$round)]] <-
-      if (length(left)) min(left) else NA_integer_   # NA = round complete
-
-    id <- race_key(info)
-    st$history$races <- bind_rows(
-      st$history$races,
-      tibble(week = as.integer(st$time$week), series = info$series, round = info$round,
-             venue_id = info$venue_id, race_type = info$race_type, gender = info$gender, key = id)
-    )
-    st$history$results[[id]] <- select(results, -country, -any_of(c("penalty_loops", "extra_rounds")))
-
-    career_state(st)
+    career_state(record_race(career_state(), results, info, starters))
     session$userData$request_career_save()
   }
 

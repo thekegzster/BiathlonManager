@@ -1,9 +1,10 @@
 # Biathlete tab inside the race screens: search plus rating medals.
-server_biathlete_page <- function(input, output, session, race, race_ctx) {
+server_biathlete_page <- function(input, output, session, race, race_ctx, race_athletes) {
 
   search_pool <- reactive({
     g <- race_ctx()$gender
-    sort(combined_df$fullName[g == "X" | combined_df$gender == g])
+    a <- race_athletes()
+    sort(a$fullName[g == "X" | a$gender == g])
   })
 
   observe({
@@ -16,7 +17,7 @@ server_biathlete_page <- function(input, output, session, race, race_ctx) {
   })
 
   output$biathlete_page <- renderUI({
-    a <- filter(combined_df, fullName == race$biathlete())
+    a <- filter(race_athletes(), fullName == race$biathlete())
     if (nrow(a) == 0) {
       return(div(class = "bio-wrap", div(
         class = "bio-empty",

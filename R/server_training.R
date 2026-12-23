@@ -1,7 +1,7 @@
 # Career "Training" tab: one choice per athlete per week.
 
 training_table <- function(st, g) {
-  athletes <- combined_df |>
+  athletes <- own_athletes(st) |>
     filter(fullName %in% squad_names(st, g)) |>
     current_athletes(st) |>
     arrange(desc(overall_rating))

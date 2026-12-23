@@ -107,6 +107,7 @@ career_ui <- function() {
         class = "career-sidebar__actions",
         actionButton("back_to_home_from_career", "← Home", class = "bm-btn bm-btn--ghost bm-btn--sm", style = "width:100%;"),
         actionButton("career_advance_week_btn",  "Advance →", class = "bm-btn bm-btn--primary bm-btn--sm", style = "width:100%;"),
+        actionButton("career_simulate_week_btn", "Simulate Week", class = "bm-btn bm-btn--sm", style = "width:100%;"),
         actionButton("career_save_btn", "Save", class = "bm-btn bm-btn--sm", style = "width:100%;")
       )
     ),

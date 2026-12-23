@@ -51,7 +51,7 @@ target_states <- function(times, hits, t_start, t_end_shooting, t) {
   states
 }
 
-server_race <- function(input, output, session, race, race_ctx) {
+server_race <- function(input, output, session, race, race_ctx, race_athletes) {
 
   race_view    <- reactiveVal("race")   # "race" | "results"
   speed_factor <- reactiveVal(15)
@@ -265,7 +265,7 @@ server_race <- function(input, output, session, race, race_ctx) {
   # Athlete viewer and Biathlete tab
   # ---------------------------------------------------------------
   output$biathlete_viewer <- renderUI({
-    a <- filter(combined_df, fullName == viewer_name())
+    a <- filter(race_athletes(), fullName == viewer_name())
     div(
       class = "bm-bio bm-bio--compact",
       if (nrow(a) == 0) {

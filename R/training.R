@@ -1,10 +1,11 @@
-# Career development. Every athlete on the player's team has:
+# Career development. Every athlete in the world, on the player's team or not, has:
 #   - a baseline: small changes to their ratings that build up over the season,
 #     driven by age, training and results
 #   - form in each skill, in rating points: moves week to week and drops when ill
 #   - energy (0-100): spent on training and racing, restored by rest
 #   - now and then an illness or injury
-# Nothing here is explained on screen; players find out by playing.
+# Nothing here is explained on screen; players find out by playing. Rival coaches
+# pick their athletes' training with rival_plans().
 
 SKILLS <- c("ski", "prone", "stand")
 
@@ -74,11 +75,12 @@ get_plan <- function(state, name) {
   if (is_out(get_dev(state, name)) || !plan %in% names(TRAINING_PLANS)) "rest" else plan
 }
 
-# Current ratings and condition for a table of the player's athletes.
+# Current ratings and condition for a table of athletes.
 current_athletes <- function(athletes, state) {
   devs <- lapply(athletes$fullName, get_dev, state = state)
   pull <- function(part, skill) map_dbl(devs, \(d) d[[part]][[skill]])
-  data <- combined_df[match(athletes$fullName, combined_df$fullName), ]
+  pool <- athlete_pool(state)
+  data <- pool[match(athletes$fullName, pool$fullName), ]
   gain <- setNames(lapply(SKILLS, pull, part = "base"), SKILLS)
   top  <- function(x) pmin(99, x)
 
@@ -132,7 +134,7 @@ roll_setback <- function(energy) {
        weeks = s$min_weeks + sample.int(s$max_weeks - s$min_weeks + 1, 1) - 1)
 }
 
-# One week for one athlete. `ratings` is their row from current_athletes().
+# One week for one athlete. `ratings`: their age and current ratings.
 develop_athlete <- function(dev, plan, ratings) {
   age <- coalesce(ratings$age, 27)  # a few birth years are unknown
   ill <- !is.null(dev$setback)
@@ -143,7 +145,7 @@ develop_athlete <- function(dev, plan, ratings) {
     # Most sessions give a little, a few click; tired athletes gain less
     if (trained && !ill) {
       gain   <- session_gain(age, ratings[[paste0(skill, "_rating")]])
-      change <- change + rexp(1) * gain * (1 - 0.7 * tiredness(dev$energy))
+      change <- change + rexp(1) * gain * (1 - 0.7 * tiredness(dev$energy)) * (ratings$talent %||% 1)
     }
     dev$base[[skill]] <- dev$base[[skill]] + change
 
@@ -169,14 +171,40 @@ develop_athlete <- function(dev, plan, ratings) {
   dev
 }
 
-# Advance everyone in the squads by one week.
-apply_training_week <- function(state) {
-  squad <- current_athletes(filter(combined_df, fullName %in% squad_names(state)), state)
-  for (i in seq_len(nrow(squad))) {
-    name <- squad$fullName[i]
-    state$athlete_development[[name]] <-
-      develop_athlete(get_dev(state, name), get_plan(state, name), squad[i, ])
-  }
+# What rival coaches choose: rest when ill or low on energy, otherwise train,
+# skiing most often and the weaker shooting position more than the other.
+rival_plans <- function(athletes) {
+  n        <- nrow(athletes)
+  resting  <- !map_lgl(athletes$setback, is.null) | athletes$energy < runif(n, 55, 85)
+  shooting <- if_else(runif(n) < 0.65, athletes$prone_rating < athletes$stand_rating,
+                      athletes$prone_rating >= athletes$stand_rating)
+  case_when(resting ~ "rest", runif(n) < 0.45 ~ "ski", shooting ~ "prone", TRUE ~ "stand")
+}
+
+# Advance every athlete by one week. `rivals_only` leaves the player's team alone.
+apply_training_week <- function(state, rivals_only = FALSE) {
+  mine     <- squad_names(state)
+  athletes <- current_athletes(athlete_pool(state), state)
+  if (rivals_only) athletes <- filter(athletes, nation != norm_code(state$roster$nation))
+  plans    <- rival_plans(athletes)
+  own      <- which(athletes$fullName %in% mine)
+  plans[own] <- map_chr(athletes$fullName[own], get_plan, state = state)
+
+  # Plain lists: picking table rows one by one is slow
+  ratings <- transpose(select(athletes, age, any_of("talent"), ends_with("_rating")))
+  state$athlete_development[athletes$fullName] <- lapply(seq_along(plans), function(i) {
+    develop_athlete(get_dev(state, athletes$fullName[i]), plans[i], ratings[[i]])
+  })
+  state
+}
+
+# Saves from before rivals developed: let them catch up with the season so far.
+ensure_rivals <- function(state) {
+  nation <- norm_code(state$roster$nation)
+  pool   <- athlete_pool(state)
+  rivals <- pool$fullName[pool$nation != nation]
+  if (!nzchar(nation) || any(rivals %in% names(state$athlete_development))) return(state)
+  for (week in seq_len(state$time$week %||% 0)) state <- apply_training_week(state, rivals_only = TRUE)
   state
 }
 
@@ -189,10 +217,18 @@ new_setbacks <- function(before, after) {
 
 # ---- Racing ------------------------------------------------------------------
 
-# Race field with the player's athletes at their current level. Everyone else
-# races at their base ratings.
+# Everyone fit to race, for choosing teams. Tired, ill and out-of-form athletes
+# look weaker to their coach than their rating says.
+available_athletes <- function(state) {
+  current_athletes(athlete_pool(state), state) |>
+    filter(!out) |>
+    mutate(overall_rating = overall_rating + form - 8 * map_dbl(energy, tiredness) -
+             map_dbl(setback, \(s) if (is.null(s)) 0 else 1.5 * s$cost))
+}
+
+# Race field with every athlete at their current level.
 apply_training_to_field <- function(df, state) {
-  for (i in which(df$fullName %in% squad_names(state))) {
+  for (i in which(df$fullName %in% names(state$athlete_development))) {
     d      <- get_dev(state, df$fullName[i])
     # Racing while ill usually costs something, but now and then it doesn't
     cost   <- if (is.null(d$setback) || runif(1) < 0.25) 0 else d$setback$cost * runif(1, 0.5, 1.3)
@@ -205,18 +241,19 @@ apply_training_to_field <- function(df, state) {
   df
 }
 
-# What a race does to the player's athletes who started it: it costs energy, a
+# What a race does to the athletes who started it: it costs energy, a
 # result better or worse than their rating moves form and baseline, and racing
 # through illness can make it worse.
 apply_race_effects <- function(state, results, starters) {
   surprise <- numeric()
   if ("fullName" %in% names(results)) {
-    overall  <- coalesce(combined_df$overall_rating[match(results$fullName, combined_df$fullName)], 60)
+    pool     <- athlete_pool(state)
+    overall  <- coalesce(pool$overall_rating[match(results$fullName, pool$fullName)], 60)
     expected <- rank(-overall, ties.method = "average")
     surprise <- setNames((expected - results$rank) / nrow(results), results$fullName)
   }
 
-  for (name in intersect(squad_names(state), starters)) {
+  for (name in starters) {
     dev <- get_dev(state, name)
     dev$energy <- clamp(dev$energy + RACE_ENERGY, 0, 100)
 

@@ -12,7 +12,7 @@ server_calendar <- function(input, output, session, career_state) {
   observe({
     st <- career_state()
     req(st)
-    st2 <- ensure_calendar_in_state(st)
+    st2 <- ensure_goals(ensure_calendar_in_state(st))
     if (!identical(st, st2)) {
       career_state(st2)
       session$userData$request_career_save()

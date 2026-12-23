@@ -14,26 +14,25 @@ server_myTeam <- function(input, output, session, career_state) {
 
   # Only the parts of the save shown here, so unrelated changes don't redraw the squads
   roster   <- reactiveVal(NULL)
-  training <- reactiveVal(NULL)
+  athletes <- reactiveVal(NULL)
   observe({
     roster(career_state()$roster)
-    training(career_state()$athlete_development)
+    st <- career_state()
+    athletes(if (nzchar(norm_code(st$roster$nation))) current_athletes(own_athletes(st), st))
   })
 
   # Bumped to redraw the squad lists when the player drags in too many athletes
   redraw <- reactiveVal(0L)
 
   my_team_df <- reactive({
-    req(nzchar(norm_code(roster()$nation)))
-    roster()$athletes |>
-      current_athletes(list(athlete_development = training())) |>
+    req(athletes()) |>
       mutate(across(c(overall_rating, ski_rating, shoot_accuracy_rating), round))
   })
   my_team <- function(g) my_team_df() |> filter(gender == g) |> arrange(desc(overall_rating))
 
   save_squads <- function(g, wc, ibu) {
     st      <- career_state()
-    squads  <- split_squads(wc, ibu, my_team(g)$fullName, nation_spots(st$roster$nation, g))
+    squads  <- split_squads(wc, ibu, my_team(g)$fullName, nation_spots(norm_code(st$roster$nation), g, nation_pool(st)))
     changed <- !identical(squads, st$roster$assignments[[g]])
     if (changed) {
       st$roster$assignments[[g]] <- squads
@@ -43,11 +42,13 @@ server_myTeam <- function(input, output, session, career_state) {
     squads
   }
 
-  # Make sure every athlete is in a squad
+  # Make sure every athlete is in a squad; a new career starts with the best
+  # athletes in the World Cup
   observe({
     req(my_team_df())
     for (g in c("M", "W")) {
       current <- isolate(career_state())$roster$assignments[[g]]
+      if (length(unlist(current)) == 0) current$wc <- my_team(g)$fullName
       isolate(save_squads(g, current$wc, current$ibu))
     }
   })
@@ -95,7 +96,7 @@ server_myTeam <- function(input, output, session, career_state) {
     df     <- my_team(g)
     cards  <- setNames(lapply(seq_len(nrow(df)), function(i) athlete_card(df[i, ])), df$fullName)
     squads <- roster()$assignments[[g]]
-    spots  <- nation_spots(roster()$nation, g)
+    spots  <- nation_spots(norm_code(roster()$nation), g, nation_pool(isolate(career_state())))
     n_wc   <- length(squads$wc)
     prefix <- paste0("myteam_", tolower(g))
 

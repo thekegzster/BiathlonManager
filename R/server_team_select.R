@@ -14,51 +14,17 @@ server_team_select <- function(input, output, session, career_state, race) {
 
   # ---- Open the team select screen (from HQ, Calendar or Advance) ----
   session$userData$launch_career_race <- function(info) {
-    st     <- career_state()
-    nation <- norm_code(st$roster$nation)
-    seed   <- NULL
-
-    if (info$race_type == "PU") {
-      sprint <- st$history$results[[race_key(info, "SP")]]
-      if (is.null(sprint)) {
-        showNotification("No prior Sprint results found for this Pursuit. Run the Sprint first.",
-                         type = "error", duration = 6)
-        return()
-      }
-      seed <- sprint_top60(sprint)
+    st   <- career_state()
+    race <- career_race_pools(st, info)
+    if (is.null(race)) {
+      showNotification("Run the sprint first.", type = "error", duration = 4)
+      return()
     }
-
-    legs    <- if (is_team_race(info$race_type)) relay_legs(info$race_type, info$gender)
-    genders <- if (info$gender == "X") names(legs) else info$gender
-
-    pools <- lapply(setNames(genders, genders), function(g) {
-      athletes <- st$roster$athletes |>
-        filter(gender == g, nation == !!nation) |>
-        current_athletes(st) |>
-        filter(!out) |>
-        arrange(desc(overall_rating), fullName)
-
-      if (!is.null(seed)) {
-        athletes <- filter(athletes, fullName %in% seed$fullName)
-        return(list(athletes = athletes, cap = nrow(athletes), default = athletes$fullName))
-      }
-
-      is_wc <- info$series == "World Cup"
-      squad <- st$roster$assignments[[g]][[if (is_wc) "wc" else "ibu"]]
-      cap   <- if (is_wc && nation_spots(nation, g) == 0) 0L else if (!is.null(legs)) legs[[g]] else if (is_wc) nation_spots(nation, g) else IBU_SPOTS
-      # A relay needs a full team; otherwise enter as many as are available
-      if (!is.null(legs) && nrow(athletes) < cap) cap <- 0L
-      default <- if (info$gender == "X") character() else head(intersect(squad, athletes$fullName), cap)
-      list(athletes = athletes, cap = min(cap, nrow(athletes)), default = default)
-    })
-
-    # A relay team is all or nothing
-    if (!is.null(legs) && any(map_int(pools, "cap") == 0)) pools <- lapply(pools, \(p) modifyList(p, list(cap = 0L)))
 
     st$calendar$current_race <- info
     career_state(st)
     sim_result(NULL)
-    pending(list(info = info, pools = pools, seed = seed))
+    pending(c(list(info = info), race))
     session$userData$set_mode("career_team_select")
   }
 
@@ -196,7 +162,6 @@ server_team_select <- function(input, output, session, career_state, race) {
     session$userData$set_mode("career")
   })
 
-  # ---- Build the full startlist from the player's picks ----
   picks_are_valid <- function() {
     p      <- pending()
     caps   <- vapply(p$pools, function(x) as.integer(x$cap), integer(1))
@@ -211,49 +176,13 @@ server_team_select <- function(input, output, session, career_state, race) {
     FALSE
   }
 
-  build_roster <- function(info, picks, seed) {
-    st     <- career_state()
-    nation <- norm_code(st$roster$nation)
-    g      <- info$gender
-
-    if (is_team_race(info$race_type)) {
-      athletes <- if (info$series == "World Cup") world_cup_athletes(combined_df) else combined_df
-      roster   <- build_relay_startlist(athletes, info$race_type, g, st$standings[[standings_key(info)]])
-      if (nrow(picks) == sum(relay_legs(info$race_type))) return(set_relay_team(roster, nation, picks))
-      return(filter(roster, nation != !!nation))
-    }
-
-    if (info$race_type == "PU") {
-      return(filter(pursuit_roster(seed), nation != !!nation | fullName %in% picks$fullName))
-    }
-
-    is_ibu <- info$series == "IBU Cup"
-    entries <- build_base_startlist(
-      combined_df, nation_scores, g,
-      standings      = st$standings,
-      race_history   = st$history,
-      max_spots_cap  = if (is_ibu) IBU_SPOTS else Inf,
-      is_ibu         = is_ibu,
-      player_nation  = nation,
-      player_wc_excl = st$roster$assignments[[g]]$wc
-    ) |>
-      filter(nation != !!nation) |>
-      bind_rows(picks)
-
-    # Ratings decide the seeding in round 1, the standings after that
-    ranking <- if (info$round > 1) st$standings[[standings_key(info)]]
-    if (!info$race_type %in% c("MS", "M6")) return(seed_startlist(entries, info$race_type, ranking))
-    seed_startlist(entries, info$race_type, ranking,
-                   event_points = event_points(st, info), locked = picks$fullName)
-  }
-
   # ---- Full race: hand over to the race screens ----
   observeEvent(input$career_team_race, {
     p <- pending()
     req(p)
     if (!picks_are_valid()) return()
 
-    roster <- build_roster(p$info, picks(), p$seed)
+    roster <- career_startlist(career_state(), p$info, picks(), p$seed)
     reset_race(race)
     race$career_info(p$info)
     race$sprint_seed(p$seed)
@@ -268,15 +197,9 @@ server_team_select <- function(input, output, session, career_state, race) {
     req(p, is.null(sim_result()))
     if (!picks_are_valid()) return()
 
-    info   <- p$info
-    field  <- combined_df |>
-      apply_training_to_field(career_state()) |>
-      apply_venue_to_field(info$venue_id)
-    events  <- run_race(field, info$race_type, build_roster(info, picks(), p$seed), p$seed)
-    results <- compute_results(events, info$race_type, is_pursuit = !is.null(p$seed))
-
-    session$userData$record_race_results(results, info, unique(events$fullName))
-    sim_result(list(info = info, results = results, events = events))
+    sim <- simulate_career_race(career_state(), p$info, picks(), p$seed)
+    session$userData$record_race_results(sim$results, p$info, unique(sim$events$fullName))
+    sim_result(c(list(info = p$info), sim))
   })
 
   user_nation <- reactive(norm_code(career_state()$roster$nation))

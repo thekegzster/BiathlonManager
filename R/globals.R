@@ -30,11 +30,13 @@ combined_df <- combined_df |>
 # separately for men and women.
 WORLD_CUP_MIN_RATING <- 70
 
-nation_scores <- combined_df |>
-  summarise(best = max(overall_rating, 0, na.rm = TRUE), .by = c(nation, gender)) |>
-  right_join(nation_scores, by = c(nation = "nat", gender = "gender")) |>
-  transmute(nat = nation, gender, spots,
-            wc_spots = if_else(coalesce(best, 0) >= WORLD_CUP_MIN_RATING, spots, 0))
+add_world_cup_spots <- function(nations, athletes) {
+  best <- summarise(athletes, best = max(overall_rating, 0, na.rm = TRUE), .by = c(nation, gender))
+  nations |>
+    left_join(best, by = c(nat = "nation", gender = "gender")) |>
+    transmute(nat, gender, spots, wc_spots = if_else(coalesce(best, 0) >= WORLD_CUP_MIN_RATING, spots, 0))
+}
+nation_scores <- add_world_cup_spots(nation_scores, combined_df)
 
 # Helpers first: later files use them while loading
 source("R/utils_format.R")
@@ -47,6 +49,9 @@ source("R/race_results.R")
 source("R/state.R")
 source("R/calendar.R")
 source("R/training.R")
+source("R/world.R")
+source("R/season.R")
+source("R/career_race.R")
 source("R/career_saves.R")
 
 for (f in list.files("R/ui", pattern = "\\.R$", full.names = TRUE)) source(f)
