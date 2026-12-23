@@ -4,9 +4,9 @@ build_ui <- function() {
       includeCSS("www/css/app.css"),
       tags$title("Biathlon Manager 2026"),
       tags$script(HTML("
-        function setActive(selector, isActive) {
+        function setActive(selector, isActive, cls) {
           document.querySelectorAll(selector).forEach(function(el) {
-            el.classList.toggle('active', isActive(el));
+            el.classList.toggle(cls || 'active', isActive(el));
           });
         }
         Shiny.addCustomMessageHandler('set_career_nav_active', function(tab) {

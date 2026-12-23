@@ -24,11 +24,20 @@ add_to_standings <- function(standings, results, id_cols) {
     select(rank, all_of(rev(id_cols)), points, starts, wins)
 }
 
+# Points won so far in this event's individual races, by athlete (NULL if none
+# were held). They decide the last places in a mass start.
+event_points <- function(st, info) {
+  keys  <- map_chr(c("IN", "SI", "SP", "PU"), \(type) race_key(info, type))
+  races <- bind_rows(st$history$results[intersect(keys, names(st$history$results))])
+  if (nrow(races) == 0) return(NULL)
+  tapply(points_for_place(races$rank), races$fullName, sum)
+}
+
 server_standings <- function(input, output, session, career_state) {
 
   # Store a finished race: standings, calendar progress and history
-  session$userData$record_race_results <- function(results, info) {
-    st  <- career_state()
+  session$userData$record_race_results <- function(results, info, starters) {
+    st  <- apply_race_effects(career_state(), results, starters)
     key <- standings_key(info)
     ids <- if (is_team_race(info$race_type)) "nation" else c("fullName", "nation")
     st$standings[[key]] <- add_to_standings(st$standings[[key]], results, ids)

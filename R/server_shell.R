@@ -13,7 +13,8 @@ server_shell <- function(input, output, session, race) {
     switch(
       mode(),
       home               = home_screen_ui(),
-      new_game           = new_game_ui(),
+      new_game_team      = new_game_team_ui(),
+      new_game           = new_game_ui(isolate(race$team())),
       career_setup       = career_team_select_ui(),
       career             = career_ui(),
       career_race        = career_race_ui(),
@@ -34,14 +35,12 @@ server_shell <- function(input, output, session, race) {
     mode("home")
   }
 
+  observeEvent(input$back_to_home_from_team, go_home())
   observeEvent(input$back_to_home_from_new, go_home())
   observeEvent(input$back_to_home_from_career, go_home())
   observeEvent(input$back_to_home_from_career_setup, go_home())
 
-  observeEvent(input$home_new_game, {
-    reset_race(race)
-    mode("new_game")
-  })
+  observeEvent(input$home_new_game, mode("new_game_team"))
 
   # ---------------------------------------------------------------
   # Career dialogs
@@ -190,19 +189,7 @@ server_shell <- function(input, output, session, race) {
   # Career setup: pick a nation
   # ---------------------------------------------------------------
   output$career_nation_list <- renderUI({
-    lapply(sort(unique(combined_df$nation)), function(nat) {
-      tags$button(
-        type    = "button",
-        class   = paste("bm-nation", if (identical(selected_nation(), nat)) "is-selected"),
-        onclick = sprintf("Shiny.setInputValue('career_nat_pick', '%s', {priority: 'event'})", nat),
-        tags$div(
-          class = "bm-nation__flagwrap",
-          tags$img(src = paste0("CountryFlags/", nat, ".png"), class = "bm-flag",
-                   onerror = "this.style.display='none';")
-        ),
-        tags$div(class = "bm-nation__meta", tags$div(class = "bm-nation__code", nat))
-      )
-    })
+    nation_buttons(unique(combined_df$nation), "career_nat_pick", isolate(selected_nation()))
   })
 
   observeEvent(input$career_nat_pick, selected_nation(input$career_nat_pick))

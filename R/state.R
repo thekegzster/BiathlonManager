@@ -28,6 +28,8 @@ new_race_state <- function() {
     sim_time    = reactiveVal(0),               # playback position (seconds)
     running     = reactiveVal(FALSE),
     sprint_seed = reactiveVal(NULL),            # sprint results that seed a pursuit
+    team        = reactiveVal(NULL),            # quick race team: list(gender, nation)
+    picks       = reactiveVal(NULL),            # athletes chosen for a quick race; NULL = automatic
     career_info = reactiveVal(NULL),            # calendar context of a career race
     biathlete   = reactiveVal("")               # athlete open on the Biathlete tab
   )
@@ -40,10 +42,12 @@ load_race <- function(race, events) {
   race$events(events)
 }
 
+# Clear everything about the race except the chosen team.
 reset_race <- function(race) {
   load_race(race, NULL)
   race$roster(EMPTY_STARTLIST)
   race$sprint_seed(NULL)
+  race$picks(NULL)
   race$career_info(NULL)
   race$biathlete("")
 }

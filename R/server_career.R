@@ -129,6 +129,7 @@ server_career <- function(input, output, session, career_state, race) {
       return()
     }
 
+    before <- st
     st <- apply_training_week(st)
     st$time$week <- as.integer(st$time$week + 1L)
 
@@ -139,12 +140,13 @@ server_career <- function(input, output, session, career_state, race) {
 
     career_state(st)
     request_save()
-    showNotification(paste0("Advanced to Week ", st$time$week, ". Training effects applied."),
+    showNotification(paste0("Advanced to Week ", st$time$week, "."),
                      type = "message", duration = 2)
 
-    for (msg in st$training$week_messages) {
-      showNotification(msg$msg, duration = 6,
-                       type = switch(msg$type, injury = "error", illness = "warning", "message"))
+    setbacks <- new_setbacks(before, st)
+    if (length(setbacks) > 0) {
+      showNotification(tagList(imap(setbacks, \(who, what) div(tags$b(what), " ", paste(who, collapse = ", "))) |> unname()),
+                       type = "warning", duration = 8)
     }
   })
 
@@ -436,20 +438,18 @@ server_career <- function(input, output, session, career_state, race) {
         "No athletes assigned yet. Go to My Team to build your squad."))
     }
 
+    team <- current_athletes(filter(combined_df, fullName %in% c(men_names, wom_names)), st)
     make_card <- function(nm) {
-      form_pct <- round(get_dev(st, nm)$form * 100)
-      fc <- if (form_pct >= 105) "var(--green)" else if (form_pct >= 88) "var(--yellow)" else "var(--red)"
+      a      <- team[match(nm, team$fullName), ]
+      energy <- round(a$energy)
+      color  <- energy_color(energy)
       div(class = "athlete-health-card",
-        div(class = "athlete-health-name", nm),
+        div(class = "athlete-health-name", span(nm), form_arrow(a$form), setback_chip(a$setback[[1]])),
         div(class = "form-bar-wrap",
-          div(class = "form-bar-label", "Form"),
           div(class = "form-bar",
-            div(class = "form-bar-fill",
-              style = paste0("width:", round((form_pct - 55) / (120 - 55) * 100), "%;",
-                             " background:", fc, ";"))
+            div(class = "form-bar-fill", style = paste0("width:", energy, "%; background:", color, ";"))
           ),
-          div(style = paste0("font-size:11px; font-weight:700; color:", fc, ";"),
-            paste0(form_pct, "%"))
+          div(style = paste0("font-size:11px; font-weight:700; color:", color, ";"), energy)
         )
       )
     }
@@ -582,7 +582,7 @@ server_career <- function(input, output, session, career_state, race) {
     gender_key   <- if (gender_str == "M") "m" else "w"
     nation_code  <- toupper(trimws(as.character(ath$nation %||% "")))
 
-    # Only expose form/fatigue/training for athletes on the player's own team
+    # Only expose energy/training for athletes on the player's own team
     my_nation  <- toupper(trimws(st$roster$nation %||% ""))
     is_my_team <- nzchar(my_nation) && nzchar(nation_code) && (nation_code == my_nation)
 
@@ -598,15 +598,16 @@ server_career <- function(input, output, session, career_state, race) {
       as.character(ath$level %||% "")
     }
 
-    training_label <- FOCUS_LABELS[st$training$assignments[[name]] %||% "race_prep"]
+    training_label <- TRAINING_PLANS[[get_plan(st, name)]]$label
+    energy         <- round(dev$energy)
+    energy_cls     <- if (energy >= TIRED_BELOW) "good" else if (energy >= TIRED_BELOW / 2) "warn" else "bad"
 
-    form    <- dev$form
-    fatigue <- dev$fatigue
-
-    ski_rat <- min(99L, as.integer(ath$ski_rating) + as.integer(dev$ski_bonus))
-    acc_rat <- as.integer(ath$shoot_accuracy_rating)
-    spd_rat <- as.integer(ath$shoot_speed_rating)
-    ovr_rat <- as.integer(ath$overall_rating)
+    if (is_my_team) ath <- current_athletes(ath, st)
+    ski_rat <- round(ath$ski_rating)
+    prone_rat <- round(ath$prone_rating)
+    stand_rat <- round(ath$stand_rating)
+    spd_rat <- round(ath$shoot_speed_rating)
+    ovr_rat <- round(ath$overall_rating)
 
     standing_row <- function(series) {
       s <- st$standings[[paste0(series, "_", gender_key)]]
@@ -649,16 +650,9 @@ server_career <- function(input, output, session, career_state, race) {
 
     ovr_col <- rating_col(ovr_rat)
     ski_col <- rating_col(ski_rat)
-    acc_col <- rating_col(acc_rat)
+    prone_col <- rating_col(prone_rat)
+    stand_col <- rating_col(stand_rat)
     spd_col <- rating_col(spd_rat)
-
-    form_pct  <- round((form - 1) * 100)
-    form_disp <- if (form_pct >= 0) paste0("+", form_pct, "%") else paste0(form_pct, "%")
-    form_cls  <- if (form >= 1.05) "good" else if (form < 0.92) "bad" else "warn"
-    form_fill <- round(pmin(100, pmax(0, (form - 0.8) / 0.4 * 100)))
-
-    fat_pct   <- round(fatigue * 100)
-    fat_cls   <- if (fat_pct > 65) "bad" else if (fat_pct > 35) "warn" else "good"
 
     # Season standing blocks
     season_block <- function(series_label, srow) {
@@ -744,6 +738,7 @@ server_career <- function(input, output, session, career_state, race) {
           div(class = "bm-ath-header__name", name),
           div(class = "bm-ath-header__sub",
             span(class = "bm-ath-header__nat", nation_code),
+            if (!is.na(ath$age)) span(paste("Age", ath$age)),
             span(
               class = paste0("bm-ath-header__level", if (is_my_team) switch(level_label,
                 "World Cup" = " bm-ath-header__level--wc",
@@ -751,7 +746,8 @@ server_career <- function(input, output, session, career_state, race) {
                 " bm-ath-header__level--none"
               )),
               level_label
-            )
+            ),
+            if (is_my_team) setback_chip(dev$setback)
           )
         ),
         div(class = "bm-ath-header__status",
@@ -762,13 +758,8 @@ server_career <- function(input, output, session, career_state, race) {
                 span(class = "bm-ath-status__val",   training_label)
               ),
               div(class = "bm-ath-status__item",
-                span(class = "bm-ath-status__label", "Form"),
-                span(class = paste0("bm-ath-status__val bm-ath-status__val--", form_cls), form_disp)
-              ),
-              div(class = "bm-ath-status__item",
-                span(class = "bm-ath-status__label", "Fatigue"),
-                span(class = paste0("bm-ath-status__val bm-ath-status__val--", fat_cls),
-                     paste0(fat_pct, "%"))
+                span(class = "bm-ath-status__label", "Energy"),
+                span(class = paste0("bm-ath-status__val bm-ath-status__val--", energy_cls), energy)
               )
             )
           },
@@ -780,14 +771,14 @@ server_career <- function(input, output, session, career_state, race) {
       div(class = "bm-ath-body",
         div(class = "bm-ath-attrs",
           div(class = "bm-ath-attrs__title", "Attributes"),
-          attr_bar("Skiing",         ski_rat, ski_rat, ski_col),
-          attr_bar("Shoot Accuracy", acc_rat, acc_rat, acc_col),
-          attr_bar("Shoot Speed",    spd_rat, spd_rat, spd_col),
+          attr_bar("Skiing",      tagList(ski_rat, form_arrow(ath$ski_form %||% 0)), ski_rat, ski_col),
+          attr_bar("Prone",       tagList(prone_rat, form_arrow(ath$prone_form %||% 0)), prone_rat, prone_col),
+          attr_bar("Standing",    tagList(stand_rat, form_arrow(ath$stand_form %||% 0)), stand_rat, stand_col),
+          attr_bar("Shoot Speed", spd_rat, spd_rat, spd_col),
           if (is_my_team) {
             tagList(
               div(class = "bm-ath-attrs__divider"),
-              attr_bar("Form",    form_disp, form_fill, if (form >= 1.0) "good" else "warn"),
-              attr_bar("Fatigue", paste0(fat_pct, "%"), fat_pct, fat_cls)
+              attr_bar("Energy", energy, energy, energy_cls)
             )
           }
         ),

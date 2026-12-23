@@ -29,7 +29,7 @@ server_setup <- function(input, output, session, race, race_ctx, career_state) {
   output$startlist_cards <- renderUI({
     roster <- race$roster()
     if (nrow(roster) == 0) {
-      return(tags$div(class = "bm-empty", 'Startlist is empty. Click "Generate Startlist".'))
+      return(tags$div(class = "bm-empty", "The startlist is empty."))
     }
 
     ratings <- combined_df[match(roster$fullName, combined_df$fullName), ]
@@ -38,6 +38,12 @@ server_setup <- function(input, output, session, race, race_ctx, career_state) {
     career  <- is_career_race()
     pill    <- function(label, value) {
       tags$span(class = "bm-pill", paste(label, coalesce(as.character(round(value)), "--")))
+    }
+
+    seed    <- race$sprint_seed()
+    gaps    <- if (!is.null(seed)) {
+      behind <- seed$race_seconds[match(roster$fullName, seed$fullName)] - min(seed$race_seconds)
+      format_gap(roster$order, behind)
     }
 
     cards <- lapply(seq_len(nrow(roster)), function(i) {
@@ -57,8 +63,9 @@ server_setup <- function(input, output, session, race, race_ctx, career_state) {
         ),
         tags$div(
           class = "bm-athrow__right",
+          if (!is.null(gaps)) tags$span(class = "bm-pill", gaps[i]),
           tags$span(class = "bm-pill bm-pill--bib",
-                    if (is_team) paste0("L", roster$leg[i]) else paste0("#", roster$order[i])),
+                    if (is_team) paste0(roster$team_order[i], "-", roster$leg[i]) else paste0("#", roster$order[i])),
           tags$span(class = "bm-pill bm-pill--ovr", paste("OVR", ratings$overall_rating[i])),
           pill("Ski", ratings$ski_rating[i]),
           pill("Acc", ratings$shoot_accuracy_rating[i]),
@@ -74,73 +81,108 @@ server_setup <- function(input, output, session, race, race_ctx, career_state) {
     tags$div(class = "bm-startlist-cards", cards)
   })
 
-  # ---- My Team list ----
-  output$my_team <- renderDT({
-    nation  <- race_ctx()$nation
-    team    <- filter(race$roster(), nation == !!nation)
-    message <- if (!nzchar(nation)) "Select a nation"
-               else if (nrow(race$roster()) == 0) "Startlist is empty"
-               else if (nrow(team) == 0) "No athletes from your selected nation are in the startlist"
-
-    if (!is.null(message)) {
-      return(DT::datatable(setNames(tibble(message), ""), rownames = FALSE,
-                           options = list(dom = "t", paging = FALSE, ordering = FALSE)))
-    }
-
-    DT::datatable(
-      transmute(team,
-        Country = flag_img(nation),
-        Bib     = paste0("<span class='pill pill-bib'>#", order, "</span>"),
-        Name    = fullName
-      ),
-      rownames = FALSE, escape = FALSE,
-      options = list(dom = "t", paging = FALSE, ordering = FALSE)
-    )
-  })
-
-  # ---- Editing the startlist (quick race only) ----
-  generate_startlist <- function() {
-    ctx <- race_ctx()
-    if (is_team_race(ctx$race_type)) {
-      build_relay_startlist(field_df(), ctx$race_type, ctx$gender)
-    } else {
-      build_base_startlist(field_df(), nation_scores, ctx$gender) |>
-        finalise_startlist(ctx$race_type)
-    }
+  # ---- My team: click athletes in and out of a quick race ----
+  max_picks <- function(ctx) {
+    if (is_team_race(ctx$race_type)) return(sum(relay_legs(ctx$race_type, ctx$gender)))
+    spots <- nation_spots(ctx$nation, ctx$gender)
+    if (spots == 0) IBU_SPOTS else spots
   }
 
-  observeEvent(input$regen_startlist, race$roster(generate_startlist()))
-  observeEvent(input$clear_startlist, race$roster(EMPTY_STARTLIST))
+  output$my_team <- renderUI({
+    ctx    <- race_ctx()
+    roster <- race$roster()
+    career <- is_career_race()
+    squad  <- field_df() |> filter(nation == ctx$nation) |> arrange(desc(overall_rating), fullName)
+    if (career) squad <- filter(squad, fullName %in% roster$fullName)
+    start  <- match(squad$fullName, roster$fullName)
+    full   <- sum(!is.na(start)) >= max_picks(ctx)
+    number <- if ("leg" %in% names(roster)) roster$leg else roster$order
 
-  observeEvent(input$remove_athlete, {
-    race$roster(race$roster() |>
-      filter(fullName != input$remove_athlete) |>
-      mutate(order = row_number()))
-  })
-
-  output$add_athlete_ui <- renderUI({
-    choices <- arrange(field_df(), nation, fullName)
-    selectizeInput(
-      "add_athlete", "Add athlete:",
-      choices = setNames(choices$fullName, paste0(choices$nation, " \u2014 ", choices$fullName)),
-      options = list(placeholder = "Search athlete...")
+    tagList(
+      div(class = "pick-head", tags$h4("My Team"),
+          if (!career) tags$span(paste(sum(!is.na(start)), "/", min(max_picks(ctx), nrow(squad))))),
+      map(seq_len(nrow(squad)), function(i) {
+        picked <- !is.na(start[i])
+        tags$button(
+          type = "button", class = paste("pick", if (picked) "is-picked"),
+          `data-name` = squad$fullName[i], disabled = if (career || (full && !picked)) NA,
+          onclick = "Shiny.setInputValue('pick_athlete', this.dataset.name, {priority: 'event'})",
+          tags$span(class = "pick__no", if (picked) number[start[i]]),
+          tags$span(class = "pick__name", squad$fullName[i]),
+          tags$span(class = "pick__ovr", round(squad$overall_rating[i]))
+        )
+      })
     )
   })
 
-  observeEvent(input$add_athlete_btn, {
-    if (is_team_race(race_ctx()$race_type)) {
-      showNotification("Relay teams are built automatically and can't be edited.", type = "warning")
-      return()
+  # ---- Building the startlist (quick race only) ----
+  # `others`: opponents to keep; NULL draws a new field
+  build_startlist <- function(others = NULL) {
+    team  <- race$team()
+    # "Sprint & Pursuit" always begins with the sprint
+    type  <- if (input$race_type == "SPPU") "SP" else input$race_type
+    start <- quick_startlist(type, team$gender, team$nation, input$venue_id, race$picks(), others)
+    load_race(race, NULL)
+    race$sprint_seed(start$seed)
+    race$roster(start$roster)
+  }
+
+  own_starters <- function() {
+    roster <- race$roster()
+    roster$fullName[roster$nation == race$team()$nation]
+  }
+
+  # Every race type has its own field and start order
+  observeEvent(input$race_type, {
+    req(!is_career_race())
+    if (is_team_race(input$race_type)) {
+      # Keep the picks if they fill a relay team, otherwise choose one
+      size  <- sum(relay_legs(input$race_type, race$team()$gender))
+      picks <- race$picks()
+      race$picks(if (length(picks) >= size) head(picks, size))
     }
-    roster  <- race$roster()
-    athlete <- filter(field_df(), fullName == req(input$add_athlete), !fullName %in% roster$fullName)
-    race$roster(bind_rows(roster, select(athlete, fullName, nation, gender)) |>
-      mutate(order = row_number()))
+    build_startlist()
+  })
+  observeEvent(input$regen_startlist, build_startlist())
+
+  toggle_athlete <- function(name) {
+    current <- own_starters()
+    size    <- max_picks(race_ctx())
+    picks   <- if (name %in% current) setdiff(current, name) else head(c(current, name), size)
+    race$picks(picks)
+    build_startlist(others = race$roster())
+  }
+  observeEvent(input$pick_athlete, toggle_athlete(input$pick_athlete))
+
+  observeEvent(input$remove_athlete, {
+    name <- input$remove_athlete
+    if (name %in% own_starters()) return(toggle_athlete(name))
+    race$roster(race$roster() |> filter(fullName != name) |> mutate(order = row_number()))
   })
 
-  # A new field makes the current startlist invalid
-  observeEvent(input$gender, {
-    if (!is_career_race()) reset_race(race)
+  # Picking an opponent adds them straight away; in a full field they replace the
+  # last opponent.
+  output$add_athlete_ui <- renderUI({
+    req(!is_team_race(race_ctx()$race_type))
+    choices <- field_df() |>
+      filter(nation != race_ctx()$nation, !fullName %in% race$roster()$fullName) |>
+      arrange(nation, fullName)
+    selectizeInput(
+      "add_athlete", NULL, width = "260px",
+      choices = c("", setNames(choices$fullName, paste(choices$nation, choices$fullName))),
+      options = list(placeholder = "Add an opponent")
+    )
+  })
+  observeEvent(input$add_athlete, {
+    athlete <- filter(field_df(), fullName == input$add_athlete) |> select(fullName, nation, gender)
+    req(nrow(athlete) == 1, !athlete$fullName %in% race$roster()$fullName)
+    roster <- race$roster()
+    if (nrow(roster) >= field_cap_for(race_ctx()$race_type)) {
+      roster <- roster[-max(which(roster$nation != race$team()$nation)), ]
+    }
+    # Keep the player's starters as they are
+    race$picks(own_starters())
+    build_startlist(others = bind_rows(roster, athlete))
   })
 
   # ---- GO ----
@@ -149,20 +191,24 @@ server_setup <- function(input, output, session, race, race_ctx, career_state) {
     roster <- race$roster()
     req(nrow(roster) > 0)
 
+    if (!is_career_race()) {
+      n_own  <- sum(roster$nation == ctx$nation)
+      needed <- if (is_team_race(ctx$race_type)) max_picks(ctx) else 1
+      if (n_own < needed) {
+        showNotification(if (needed > 1) paste("Pick", needed, "athletes for the relay.") else "Pick at least one athlete.",
+                         type = "warning", duration = 3)
+        return()
+      }
+    }
+
     if (is_career_race()) {
       field <- apply_training_to_field(field_df(), career_state())
     } else {
       field <- field_df()
-      race$sprint_seed(NULL)
-      if (ctx$race_type == "PU" && input$race_type == "SPPU") ctx$race_type <- "SP"
-
-      # The race type may have changed since the startlist was generated
-      if (is_team_race(ctx$race_type) != ("leg" %in% names(roster))) {
-        roster <- generate_startlist()
-      } else {
-        roster <- slice_head(arrange(roster, order), n = min(nrow(roster), field_cap_for(ctx$race_type)))
+      if (input$race_type == "SPPU") {
+        race$sprint_seed(NULL)
+        ctx$race_type <- "SP"
       }
-      race$roster(roster)
     }
 
     load_race(race, run_race(apply_venue_to_field(field, ctx$venue_id), ctx$race_type,

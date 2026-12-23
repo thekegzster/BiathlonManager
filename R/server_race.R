@@ -460,9 +460,7 @@ server_race <- function(input, output, session, race, race_ctx) {
   observeEvent(input$next_race, {
     req(finished(), pursuit_is_next())
     seed   <- sprint_top60(final_results())
-    roster <- seed |>
-      inner_join(select(combined_df, fullName, nation, gender), by = "fullName") |>
-      select(fullName, nation, gender, order = rank)
+    roster <- pursuit_roster(seed)
 
     race$sprint_seed(seed)
     race$roster(roster)
@@ -475,7 +473,7 @@ server_race <- function(input, output, session, race, race_ctx) {
       return()
     }
     req(finished())
-    session$userData$record_race_results(final_results(), race$career_info())
+    session$userData$record_race_results(final_results(), race$career_info(), unique(events()$fullName))
     showNotification("Results saved.", type = "message", duration = 2)
     session$userData$set_mode("career")
     session$userData$go_career_tab("HQ")

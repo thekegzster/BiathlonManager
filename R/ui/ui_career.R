@@ -172,11 +172,11 @@ career_hq_ui <- function() {
       )
     ),
 
-    # Row 3 — Team Form (full width)
+    # Row 3 — Team Energy (full width)
     div(
       class = "hq-card hq-card--full",
       div(class = "hq-card__header",
-        div(class = "hq-card__title", "Team Form"),
+        div(class = "hq-card__title", "Team Energy"),
         div(style = "font-size:11px; color:var(--text-dim);", uiOutput("hq_team_nation_label"))
       ),
       div(class = "hq-card__body",
@@ -209,20 +209,10 @@ career_myteam_ui <- function() {
 }
 
 career_training_ui <- function() {
-  div(
-    div(
-      style = "margin-bottom:14px; display:flex; align-items:center; justify-content:space-between;",
-      div(
-        style = "font-size:13px; color:var(--text-muted);",
-        "Assign a training focus to each athlete. Each athlete has an archetype that shapes how they respond to training. Smart recommendations and season objectives guide your decisions. Effects apply when you advance the week."
-      ),
-      actionButton("training_save_btn", "Apply Training Plans", class = "bm-btn bm-btn--primary bm-btn--sm")
-    ),
-    tabsetPanel(
-      id = "training_gender_tabs",
-      tabPanel("Men",   div(style = "padding-top:12px;", uiOutput("training_cards_m"))),
-      tabPanel("Women", div(style = "padding-top:12px;", uiOutput("training_cards_w")))
-    )
+  tabsetPanel(
+    id = "training_gender_tabs",
+    tabPanel("Men",   uiOutput("training_m")),
+    tabPanel("Women", uiOutput("training_w"))
   )
 }
 

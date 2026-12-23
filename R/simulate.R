@@ -1,139 +1,15 @@
 # ==============================================================================
-# Startlists
-# ==============================================================================
-
-EMPTY_STARTLIST <- tibble(fullName = character(), nation = character(),
-                          gender = character(), order = integer())
-
-# Overall rating scaled to 0-1; unrated athletes count as 60.
-rating_score <- function(overall_rating) {
-  r <- suppressWarnings(as.numeric(overall_rating))
-  r[is.na(r)] <- 60
-  pmin(99, pmax(1, r)) / 99
-}
-
-# Best rank across World Cup and IBU Cup standings, scaled to 0-1. Everyone is
-# neutral (0.5) before the first race; unranked athletes get 0.25 after that.
-standings_score <- function(athlete_names, standings, g) {
-  key <- if (g == "M") "m" else "w"
-  ranked <- bind_rows(standings[[paste0("world_cup_", key)]],
-                      standings[[paste0("ibu_cup_", key)]])
-  if (nrow(ranked) == 0) return(rep(0.5, length(athlete_names)))
-
-  best  <- tapply(ranked$rank, ranked$fullName, min)
-  max_r <- max(best)
-  if (max_r <= 1) return(rep(0.5, length(athlete_names)))
-  coalesce(as.numeric(1 - (best[athlete_names] - 1) / (max_r - 1)), 0.25)
-}
-
-# Average finish percentile over each athlete's last three races (0.5 = no data).
-recent_form_score <- function(athlete_names, history) {
-  races <- history$races
-  if (!is.data.frame(races) || nrow(races) == 0) return(rep(0.5, length(athlete_names)))
-
-  total  <- numeric(length(athlete_names))
-  n_seen <- integer(length(athlete_names))
-  for (key in rev(arrange(races, week, round)$key)) {
-    res <- history$results[[key]]
-    if (!is.data.frame(res) || !"fullName" %in% names(res)) next
-    pct <- 1 - (res$rank[match(athlete_names, res$fullName)] - 1) / max(nrow(res) - 1, 1)
-    use <- !is.na(pct) & n_seen < 3L
-    total[use]  <- total[use] + pct[use]
-    n_seen[use] <- n_seen[use] + 1L
-    if (all(n_seen >= 3L)) break
-  }
-  ifelse(n_seen > 0L, total / n_seen, 0.5)
-}
-
-# Pick each nation's athletes for an individual race.
-# Selection = 50% rating, 30% standings, 20% recent form, plus a little noise.
-build_base_startlist <- function(athletes_df, nation_spots_df, g,
-                                 standings = NULL, race_history = NULL,
-                                 max_spots_cap = Inf, is_ibu = FALSE,
-                                 player_nation = "", player_wc_excl = character()) {
-  athletes_df <- athletes_df |> filter(gender == g)
-  spots <- nation_spots_df |>
-    filter(gender == g, spots > 0) |>
-    distinct(nat, spots)
-
-  athletes_df$.score <-
-    0.50 * rating_score(athletes_df$overall_rating) +
-    0.30 * standings_score(athletes_df$fullName, standings, g) +
-    0.20 * recent_form_score(athletes_df$fullName, race_history)
-
-  picked <- map2(spots$nat, spots$spots, function(nat, wc_spots) {
-    pool <- athletes_df[athletes_df$nation == nat, ]
-    pool <- pool[order(-(pool$.score + rnorm(nrow(pool), 0, 0.04))), ]
-
-    # IBU Cup fields exclude whoever is racing the World Cup that week
-    if (is_ibu) {
-      pool <- if (nat == player_nation) {
-        pool[!pool$fullName %in% player_wc_excl, ]
-      } else {
-        tail(pool, -wc_spots)
-      }
-    }
-    head(pool[c("fullName", "nation", "gender")], min(wc_spots, max_spots_cap))
-  })
-
-  bind_rows(EMPTY_STARTLIST[c("fullName", "nation", "gender")], picked)
-}
-
-# Shuffle, trim to the race's field limit (never dropping `locked` athletes) and
-# number the bibs.
-finalise_startlist <- function(roster, race_type, locked = character()) {
-  roster    <- roster[sample.int(nrow(roster)), ]
-  is_locked <- roster$fullName %in% locked
-  keep      <- is_locked | cumsum(!is_locked) <= field_cap_for(race_type) - sum(is_locked)
-  roster[keep, ] |>
-    mutate(order = row_number()) |>
-    select(fullName, nation, gender, order)
-}
-
-# Legs per gender for each relay format, in running order.
-relay_legs <- function(race_type, g = "M") {
-  switch(race_type, MX = c(W = 2L, M = 2L), SMX = c(W = 1L, M = 1L), setNames(4L, g))
-}
-
-# One team per nation that can fill every leg, picked by rating plus a little noise.
-build_relay_startlist <- function(athletes_df, race_type, g = "M") {
-  legs <- relay_legs(race_type, g)
-
-  pool <- athletes_df |>
-    filter(!is.na(nation), nation != "", gender %in% names(legs))
-  pool$.score <- rating_score(pool$overall_rating) + rnorm(nrow(pool), 0, 0.05)
-
-  pool |>
-    arrange(nation, match(gender, names(legs)), desc(.score)) |>
-    group_by(nation, gender) |>
-    filter(row_number() <= legs[gender]) |>
-    group_by(nation) |>
-    filter(n() == sum(legs)) |>
-    mutate(leg = row_number(), team_order = cur_group_id()) |>
-    ungroup() |>
-    mutate(order = row_number()) |>
-    select(fullName, nation, gender, team_order, leg, order)
-}
-
-# Replace one nation's relay team with the player's picks (women first in mixed
-# relays, otherwise in the order they were picked).
-set_relay_team <- function(roster, nation_code, picks) {
-  picks <- if (n_distinct(picks$gender) > 1) arrange(picks, desc(gender)) else picks
-  team  <- picks |>
-    transmute(fullName, nation = nation_code, gender, team_order = 0L, leg = row_number())
-
-  bind_rows(filter(roster, nation != nation_code), team) |>
-    arrange(nation, leg) |>
-    mutate(team_order = dense_rank(nation), order = row_number())
-}
-
-# ==============================================================================
 # Race simulation
 # ==============================================================================
 
 RANGE_EXIT_SEC  <- 5   # time to leave the range after the last shot
 RELOAD_SEC      <- 6   # extra time per hand-loaded relay spare
 FALLBACK_SHOT_S <- 2.5 # shot time when an athlete has no shooting data
+
+# How much ski speed changes from race to race. Each athlete's own spread is scaled
+# down, then capped: a few have extreme spreads from only a handful of races.
+RACE_DAY_SCALE  <- 0.8
+RACE_DAY_MAX_SD <- 0.6 # km/h
 
 # Simulate every athlete in `names` over one race and return one row per
 # athlete per checkpoint. `start_offsets_sec` lines up with `names`.
@@ -149,9 +25,10 @@ simulateFieldEvents <- function(df, race_type, names, start_offsets_sec) {
   n_shoot <- length(fmt$shoots)
 
   # ---- Skiing: one race-day speed per athlete, then lap-to-lap variation ----
-  race_speed <- pmax(0.1, rnorm(n, field$skiSpeedKPH, field$sdSkiSpeedKPH))
-  lap_speed  <- matrix(pmax(0.1, rnorm(n * n_laps, race_speed, 0.5)), nrow = n)
-  lap_sec    <- unname(fmt$ski_km[field$gender]) / lap_speed * 3600
+  race_day_sd <- pmin(field$sdSkiSpeedKPH * RACE_DAY_SCALE, RACE_DAY_MAX_SD)
+  race_speed  <- pmax(0.1, rnorm(n, field$skiSpeedKPH, race_day_sd))
+  lap_speed   <- matrix(pmax(0.1, rnorm(n * n_laps, race_speed, 0.5)), nrow = n)
+  lap_sec     <- unname(fmt$ski_km[field$gender]) / lap_speed * 3600
 
   # ---- Shooting: a [athlete x shot] matrix per stage; unused spares are NA ----
   shot_time <- function(mean, sd) {

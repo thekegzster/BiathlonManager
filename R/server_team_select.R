@@ -1,13 +1,5 @@
 # Career: pick athletes for the next race, then race it live or simulate it.
 
-IBU_SPOTS <- 5L
-
-# World Cup start places a nation has earned (6 if it isn't in the table).
-nation_spots <- function(nation, g) {
-  s <- nation_scores$spots[nation_scores$nat == nation & nation_scores$gender == g]
-  if (length(s) == 1 && !is.na(s)) as.integer(s) else 6L
-}
-
 server_team_select <- function(input, output, session, career_state, race) {
 
   # The race being prepared: list(info, pools, seed), where `pools` holds one
@@ -42,6 +34,8 @@ server_team_select <- function(input, output, session, career_state, race) {
     pools <- lapply(setNames(genders, genders), function(g) {
       athletes <- st$roster$athletes |>
         filter(gender == g, nation == !!nation) |>
+        current_athletes(st) |>
+        filter(!out) |>
         arrange(desc(overall_rating), fullName)
 
       if (!is.null(seed)) {
@@ -51,12 +45,15 @@ server_team_select <- function(input, output, session, career_state, race) {
 
       is_wc <- info$series == "World Cup"
       squad <- st$roster$assignments[[g]][[if (is_wc) "wc" else "ibu"]]
-      cap   <- if (!is.null(legs)) legs[[g]] else if (is_wc) nation_spots(nation, g) else IBU_SPOTS
+      cap   <- if (is_wc && nation_spots(nation, g) == 0) 0L else if (!is.null(legs)) legs[[g]] else if (is_wc) nation_spots(nation, g) else IBU_SPOTS
       # A relay needs a full team; otherwise enter as many as are available
       if (!is.null(legs) && nrow(athletes) < cap) cap <- 0L
       default <- if (info$gender == "X") character() else head(intersect(squad, athletes$fullName), cap)
       list(athletes = athletes, cap = min(cap, nrow(athletes)), default = default)
     })
+
+    # A relay team is all or nothing
+    if (!is.null(legs) && any(map_int(pools, "cap") == 0)) pools <- lapply(pools, \(p) modifyList(p, list(cap = 0L)))
 
     st$calendar$current_race <- info
     career_state(st)
@@ -90,15 +87,20 @@ server_team_select <- function(input, output, session, career_state, race) {
     pill <- function(cls, label, value) {
       sprintf("<span class='%s'>%s %s</span>", cls, label, coalesce(as.character(round(value)), "--"))
     }
+    html <- function(tags) map_chr(tags, \(x) if (is.null(x)) "" else as.character(x))
+    energy_pill <- sprintf("<span class='bm-pill' style='color:%s;'>Energy %d</span>",
+                           map_chr(a$energy, energy_color), round(a$energy))
     paste0(
       "<div class='bm-athpick bm-athpick--row'>",
       "<div class='bm-athpick__left'>",
       "<div class='bm-athpick__flag'>", flag_img(a$nation), "</div>",
       "<div class='bm-athpick__namewrap'>",
-      "<div class='bm-athpick__name'>", htmltools::htmlEscape(a$fullName), "</div>",
+      "<div class='bm-athpick__name'>", htmltools::htmlEscape(a$fullName), html(map(a$form, form_arrow)),
+      html(map(a$setback, setback_chip)), "</div>",
       "<div class='bm-athpick__nat'>", a$nation, "</div>",
       "</div></div>",
       "<div class='bm-athpick__right'>",
+      energy_pill,
       pill("bm-ovr", "OVR", a$overall_rating),
       pill("bm-pill", "Ski", a$ski_rating),
       pill("bm-pill", "Acc", a$shoot_accuracy_rating),
@@ -158,7 +160,7 @@ server_team_select <- function(input, output, session, career_state, race) {
       RL  = paste0(tag("Relay"), "  \u2022  Pick 4 athletes, in running order"),
       paste0("Click a row to select  \u2022  max ", cap, " athletes")
     )
-    if (cap == 0) hint <- "You have no team for this race. It will run without your nation."
+    if (cap == 0) hint <- "You have no athletes for this race. It will run without your nation."
 
     column <- function(label, slot) {
       div(class = "bm-teamselect__split-col",
@@ -215,22 +217,18 @@ server_team_select <- function(input, output, session, career_state, race) {
     g      <- info$gender
 
     if (is_team_race(info$race_type)) {
-      roster <- build_relay_startlist(combined_df, info$race_type, g)
+      athletes <- if (info$series == "World Cup") world_cup_athletes(combined_df) else combined_df
+      roster   <- build_relay_startlist(athletes, info$race_type, g, st$standings[[standings_key(info)]])
       if (nrow(picks) == sum(relay_legs(info$race_type))) return(set_relay_team(roster, nation, picks))
       return(filter(roster, nation != !!nation))
     }
 
     if (info$race_type == "PU") {
-      return(
-        seed |>
-          inner_join(select(combined_df, fullName, nation, gender), by = "fullName") |>
-          filter(nation != !!nation | fullName %in% picks$fullName) |>
-          select(fullName, nation, gender, order = rank)
-      )
+      return(filter(pursuit_roster(seed), nation != !!nation | fullName %in% picks$fullName))
     }
 
     is_ibu <- info$series == "IBU Cup"
-    build_base_startlist(
+    entries <- build_base_startlist(
       combined_df, nation_scores, g,
       standings      = st$standings,
       race_history   = st$history,
@@ -240,8 +238,13 @@ server_team_select <- function(input, output, session, career_state, race) {
       player_wc_excl = st$roster$assignments[[g]]$wc
     ) |>
       filter(nation != !!nation) |>
-      bind_rows(picks) |>
-      finalise_startlist(info$race_type, locked = picks$fullName)
+      bind_rows(picks)
+
+    # Ratings decide the seeding in round 1, the standings after that
+    ranking <- if (info$round > 1) st$standings[[standings_key(info)]]
+    if (!info$race_type %in% c("MS", "M6")) return(seed_startlist(entries, info$race_type, ranking))
+    seed_startlist(entries, info$race_type, ranking,
+                   event_points = event_points(st, info), locked = picks$fullName)
   }
 
   # ---- Full race: hand over to the race screens ----
@@ -272,7 +275,7 @@ server_team_select <- function(input, output, session, career_state, race) {
     events  <- run_race(field, info$race_type, build_roster(info, picks(), p$seed), p$seed)
     results <- compute_results(events, info$race_type, is_pursuit = !is.null(p$seed))
 
-    session$userData$record_race_results(results, info)
+    session$userData$record_race_results(results, info, unique(events$fullName))
     sim_result(list(info = info, results = results, events = events))
   })
 

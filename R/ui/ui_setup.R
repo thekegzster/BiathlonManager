@@ -1,4 +1,14 @@
-setup_tab_ui <- function() {
+QUICK_RACE_TYPES <- c("IN", "SI", "SP", "PU", "SPPU", "MS", "M6", "RL")
+
+# `team` is the player's quick race team; NULL in career mode.
+setup_tab_ui <- function(team = NULL) {
+  race_types <- setNames(QUICK_RACE_TYPES, RACE_LABELS[QUICK_RACE_TYPES])
+
+  # A relay needs four athletes
+  if (!is.null(team) && sum(combined_df$gender == team$gender & combined_df$nation == team$nation) < 4) {
+    race_types <- race_types[race_types != "RL"]
+  }
+
   tabPanel(
     "Setup",
     div(
@@ -13,25 +23,18 @@ setup_tab_ui <- function() {
 
         conditionalPanel(
           condition = "output.is_career_race_mode != true",
-          tags$h4("Field"),
-          selectInput("gender", NULL,
-            choices  = c("Men" = "M", "Women" = "W"),
-            selected = "M"
-          ),
+          if (!is.null(team)) {
+            div(
+              class = "setup-team",
+              HTML(flag_img(team$nation, height = 22)),
+              div(class = "setup-team__name", team_name(team$gender, team$nation)),
+              actionButton("change_team", "Change", class = "bm-btn bm-btn--sm")
+            )
+          },
 
           tags$h4("Race Type"),
           selectInput("race_type", NULL,
-            choices = c(
-              "Individual"      = "IN",
-              "Short Individual"= "SI",
-              "Sprint"          = "SP",
-              "Pursuit"         = "PU",
-              "Sprint & Pursuit"= "SPPU",
-              "Mass Start"      = "MS",
-              "Mass Start 60"   = "M6",
-              "Relay"           = "RL"
-            ),
-            selected = "IN"
+            choices = race_types, selected = DEFAULT_RACE_TYPE
           ),
 
           tags$h4("Venue"),
@@ -45,66 +48,25 @@ setup_tab_ui <- function() {
           )
         ),
 
-        tags$hr(),
-
-        # Startlist actions (hidden in career race mode)
-        conditionalPanel(
-          condition = "output.is_career_race_mode != true",
-          div(class = "setup-action-row",
-            actionButton("regen_startlist", "Generate Startlist", class = "bm-btn bm-btn--sm"),
-            actionButton("clear_startlist",  "Clear",             class = "bm-btn bm-btn--sm")
-          )
-        ),
-
         actionButton("go", "GO →", class = "bm-btn bm-btn--primary", style = "width:100%;"),
 
         tags$hr(),
 
-        conditionalPanel(
-          condition = "output.is_career_race_mode != true",
-          tags$h4("Highlight Nation"),
-          selectizeInput(
-            "fav_nation", NULL,
-            choices = c("— None —" = "", sort(unique(combined_df$nation))),
-            options = list(
-              valueField   = "value",
-              labelField   = "label",
-              searchField  = "label",
-              allowEmptyOption = TRUE,
-              placeholder  = "Select a nation",
-              render = I("{
-                option: function(item, escape) {
-                  if (!item.value) return '<div style=\"color:var(--text-dim)\">— None —</div>';
-                  return '<div style=\"display:flex;align-items:center;gap:8px;\">' +
-                    '<img src=\"CountryFlags/' + escape(item.value) + '.png\" height=\"13\" style=\"border-radius:2px;\">' +
-                    '<span>' + escape(item.value) + '</span></div>';
-                },
-                item: function(item, escape) {
-                  if (!item.value) return '<div style=\"color:var(--text-dim)\">— None —</div>';
-                  return '<div style=\"display:flex;align-items:center;gap:8px;\">' +
-                    '<img src=\"CountryFlags/' + escape(item.value) + '.png\" height=\"13\" style=\"border-radius:2px;\">' +
-                    '<span>' + escape(item.value) + '</span></div>';
-                }
-              }")
-            )
-          )
-        ),
-
-        tags$h4("My Team"),
-        div(DTOutput("my_team"))
+        uiOutput("my_team")
       ),
 
       # Right main: startlist
       div(
         class = "setup-main-panel",
 
-        tags$h4("Startlist"),
         div(
-          class = "setup-action-row",
+          class = "startlist-bar",
+          tags$h4("Startlist"),
           conditionalPanel(
             condition = "output.is_career_race_mode != true",
+            class = "startlist-bar__tools",
             uiOutput("add_athlete_ui"),
-            actionButton("add_athlete_btn", "Add", class = "bm-btn bm-btn--sm")
+            actionButton("regen_startlist", "New Field", class = "bm-btn bm-btn--sm")
           )
         ),
         uiOutput("startlist_cards")

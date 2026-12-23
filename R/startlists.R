@@ -1,0 +1,278 @@
+# Startlists: who races, and in which order.
+
+IBU_SPOTS <- 5L
+
+# World Cup start places a nation has earned; 0 means it only races the IBU Cup.
+nation_spots <- function(nation, g) {
+  s <- nation_scores$wc_spots[nation_scores$nat == nation & nation_scores$gender == g]
+  if (length(s) == 1 && !is.na(s)) as.integer(s) else 0L
+}
+
+# Athletes whose nation races the World Cup.
+world_cup_athletes <- function(df) {
+  semi_join(df, filter(nation_scores, wc_spots > 0), by = c(nation = "nat", gender = "gender"))
+}
+
+EMPTY_STARTLIST <- tibble(fullName = character(), nation = character(),
+                          gender = character(), order = integer())
+
+# Overall rating scaled to 0-1; unrated athletes count as 60.
+rating_score <- function(overall_rating) {
+  r <- suppressWarnings(as.numeric(overall_rating))
+  r[is.na(r)] <- 60
+  pmin(99, pmax(1, r)) / 99
+}
+
+# Best rank across World Cup and IBU Cup standings, scaled to 0-1. Everyone is
+# neutral (0.5) before the first race; unranked athletes get 0.25 after that.
+standings_score <- function(athlete_names, standings, g) {
+  key <- if (g == "M") "m" else "w"
+  ranked <- bind_rows(standings[[paste0("world_cup_", key)]],
+                      standings[[paste0("ibu_cup_", key)]])
+  if (nrow(ranked) == 0) return(rep(0.5, length(athlete_names)))
+
+  best  <- tapply(ranked$rank, ranked$fullName, min)
+  max_r <- max(best)
+  if (max_r <= 1) return(rep(0.5, length(athlete_names)))
+  coalesce(as.numeric(1 - (best[athlete_names] - 1) / (max_r - 1)), 0.25)
+}
+
+# Average finish percentile over each athlete's last three races (0.5 = no data).
+recent_form_score <- function(athlete_names, history) {
+  races <- history$races
+  if (!is.data.frame(races) || nrow(races) == 0) return(rep(0.5, length(athlete_names)))
+
+  total  <- numeric(length(athlete_names))
+  n_seen <- integer(length(athlete_names))
+  for (key in rev(arrange(races, week, round)$key)) {
+    res <- history$results[[key]]
+    if (!is.data.frame(res) || !"fullName" %in% names(res)) next
+    pct <- 1 - (res$rank[match(athlete_names, res$fullName)] - 1) / max(nrow(res) - 1, 1)
+    use <- !is.na(pct) & n_seen < 3L
+    total[use]  <- total[use] + pct[use]
+    n_seen[use] <- n_seen[use] + 1L
+    if (all(n_seen >= 3L)) break
+  }
+  ifelse(n_seen > 0L, total / n_seen, 0.5)
+}
+
+# Pick each nation's athletes for an individual race.
+# Selection = 50% rating, 30% standings, 20% recent form, plus a little noise.
+# IBU Cup fields leave out each nation's World Cup athletes.
+build_base_startlist <- function(athletes_df, nation_spots_df, g,
+                                 standings = NULL, race_history = NULL,
+                                 max_spots_cap = Inf, is_ibu = FALSE,
+                                 player_nation = "", player_wc_excl = character()) {
+  athletes_df <- athletes_df |> filter(gender == g)
+  spots <- nation_spots_df |>
+    filter(gender == g) |>
+    mutate(entries = if (is_ibu) spots else wc_spots) |>
+    filter(entries > 0) |>
+    distinct(nat, entries, wc_spots)
+
+  athletes_df$.score <-
+    0.50 * rating_score(athletes_df$overall_rating) +
+    0.30 * standings_score(athletes_df$fullName, standings, g) +
+    0.20 * recent_form_score(athletes_df$fullName, race_history)
+
+  picked <- pmap(spots, function(nat, entries, wc_spots) {
+    pool <- athletes_df[athletes_df$nation == nat, ]
+    pool <- pool[order(-(pool$.score + rnorm(nrow(pool), 0, 0.04))), ]
+
+    if (is_ibu) {
+      pool <- if (nat == player_nation) {
+        pool[!pool$fullName %in% player_wc_excl, ]
+      } else {
+        pool[seq_len(nrow(pool)) > wc_spots, ]
+      }
+    }
+    head(pool[c("fullName", "nation", "gender")], min(entries, max_spots_cap))
+  })
+
+  bind_rows(EMPTY_STARTLIST[c("fullName", "nation", "gender")], picked)
+}
+
+# Order a field by ranking, best first: athletes with points in `standings`, then
+# everyone else by overall rating. The noise stands in for a season's results, so
+# the ranking is believable but different every time.
+rank_field <- function(roster, standings = NULL) {
+  overall <- combined_df$overall_rating[match(roster$fullName, combined_df$fullName)]
+  form    <- coalesce(overall, 60) + rnorm(nrow(roster), 0, 4)
+  place   <- rep(NA_real_, nrow(roster))
+  if (NROW(standings) > 0) {
+    scored <- standings[standings$points > 0, ]
+    place  <- as.numeric(scored$rank[match(roster$fullName, scored$fullName)])
+  }
+  roster[order(coalesce(place, Inf), -form), ]
+}
+
+# Interleave two groups so they start alternately (a first); leftovers follow on.
+alternate <- function(a, b) {
+  c(a, b)[order(c(seq_along(a) * 2 - 1, seq_along(b) * 2))]
+}
+
+# Start order for sprints and individuals, following the IBU's start groups
+# (2024/25 rules). `ranked` is the field, best first; every group is drawn:
+#   bibs  1-15  unseeded athletes, one per nation where possible
+#   bibs 16-45  blue group (ranked 16-30) alternating with unseeded athletes
+#   bibs 46-75  red group (ranked 1-15) alternating with unseeded athletes
+#   bibs 76+    green group: the lowest-ranked athletes
+draw_start_groups <- function(ranked) {
+  n     <- nrow(ranked)
+  draw  <- function(rows) rows[sample.int(length(rows))]
+  rows  <- function(from, to) if (from > n) integer() else from:min(to, n)
+  red   <- draw(rows(1, 15))
+  blue  <- draw(rows(16, 30))
+  green <- draw(rows(76, n))
+
+  # Unseeded: different nations first, the rest split evenly over the other two
+  unseeded <- draw(rows(31, 75))
+  unseeded <- unseeded[order(duplicated(ranked$nation[unseeded]))]
+  n_first  <- ceiling(length(unseeded) / 3)
+  rest     <- tail(unseeded, -n_first)
+  rest     <- rest[order(ranked$nation[rest])]
+  odd      <- seq_along(rest) %% 2 == 1
+
+  ranked[c(
+    draw(head(unseeded, n_first)),
+    alternate(blue, draw(rest[odd])),
+    alternate(red, draw(rest[!odd])),
+    green
+  ), ]
+}
+
+# Mass start field: most places go to the top of the ranking (25 of 30), the rest
+# to the best athletes of this event outside it. Bibs follow that order.
+# `event_points`: named points from this event's races; NULL makes them up.
+# `locked` athletes always start. `wildcard_nation` gets one place if it has none.
+mass_start_field <- function(ranked, cap, event_points = NULL, locked = character(),
+                             wildcard_nation = NULL) {
+  n_ranked <- round(cap * 25 / 30)
+  others   <- tail(ranked, -n_ranked)
+  points   <- if (is.null(event_points)) {
+    overall <- combined_df$overall_rating[match(others$fullName, combined_df$fullName)]
+    coalesce(overall, 60) + rnorm(nrow(others), 0, 8)
+  } else {
+    coalesce(as.numeric(event_points[others$fullName]), 0)
+  }
+  field <- bind_rows(head(ranked, n_ranked), head(others[order(-points), ], cap - n_ranked))
+
+  if (!is.null(wildcard_nation) && !wildcard_nation %in% field$nation) {
+    locked <- head(ranked$fullName[ranked$nation == wildcard_nation], 1)
+  }
+  extra <- ranked[ranked$fullName %in% setdiff(locked, field$fullName), ]
+  over  <- nrow(field) + nrow(extra) - cap
+  if (over > 0) {
+    droppable <- which(!field$fullName %in% locked)
+    field     <- field[-tail(droppable, over), ]
+  }
+  bind_rows(field, extra)
+}
+
+# Put a field in its real start order for this race type and number the bibs.
+# `...` is passed to mass_start_field().
+seed_startlist <- function(roster, race_type, standings = NULL, ...) {
+  ranked <- rank_field(roster, standings)
+  field  <- if (race_type %in% c("MS", "M6")) {
+    mass_start_field(ranked, field_cap_for(race_type), ...)
+  } else {
+    draw_start_groups(ranked)
+  }
+  field |>
+    mutate(order = row_number()) |>
+    select(fullName, nation, gender, order)
+}
+
+# Pursuit startlist: bibs and order are the sprint ranking.
+pursuit_roster <- function(seed) {
+  seed |>
+    inner_join(select(combined_df, fullName, nation, gender), by = "fullName") |>
+    select(fullName, nation, gender, order = rank)
+}
+
+# Startlist for a quick race: list(roster, seed). It is a World Cup race, or an IBU
+# Cup race if the player's nation only races there.
+# `picks`: the player's chosen athletes, who always start (NULL = choose for them,
+# with one wildcard if nobody qualifies for a limited field).
+# `others`: keep these opponents instead of drawing a new field.
+quick_startlist <- function(race_type, g, player_nation, venue_id = "", picks = NULL, others = NULL) {
+  field  <- filter(combined_df, gender == g)
+  is_ibu <- nation_spots(player_nation, g) == 0
+
+  if (is_team_race(race_type)) {
+    roster <- others %||% build_relay_startlist(if (is_ibu) field else world_cup_athletes(field), race_type, g)
+    if (!is.null(picks)) {
+      roster <- set_relay_team(roster, player_nation, field[match(picks, field$fullName), ])
+    }
+    return(list(roster = roster))
+  }
+
+  entries <- others %||% build_base_startlist(field, nation_scores, g, max_spots_cap = if (is_ibu) IBU_SPOTS else Inf,
+                                              is_ibu = is_ibu, player_nation = player_nation)
+  if (!is.null(picks)) {
+    entries <- filter(entries, nation != player_nation) |>
+      bind_rows(filter(field, fullName %in% picks)) |>
+      select(fullName, nation, gender)
+  }
+  wildcard <- if (is.null(picks)) player_nation
+
+  if (race_type %in% c("MS", "M6")) {
+    return(list(roster = seed_startlist(entries, race_type, locked = picks, wildcard_nation = wildcard)))
+  }
+  if (race_type != "PU") return(list(roster = seed_startlist(entries, race_type)))
+
+  # A pursuit needs a sprint first; its top 60 start with their real gaps
+  sprint <- run_race(apply_venue_to_field(field, venue_id), "SP", seed_startlist(entries, "SP")) |>
+    compute_results("SP", is_pursuit = FALSE)
+  seed   <- sprint_top60(sprint)
+  own    <- sprint |> filter(nation == player_nation) |> arrange(rank)
+  locked <- if (!is.null(picks)) picks else if (!any(own$fullName %in% seed$fullName)) head(own$fullName, 1)
+  missed <- setdiff(locked, seed$fullName)
+  seed$fullName[tail(which(!seed$fullName %in% locked), length(missed))] <- missed
+  list(roster = pursuit_roster(seed), seed = seed)
+}
+
+# Legs per gender for each relay format, in running order.
+relay_legs <- function(race_type, g = "M") {
+  switch(race_type, MX = c(W = 2L, M = 2L), SMX = c(W = 1L, M = 1L), setNames(4L, g))
+}
+
+# One team per nation that can fill every leg, picked by rating plus a little noise.
+# Team bibs follow the relay standings, then team strength.
+build_relay_startlist <- function(athletes_df, race_type, g = "M", standings = NULL) {
+  legs <- relay_legs(race_type, g)
+
+  pool <- athletes_df |>
+    filter(!is.na(nation), nation != "", gender %in% names(legs))
+  pool$.score <- rating_score(pool$overall_rating) + rnorm(nrow(pool), 0, 0.05)
+
+  teams <- pool |>
+    arrange(nation, match(gender, names(legs)), desc(.score)) |>
+    group_by(nation, gender) |>
+    filter(row_number() <= legs[gender]) |>
+    group_by(nation) |>
+    filter(n() == sum(legs)) |>
+    mutate(leg = row_number(), strength = mean(.score)) |>
+    ungroup()
+
+  place <- rep(NA_real_, nrow(teams))
+  if (NROW(standings) > 0) place <- as.numeric(standings$rank[match(teams$nation, standings$nation)])
+
+  teams[order(coalesce(place, Inf), -teams$strength, teams$nation, teams$leg), ] |>
+    mutate(team_order = match(nation, unique(nation)), order = row_number()) |>
+    select(fullName, nation, gender, team_order, leg, order)
+}
+
+# Replace one nation's relay team with the player's picks (women first in mixed
+# relays, otherwise in the order they were picked). The team keeps its bib.
+set_relay_team <- function(roster, nation_code, picks) {
+  picks <- if (n_distinct(picks$gender) > 1) arrange(picks, desc(gender)) else picks
+  bib   <- roster$team_order[match(nation_code, roster$nation)]
+  if (is.na(bib)) bib <- max(roster$team_order) + 1L
+  team  <- picks |>
+    transmute(fullName, nation = nation_code, gender, team_order = bib, leg = row_number())
+
+  bind_rows(filter(roster, nation != nation_code), team) |>
+    arrange(team_order, leg) |>
+    mutate(order = row_number())
+}

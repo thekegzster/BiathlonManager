@@ -9,15 +9,44 @@ observe <- shiny::observe
 combined_df   <- read_csv("data/combined_data_2526.csv", show_col_types = FALSE)
 nation_scores <- read_csv("data/nation_scores_2526.csv", show_col_types = FALSE)
 
+# Age this season, from birth years published on biathlonresults.com
+SEASON_YEAR <- 2026
+athlete_ages <- read_csv("data/athlete_ages.csv", show_col_types = FALSE)
+
+# The data has one shooting accuracy rating; split it into prone and standing by
+# how each hit rate compares with the athlete's gender.
+combined_df <- combined_df |>
+  left_join(athlete_ages, by = "fullName") |>
+  mutate(
+    age  = SEASON_YEAR - birth_year,
+    tilt = 5 * (as.numeric(scale(prone)) - as.numeric(scale(stand))),
+    prone_rating = pmax(1, pmin(99, shoot_accuracy_rating + tilt)),
+    stand_rating = pmax(1, pmin(99, shoot_accuracy_rating - tilt)),
+    .by = gender
+  ) |>
+  select(-birth_year, -tilt)
+
+# Nations without a single athlete rated this high only race the IBU Cup. Checked
+# separately for men and women.
+WORLD_CUP_MIN_RATING <- 70
+
+nation_scores <- combined_df |>
+  summarise(best = max(overall_rating, 0, na.rm = TRUE), .by = c(nation, gender)) |>
+  right_join(nation_scores, by = c(nation = "nat", gender = "gender")) |>
+  transmute(nat = nation, gender, spots,
+            wc_spots = if_else(coalesce(best, 0) >= WORLD_CUP_MIN_RATING, spots, 0))
+
 # Helpers first: later files use them while loading
 source("R/utils_format.R")
 source("R/utils_flags_range.R")
 source("R/race_details.R")
 source("R/venue_details.R")
+source("R/startlists.R")
 source("R/simulate.R")
 source("R/race_results.R")
 source("R/state.R")
 source("R/calendar.R")
+source("R/training.R")
 source("R/career_saves.R")
 
 for (f in list.files("R/ui", pattern = "\\.R$", full.names = TRUE)) source(f)

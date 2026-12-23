@@ -5,25 +5,29 @@ TIER_COLORS <- c("#6B7A8D", "#C07030", "#B8C0C8", "#D4AA3A", "#B8E6FF")
 # Split a gender's athletes into squads: keep the World Cup picks up to `cap`,
 # everyone else races the IBU Cup.
 split_squads <- function(wc, ibu, all_ids, cap) {
-  wc <- intersect(wc, all_ids)
-  list(
-    wc  = head(wc, cap),
-    ibu = union(tail(wc, -cap), union(intersect(ibu, setdiff(all_ids, wc)), setdiff(all_ids, wc)))
-  )
+  wc   <- head(intersect(wc, all_ids), cap)
+  rest <- setdiff(all_ids, wc)
+  list(wc = wc, ibu = union(intersect(ibu, rest), rest))
 }
 
 server_myTeam <- function(input, output, session, career_state) {
 
-  # Only the roster part of the save, so unrelated changes don't redraw the squads
-  roster <- reactiveVal(NULL)
-  observe(roster(career_state()$roster))
+  # Only the parts of the save shown here, so unrelated changes don't redraw the squads
+  roster   <- reactiveVal(NULL)
+  training <- reactiveVal(NULL)
+  observe({
+    roster(career_state()$roster)
+    training(career_state()$athlete_development)
+  })
 
   # Bumped to redraw the squad lists when the player drags in too many athletes
   redraw <- reactiveVal(0L)
 
   my_team_df <- reactive({
     req(nzchar(norm_code(roster()$nation)))
-    mutate(roster()$athletes, overall_rating = round(overall_rating))
+    roster()$athletes |>
+      current_athletes(list(athlete_development = training())) |>
+      mutate(across(c(overall_rating, ski_rating, shoot_accuracy_rating), round))
   })
   my_team <- function(g) my_team_df() |> filter(gender == g) |> arrange(desc(overall_rating))
 
@@ -50,15 +54,8 @@ server_myTeam <- function(input, output, session, career_state) {
 
   # --- Helper: build the draggable "card" label
   athlete_card <- function(row) {
-    ovr <- as.integer(round(as.numeric(row$overall_rating %||% 0)))
     ski <- as.integer(round(as.numeric(row$ski_rating %||% 0)))
     acc <- as.integer(round(as.numeric(row$shoot_accuracy_rating %||% 0)))
-
-    ovr_cls <- if (ovr >= 90) "mt-card__ovr--plat"
-               else if (ovr >= 80) "mt-card__ovr--gold"
-               else if (ovr >= 70) "mt-card__ovr--silver"
-               else if (ovr >= 60) "mt-card__ovr--bronze"
-               else "mt-card__ovr--gray"
 
     ski_pct <- paste0(min(100L, max(0L, ski)), "%")
     acc_pct <- paste0(min(100L, max(0L, acc)), "%")
@@ -67,8 +64,8 @@ server_myTeam <- function(input, output, session, career_state) {
       class = "mt-card",
       tags$div(
         class = "mt-card__top",
-        tags$div(class = paste("mt-card__ovr", ovr_cls), as.character(ovr)),
-        tags$div(class = "mt-card__name", row$fullName)
+        ovr_badge(row$overall_rating),
+        tags$div(class = "mt-card__name", row$fullName, setback_chip(row$setback[[1]]))
       ),
       tags$div(
         class = "mt-card__stats",
@@ -109,7 +106,7 @@ server_myTeam <- function(input, output, session, career_state) {
         tags$div(class = "mt-assign__col-title", title),
         tags$div(
           class = "mt-assign__col-cap",
-          tags$span(class = "mt-cap__label", paste0(n_wc, " / ", spots, " WC spots")),
+          tags$span(class = "mt-cap__label", if (spots == 0) "IBU Cup nation" else paste0(n_wc, " / ", spots, " WC spots")),
           tags$div(class = "mt-cap__bar",
             tags$div(
               class = paste("mt-cap__fill", if (n_wc >= spots) "mt-cap__fill--full" else "mt-cap__fill--ok"),

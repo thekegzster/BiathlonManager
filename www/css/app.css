@@ -441,121 +441,43 @@ html, body {
   letter-spacing: 0.09em;
 }
 
-/* ---- Right visual / atmospheric area ---- */
+/* ---- Right area: wall of flags scrolling down forever ---- */
 .home-visual {
   flex: 1;
+  min-width: 0;
   position: relative;
   overflow: hidden;
-  display: flex;
-  align-items: flex-end;
-  padding: 52px 56px;
+  padding: 0 40px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 14%, #000 86%, transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 14%, #000 86%, transparent);
 }
 
-/* Biathlon target rings — pure CSS */
-.home-target-rings {
-  position: absolute;
-  bottom: -300px;
-  right:  -300px;
-  width:  820px;
-  height: 820px;
-  border-radius: 50%;
-  border: 1px solid rgba(56,189,248,0.06);
-  box-shadow:
-    0 0 0  80px rgba(56,189,248,0.020),
-    0 0 0 160px rgba(56,189,248,0.013),
-    0 0 0 240px rgba(56,189,248,0.008),
-    0 0 0 320px rgba(56,189,248,0.004);
-  pointer-events: none;
-}
-/* Inner bullseye rings */
-.home-target-rings::before {
-  content: '';
-  position: absolute;
-  top: 50%; left: 50%;
-  transform: translate(-50%, -50%);
-  width: 220px; height: 220px;
-  border-radius: 50%;
-  border: 1px solid rgba(56,189,248,0.14);
-  box-shadow: 0 0 40px rgba(56,189,248,0.06) inset;
-}
-.home-target-rings::after {
-  content: '';
-  position: absolute;
-  top: 50%; left: 50%;
-  transform: translate(-50%, -50%);
-  width: 66px; height: 66px;
-  border-radius: 50%;
-  background: rgba(56,189,248,0.06);
-  border: 1px solid rgba(56,189,248,0.28);
-  box-shadow: 0 0 16px rgba(56,189,248,0.12);
+.home-flag-wall { display: flex; gap: 26px; height: 100%; }
+
+.home-flag-column {
+  flex: 1;
+  min-width: 0;
+  height: max-content;
+  animation: home-flags-fall 160s linear infinite;
+  will-change: transform;
 }
 
-/* Content sitting bottom-left of visual panel */
-.home-visual-content {
-  position: relative;
-  z-index: 1;
-  max-width: 520px;
+/* Spacing is a margin, not a gap, so both copies are exactly equally tall */
+.home-flag {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  margin-bottom: 26px;
+  border-radius: 6px;
+  opacity: 0.6;
+  transition: opacity 0.2s;
 }
+.home-flag:hover { opacity: 1; }
 
-.home-season-header {
-  font-size: 10px;
-  color: var(--accent);
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-  font-weight: 600;
-  margin-bottom: 22px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid rgba(56,189,248,0.18);
-}
-
-/* Season quick-stats */
-.home-stat-grid {
-  display: flex;
-  gap: 40px;
-  margin-bottom: 36px;
-}
-.home-stat { text-align: left; }
-.home-stat-value {
-  font-size: 32px;
-  font-weight: 700;
-  color: #fff;
-  line-height: 1;
-  letter-spacing: -0.02em;
-}
-.home-stat-label {
-  font-size: 10px;
-  color: var(--text-dim);
-  text-transform: uppercase;
-  letter-spacing: 0.12em;
-  margin-top: 5px;
-}
-
-/* Nation flags strip */
-.home-nations-preview  { }
-.home-nations-label {
-  font-size: 10px;
-  color: var(--text-dim);
-  text-transform: uppercase;
-  letter-spacing: 0.14em;
-  margin-bottom: 10px;
-}
-.home-flags-strip {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-}
-.home-flag-mini {
-  width: 30px;
-  height: auto;
-  border-radius: 2px;
-  opacity: 0.55;
-  transition: opacity 0.15s, filter 0.15s;
-  filter: grayscale(25%);
-}
-.home-flag-mini:hover {
-  opacity: 1;
-  filter: none;
+@keyframes home-flags-fall {
+  from { transform: translateY(-50%); }
+  to   { transform: translateY(0); }
 }
 
 /* ================================================================
@@ -831,28 +753,20 @@ html, body {
 }
 
 .athlete-health-name {
+  display: flex;
+  align-items: center;
   font-size: 12px;
   font-weight: 700;
   color: var(--text);
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
   margin-bottom: 4px;
 }
+.athlete-health-name > span:first-child { overflow: hidden; text-overflow: ellipsis; }
 
 .form-bar-wrap {
   display: flex;
   align-items: center;
   gap: 6px;
-}
-
-.form-bar-label {
-  font-size: 10px;
-  color: var(--text-dim);
-  min-width: 44px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
 }
 
 .form-bar {
@@ -1440,84 +1354,84 @@ html, body {
 /* ================================================================
    TRAINING
    ================================================================ */
-.training-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 12px;
-}
-
-/* Injured / ill card states */
-.training-card--injured {
-  border-color: #c0392b !important;
-  background: color-mix(in srgb, var(--bg-card) 92%, #c0392b 8%);
-}
-.training-card--ill {
-  border-color: #e8a838 !important;
-  background: color-mix(in srgb, var(--bg-card) 92%, #e8a838 8%);
-}
-
-/* Card header: name + status badge side by side */
-.training-card-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 2px;
-}
-
-/* Status badges */
-.training-status-badge {
-  font-size: 9px;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  padding: 2px 6px;
-  border-radius: 4px;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-.training-status-badge--healthy {
-  background: rgba(80, 200, 120, 0.15);
-  color: var(--green);
-  border: 1px solid var(--green);
-}
-.training-status-badge--injured {
-  background: rgba(192, 57, 43, 0.20);
-  color: #e05c5c;
-  border: 1px solid #e05c5c;
-}
-.training-status-badge--ill {
-  background: rgba(232, 168, 56, 0.20);
-  color: #e8a838;
-  border: 1px solid #e8a838;
-}
-
-.training-card {
+.tr-squad {
+  margin-top: 14px;
   background: var(--bg-card);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  padding: 14px;
-  transition: border-color 0.15s;
+  overflow: hidden;
 }
 
-.training-card:hover {
-  border-color: var(--border-light);
+.tr-row {
+  display: grid;
+  grid-template-columns: minmax(150px, 1fr) 32px repeat(4, 46px) minmax(140px, 210px) 310px;
+  align-items: center;
+  gap: 14px;
+  padding: 7px 14px;
+  border-top: 1px solid var(--border);
 }
+.tr-row--head {
+  border-top: 0;
+  background: rgba(255,255,255,0.03);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-dim);
+}
+.tr-row--head .tr-name { color: var(--text); }
 
-.training-athlete-name {
+.tr-name {
   font-size: 13px;
   font-weight: 700;
-  color: var(--text);
-  margin-bottom: 3px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.tr-num { text-align: center; }
+.tr-num--ovr { font-weight: 800; }
+.tr-num--dim { color: var(--text-dim); }
+.tr-row.is-out { opacity: 0.55; }
+.tr-plan:disabled { pointer-events: none; }
 
-.training-athlete-sub {
-  font-size: 11px;
-  color: var(--text-muted);
-  margin-bottom: 10px;
+/* Form arrows and illness / injury labels, used all over career mode */
+.form-arrow { margin-left: 4px; font-size: 9px; vertical-align: middle; letter-spacing: -1px; }
+.form-arrow--up   { color: var(--green); }
+.form-arrow--down { color: var(--red); }
+
+.setback {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 6px;
+  font-size: 10px;
+  font-weight: 700;
+  border-radius: 4px;
+  color: var(--yellow);
+  border: 1px solid currentColor;
 }
+.setback--1 { opacity: 0.8; }
+.setback--3 { color: var(--red); }
+
+.tr-energy { display: flex; align-items: center; gap: 8px; }
+.tr-energy__now { width: 24px; text-align: right; font-weight: 700; }
+.tr-energy__after { width: 40px; font-size: 12px; opacity: 0.75; }
+
+.tr-plans { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.tr-plan {
+  padding: 5px 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.tr-plan:hover { color: var(--text); border-color: var(--accent); }
+.tr-plan.is-selected {
+  color: var(--accent);
+  background: var(--accent-dim);
+  border-color: var(--accent);
+}
+.tr-row--head .tr-plan { font-size: 11px; }
 
 /* ================================================================
    CALENDAR
@@ -3085,13 +2999,35 @@ table.dataTable tbody tr.selected td { background: rgba(56,189,248,0.10) !import
   margin: 0 0 8px 0;
 }
 
-.setup-action-row {
+.startlist-bar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.startlist-bar h4 { margin: 0 !important; }
+.startlist-bar__tools { display: flex; align-items: center; gap: 8px; }
+.startlist-bar__tools .form-group { margin: 0; }
+
+.pick-head { display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 700; color: var(--text-muted); }
+
+.pick {
   display: flex;
-  gap: 8px;
   align-items: center;
-  flex-wrap: wrap;
-  margin-bottom: 10px;
+  gap: 8px;
+  width: 100%;
+  margin-bottom: 3px;
+  padding: 6px 8px;
+  font-size: 13px;
+  color: var(--text-muted);
+  text-align: left;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
 }
+.pick:hover:not(:disabled) { color: var(--text); border-color: var(--accent); }
+.pick:disabled { cursor: default; }
+.pick:disabled:not(.is-picked) { opacity: 0.45; }
+.pick.is-picked { color: var(--text); font-weight: 600; background: var(--accent-dim); border-color: rgba(56,189,248,0.40); }
+.pick__no { width: 24px; font-size: 11px; font-weight: 800; text-align: center; color: var(--accent); }
+.pick__name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pick__ovr { font-weight: 700; }
 
 /* Force Bootstrap's sidebarLayout white .well to dark */
 .well {
@@ -3352,7 +3288,7 @@ table.dataTable tbody tr.selected td { background: rgba(56,189,248,0.10) !import
   border: 1px solid var(--border);
 }
 
-/* Status badges (form / fatigue / training) */
+/* Status badges (energy / training) */
 .bm-ath-header__status {
   display: flex;
   align-items: center;
@@ -3458,7 +3394,7 @@ table.dataTable tbody tr.selected td { background: rgba(56,189,248,0.10) !import
 .bm-attr-row__fill--silver   { background: linear-gradient(90deg, #7E878F, var(--tier-silver)); }
 .bm-attr-row__fill--bronze   { background: linear-gradient(90deg, #7A3D0C, var(--tier-bronze)); }
 .bm-attr-row__fill--gray     { background: var(--tier-gray-bg); }
-/* Form / fatigue status bars */
+/* Energy bar */
 .bm-attr-row__fill--good { background: linear-gradient(90deg, #16a34a, #4ade80); }
 .bm-attr-row__fill--warn { background: linear-gradient(90deg, #b45309, #fbbf24); }
 .bm-attr-row__fill--bad  { background: linear-gradient(90deg, #b91c1c, #f87171); }
@@ -3633,106 +3569,70 @@ table.dataTable tbody tr.selected td { background: rgba(56,189,248,0.10) !import
   .race-body { grid-template-columns: 1fr; }
 }
 
-/* ── Training card enhancements ─────────────────────────────────────── */
+/* ================================================================
+   QUICK RACE - TEAM SELECTION
+   ================================================================ */
+.bm-panel--team { width: 240px; flex-shrink: 0; display: flex; flex-direction: column; }
+.bm-panel--team .bm-nation-list { flex: 1; min-height: 0; max-height: none; padding: 6px; }
 
-.training-archetype-badge {
-  font-size: 11px;
-  font-weight: 700;
-  padding: 2px 8px;
-  border-radius: 20px;
-  white-space: nowrap;
-  letter-spacing: 0.02em;
-}
-
-.training-card-sub {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 4px;
-}
-
-.training-arch-desc {
-  font-size: 11px;
-  color: var(--text-dim);
-  line-height: 1.4;
-  margin-bottom: 2px;
-}
-
-.training-card-divider {
-  height: 1px;
-  background: rgba(255,255,255,0.07);
-  margin: 8px 0;
-}
-
-/* Objectives */
-.training-objectives { margin-bottom: 2px; }
-.training-objectives-title {
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--text-dim);
-  margin-bottom: 6px;
-}
-
-.training-obj {
-  margin-bottom: 6px;
-}
-.training-obj--done .training-obj-label {
-  color: var(--green);
-  text-decoration: line-through;
-  opacity: 0.7;
-}
-.training-obj-label {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 11px;
-  line-height: 1.3;
+.bm-genders { display: flex; gap: 8px; padding: 12px; }
+.bm-gender {
+  flex: 1;
+  padding: 10px 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-panel);
   color: var(--text-muted);
+  font: 700 13px var(--font);
+  cursor: pointer;
 }
-.training-obj-icon { font-size: 10px; flex-shrink: 0; }
-.training-obj--done .training-obj-icon { color: var(--green); }
+.bm-gender:hover { background: var(--bg-hover); color: var(--text); }
+.bm-gender.is-selected { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
 
-/* Training log */
-.training-log-row {
+.bm-panel--squad { display: flex; flex-direction: column; padding: 16px; min-width: 0; }
+.bm-squad-wrap { flex: 1; min-height: 0; overflow-y: auto; }
+.bm-squad__header { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+.bm-squad__count { color: var(--text-dim); font-size: 12px; }
+.bm-squad { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 8px; }
+.bm-squad__card {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 10px;
+  padding: 8px 12px 8px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-panel);
 }
-.training-log-label {
-  font-size: 10px;
-  color: var(--text-dim);
-  white-space: nowrap;
-}
-.training-log-dots {
-  display: flex;
-  gap: 3px;
-  align-items: center;
-}
-.tlog-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
+.bm-squad__photo {
+  width: 42px;
+  height: 50px;
   flex-shrink: 0;
-  cursor: default;
-}
-
-/* Recommendation */
-.training-rec {
-  display: flex;
-  align-items: baseline;
-  gap: 4px;
-  font-size: 11px;
-  margin-top: 4px;
-  padding: 4px 6px;
-  background: rgba(255,255,255,0.04);
+  object-fit: cover;
+  object-position: top;
   border-radius: 4px;
-  border-left: 2px solid var(--accent);
+  background: var(--bg-hover);
 }
-.training-rec-icon { font-size: 12px; }
-.training-rec-focus { font-weight: 700; color: var(--accent); }
-.training-rec-reason { color: var(--text-dim); }
+.bm-squad__info { flex: 1; min-width: 0; }
+.bm-squad__name {
+  margin-bottom: 5px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bm-squad__stats { display: flex; gap: 4px; }
 
-/* Context line */
-.training-context { line-height: 1.3; }
+/* Chosen team at the top of the race setup sidebar */
+.setup-team {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  margin-bottom: 14px;
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-sm);
+  background: var(--bg-panel);
+}
+.setup-team__name { flex: 1; font-size: 15px; font-weight: 800; color: var(--text); }

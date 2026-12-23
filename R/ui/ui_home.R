@@ -1,7 +1,18 @@
-home_stat <- function(value, label) {
-  div(class = "home-stat",
-      div(class = "home-stat-value", value),
-      div(class = "home-stat-label", label))
+FLAG_COLUMNS <- 7
+
+# Endless wall of flags. Each column holds its flags twice and slides down by
+# exactly one copy, so the loop has no visible seam.
+flag_wall <- function() {
+  nations <- setdiff(combined_df$nation, "BRT")  # a neutral team with no flag
+  columns <- lapply(seq_len(FLAG_COLUMNS), function(i) {
+    flags <- lapply(sample(nations), function(n) {
+      tags$img(src = paste0("CountryFlags/", n, ".png"), class = "home-flag", alt = "", title = n)
+    })
+    div(class = "home-flag-column",
+        style = sprintf("animation-duration:%ds; animation-delay:-%ds;", sample(130:190, 1), sample(0:120, 1)),
+        flags, flags)
+  })
+  div(class = "home-flag-wall", columns)
 }
 
 home_screen_ui <- function() {
@@ -65,49 +76,10 @@ home_screen_ui <- function() {
         )
       ),
 
-      # RIGHT VISUAL AREA — Atmospheric decoration
+      # RIGHT AREA — Scrolling flags
       div(
         class = "home-visual",
-
-        # CSS-driven concentric target rings
-        div(class = "home-target-rings"),
-
-        # Bottom-left content block
-        div(
-          class = "home-visual-content",
-
-          div(class = "home-season-header", "2025 / 2026 World Cup Season"),
-
-          # Season quick-stats
-          div(
-            class = "home-stat-grid",
-            home_stat(10, "World Cup Rounds"),
-            home_stat(n_distinct(combined_df$nation), "Nations"),
-            home_stat(nrow(combined_df), "Athletes"),
-            home_stat(length(RACE_FORMATS), "Race Types")
-          ),
-
-          # Nation flags strip
-          div(
-            class = "home-nations-preview",
-            div(class = "home-nations-label", "Competing Nations"),
-            div(
-              class = "home-flags-strip",
-              lapply(
-                c("NOR","GER","FRA","SWE","AUT","ITA","CZE","SUI",
-                  "FIN","USA","GBR","CAN","POL","UKR","BEL","EST"),
-                function(n) {
-                  tags$img(
-                    src   = paste0("CountryFlags/", n, ".png"),
-                    class = "home-flag-mini",
-                    alt   = n,
-                    title = n
-                  )
-                }
-              )
-            )
-          )
-        )
+        flag_wall()
       )
     )
   )

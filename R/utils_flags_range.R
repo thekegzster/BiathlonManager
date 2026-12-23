@@ -132,6 +132,13 @@ rating_medals <- function(athlete) {
   )
 }
 
+# Square overall rating badge, coloured by tier
+ovr_badge <- function(overall) {
+  tier <- as.character(cut(coalesce(overall, 0), c(-Inf, 60, 70, 80, 90, Inf), right = FALSE,
+                           labels = c("gray", "bronze", "silver", "gold", "plat")))
+  tags$div(class = paste0("mt-card__ovr mt-card__ovr--", tier), round(overall))
+}
+
 # URL of an athlete's portrait, or NULL when there is no picture
 headshot_src <- function(name) {
   file <- paste0(tolower(gsub(" ", "_", name)), ".png")
