@@ -131,7 +131,7 @@ offseason_body <- function(st) {
     div(
       goals,
       if (length(moves)) season_panel("World Cup Spots", moves),
-      season_panel("Retired From Your Team", aged(news$retired)),
+      season_panel("Retired From Your Team", aged(select(news$retired, -any_of("gender")))),
       season_panel("Retired Stars", aged(head(news$stars, 8)))
     )
   )

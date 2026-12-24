@@ -35,14 +35,19 @@ current_season <- function(st) st$progress$season %||% SEASON_YEAR
 # "World Cup", "IBU Cup" or the name of this season's championships
 series_title <- function(series, season) if (series == CHAMPS) champs_name(season) else series
 
+# Events with a name of their own instead of a round, or NULL
+event_name <- function(info, season) {
+  if (info$series == CHAMPS) champs_name(season) else if (info$series == JUNIOR && info$round == JUNIOR_WORLDS) junior_event_name(info$round)
+}
+
 # "World Cup  •  Round 3", or just the name of the championships
 event_title <- function(info, season) {
-  if (info$series == CHAMPS) champs_name(season) else paste0(info$series, "  \u2022  Round ", info$round)
+  event_name(info, season) %||% paste0(info$series, "  \u2022  Round ", info$round)
 }
 
 # The same, short: "World Cup R3"
 event_short <- function(info, season) {
-  if (info$series == CHAMPS) champs_name(season) else paste0(info$series, " R", info$round)
+  event_name(info, season) %||% paste0(info$series, " R", info$round)
 }
 
 # ---- Calendar ----------------------------------------------------------------

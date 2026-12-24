@@ -203,7 +203,7 @@ server_team_select <- function(input, output, session, career_state, race) {
     if (!picks_are_valid()) return()
 
     sim <- simulate_career_race(career_state(), p$info, picks(), p$seed)
-    session$userData$record_race_results(sim$results, p$info, unique(sim$events$fullName))
+    session$userData$record_race_results(sim$results, p$info, unique(sim$events$fullName), worn_skis(sim$events))
     sim_result(c(list(info = p$info), sim))
   })
 

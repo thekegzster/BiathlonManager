@@ -18,6 +18,33 @@ own_finishes <- function(state, series) {
 
 GLOBE_TYPES <- list(Sprint = "SP", Pursuit = "PU", Individual = c("IN", "SI"), `Mass Start` = "MS")
 
+# The leaders' bibs in a race: list(yellow = overall leader, red = leader of the
+# discipline), NA as long as there is none. Before the first race the yellow one is for
+# last season's winner. World Championships and Olympics follow the World Cup.
+leader_bibs <- function(state, info) {
+  if (info$series == JUNIOR) return(list(yellow = NA_character_, red = NA_character_))
+  if (info$series == CHAMPS) info$series <- "World Cup"
+  first <- function(s) if (NROW(s) > 0 && s$points[1] > 0) s$fullName[1] else NA_character_
+  yellow <- first(state$standings[[standings_key(info)]])
+  if (is.na(yellow)) yellow <- first(state$previous_standings[[standings_key(info)]])
+
+  types <- c(detect(GLOBE_TYPES, \(x) info$race_type %in% x), if (is_mass_start(info$race_type)) c("MS", "M6"))
+  part  <- strsplit(as.character(names(state$history$results)), "|", fixed = TRUE)
+  same  <- map_lgl(part, \(p) p[1] == info$series && p[3] %in% types && p[4] == info$gender)
+  races <- bind_rows(state$history$results[same])
+  red   <- if (nrow(races) > 0) {
+    races |>
+      summarise(points = sum(points_for_place(rank)), wins = sum(rank == 1), .by = fullName) |>
+      arrange(desc(points), desc(wins), fullName) |> first()
+  } else NA_character_
+  list(yellow = yellow, red = red)
+}
+bib_class <- function(name, bibs) {
+  yellow <- name %in% bibs$yellow
+  red    <- name %in% bibs$red
+  case_when(yellow & red ~ "bib-both", yellow ~ "bib-yellow", red ~ "bib-red", TRUE ~ "")
+}
+
 # Winners of every World Cup globe this season: name, gender, fullName, nation, points
 season_globes <- function(state) {
   overall <- map(c("M", "W"), function(g) {

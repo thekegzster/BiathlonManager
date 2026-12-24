@@ -14,6 +14,7 @@ hq_ui <- function(st) {
     class = "hq",
     hq_moment(st),
     hq_week(st, nation),
+    hq_workshop(st),
     div(
       class = "hq__below",
       hq_section("Squad", class = "hq-squad", hq_squad(st)),
@@ -59,14 +60,15 @@ hq_week <- function(st, nation) {
 
 hq_event <- function(st, event, nation, main, coming) {
   info  <- event[1, ]
-  title <- if (info$series == CHAMPS) champs_name(current_season(st)) else paste(info$series, info$round)
+  snow  <- snow_for(st, info$series, info$week)
+  title <- event_name(info, current_season(st)) %||% paste(info$series, info$round)
   if (coming) title <- paste0(title, ", next week")
   div(
     class = paste("hq-event", if (is.null(main)) "hq-event--second"),
     div(
       class = "hq-event__place",
       div(class = "hq-event__venue", info$venue),
-      div(class = "hq-event__name", span(HTML(flag_img(info$country, height = if (is.null(main)) 12 else 15)), title), if (!is.null(main)) hq_countdown(st, info$series)),
+      div(class = "hq-event__name", span(HTML(flag_img(info$country, height = if (is.null(main)) 12 else 15)), title), if (!is.null(snow)) snow_name(snow), if (!is.null(main)) hq_countdown(st, info$series)),
       main,
       # What is at stake here
       lapply(event_goals(st, info$series, info$round), goal_line)
@@ -84,7 +86,8 @@ hq_countdown <- function(st, series) {
     return(span(class = "hq-event__medals", lapply(1:3, \(r) span(medal_dot(r), mine[[c("gold", "silver", "bronze")[r]]]))))
   }
   if (is.na(weeks) || weeks < 1) return(NULL)
-  span(class = "hq-event__until", paste(champs_name(current_season(st)), "in", weeks, if (weeks == 1) "week" else "weeks"))
+  span(class = "hq-event__until", paste(champs_name(current_season(st)), "in", weeks, if (weeks == 1) "week" else "weeks"),
+       if (!is.null(snow_for(st, CHAMPS, st$time$week + weeks))) snow_name(snow_for(st, CHAMPS, st$time$week + weeks)))
 }
 
 # The races of an event, one column per kind of race: how the player's team did,
@@ -158,7 +161,7 @@ hq_squad <- function(st) {
     )
   }
   div(class = "hq-squad__cols", lapply(c("M", "W"), function(g) {
-    div(tags$h3(if (g == "M") "Men" else "Women"), group(g, "wc", "World Cup"), group(g, "ibu", "IBU Cup"), group(g, "rest", "Resting"))
+    div(tags$h3(if (g == "M") "Men" else "Women"), unname(imap(SQUADS, \(label, key) group(g, key, label))))
   }))
 }
 
@@ -198,7 +201,7 @@ hq_standings <- function(st, nation) {
 
 # "2 wins, 7 podiums and 15 top 10s"
 hq_record <- function(st) {
-  ranks <- unlist(map(SERIES, \(s) own_finishes(st, s)[["rank"]]))
+  ranks <- unlist(map(setdiff(SERIES, JUNIOR), \(s) own_finishes(st, s)[["rank"]]))
   if (length(ranks) == 0) return(NULL)
   count <- function(n, what) paste(n, if (n == 1) what else paste0(what, "s"))
   div(class = "hq-record", paste0(count(sum(ranks == 1), "win"), ", ", count(sum(ranks <= 3), "podium"), ", ",

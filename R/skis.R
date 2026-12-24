@@ -1,156 +1,157 @@
-# Snow and skis. Every race has its own snow, which may change on the way. Each
-# nation brings the same six pairs of skis, but how well a pair runs on the day
-# differs. The player sends pairs down the test hill two at a time, picks one and
-# chooses a finish for it; the other nations decide for themselves. `engine$skis` of
-# a race holds all of it.
+# Snow and skis. Every race has its own snow, which may change on the way. The player's
+# team has a small fleet of good pairs, each with stars and the snow it runs on; on any
+# other snow, and for everyone without one, skis are standard. `engine$skis` of a race
+# holds all of it. In career mode the fleet grows in the workshop (R/workshop.R).
 
 SNOW <- tribble(
-  ~snow,   ~chance, ~from, ~to,
-  "Cold",  0.3,       -15,  -8,
-  "Fresh", 0.3,        -6,  -1,
-  "Icy",   0.2,        -5,  -2,
-  "Wet",   0.2,         0,   4
+  ~snow,   ~from, ~to,
+  "Cold",    -15,  -8,
+  "Fresh",    -6,  -1,
+  "Wet",       0,   4
 )
-# What it can turn into, and what the live feed says when it does
-SNOW_TURNS <- list(Cold = "Fresh", Fresh = c("Wet", "Icy"), Icy = c("Wet", "Fresh"), Wet = c("Fresh", "Icy"))
-SNOW_NEWS  <- c(Fresh = "It starts to snow", Wet = "The snow is turning wet", Icy = "The snow is freezing")
-
-TURN_CHANCE <- c(0, 0.3, 0.6, 0.8)
+SNOW_NEWS   <- c(Cold = "It's getting colder", Fresh = "It starts to snow", Wet = "The snow is turning wet")
+TURN_CHANCE <- c(0, 0.3, 0.6)
 TURN_WITHIN <- 20 * 60  # seconds from the start
 
-# Glide in percent of ski speed
-FIT_SNOW   <- 0.7   # skis made for this snow; as much slower on any other
-FIT_ALL    <- 0.15  # all-round skis, on every snow
-PAIR_SD    <- 0.5   # between pairs of the same kind
-RIVAL_SD   <- 0.35  # how far off the other nations' choice is
+MAX_STARS      <- 5L
+STANDARD_STARS <- 2L
 
-# Tests before the start for a ski service of this level. Each compares two pairs.
-test_runs  <- function(level) 1L + as.integer(level)
-TEST_GAIN  <- 8     # metres further on the test hill for a percent more glide
-TEST_SD    <- 2     # metres a test is off
+# Glide in percent of ski speed compared with an average team: 1 is 15 seconds in a sprint
+STAR_GLIDE  <- 0.267   # per star; the best skis are worth 10 seconds
+AVERAGE_SKI <- 2.5     # stars of an average team
+BEST_GLIDE  <- STAR_GLIDE * (MAX_STARS - AVERAGE_SKI)
+RIVAL_SD    <- 0.28    # between the other nations, on the day
 
-# What is put on the skis last. A fast finish wears off on the way, a lasting one
-# starts slow and is better than the others' at the end. New snow or a thaw takes
-# the difference away.
-FINISHES   <- c("Fast start" = 1, "Even" = 0, "Lasting" = -1)
-FINISH_GAIN <- 0.8  # percent of ski speed at the start
-WEAR       <- c(Cold = 1.1, Fresh = 0.9, Icy = 1.3, Wet = 0.95)  # at 1, a fast start is lost again by the finish
-WEAR_SD    <- 0.3   # differs from day to day
+# ---- The fleet ---------------------------------------------------------------
 
-# Long races wear skis more
-wear_length <- function(race_type) {
-  fmt <- getRaceDetails(race_type)
-  1 + 0.15 * clamp((fmt$ski_km[["M"]] * fmt$ski_laps - 5) / 15, 0, 1)
+SKI_NAMES <- c("Arrow", "Avalanche", "Blizzard", "Breeze", "Bullet", "Comet", "Falcon", "Frostbite", "Ghost", "Lightning",
+               "Lucky Seven", "Lynx", "Midnight", "Northern Light", "Old Faithful", "Reindeer", "Rocket", "Silver Fox",
+               "Snowbird", "Storm", "Swift", "Thunder", "Viper", "Whisper", "Wolverine")
+ANY_SNOW  <- "Any"
+
+# New pairs, named unlike the ones in `taken`
+new_pairs <- function(snow, stars, taken = character()) {
+  tibble(name = sample(setdiff(SKI_NAMES, taken), length(snow)), snow = snow, stars = as.integer(stars), podiums = 0L)
 }
 
-# Percent of ski speed gained by a finish, `done` (0-1) of the way through the race
-finish_glide <- function(finish, wear, done) unname(FINISHES[finish]) * FINISH_GAIN * (1 - 2 * wear * done)
-
-# The same for every lap as far as anyone can tell before the start
-finish_outlook <- function(skis, finish, race_type) {
-  laps <- getRaceDetails(race_type)$ski_laps
-  done <- (seq_len(laps) - 0.5) / laps
-  finish_glide(finish, WEAR[[skis$snow[1]]] * wear_length(race_type), done) * (1 - skis$risk * done)
+# A team that has been at it for a while, for quick races
+quick_fleet <- function() {
+  new_pairs(c(SNOW$snow, sample(SNOW$snow, 2)), sample(3:5, 5, replace = TRUE, prob = c(0.5, 0.3, 0.2)))
 }
 
-ski_fit <- function(kinds, snow) if_else(kinds == "All-round", FIT_ALL, if_else(kinds == snow, FIT_SNOW, -FIT_SNOW))
+# Stars of every pair on this snow. `extra`: a star more on all skis this week.
+stars_on <- function(fleet, snow, extra = 0L) {
+  pmin(MAX_STARS, if_else(fleet$snow %in% c(snow, ANY_SNOW), pmax(fleet$stars, STANDARD_STARS), STANDARD_STARS) + extra)
+}
 
-# `service`: named levels of the nations' ski service above average; NULL if all are equal.
-draw_skis <- function(nations, coached = "", service = NULL) {
-  now   <- sample(SNOW$snow, 1, prob = SNOW$chance)
-  after <- sample(rep(SNOW_TURNS[[now]], 2), 1)
-  risk  <- sample(TURN_CHANCE, 1, prob = c(0.35, 0.25, 0.25, 0.15))
+# Who gets which pair unless the player decides: the best skis today for the best
+# athletes. `athletes`: best first. 0 means standard skis.
+hand_out <- function(skis, athletes) {
+  # Half of the skiing comes after a change of the weather
+  worth <- stars_on(skis$fleet, skis$snow[1]) * (1 - skis$risk / 2) + stars_on(skis$fleet, skis$snow[2]) * skis$risk / 2
+  best  <- order(-worth)
+  best  <- best[worth[best] > STANDARD_STARS]
+  setNames(c(best, rep(0L, length(athletes)))[seq_along(athletes)], athletes)
+}
+
+# ---- A race ------------------------------------------------------------------
+
+# `team`: list(nation, fleet, extra, service, snow) of the player, or NULL if nobody has a
+# fleet. `service`: named levels of the nations' ski service above average. `snow`: if it
+# is known already. `athletes`: the player's starters, best first.
+draw_skis <- function(nations, team = NULL, athletes = character()) {
+  now   <- team$snow %||% sample(SNOW$snow, 1)
+  after <- sample(setdiff(SNOW$snow, now), 1)
+  risk  <- sample(TURN_CHANCE, 1, prob = c(0.5, 0.3, 0.2))
   temps <- map_dbl(c(now, after), \(s) round(runif(1, SNOW$from[SNOW$snow == s], SNOW$to[SNOW$snow == s])))
 
-  kinds <- rep(c(now, after, "All-round"), each = 2)
-  luck  <- matrix(rnorm(length(nations) * 6, 0, PAIR_SD), ncol = 6, dimnames = list(nations, NULL))
-  boost <- if (is.null(service)) 0 else coalesce(service[nations], 0)
-  luck  <- luck + SERVICE_GLIDE * boost
-  runs  <- test_runs(AVERAGE_LEVEL + if (coached %in% names(service)) service[[coached]] else 0)
-  # Half of the skiing comes after a change of the weather
-  hoped <- ski_fit(kinds, now) * (1 - risk / 2) + ski_fit(kinds, after) * risk / 2
-  pick  <- max.col(sweep(luck, 2, hoped, "+") + rnorm(length(luck), 0, RIVAL_SD))
-  names(pick) <- nations
-  finish <- setNames(sample(names(FINISHES), length(nations), replace = TRUE), nations)
-  if (coached %in% nations) {
-    pick[[coached]]   <- 1L
-    finish[[coached]] <- "Even"
-  }
+  service <- coalesce(unname(team$service[nations]) %||% rep(0, length(nations)), 0)
+  service <- SERVICE_GLIDE * (service - mean(service))
+  # Good skis on one snow are often good on another
+  common  <- rnorm(length(nations))
+  rivals  <- sapply(1:2, \(i) service + RIVAL_SD * (sqrt(0.5) * common + sqrt(0.5) * rnorm(length(nations))))
+  rivals  <- matrix(pmax(-BEST_GLIDE, pmin(BEST_GLIDE, rivals)), ncol = 2, dimnames = list(nations, NULL))
 
-  list(
+  skis <- list(
     snow     = c(now, after),
     temp     = temps,
     risk     = risk,
     turns_at = if (runif(1) < risk) runif(1, 0, TURN_WITHIN) else Inf,
-    pairs    = paste(kinds, 1:2),
-    kinds    = kinds,
-    luck     = luck,
-    pick     = pick,
-    finish   = finish,
-    wear     = WEAR[[now]] * max(0.3, rnorm(1, 1, WEAR_SD)),
-    coached  = coached,
-    runs     = runs,
-    test_off = if (coached %in% nations) rnorm(runs, 0, TEST_SD)
+    rivals   = rivals,
+    nation   = team$nation %||% "",
+    fleet    = team$fleet,
+    service  = if (length(service) && isTRUE(team$nation %in% nations)) service[[match(team$nation, nations)]] else 0,
+    extra    = team$extra %||% 0L
   )
+  if (!is.null(skis$fleet)) skis$worn <- hand_out(skis, athletes)
+  skis
 }
 
-# Metres pair `a` glides further than pair `b` in the player's test number `run`
-ski_duel <- function(skis, a, b, run) {
-  glide <- ski_fit(skis$kinds, skis$snow[1]) + skis$luck[skis$coached, ]
-  round(TEST_GAIN * (glide[[a]] - glide[[b]]) + skis$test_off[[run]])
+# Stars today of the skis these athletes of the player are on. `period`: 1 before and 2
+# after the weather turns.
+worn_stars <- function(skis, names, period = 1L) {
+  stars <- c(min(MAX_STARS, STANDARD_STARS + skis$extra), stars_on(skis$fleet, skis$snow[period], skis$extra))
+  stars[coalesce(unname(skis$worn[names]), 0L) + 1L]
 }
 
-# Share of ski speed each nation gains with its skis: one row per nation, before and
-# after the weather turns. Compared with the other nations, so races don't get faster.
-ski_glide <- function(skis) {
-  glide  <- sapply(skis$snow, \(s) ski_fit(skis$kinds[skis$pick], s) + skis$luck[cbind(seq_along(skis$pick), skis$pick)])
-  glide  <- matrix(glide, ncol = 2, dimnames = list(names(skis$pick), NULL))
-  others <- rownames(glide) != skis$coached
-  if (!any(others)) others <- !others
-  sweep(glide, 2, colMeans(glide[others, , drop = FALSE])) / 100
+# Percent of ski speed gained with this many stars
+star_glide <- function(skis, stars) pmin(BEST_GLIDE, STAR_GLIDE * (stars - AVERAGE_SKI) + skis$service)
+
+# Share of ski speed gained by the skis: one row per athlete, before and after the
+# weather turns.
+ski_glide <- function(skis, athletes) {
+  glide <- skis$rivals[athletes$nation, , drop = FALSE]
+  mine  <- !is.null(skis$fleet) & athletes$nation == skis$nation
+  if (any(mine)) glide[mine, ] <- sapply(1:2, \(p) star_glide(skis, worn_stars(skis, athletes$fullName[mine], p)))
+  glide / 100
 }
 
 snow_at <- function(skis, t) 1L + (t >= skis$turns_at)
 
-# The race worked out again with other skis for the player's nation; before the start
-choose_skis <- function(events, pair = NULL, finish = NULL) {
+# Give a pair to an athlete of the player, who swaps with whoever has it. Their own pair
+# again puts them on standard skis.
+swap_skis <- function(worn, athlete, pair) {
+  before <- worn[[athlete]]
+  worn[worn == pair & names(worn) != athlete] <- before
+  worn[[athlete]] <- if (before == pair) 0L else as.integer(pair)
+  worn
+}
+
+# The race worked out again with other skis; before the start
+give_skis <- function(events, athlete, pair) {
   engine <- attr(events, "engine")
-  mine   <- engine$skis$coached
-  if (!is.null(pair)) engine$skis$pick[[mine]] <- pair
-  if (!is.null(finish)) engine$skis$finish[[mine]] <- finish
+  engine$skis$worn <- swap_skis(engine$skis$worn, athlete, pair)
   build_race(engine)
 }
 
-# Lines for the live feed: how the player's skis run once they have done a lap and near
-# the end, who has the best ones, and the weather.
-ski_story <- function(events, skis, nation, race_type) {
-  glide  <- ski_glide(skis)
-  if (!nation %in% rownames(glide)) return(NULL)
+worn_skis <- function(events) attr(events, "engine")$skis$worn
+
+# Lines for the live feed once the first lap is done and after the weather turned: the
+# player's best pair out there, and the nation with the best skis.
+ski_story <- function(events, skis, nation) {
+  if (is.null(skis$fleet) || !nation %in% events$nation) return(NULL)
   line   <- function(t, nation, name, text, tone = "", own = FALSE) tibble(t, id = "", nation, name, text, tone, own)
-  wear   <- skis$wear * wear_length(race_type)
-  at     <- function(t, done) {
-    period <- snow_at(skis, t)
-    glide[, period] + (if (period == 1) finish_glide(skis$finish[rownames(glide)], wear, done) / 100 else 0)
+  others <- skis$rivals[rownames(skis$rivals) != nation, , drop = FALSE]
+  if (nrow(others) == 0) return(NULL)
+  out    <- events[events$nation == nation, ]
+  report <- function(t) {
+    p     <- snow_at(skis, t)
+    names <- unique(out$fullName[out$t_start <= t])
+    stars <- worn_stars(skis, names, p)
+    top   <- which.max(stars)
+    pair  <- skis$worn[[names[top]]]
+    rank  <- mean(others[, p] > star_glide(skis, stars[top]))  # share of nations with better skis
+    what  <- if (pair > 0 && stars[top] > STANDARD_STARS + skis$extra) skis$fleet$name[pair] else "Standard skis"
+    line(t, nation, names[top], paste0(what, if (rank < 0.12) ": flying" else if (rank < 0.4) ": running well" else if (rank < 0.75) ": nothing special" else ": slow"),
+         if (rank < 0.12) "good" else if (rank >= 0.75) "bad" else "", TRUE)
   }
-  report <- function(t, done) {
-    now  <- at(t, done)
-    rank <- mean(now > now[[nation]])  # share of nations with better skis
-    line(t, nation, "Your skis",
-         if (rank < 0.15) "Flying" else if (rank < 0.45) "Running well" else if (rank < 0.75) "Nothing special" else "Slow",
-         if (rank < 0.15) "good" else if (rank >= 0.75) "bad" else "", TRUE)
-  }
-  first <- min(events$t_end[events$nation == nation & events$lap == 1 & events$part == LAP_PARTS])
-  laps  <- max(events$lap)
-  best  <- names(which.max(at(first, 1 / laps)))
-  lines <- bind_rows(report(first, 1 / laps), if (best != nation) line(first, best, best, "The fastest skis out there"))
+  first <- min(out$t_end[out$lap == 1 & out$part == LAP_PARTS])
+  best  <- rownames(others)[which.max(others[, snow_at(skis, first)])]
+  lines <- report(first)
+  if (lines$tone != "good") lines <- bind_rows(lines, line(first, best, best, "The fastest skis out there"))
   if (skis$turns_at < max(events$t_end)) {
-    again <- report(max(skis$turns_at, first) + 240, 0.5)
     lines <- bind_rows(lines, line(skis$turns_at, "", "Weather", SNOW_NEWS[[skis$snow[2]]]),
-                       if (skis$turns_at > first - 240 && again$text != lines$text[1]) again)
+                       if (skis$turns_at > first - 240) report(max(skis$turns_at, first) + 240))
   }
-  # Worn skis, or skis that last, show on the last lap
-  late <- min(events$t_end[events$nation == nation & events$lap == laps & events$part == 1])
-  end  <- report(late, 1 - 0.75 / laps)
-  if (late < skis$turns_at && end$text != lines$text[1]) lines <- bind_rows(lines, end)
   lines
 }

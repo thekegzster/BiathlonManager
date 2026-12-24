@@ -1,16 +1,6 @@
-# Career "My Team" tab: World Cup and IBU Cup squads, and athletes resting from races.
+# Career "My Team" tab: the four squads (R/squads.R) and everyone's ratings.
 
 TIER_COLORS <- c("#6B7A8D", "#C07030", "#B8C0C8", "#D4AA3A", "#B8E6FF")
-
-# Split a gender's athletes into squads: keep the World Cup picks up to `cap`,
-# everyone else who isn't resting races the IBU Cup.
-split_squads <- function(wc, ibu, all_ids, cap, rest = character()) {
-  rest   <- as.character(intersect(rest, all_ids))
-  racing <- setdiff(all_ids, rest)
-  wc     <- head(intersect(wc, racing), cap)
-  others <- setdiff(racing, wc)
-  list(wc = wc, ibu = union(intersect(ibu, others), others), rest = rest)
-}
 
 server_myTeam <- function(input, output, session, career_state) {
 
@@ -30,8 +20,8 @@ server_myTeam <- function(input, output, session, career_state) {
   shown   <- list()
   redraw  <- reactiveVal(0L)
   drawing <- reactiveVal(0L)
-  list_ids <- function(g) paste0("myteam_", tolower(g), "_", drawing(), c("_wc", "_ibu", "_rest"))
-  same_squads <- function(a, b) all(map_lgl(c("wc", "ibu", "rest"), \(k) setequal(a[[k]], b[[k]])))
+  list_ids <- function(g) paste0("myteam_", tolower(g), "_", drawing(), "_", names(SQUADS))
+  same_squads <- function(a, b) all(map_lgl(names(SQUADS), \(k) setequal(a[[k]], b[[k]])))
   observe({
     squads <- req(roster())$assignments
     if (length(shown) > 0 && !all(map_lgl(c("M", "W"), \(g) same_squads(squads[[g]], shown[[g]])))) {
@@ -45,10 +35,9 @@ server_myTeam <- function(input, output, session, career_state) {
   })
   my_team <- function(g) my_team_df() |> filter(gender == g) |> arrange(desc(overall_rating))
 
-  save_squads <- function(g, wc, ibu, rest) {
+  save_squads <- function(g, wanted) {
     st      <- career_state()
-    squads  <- split_squads(wc, ibu, my_team(g)$fullName,
-                            nation_spots(norm_code(st$roster$nation), g, nation_pool(st)), rest)
+    squads  <- arrange_squads(wanted, my_team(g), own_places_in(st, g))
     changed <- !identical(squads, st$roster$assignments[[g]])
     if (changed) {
       st$roster$assignments[[g]] <- squads
@@ -64,8 +53,8 @@ server_myTeam <- function(input, output, session, career_state) {
     req(my_team_df())
     for (g in c("M", "W")) {
       current <- isolate(career_state())$roster$assignments[[g]]
-      if (length(unlist(current)) == 0) current$wc <- my_team(g)$fullName
-      isolate(save_squads(g, current$wc, current$ibu, current$rest))
+      if (length(unlist(current)) == 0) current <- list(wc = my_team(g)$fullName)
+      isolate(save_squads(g, current))
     }
   })
 
@@ -116,37 +105,30 @@ server_myTeam <- function(input, output, session, career_state) {
     shown[[g]] <<- squads
     prefix <- paste0("myteam_", tolower(g))
     ids    <- isolate(list_ids(g))
+    heading <- function(key) HTML(SQUADS[[key]], as.character(uiOutput(paste(prefix, "n", key, sep = "_"), inline = TRUE)))
 
     tags$div(
       class = "mt-assign__col",
       tags$div(
         class = "mt-assign__col-header",
-        tags$div(class = "mt-assign__col-title", title),
-        uiOutput(paste0(prefix, "_spots"), class = "mt-assign__col-cap")
+        tags$div(class = "mt-assign__col-title", title)
       ),
       sortable::bucket_list(
         header = NULL, group_name = prefix, orientation = "horizontal", class = "mt-bucket",
-        sortable::add_rank_list("World Cup", (cards[squads$wc]),  ids[1]),
-        sortable::add_rank_list("IBU Cup",   (cards[squads$ibu]), ids[2]),
-        sortable::add_rank_list("Resting",   (cards[squads$rest]), ids[3])
+        sortable::add_rank_list(heading("wc"), cards[squads$wc], ids[1]),
+        sortable::add_rank_list(heading("ibu"), cards[squads$ibu], ids[2]),
+        sortable::add_rank_list(heading("junior"), cards[squads$junior], ids[3]),
+        sortable::add_rank_list(heading("practice"), cards[squads$practice], ids[4])
       )
     )
   }
 
-  # How many World Cup places are taken
-  walk(c("M", "W"), function(g) {
-    output[[paste0("myteam_", tolower(g), "_spots")]] <- renderUI({
-      n_wc  <- length(roster()$assignments[[g]]$wc)
-      spots <- nation_spots(norm_code(roster()$nation), g, nation_pool(isolate(career_state())))
-      tagList(
-        tags$span(class = "mt-cap__label", if (spots == 0) "IBU Cup nation" else paste0(n_wc, " / ", spots, " WC spots")),
-        tags$div(class = "mt-cap__bar",
-          tags$div(
-            class = paste("mt-cap__fill", if (n_wc >= spots) "mt-cap__fill--full" else "mt-cap__fill--ok"),
-            style = paste0("width:", min(100, round(n_wc / max(1, spots) * 100)), "%")
-          )
-        )
-      )
+  # Places taken in every squad, in its heading
+  pwalk(expand_grid(g = c("M", "W"), key = names(SQUADS)), function(g, key) {
+    output[[paste("myteam", tolower(g), "n", key, sep = "_")]] <- renderUI({
+      n      <- length(req(roster())$assignments[[g]][[key]])
+      places <- own_places_in(isolate(career_state()), g)[[key]]
+      tags$span(class = paste("mt-count", if (n > places) "is-over"), paste(n, "/", places))
     })
   })
 
@@ -167,14 +149,16 @@ server_myTeam <- function(input, output, session, career_state) {
 
   walk(c("M", "W"), function(g) {
     lists <- reactive({
-      setNames(lapply(list_ids(g), \(id) as.character(input[[id]])), c("wc", "ibu", "rest"))
+      setNames(lapply(list_ids(g), \(id) as.character(input[[id]])), names(SQUADS))
     })
     observeEvent(lists(), {
-      # The three lists arrive one by one: wait until everyone is in exactly one of them
+      # The four lists arrive one by one: wait until everyone is in exactly one of them
       req(identical(sort(unlist(lists(), use.names = FALSE)), sort(unlist(shown[[g]], use.names = FALSE))))
+      before <- shown[[g]]
       shown[[g]] <<- lists()
-      squads <- save_squads(g, lists()$wc, lists()$ibu, lists()$rest)
-      # Too many athletes in the World Cup squad: put them back
+      young  <- my_team(g)$fullName[is_junior(my_team(g)$age)]
+      squads <- save_squads(g, drop_card(before, lists(), own_places_in(career_state(), g), young))
+      # Someone changed places with them, or they can't go there: show that
       if (!same_squads(squads, lists())) redraw(redraw() + 1L)
     }, ignoreInit = TRUE)
   })
@@ -188,7 +172,7 @@ server_myTeam <- function(input, output, session, career_state) {
         filter(gender == g) |>
         arrange(desc(overall_rating)) |>
         transmute(
-          Squad  = case_when(fullName %in% squads$wc ~ "WC", fullName %in% squads$rest ~ "REST", TRUE ~ "IBU"),
+          Squad  = case_when(fullName %in% squads$wc ~ "WC", fullName %in% squads$junior ~ "JUN", fullName %in% squads$practice ~ "PRAC", TRUE ~ "IBU"),
           Name   = fullName,
           Ski    = ski_rating,
           Acc    = shoot_accuracy_rating,
@@ -221,12 +205,12 @@ server_myTeam <- function(input, output, session, career_state) {
         DT::formatStyle(
           "Squad",
           backgroundColor = DT::styleEqual(
-            c("WC", "IBU", "REST"),
-            c("rgba(212,170,58,0.15)", "rgba(56,189,248,0.10)", "rgba(74,222,128,0.10)")
+            c("WC", "IBU", "JUN", "PRAC"),
+            c("rgba(212,170,58,0.15)", "rgba(56,189,248,0.10)", "rgba(74,222,128,0.10)", "rgba(148,163,184,0.12)")
           ),
           color = DT::styleEqual(
-            c("WC", "IBU", "REST"),
-            c("#D4AA3A", "#38bdf8", "#4ade80")
+            c("WC", "IBU", "JUN", "PRAC"),
+            c("#D4AA3A", "#38bdf8", "#4ade80", "#94a3b8")
           ),
           fontWeight   = "700",
           fontSize     = "11px",

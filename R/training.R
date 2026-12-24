@@ -38,7 +38,8 @@ SETBACKS <- tribble(
   "illness", 3L,     0.08,    0,     2,          3,          c("Chest infection", "High fever"),
   "injury",  1L,     0.50,    2,     1,          2,          c("Sore back", "Sore knee"),
   "injury",  2L,     0.30,    7,     2,          3,          c("Calf strain", "Shoulder strain"),
-  "injury",  3L,     0.20,    0,     3,          5,          c("Stress fracture", "Torn muscle")
+  "injury",  3L,     0.15,    0,     3,          5,          c("Stress fracture", "Torn muscle"),
+  "injury",  3L,     0.05,    0,     8,          12,         c("Torn ligament", "Broken wrist")
 )
 
 clamp <- function(x, low, high) max(low, min(high, x))

@@ -155,7 +155,7 @@ server_shell <- function(input, output, session, race) {
     req(st)
 
     st <- ensure_rivals(st)
-    if (nzchar(norm_code(st$roster$nation))) st <- ensure_goals(ensure_calendar_in_state(st))
+    if (nzchar(norm_code(st$roster$nation))) st <- ensure_workshop(ensure_goals(ensure_team(ensure_calendar_in_state(st))))
     career_state(st)
     selected_nation(st$roster$nation)
     removeModal()
@@ -251,7 +251,7 @@ server_shell <- function(input, output, session, race) {
     }
     st <- req(career_state())
     st$roster$nation <- selected_nation()
-    st <- ensure_goals(first_budgets(ensure_calendar_in_state(st)))
+    st <- ensure_goals(ensure_team(first_budgets(ensure_calendar_in_state(st))))
     career_state(st)
     save_career_state(st)
 

@@ -1,11 +1,15 @@
 // The whole shooting range. The server says who is on which mat and what their five
 // targets look like; only what changed is touched, so hits fall softly.
-function rangeScreen(open) {
+// One screen lies over the race at a time: 'range' or 'finish'
+function raceScreen(name, open) {
   var body = document.querySelector('.race-body');
-  if (open === undefined) open = !body.classList.contains('is-range');
-  body.classList.toggle('is-range', open);
-  document.getElementById('range_button').setAttribute('aria-pressed', open);
-  Shiny.setInputValue('range_open', open);
+  if (open === undefined) open = !body.classList.contains('is-' + name);
+  ['range', 'finish'].forEach(function(screen) {
+    var on = open && screen === name;
+    body.classList.toggle('is-' + screen, on);
+    document.getElementById(screen + '_button').setAttribute('aria-pressed', on);
+    Shiny.setInputValue(screen + '_open', on);
+  });
 }
 
 Shiny.addCustomMessageHandler('range_mats', function(list) {
@@ -24,7 +28,7 @@ Shiny.addCustomMessageHandler('range_mats', function(list) {
     }
     if (was !== m.key) {
       el.dataset.key = m.key; el.dataset.athlete = m.who;
-      el.className = 'mat is-taken is-' + m.stance + (m.own ? ' is-own' : '');
+      el.className = 'mat is-taken is-' + m.stance + (m.own ? ' is-own' : '') + (m.bib ? ' ' + m.bib : '');
       el.querySelector('.mat__name').textContent = m.name;
       el.querySelector('img').src = 'CountryFlags/' + m.nation + '.png';
     }

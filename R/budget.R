@@ -1,30 +1,37 @@
 # Team budget. Every off-season each nation gets money for its size and results and
-# spends it on five departments (levels 0-4) that work for the coming season. Level
-# 2 is average: it changes nothing. Saves from before budgets have everyone there.
+# spends it on six departments (levels 0-4) that work for the coming season. Level
+# 2 is average: it changes nothing. Saves from before budgets have everyone there. The
+# squad department is about size: how many athletes fit in the team (R/squads.R).
 #   state$budgets  levels by nation
 #   state$money    the player's income by source, and what they saved for next year
 
 AVERAGE_LEVEL <- 2L
 MAX_LEVEL     <- 4L   # the nth level costs n
-SERVICE_GLIDE <- 0.15 # percent of ski speed per level
+SERVICE_GLIDE <- 0.08 # percent of ski speed per level
 COACH_GAIN    <- 0.30 # share of training progress per level
 MEDICAL_RISK  <- 0.25 # share of illness and injury per level
-JUNIOR_POINTS <- 3    # rating points of new juniors per level
+JUNIOR_POINTS <- 1    # rating points of prospects per level
 
 DEPARTMENTS <- c(skis = "Ski Service", ski_coach = "Ski Coach", shooting_coach = "Shooting Coach",
-                 medical = "Medical", juniors = "Juniors")
+                 medical = "Medical", juniors = "Scouting", squad = "Squad Size")
 
 BASE_PAY <- 10
 GOAL_PAY <- 2
 SPOT_PAY <- 2
 MAX_MEDAL_PAY <- 3
 MAX_GLOBE_PAY <- 2
+MAX_JUNIOR_PAY <- 2  # medals at the Junior World Championships
 
-no_spending  <- function() setNames(integer(length(DEPARTMENTS)), names(DEPARTMENTS))
-average_team <- function() setNames(rep(AVERAGE_LEVEL, length(DEPARTMENTS)), names(DEPARTMENTS))
+# Every department at `level`, and places for a team as large as the nation's in 2026
+all_at <- function(level, nation = NULL) {
+  levels <- setNames(rep(as.integer(level), length(DEPARTMENTS)), names(DEPARTMENTS))
+  if (!is.null(nation) && nation %in% names(SQUAD_LEVELS)) levels[["squad"]] <- as.integer(SQUAD_LEVELS[[nation]])
+  levels
+}
+average_team <- function(nation = NULL) all_at(AVERAGE_LEVEL, nation)
 budget_cost  <- function(levels) sum(levels * (levels + 1) / 2)
 
-team_levels <- function(state, nation = norm_code(state$roster$nation)) state$budgets[[nation]] %||% average_team()
+team_levels <- function(state, nation = norm_code(state$roster$nation)) state$budgets[[nation]] %||% average_team(nation)
 
 # Levels above average (negative if below) of one department for these nations
 support <- function(state, nations, department) {
@@ -34,14 +41,16 @@ support <- function(state, nations, department) {
 
 # ---- Income ------------------------------------------------------------------
 
-# Enough, with an average season, for an average team
-federation_pay <- function(nations, nation) BASE_PAY + round(sum(nations$wc_spots[nations$nat == nation]) / 2)
+# Enough, with an average season, for an average team of the size the nation is used to
+federation_pay <- function(nations, nation) {
+  BASE_PAY + round(sum(nations$wc_spots[nations$nat == nation]) / 2) + budget_cost(average_team(nation)["squad"])
+}
 
 # What a nation earned, by source. `goal_pay`: for goals it reached; `moved_up`: World Cup
 # spots won for a new team.
-season_income <- function(nations, nation, goal_pay = 0, medals = 0, globes = 0, moved_up = 0) {
+season_income <- function(nations, nation, goal_pay = 0, medals = 0, globes = 0, moved_up = 0, juniors = 0) {
   lines <- c(Federation = federation_pay(nations, nation), Goals = goal_pay, Medals = min(MAX_MEDAL_PAY, medals),
-             Globes = min(MAX_GLOBE_PAY, globes), "World Cup spot" = SPOT_PAY * moved_up)
+             Globes = min(MAX_GLOBE_PAY, globes), "Junior medals" = min(MAX_JUNIOR_PAY, juniors), "World Cup spot" = SPOT_PAY * moved_up)
   lines[lines > 0]
 }
 
@@ -50,21 +59,29 @@ season_income <- function(nations, nation, goal_pay = 0, medals = 0, globes = 0,
 budget_total <- function(state) sum(state$money$income)
 budget_left  <- function(state) budget_total(state) - budget_cost(team_levels(state))
 
-# Set one department to `level`; NULL if there isn't enough money
+# Set one department to `level`; NULL if there isn't enough money, or places for the team
 set_level <- function(state, department, level) {
   levels <- team_levels(state)
+  before <- levels[[department]]
   levels[[department]] <- as.integer(clamp(level, 0, MAX_LEVEL))
   if (budget_cost(levels) > budget_total(state)) return(NULL)
   state$budgets[[norm_code(state$roster$nation)]] <- levels
+  if (department != "squad") return(state)
+  if (is.null(state$offseason$team)) {
+    state <- settle_squads(state)
+    if (level < before && !all(map_lgl(c("M", "W"), \(g) team_fits(state$roster$assignments[[g]], own_places_in(state, g))))) return(NULL)
+  }
   state
 }
 
-# Buy one level after another, each nation with its own preferences
-rival_spending <- function(money) {
-  levels <- no_spending()
-  taste  <- rexp(length(levels)) + 0.5
+# Buy one level after another, each nation with its own preferences. The size of the team
+# stays what it always was.
+rival_spending <- function(money, nation) {
+  levels <- all_at(0, nation)
+  money  <- money - budget_cost(levels)
+  taste  <- (rexp(length(levels)) + 0.5) * (names(levels) != "squad")
   repeat {
-    open <- which(levels < MAX_LEVEL & levels + 1 <= money)
+    open <- which(levels < MAX_LEVEL & levels + 1 <= money & taste > 0)
     if (length(open) == 0) return(levels)
     pick <- open[sample.int(length(open), 1, prob = taste[open])]
     money <- money - levels[[pick]] - 1
@@ -72,9 +89,14 @@ rival_spending <- function(money) {
   }
 }
 
-# Last year's levels, cut back where they are highest until the money is enough
+# Last year's levels, cut back where they are highest until the money is enough. Places in
+# the team go last.
 affordable <- function(levels, money) {
-  while (budget_cost(levels) > money) levels[[which.max(levels)]] <- max(levels) - 1L
+  while (budget_cost(levels) > money) {
+    cut <- setdiff(names(levels)[levels > 0], "squad")
+    cut <- if (length(cut)) cut[which.max(levels[cut])] else "squad"
+    levels[[cut]] <- levels[[cut]] - 1L
+  }
   levels
 }
 
@@ -83,7 +105,7 @@ settle_budgets <- function(state, income) {
   nation  <- norm_code(state$roster$nation)
   before  <- team_levels(state)
   saved   <- state$money$saved %||% 0
-  budgets <- map(income, \(lines) rival_spending(sum(lines)))
+  budgets <- imap(income, \(lines, n) rival_spending(sum(lines), n))
   state$money <- list(income = c(income[[nation]], if (saved > 0) c(Saved = saved)))
   budgets[[nation]] <- affordable(before, sum(state$money$income))
   state$budgets <- budgets
@@ -104,14 +126,27 @@ first_budgets <- function(state) {
 season_budgets <- function(state, goal_pay, old_nations, new_nations) {
   medals <- medal_table(season_medals(state))
   globes <- season_globes(state)
+  young  <- junior_medals(state)
   income <- map(set_names(unique(new_nations$nat)), function(n) {
     season_income(
       new_nations, n,
       goal_pay = if (n == norm_code(state$roster$nation)) goal_pay else GOAL_PAY * rbinom(1, 4, 1 / 3),
       medals   = sum(medals$total[medals$nation == n]),
       globes   = sum(globes$nation == n),
+      juniors  = sum(young == n),
       moved_up = sum(new_nations$wc_spots > 0 & old_nations$wc_spots == 0 & new_nations$nat == n)
     )
   })
   settle_budgets(state, income)
+}
+
+# Budgets from before the squads had a price: everyone gets their places, and the money for them
+ensure_squad_budget <- function(state) {
+  if (is.null(state$budgets) || all(map_lgl(state$budgets, \(levels) "squad" %in% names(levels)))) return(state)
+  state$budgets <- imap(state$budgets, \(levels, n) replace(average_team(n), names(levels), levels))
+  if (!is.null(state$money)) {
+    price <- budget_cost(average_team(norm_code(state$roster$nation))["squad"])
+    state$money$income[["Federation"]] <- sum(state$money$income["Federation"], na.rm = TRUE) + price
+  }
+  state
 }

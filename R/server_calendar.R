@@ -28,12 +28,14 @@ server_calendar <- function(input, output, session, career_state) {
   }
   wc_stops  <- reactive(with_champs(career_state()$calendar, career_state()$calendar$world_cup_stops))
   ibu_stops <- reactive(with_champs(career_state()$calendar, career_state()$calendar$ibu_cup_stops))
+  junior_stops <- reactive(career_state()$calendar$junior_stops)
   season    <- reactive(current_season(career_state()))
 
   # Selected round per series; remembered in the save
   selected_round <- function(key) reactive(as.integer(career_state()$ui[[key]] %||% 1L))
   selected_wc_round  <- selected_round("calendar_wc_round")
   selected_ibu_round <- selected_round("calendar_ibu_round")
+  selected_junior_round <- selected_round("calendar_junior_round")
 
   select_round <- function(key, value) {
     st <- career_state()
@@ -43,6 +45,7 @@ server_calendar <- function(input, output, session, career_state) {
   }
   observeEvent(input$calendar_pick_wc_round,  select_round("calendar_wc_round",  input$calendar_pick_wc_round))
   observeEvent(input$calendar_pick_ibu_round, select_round("calendar_ibu_round", input$calendar_pick_ibu_round))
+  observeEvent(input$calendar_pick_junior_round, select_round("calendar_junior_round", input$calendar_pick_junior_round))
 
   # ---- Venue list UI builders (left side) ----
   build_venue_list_ui <- function(stops_df, selected_round, click_input_id) {
@@ -84,7 +87,7 @@ server_calendar <- function(input, output, session, career_state) {
           ),
           tags$div(
             class = "bm-nation__meta",
-            tags$div(class = "bm-nation__code", if (champs) champs_name(season()) else paste0("R", rid, "  •  ", ctry)),
+            tags$div(class = "bm-nation__code", event_name(rr, season()) %||% paste0("R", rid, "  •  ", ctry)),
             tags$div(class = "bm-nation__hint", vnm)
           )
         )
@@ -108,6 +111,14 @@ server_calendar <- function(input, output, session, career_state) {
     )
   })
 
+  output$calendar_venue_list_junior <- renderUI({
+    build_venue_list_ui(
+      stops_df = junior_stops(),
+      selected_round = selected_junior_round(),
+      click_input_id = "calendar_pick_junior_round"
+    )
+  })
+
   # Keep venue lists alive even when the calendar tab isn't the active career tab
   outputOptions(output, "calendar_venue_list_wc",  suspendWhenHidden = FALSE)
   outputOptions(output, "calendar_venue_list_ibu", suspendWhenHidden = FALSE)
@@ -115,10 +126,9 @@ server_calendar <- function(input, output, session, career_state) {
   active_series <- reactive(input$calendar_series %||% "World Cup")
 
   active_stop <- reactive({
-    is_wc <- identical(active_series(), "World Cup")
-    stops <- if (is_wc) wc_stops() else ibu_stops()
-    req(stops)
-    stops[stops$round == (if (is_wc) selected_wc_round() else selected_ibu_round()), , drop = FALSE]
+    stops <- req(switch(active_series(), "World Cup" = wc_stops(), "IBU Cup" = ibu_stops(), junior_stops()))
+    round <- switch(active_series(), "World Cup" = selected_wc_round(), "IBU Cup" = selected_ibu_round(), selected_junior_round())
+    stops[stops$round == round, , drop = FALSE]
   })
 
   # ---- Right-side header ----

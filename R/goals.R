@@ -22,6 +22,7 @@ AMBITIONS  <- tibble(aim = c(0.45, 0.27, 0.12), pay = 1:3)
 season_so_far <- function(state) {
   nation  <- norm_code(state$roster$nation)
   results <- state$history$results
+  results  <- results[!startsWith(names(results) %||% character(), JUNIOR)]  # no goals there
   finishes <- imap(results, function(r, key) {
     part <- strsplit(key, "|", fixed = TRUE)[[1]]
     own  <- which(r$nation == nation)
@@ -288,7 +289,7 @@ back_athlete <- function(state) {
 
 ensure_goals <- function(state) {
   if (!nzchar(norm_code(state$roster$nation))) return(state)
-  if (!is.null(state$offseason$camp)) return(state)  # the team isn't complete yet
+  if (!is.null(state$offseason$team)) return(state)  # the team isn't complete yet
   # Goals from before they came from different people: new ones if nothing is raced yet
   old <- length(state$goals) > 0 && !any(map_lgl(state$goals, \(g) "from" %in% names(g)))
   if (is.null(state$goals) || (old && NROW(state$history$races) == 0)) return(make_goals(state))

@@ -887,40 +887,6 @@ html, body {
   flex-shrink: 0;
 }
 
-.mt-assign__col-cap {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: 1;
-  min-width: 0;
-}
-
-.mt-cap__label {
-  font-size: 11px;
-  color: var(--text-dim);
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-.mt-cap__bar {
-  flex: 1;
-  height: 4px;
-  background: rgba(255,255,255,0.07);
-  border-radius: 2px;
-  overflow: hidden;
-  min-width: 40px;
-  max-width: 90px;
-}
-
-.mt-cap__fill {
-  height: 100%;
-  border-radius: 2px;
-  transition: width 0.3s ease;
-}
-
-.mt-cap__fill--ok   { background: var(--green); }
-.mt-cap__fill--full { background: var(--yellow); }
-
 /* ── Bucket list container (per-gender wrapper) ──────────────── */
 .mt-bucket.bucket-list-container {
   display: flex !important;
@@ -974,12 +940,20 @@ html, body {
   border-bottom: 1px solid color-mix(in srgb, var(--accent) 18%, transparent) !important;
 }
 
-/* Resting group */
+/* Juniors */
 .mt-bucket .rank-list-container.column_3 { border-top: 3px solid var(--green) !important; }
 .mt-bucket .rank-list-container.column_3 .rank-list-title {
   color: var(--green) !important;
   background: rgba(74,222,128,0.07) !important;
   border-bottom: 1px solid rgba(74,222,128,0.18) !important;
+}
+
+/* Practice */
+.mt-bucket .rank-list-container.column_4 { border-top: 3px solid var(--text-dim) !important; }
+.mt-bucket .rank-list-container.column_4 .rank-list-title {
+  color: var(--text-muted) !important;
+  background: rgba(148,163,184,0.07) !important;
+  border-bottom: 1px solid rgba(148,163,184,0.18) !important;
 }
 
 .mt-bucket .rank-list-title {
@@ -2242,6 +2216,53 @@ table.dataTable tbody tr.highlight-row.highlight-row:hover > td { background: co
   font-size: 11px;
 }
 
+/* Relay startlist: team cards, three to a row like the start grid */
+.relay-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  align-content: start;
+}
+.relay-card {
+  padding: 12px 14px 10px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.relay-card.is-own { border-color: var(--accent); }
+.relay-card__head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-bottom: 10px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+.relay-card__bib {
+  min-width: 44px;
+  font-size: 38px;
+  font-weight: 800;
+  line-height: 1;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+.relay-card__nation { margin-left: auto; font-size: 16px; font-weight: 700; color: var(--text-muted); }
+.relay-card__athlete {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 -6px;
+  padding: 4px 6px;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  cursor: pointer;
+}
+.relay-card__athlete:hover { background: var(--bg-hover); }
+.relay-card__leg { width: 12px; flex-shrink: 0; font-size: 11px; color: var(--text-muted); }
+.relay-card__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.relay-card__ovr { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--yellow); }
+
 /* ================================================================
    CAREER TEAM SELECT SCREEN
    ================================================================ */
@@ -3340,46 +3361,104 @@ table.dataTable tbody tr.highlight-row.highlight-row:hover > td { background: co
 .junior__name { flex: 1; font-size: 14px; font-weight: 700; color: var(--text); }
 .junior__age { margin-left: 8px; font-size: 12px; font-weight: 400; color: var(--text-dim); }
 
-/* Junior trial camp */
-.camp { max-width: 1100px; margin: 0 auto; }
-.camp__top { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
-.camp__title { font-size: 18px; font-weight: 800; color: var(--text); }
-#camp_sign:disabled { opacity: 0.35; cursor: default; }
-.camp-group { overflow-x: auto; }
-.camp-group__top { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
-.camp-group__top .season-panel__title { margin: 0; }
-.camp-group__spots { display: inline-flex; gap: 5px; }
-.camp-spot { width: 18px; height: 6px; border-radius: 3px; background: var(--border-light); }
-.camp-spot.is-filled { background: var(--accent); }
-.camp-group__gone { margin-left: auto; font-size: 12px; color: var(--text-dim); }
-.camp-row { display: grid; grid-template-columns: minmax(150px, 1.3fr) 110px minmax(190px, 2fr) 58px 136px 64px 92px; gap: 14px; align-items: center; min-width: 900px; padding: 8px; border-top: 1px solid var(--border); }
-.camp-row--head { padding-block: 4px; font-size: 11px; color: var(--text-dim); border-top: 0; }
-.camp-row--head .camp-targets { text-align: center; }
-.camp-row.is-picked { background: var(--accent-dim); }
-.camp-row__age { font-size: 12px; color: var(--text-muted); }
-.camp-line { width: 110px; height: 46px; }
-.camp-line polyline { fill: none; stroke: var(--text-dim); stroke-width: 1.5; }
-.camp-line circle { fill: var(--text-muted); }
-.camp-line text { font-size: 11px; fill: var(--text); }
-.camp-ski { display: flex; align-items: center; gap: 14px; }
-.camp-ski__track { position: relative; flex: 1; height: 16px; margin: 0 6px; border-bottom: 1px solid var(--border-light); }
-.camp-ski__run { position: absolute; bottom: -6px; width: 11px; height: 11px; margin-left: -5px; border-radius: 50%; background: var(--text); opacity: 0.8; }
-.camp-ski__run.is-new { animation: camp-run 1s cubic-bezier(0.2, 0.6, 0.3, 1); }
-.camp-ski__time { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text); }
-.camp-targets { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.camp-targets .target { width: 64px; height: 64px; }
-.camp-targets.is-new .bullet { animation: camp-shot 0.25s backwards; }
-.camp-targets.is-new .bullet:nth-last-child(4) { animation-delay: 0.2s; }
-.camp-targets.is-new .bullet:nth-last-child(3) { animation-delay: 0.4s; }
-.camp-targets.is-new .bullet:nth-last-child(2) { animation-delay: 0.6s; }
-.camp-targets.is-new .bullet:nth-last-child(1) { animation-delay: 0.8s; }
-.camp-test, .camp-sign { padding: 6px 0; font-size: 12px; font-weight: 700; color: var(--text); background: var(--bg-panel); border: 1px solid var(--border-light); border-radius: var(--radius); }
-.camp-test:hover:enabled, .camp-test:focus-visible, .camp-sign:hover, .camp-sign:focus-visible { border-color: var(--accent); }
-.camp-test:disabled { opacity: 0.35; cursor: default; }
-.camp-row.is-picked .camp-sign { color: var(--accent); border-color: var(--accent); }
-@keyframes camp-run { from { left: 0; } }
-@keyframes camp-shot { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .camp-ski__run.is-new, .camp-targets.is-new .bullet { animation: none; } }
+/* Scouting */
+.pip { width: 18px; height: 6px; border-radius: 3px; background: var(--border-light); }
+.pip.is-left { background: var(--accent); }
+.scout-pips { display: inline-flex; align-items: center; gap: 9px; font-size: 13px; font-weight: 600; color: var(--text-muted); }
+.scout-pips__row { display: inline-flex; gap: 4px; }
+.scout { display: grid; grid-template-columns: minmax(280px, 5fr) minmax(430px, 6fr); gap: 32px; align-items: start; max-width: 1240px; }
+.scout__top { display: flex; flex-wrap: wrap; gap: 10px 28px; }
+.scout-map { display: block; width: 100%; max-height: 62vh; margin: 8px 0 20px; }
+.region { --land: color-mix(in srgb, var(--text) 17%, var(--bg-darkest)); fill: var(--land); stroke: var(--bg-darkest); stroke-width: 1.4; cursor: pointer; transition: fill 0.15s; outline: none; }
+.region.is-known-1 { fill: color-mix(in srgb, var(--accent) 18%, var(--land)); }
+.region.is-known-2 { fill: color-mix(in srgb, var(--accent) 32%, var(--land)); }
+.region.is-known-3 { fill: color-mix(in srgb, var(--accent) 46%, var(--land)); }
+.region:hover { fill: color-mix(in srgb, var(--accent) 60%, var(--land)); }
+.region.is-selected, .region:focus-visible { stroke: var(--text); stroke-width: 1.2; }
+.region-race { pointer-events: none; }
+.region-race circle { fill: #fff; stroke: #10161f; stroke-width: 6; }
+.region-race .region-race__dot { fill: #10161f; stroke: none; }
+.region-race.is-seen circle { fill: var(--bg-card); stroke: var(--text-dim); stroke-width: 1.5; }
+.region-race path { fill: none; stroke: var(--text); stroke-width: 2; }
+.scout-map text { font-size: 17px; font-weight: 700; fill: var(--text); stroke: var(--bg-darkest); stroke-width: 4px; paint-order: stroke; pointer-events: none; }
+.scout-panel__top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; min-height: 42px; }
+.scout-panel__top h2 { margin: 0; font-size: 22px; font-weight: 700; color: var(--text); }
+.scout-panel__sub { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 6px 0 12px; }
+.scout-wind { font-size: 13px; color: var(--text-muted); }
+.sheet .sheet__name { font-size: 13.5px; }
+.scout-age { margin-left: 8px; font-size: 13px; font-weight: 400; color: var(--text-dim); }
+.scout-go { margin-left: auto; padding: 10px 20px; font-size: 14px; font-weight: 700; color: #0b1220; background: #fff; border: 0; border-radius: 4px; }
+.scout-go:hover:enabled, .scout-go:focus-visible { background: color-mix(in srgb, #fff 85%, var(--accent)); }
+.scout-go:disabled { color: var(--text-dim); background: var(--bg-panel); cursor: default; }
+.scout-back, .scout-link { padding: 4px 6px 4px 0; font-size: 14px; color: var(--text-muted); background: none; border: 0; }
+.scout-back { font-size: 20px; }
+.scout-back:hover, .scout-link:hover { color: var(--text); }
+.scout-star { width: 24px; padding: 0; font-size: 17px; line-height: 1; color: var(--text-dim); background: none; border: 0; }
+.scout-star:hover, .scout-star.is-on { color: var(--yellow); }
+.scout-weeks { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 6px 0 2px; }
+.scout-week { padding: 4px 0; font-size: 13px; color: var(--text-muted); background: none; border: 0; border-bottom: 2px solid transparent; }
+.scout-week:hover { color: var(--text); }
+.scout-week.is-on { color: var(--text); border-bottom-color: var(--accent); }
+.sheet { margin-top: 12px; font-variant-numeric: tabular-nums; }
+.sheet__title { margin-bottom: 4px; font-size: 13px; color: var(--text-muted); }
+.sheet__row { display: grid; grid-template-columns: 22px 24px minmax(100px, 1fr) 54px 54px 52px 46px; gap: 6px; align-items: center; padding: 6px 0; font-size: 14px; color: var(--text); border-top: 1px solid var(--border); }
+.sheet--own .sheet__row { grid-template-columns: 44px minmax(100px, 1fr) 54px 54px 52px 46px; }
+.sheet__row > :nth-last-child(-n+4) { text-align: right; }
+.sheet__row--head { margin-top: 14px; font-size: 12px; font-weight: 600; color: var(--text-dim); border-top: 0; }
+.sheet__place { font-weight: 700; }
+.sheet__place small { font-weight: 400; color: var(--text-dim); }
+.sheet__name { overflow: hidden; padding: 0; font-size: 14px; font-weight: 600; text-align: left; text-overflow: ellipsis; white-space: nowrap; color: var(--text); background: none; border: 0; }
+button.sheet__name:hover { color: var(--accent); }
+.sheet__name span { margin-left: 7px; font-weight: 400; color: var(--text-dim); }
+.sheet__name.is-gone { color: var(--text-dim); }
+.sheet__row .is-best { font-weight: 700; }
+.tryout { margin: 0 0 14px; padding: 6px 14px; background: var(--bg-card); border-radius: var(--radius); font-variant-numeric: tabular-nums; }
+.tryout__row { display: grid; grid-template-columns: 1fr 58px 58px 70px; gap: 8px; padding: 6px 0; font-size: 14px; color: var(--text-muted); }
+.tryout__row > :nth-child(n+2) { text-align: right; }
+.tryout__row--head { font-size: 12px; font-weight: 600; color: var(--text-dim); }
+.tryout__row.is-prospect { font-weight: 700; color: var(--text); }
+.scout .hq-section h2 { margin: 0 0 8px; font-size: 16px; font-weight: 700; color: var(--text); }
+.scout-short { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid var(--border); }
+.scout-short__region { flex: 1; font-size: 13px; color: var(--text-dim); }
+.scout-places { display: inline-flex; gap: 8px; margin-left: auto; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--text-dim); }
+.scout-place.is-top { font-weight: 700; color: var(--text); }
+@media (max-width: 1000px) { .scout { grid-template-columns: 1fr; } .scout-map { max-height: 46vh; } }
+
+/* Team day */
+.team-day { max-width: 1240px; margin: 0 auto; }
+.team-day .hq-moment { margin-bottom: 10px; border: 1px solid var(--border); border-radius: var(--radius-lg); }
+.team-day .hq-moment__name { font-size: 15px; font-weight: 700; color: var(--text); }
+.team-day .hq-moment__option { display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; font-size: 14px; font-weight: 600; color: var(--text); background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.18); border-radius: 4px; }
+.team-day .hq-moment__option:hover:enabled, .team-day .hq-moment__option:focus-visible { background: rgba(255,255,255,0.15); }
+.team-day .hq-moment__option:disabled { opacity: 0.4; cursor: default; }
+.leaving__age { font-size: 13px; color: var(--text-dim); }
+.leaving .hq-moment__answer { font-weight: 700; color: var(--text); }
+.team-day__bar { position: sticky; top: -24px; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; margin: 14px 0; padding: 12px 0; background: var(--bg-darkest); }
+.day-tabs { display: flex; gap: 18px; }
+.day-tab { padding: 6px 0; font-size: 16px; font-weight: 700; color: var(--text-muted); background: none; border: 0; border-bottom: 2px solid transparent; }
+.day-tab.is-on { color: var(--text); border-bottom-color: var(--accent); }
+.day-tab.is-over::after { content: ""; display: inline-block; width: 7px; height: 7px; margin: 0 0 8px 5px; border-radius: 50%; background: var(--red); }
+.mt-places { display: flex; flex-wrap: wrap; gap: 6px 20px; }
+.mt-place { font-size: 13px; color: var(--text-muted); }
+.mt-place__n { margin-left: 7px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
+.mt-place.is-over .mt-place__n, .mt-count.is-over { color: var(--red); }
+.mt-count { margin-left: 8px; font-weight: 700; color: var(--text); }
+.team-day__money { display: flex; align-items: center; gap: 18px; margin-left: auto; }
+.team-day__money .budget__row { padding: 0; border: 0; }
+.team-day__cols { display: grid; grid-template-columns: 2fr 3fr; gap: 18px; align-items: start; }
+.team-day__head { display: flex; align-items: baseline; justify-content: space-between; }
+.day-row { display: flex; align-items: center; gap: 12px; min-height: 42px; padding: 5px 0; border-top: 1px solid var(--border); }
+.day-row__name { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; color: var(--text); }
+.day-row .scout-places { flex: none; }
+.day-row.is-gone .day-row__name { color: var(--text-dim); text-decoration: line-through; }
+.day-row.is-gone .mt-card__ovr { opacity: 0.4; }
+.day-row__note { font-size: 13px; color: var(--text-dim); }
+.day-btn { width: 84px; padding: 6px 0; font-size: 13px; font-weight: 600; color: var(--text); background: var(--bg-panel); border: 1px solid var(--border-light); border-radius: 4px; }
+.day-btn:hover, .day-btn:focus-visible { border-color: var(--accent); }
+.day-row.is-signed .day-btn { color: var(--accent); border-color: var(--accent); }
+.day-more { padding: 4px 0 14px 36px; }
+#team_done:disabled { opacity: 0.35; cursor: default; }
+@media (max-width: 1000px) { .team-day__cols { grid-template-columns: 1fr; } }
 
 /* Flag and country code in the standings */
 .bm-nationcell { display: flex; align-items: center; gap: 10px; }
@@ -3406,7 +3485,7 @@ table.dataTable tbody tr.highlight-row.highlight-row:hover > td { background: co
 /* Series: radio buttons drawn as tabs */
 .series-tabs .form-group { width: 100%; margin: 0; }
 .series-tabs .shiny-options-group { display: flex; justify-content: space-between; border-bottom: 1px solid var(--border); }
-.series-tabs label.radio-inline { margin: 0; padding: 8px 2px; font-size: 12px; font-weight: 700; color: var(--text-muted); border-bottom: 2px solid transparent; cursor: pointer; }
+.series-tabs label.radio-inline { margin: 0; padding: 8px 0; font-size: 11.5px; white-space: nowrap; font-weight: 700; color: var(--text-muted); border-bottom: 2px solid transparent; cursor: pointer; }
 .series-tabs label.radio-inline:hover { color: var(--text); }
 .series-tabs label.radio-inline:has(:checked) { color: var(--text); border-bottom-color: var(--accent); }
 .series-tabs label.radio-inline:has(:focus-visible) { outline: 2px solid var(--accent); }
@@ -3567,9 +3646,8 @@ table.dataTable tbody tr.highlight-row.highlight-row:hover > td { background: co
 .snow::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--text-dim); }
 .snow--cold::before { background: #818cf8; }
 .snow--fresh::before { background: #f4f6f8; }
-.snow--icy::before { background: #22d3ee; }
 .snow--wet::before { background: #2f80ed; }
-.snow--all-round::before { background: linear-gradient(90deg, #818cf8 50%, #22d3ee 50%); }
+.snow--any::before { background: linear-gradient(90deg, #818cf8 34%, #f4f6f8 34% 67%, #2f80ed 67%); }
 .snow-temp { font-size: 12px; font-weight: 700; color: var(--text-muted); }
 #ski_room { flex-shrink: 0; }
 .ski-room-box { container-type: inline-size; }
@@ -3579,17 +3657,48 @@ table.dataTable tbody tr.highlight-row.highlight-row:hover > td { background: co
 .ski-room__start { display: block; width: 100%; margin-top: 10px; padding: 10px; font-size: 14px; }
 .mode-shell:has(.ski-room) #start_pause { display: none; }
 .forecast { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 700; color: var(--text-muted); }
-.ski-room__runs { display: flex; gap: 5px; margin-left: auto; }
-.run-pip { width: 10px; height: 10px; border-radius: 50%; border: 1px solid var(--text-dim); }
-.run-pip.is-left { background: var(--yellow); border-color: var(--yellow); }
-.ski-room__pairs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.ski-pair { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 8px; padding: 8px 10px; cursor: pointer; background: var(--bg-panel); border: 2px solid var(--border); border-radius: var(--radius); }
-.ski-pair:hover, .ski-pair:focus-visible { border-color: var(--border-light); }
-.ski-pair.is-picked { border-color: var(--accent); }
-.ski-pair__name .snow { font-size: 13px; white-space: nowrap; }
-.ski-pair .call-btn { min-width: 58px; padding: 6px 8px; }
-.ski-pair .call-btn.is-waiting { color: #111; background: var(--yellow); border-color: var(--yellow); }
-.ski-pair .call-btn:disabled { opacity: 0.35; cursor: default; }
+
+.stars { letter-spacing: 1px; font-size: 13px; line-height: 1; white-space: nowrap; color: rgba(255,255,255,0.16); }
+.stars .is-on { color: var(--yellow); }
+.stars .is-new { color: var(--green); }
+.ski-podiums { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; font-size: 12px; font-weight: 700; color: var(--text-muted); }
+.ski-rack { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.ski-tile { min-width: 0; padding: 8px 10px; text-align: left; background: var(--bg-panel); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.ski-tile__top { display: flex; align-items: center; gap: 8px; }
+.ski-tile__name { font-size: 14px; font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ski-tile__row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 8px; margin-top: 5px; }
+.ski-tile__holder { margin-top: 5px; font-size: 12px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+button.ski-tile:hover, button.ski-tile:focus-visible { border-color: var(--border-light); background: var(--bg-hover); }
+button.ski-tile.is-off { opacity: 0.5; }
+button.ski-tile.is-picked { border-color: var(--accent); opacity: 1; }
+.ski-team { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; margin-bottom: 10px; }
+.ski-team__row { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 6px 10px; font-size: 13px; text-align: left; color: var(--text); background: none; border: 1px solid transparent; border-radius: var(--radius-sm); }
+.ski-team__row:hover { background: var(--bg-hover); }
+.ski-team__row.is-picked { background: var(--accent-dim); border-color: var(--accent); }
+.ski-team__name { flex: 1; min-width: 0; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ski-team__pair { flex: none; color: var(--text-muted); }
+@container (max-width: 640px) { .ski-team { grid-template-columns: 1fr; } }
+
+/* The workshop at HQ */
+.hq-workshop { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); border-bottom: 1px solid var(--border); background: var(--bg-card); }
+.hq-workshop > * { padding: 20px 32px; }
+.hq-workshop__fleet { border-left: 1px solid var(--border); }
+.hq-workshop__fleet .ski-rack { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.hq-workshop__hint { margin-left: 12px; font-size: 13px; font-weight: 600; color: var(--text-muted); }
+.ski-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(158px, 1fr)); gap: 10px; }
+.hq .ski-card { display: flex; flex-direction: column; min-height: 104px; padding: 12px 14px; background: var(--bg-panel); border: 1px solid var(--border-light); border-radius: var(--radius); transition: transform 0.15s, border-color 0.15s; }
+.hq .ski-card:not(:disabled):hover { transform: translateY(-3px); border-color: #fff; }
+.hq .ski-card:disabled { cursor: default; }
+.hq .ski-card.is-gone { opacity: 0.35; }
+.hq .ski-card.is-chosen { border-color: var(--green); }
+.ski-card__inside { animation: crate-open 0.6s ease-out; }
+@keyframes crate-open { from { opacity: 0; transform: scale(0.7); } }
+.ski-card__kind { margin-bottom: 10px; font-size: 13px; font-weight: 600; color: var(--text-muted); }
+.ski-card__crate { font-size: 34px; font-weight: 800; line-height: 1.1; color: var(--text); }
+.ski-card__note { margin-top: 5px; font-size: 12px; color: var(--text-muted); }
+.ski-tile__row .ski-card__note { margin-top: 0; }
+@media (max-width: 1250px) { .hq-workshop { grid-template-columns: minmax(0, 1fr); } .hq-workshop__fleet { border-left: 0; padding-top: 0; } }
+@media (prefers-reduced-motion: reduce) { .ski-card__inside { animation: none; } .hq .ski-card { transition: none; } }
 
 /* Wind flag */
 .wind { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; color: var(--text-muted); }
@@ -3702,32 +3811,6 @@ table.dataTable tbody tr.standings-line td { box-shadow: inset 0 -2px var(--gree
 .leg-details__line > :last-child { text-align: right; }
 .leg-details__head { font-size: 12px; color: var(--text-muted); }
 
-/* Ski tests, and the finish of the skis */
-.ski-duels { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 6px 22px; margin-top: 10px; }
-.ski-duel { display: flex; align-items: center; gap: 10px; }
-.ski-duel__pairs { flex: 1; min-width: 0; }
-.ski-duel__track { display: flex; align-items: center; gap: 8px; padding: 2px 0; font-size: 12px; color: var(--text-muted); }
-.ski-duel__track:first-child { font-weight: 700; color: var(--text); }
-.ski-duel__name { width: 88px; white-space: nowrap; }
-.ski-duel__hill { flex: 1; }
-.ski-duel__glide { display: block; height: 5px; border-radius: 3px; background: var(--text-dim); }
-.ski-duel__track:first-child .ski-duel__glide { background: var(--yellow); }
-.ski-duel__gap { min-width: 42px; font-size: 14px; font-weight: 800; text-align: right; color: var(--text); font-variant-numeric: tabular-nums; }
-.ski-duel.is-new .ski-duel__glide { animation: ski-glide 0.9s cubic-bezier(0.2, 0.6, 0.3, 1); }
-@keyframes ski-glide { from { width: 0; } }
-@media (prefers-reduced-motion: reduce) { .ski-duel.is-new .ski-duel__glide { animation: none; } }
-.ski-finishes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
-.ski-finish { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 2px 10px; padding: 6px 12px; font-size: 13px; font-weight: 700; color: var(--text); background: var(--bg-panel); border: 2px solid var(--border); border-radius: var(--radius); cursor: pointer; }
-.ski-finish:hover, .ski-finish:focus-visible { border-color: var(--border-light); }
-.ski-finish.is-picked { border-color: var(--accent); }
-.ski-finish svg { height: 28px; max-width: 100%; }
-@container (max-width: 560px) {
-  .ski-room__pairs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-.ski-finish line { stroke: var(--text-dim); stroke-width: 1; }
-.ski-finish .is-up { fill: var(--green); }
-.ski-finish .is-down { fill: var(--red); }
-
 /* Zeroing before the start */
 .ski-room__back { margin-left: auto; }
 .zero-pads { display: grid; grid-template-columns: repeat(auto-fill, minmax(142px, 1fr)); gap: 8px; }
@@ -3741,8 +3824,8 @@ table.dataTable tbody tr.standings-line td { box-shadow: inset 0 -2px var(--gree
    ================================================================ */
 .range-screen { display: none; position: absolute; inset: 0; z-index: 5; flex-direction: column; background: #0a1019; }
 .race-body.is-range .range-screen { display: flex; }
-.mode-shell:has(.ski-room) #range_button { display: none; }
-#range_button[aria-pressed="true"] { color: var(--text); background: var(--accent-dim); border-color: var(--accent); }
+.mode-shell:has(.ski-room) :is(#range_button, #finish_button) { display: none; }
+:is(#range_button, #finish_button)[aria-pressed="true"] { color: var(--text); background: var(--accent-dim); border-color: var(--accent); }
 .range-screen__top { display: flex; align-items: center; gap: 18px; padding: 8px 16px; }
 .range-screen__title { font-size: 16px; font-weight: 800; color: var(--text); }
 .range-screen__close { margin-left: auto; }
@@ -3769,6 +3852,11 @@ table.dataTable tbody tr.standings-line td { box-shadow: inset 0 -2px var(--gree
 .shooter circle { fill: #e6ebf0; stroke: #18202c; stroke-width: 1; }
 .shooter__rifle { stroke: #05070c; stroke-width: 2.4; stroke-linecap: round; }
 .mat.is-own .shooter__body { fill: var(--accent-dark); stroke: var(--accent-dark); }
+/* The leaders' bibs */
+.mat.bib-yellow .shooter__body { fill: #facc15; stroke: #facc15; }
+.mat.bib-red .shooter__body { fill: #dc2626; stroke: #dc2626; }
+.mat.bib-both .shooter__body { fill: url(#bib_both); stroke: none; }
+.svg-defs { position: absolute; }
 .mat.is-stand .shooter--stand, .mat.is-prone .shooter--prone { display: block; }
 .mat__mat { display: flex; align-items: flex-end; justify-content: center; gap: 4px; width: 86%; height: 108px; padding-bottom: 4px; background: #2c4a3e; border-radius: 3px; box-shadow: 0 2px 0 rgba(0,0,0,0.25); }
 .mat__mat img { height: 14px; border-radius: 2px; visibility: hidden; }
@@ -3778,34 +3866,117 @@ table.dataTable tbody tr.standings-line td { box-shadow: inset 0 -2px var(--gree
 .mat.is-own { background: color-mix(in srgb, var(--accent) 24%, transparent); }
 .mat.is-own .mat__board { border-color: var(--accent); }
 /* The race still waits for the coach: the call comes on top of the range */
-.race-body.is-range #coach_call { position: absolute; z-index: 6; left: 50%; bottom: 14px; width: min(720px, 94%); transform: translateX(-50%); box-shadow: 0 10px 40px rgba(0,0,0,0.6); }
+.race-body:is(.is-range, .is-finish) #coach_call { position: absolute; z-index: 6; left: 50%; bottom: 14px; width: min(720px, 94%); transform: translateX(-50%); box-shadow: 0 10px 40px rgba(0,0,0,0.6); }
+
+/* ================================================================
+   FINISH LINE: three lanes, the crowd and the board
+   ================================================================ */
+.finish-screen { display: none; position: absolute; inset: 0; z-index: 5; flex-direction: column; background: #0a1019; }
+.race-body.is-finish .finish-screen { display: flex; }
+#finish_button.is-live::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 7px; vertical-align: 2px; background: var(--red); border-radius: 50%; }
+.finish-screen__body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 350px; }
+.finish-scene { position: relative; display: flex; flex-direction: column; min-height: 0; overflow: hidden; background: linear-gradient(#0a1019, #142338 45%); }
+.finish-crowd { position: relative; flex: 0 0 30%; min-height: 0; margin-top: 20px; }
+.finish-crowd svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.crowd-flag { position: absolute; width: 2px; height: calc(var(--size) * 1.7); background: #b9c3cf; transform-origin: 50% 100%; animation: flag-wave 2.2s ease-in-out var(--beat) infinite alternate; }
+.crowd-flag img { position: absolute; left: 2px; top: 0; width: var(--size); height: calc(var(--size) * 0.66); object-fit: cover; }
+.finish-scene.is-cheering .crowd-flag { animation-duration: 0.55s; }
+.finish-scene.is-cheering .fans { animation: fans-jump 0.42s ease-out infinite alternate; }
+.finish-scene.is-cheering .fans--1 { animation-delay: -0.12s; animation-duration: 0.5s; }
+.finish-scene.is-cheering .fans--2 { animation-delay: -0.26s; animation-duration: 0.38s; }
+.finish-scene.is-cheering .fans--3 { animation-delay: -0.33s; animation-duration: 0.46s; }
+@keyframes flag-wave { from { transform: rotate(-9deg); } to { transform: rotate(11deg); } }
+@keyframes fans-jump { from { transform: translateY(0); } to { transform: translateY(-5px); } }
+.finish-fence { position: relative; flex: 0 0 26px; background: #1c2a40; border-top: 3px solid #51627c; border-bottom: 2px solid #0a1019; }
+.finish-track { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 4px 0 10px; background: linear-gradient(#93a8bf, #cfdbe7); }
+.finish-lane { flex: 1; }
+.finish-lane + .finish-lane { border-top: 3px dashed rgba(38,60,92,0.35); }
+.finish-line { position: absolute; left: 80%; top: 0; bottom: 0; width: 10px; background: #c53030; }
+.finish-gate { position: absolute; left: 80%; top: -128px; bottom: 0; width: 10px; z-index: 0; }
+.finish-gate::before { content: ""; position: absolute; left: 1px; top: 0; height: 128px; width: 8px; background: #d7dee6; }
+.finish-gate span { position: absolute; left: 5px; top: 0; transform: translateX(-50%); padding: 3px 14px; font-size: 14px; font-weight: 800; letter-spacing: 0.12em; color: #fff; background: #c53030; border-radius: 2px; }
+.finisher { position: absolute; left: 0; width: 0; height: 0; cursor: pointer; }
+.finisher.lane-1 { top: 31%; z-index: 1; --scale: 0.84; }
+.finisher.lane-2 { top: 63%; z-index: 2; --scale: 0.96; }
+.finisher.lane-3 { top: 96%; z-index: 3; --scale: 1.1; }
+/* The tip of the skis is what crosses the line */
+.skier { position: absolute; right: 0; bottom: 0; width: calc(112px * var(--scale)); height: calc(94px * var(--scale)); overflow: visible; }
+.skier path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.skier .skier__ski { stroke: #10151d; stroke-width: 2.6; }
+.skier__leg path { stroke: #1b2739; stroke-width: 7.5; }
+.skier__leg--back path { stroke: #131c2a; }
+.skier__arm path { stroke: #1b2739; stroke-width: 5.5; }
+.skier .skier__pole { stroke: #3b4658; stroke-width: 1.8; }
+.skier .skier__rifle { stroke: #05070c; stroke-width: 3.2; }
+.skier .skier__bib { fill: #eef2f6; stroke: #eef2f6; stroke-width: 2; }
+.finisher.is-own .skier__bib { fill: var(--accent); stroke: var(--accent); }
+.finisher.bib-yellow .skier__bib { fill: #facc15; stroke: #facc15; }
+.finisher.bib-red .skier__bib { fill: #dc2626; stroke: #dc2626; }
+.finisher.bib-both .skier__bib { fill: url(#bib_both); stroke: none; }
+.skier__head { fill: #dcb798; }
+.skier .skier__hat { fill: #1b2739; }
+.skier__upper { transform-origin: 42px 48px; animation: ski-lean 0.45s ease-in-out var(--beat) infinite alternate; }
+.skier__arm { transform-origin: 55px 26px; animation: ski-arm 0.45s ease-in-out var(--beat) infinite alternate; }
+.skier__leg { transform-origin: 42px 48px; animation: ski-leg 0.45s ease-in-out var(--beat) infinite alternate; }
+.skier__leg--back { animation-direction: alternate-reverse; }
+@keyframes ski-lean { from { transform: rotate(-3deg); } to { transform: rotate(13deg); } }
+@keyframes ski-arm { from { transform: rotate(-28deg); } to { transform: rotate(48deg); } }
+@keyframes ski-leg { from { transform: rotate(-7deg); } to { transform: rotate(10deg); } }
+.finisher.is-home .skier :is(.skier__upper, .skier__arm, .skier__leg) { animation: none; }
+.finisher.is-home .skier__upper { transform: rotate(-16deg); }
+.finish-scene.is-still :is(.skier__upper, .skier__arm, .skier__leg) { animation-play-state: paused; }
+.finisher__tag { position: absolute; right: calc(20px * var(--scale)); bottom: calc(98px * var(--scale)); display: flex; align-items: center; gap: 5px; padding: 1px 7px; font-size: 12px; font-weight: 700; line-height: 18px; white-space: nowrap; color: #fff; background: rgba(10,16,25,0.85); border-radius: 4px; }
+.finisher.is-own .finisher__tag { box-shadow: 0 0 0 2px var(--accent); }
+.finisher__tag img { height: 11px; border-radius: 1px; }
+.finisher__tag b:empty { display: none; }
+.finish-board { display: flex; flex-direction: column; min-height: 0; background: #05080e; border-left: 5px solid #2b3850; }
+.finish-board__title { padding: 10px 14px 8px; font-size: 14px; font-weight: 800; color: var(--text); border-bottom: 1px solid #2b3850; }
+.finish-board__empty { margin: 40px auto; font-size: 34px; font-weight: 800; color: #2b3850; }
+.finish-board__rows { flex: 1; overflow-y: auto; }
+.finish-row { display: grid; grid-template-columns: 24px 20px minmax(0, 1fr) auto 62px; align-items: center; gap: 8px; padding: 5px 14px; font-size: 13px; color: var(--text); cursor: pointer; font-variant-numeric: tabular-nums; }
+.finish-row:hover, .finish-row:focus-visible { background: rgba(255,255,255,0.06); }
+.finish-row img { height: 13px; border-radius: 2px; }
+.finish-row__place { font-weight: 800; text-align: right; }
+.finish-row__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.finish-row__time { font-weight: 700; }
+.finish-row__gap { text-align: right; color: var(--text-muted); }
+.finish-row.is-own { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.finish-row.is-new { box-shadow: inset 3px 0 0 var(--yellow); }
+@media (max-width: 1000px) { .finish-screen__body { grid-template-columns: minmax(0, 1fr) 290px; } }
+@media (prefers-reduced-motion: reduce) { .crowd-flag, .finish-scene.is-cheering .fans, .skier__upper, .skier__arm, .skier__leg { animation: none; } }
 
 /* ================================================================
    SKI COACHING
    ================================================================ */
-/* Legs: up to the mark they last to the finish, beyond it is to spend */
+/* How full, with a mark for where it should be */
+.meter__track { position: relative; flex: 1; height: 9px; background: rgba(255,255,255,0.09); border-radius: 5px; }
+.meter__fill { height: 100%; background: var(--green); border-radius: 5px; transition: width 0.5s linear; }
+.meter__track.is-short .meter__fill { background: var(--yellow); }
+.meter__track.is-low .meter__fill { background: var(--red); }
+.meter__mark { position: absolute; top: -4px; bottom: -4px; width: 3px; margin-left: -1px; background: #fff; border-radius: 2px; box-shadow: 0 0 0 1px var(--bg-panel); }
+.meters { margin: 6px 0 5px; }
+.meter { display: grid; grid-template-columns: 34px 1fr 50px; align-items: center; column-gap: 8px; }
+.meter__label { font-size: 12px; font-weight: 700; color: var(--text-muted); }
+.meter__value { font-size: 13px; font-weight: 700; text-align: right; color: var(--text); font-variant-numeric: tabular-nums; }
+.meter__target { grid-column: 2; position: relative; height: 16px; }
+.meter__target span { position: absolute; top: 3px; transform: translateX(-50%); font-size: 11px; line-height: 13px; white-space: nowrap; color: var(--text-muted); }
+.meter--aim { margin-top: 3px; }
 .legs { display: flex; align-items: center; gap: 8px; }
 .legs__label { font-size: 11px; font-weight: 700; color: var(--text-muted); }
-.legs__track { position: relative; display: flex; flex: 1; height: 7px; background: rgba(255,255,255,0.08); border-radius: 4px; }
-.legs__need { background: #8794a8; border-radius: 4px 0 0 4px; }
-.legs__spare { background: var(--green); border-radius: 0 4px 4px 0; }
-.legs__mark { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--text); }
-.legs.is-short .legs__need { background: var(--yellow); }
-.ath-card .legs { margin: 5px 0 6px; }
 .ath-card__danger { margin-bottom: 4px; font-size: 12px; font-weight: 700; color: var(--red); }
 .ath-line.is-out .ath-line__note { font-weight: 700; color: var(--red); }
 
-.call:has(.ski-call) { max-height: 600px; }
+.call.is-ski { max-height: 600px; }
 .race-col:has(.ski-call) #own_range { display: none; }
 .ski-call { padding: 6px 0 8px; }
-.call.is-many .ski-call { padding: 4px 0 5px; }
-.call.is-many .ski-call__top + .ski-call__options { margin-top: 3px; }
-.call.is-many .ski-option { gap: 1px; padding: 4px 9px 5px; }
-.call.is-many .ski-option__top { margin-bottom: 1px; }
+.ski-call:not([open]) { padding: 0; }
+.ski-call + .ski-call { border-top: 1px solid var(--border-light); }
+.ski-call__top { display: flex; align-items: baseline; gap: 10px; font-size: 12px; color: var(--text-muted); list-style: none; }
+.ski-call__top::-webkit-details-marker { display: none; }
+.ski-call[name] .ski-call__top { padding: 5px 0; cursor: pointer; }
+.ski-call[name]:not([open]) .ski-call__top:hover .call__name { color: var(--accent); }
 .ski-call__top .call__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ski-call__top > span:not(.call__name) { flex: none; }
-.ski-call + .ski-call { border-top: 1px solid var(--border-light); }
-.ski-call__top { display: flex; align-items: baseline; gap: 10px; font-size: 12px; color: var(--text-muted); }
 .ski-call__top .legs { flex: 0 0 150px; margin-left: auto; align-self: center; }
 
 /* Who is around: the player's athlete in the middle, ahead is to the right */

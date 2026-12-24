@@ -384,7 +384,7 @@ drop_old_round_7 <- function(st) {
 # the save name, so a save always gets the same season.
 ensure_calendar_in_state <- function(st) {
   st <- drop_old_round_7(st)
-  if ("week" %in% names(st$calendar$race_calendar)) return(st)
+  if (JUNIOR %in% st$calendar$race_calendar$series) return(st)
 
   # Seeding must not leak out, or every race afterwards would be predictable
   old_rng <- get0(".Random.seed", envir = globalenv(), inherits = FALSE)
@@ -393,7 +393,7 @@ ensure_calendar_in_state <- function(st) {
   seed <- st$calendar$seed %||% (sum(utf8ToInt(st$meta$save_name)) * 101L)
   set.seed(seed)
   # A calendar from before the championships existed only needs those added
-  if (isTRUE(st$calendar$generated)) return(add_championships(st))
+  if (isTRUE(st$calendar$generated)) return(add_junior_races(add_championships(st)))
   schedules <- create_venue_schedules(venue_details)
 
   st$calendar$seed            <- seed
@@ -402,7 +402,7 @@ ensure_calendar_in_state <- function(st) {
   st$calendar$race_calendar   <- create_season_race_calendar(schedules)
   st$calendar$progress        <- st$calendar$progress %||% list("World Cup" = list(), "IBU Cup" = list())
   st$calendar$generated       <- TRUE
-  add_championships(st)
+  add_junior_races(add_championships(st))
 }
 
 # race_no of the next unraced event in a round, or NA once the round is complete.

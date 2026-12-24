@@ -85,36 +85,42 @@ focus_checkpoint <- function(events, nation, first_wins, t) {
 
 # ---- Coaching calls ----------------------------------------------------------
 
-# The player decides how each athlete skis every lap and shoots every stage, and
-# makes the last push when a medal is close. `at` is when the call is due, `note`
-# something to show with the athlete.
+# The player decides how each athlete skis every lap and shoots every stage, what to do
+# with the second half of the last lap, and what happens when an athlete struggles to stay
+# with someone or is passed. `at` is when the call is due, `note` something to show with the
+# athlete, `target` who it is about (athlete, or nation in relays).
 CALL_LEAD <- 25  # seconds before the range that its call is made
 
 # Athletes this close together (seconds) are handled in one stop
-CALL_GROUP <- c(shoot = 20, pace = 15, moment = 5)
+CALL_GROUP <- c(shoot = 20, pace = 15, moment = 5, strain = 3, chase = 3, caught = 3)
 
-coach_calls <- function(events, nation) {
+# `moves`: the orders so far, see order_athlete()
+coach_calls <- function(events, nation, moves = NULL) {
   mine   <- events[events$nation == nation, ]
   shoots <- mine[mine$checkpoint_type == "SHOOT", ]
   starts <- mine[mine$checkpoint_type != "SHOOT" & mine$part == 1, ]
   bind_rows(
     tibble(name = shoots$fullName, kind = "shoot", at = shoots$t_start - CALL_LEAD,
            title = paste(if_else(grepl("prone", shoots$checkpoint_label), "Prone", "Standing"), "shooting"),
-           note = "", lap = shoots$lap, start = shoots$start_offset),
+           note = "", target = "", lap = shoots$lap, start = shoots$start_offset),
     tibble(name = starts$fullName, kind = "pace", at = starts$t_start,
            title = if_else(starts$lap == max(events$lap), "The last lap", paste("Lap", starts$lap, "of", starts$laps)),
-           note = "", lap = starts$lap, start = starts$start_offset),
-    medal_calls(events, nation)
+           note = "", target = "", lap = starts$lap, start = starts$start_offset),
+    half_lap_calls(events, nation),
+    strain_calls(mine, moves),
+    caught_calls(events, nation, moves)
   ) |> mutate(key = paste(name, kind, lap, round(start), sep = "|")) |> select(-start)
 }
 
-# Athletes who are in a close fight for a medal halfway round the last lap
+# Halfway round the last lap of every athlete; in a close fight for a medal it says so
 MEDALS <- c("gold", "silver", "bronze")
-medal_calls <- function(events, nation) {
-  half <- events[!events$lapped & events$checkpoint_type == "SPLIT" & events$part == LAP_PARTS / 2 & events$lap == max(events$lap), ]
-  if ("leg" %in% names(half)) half <- half[half$leg == max(half$leg), ]
+half_lap_calls <- function(events, nation) {
+  half <- events[!events$lapped & events$checkpoint_type == "SPLIT" & events$part == LAP_PARTS / 2 & events$lap == events$laps, ]
   own  <- half[half$nation == nation, ]
+  if (nrow(own) == 0) return(NULL)
   note <- map_chr(seq_len(nrow(own)), function(i) {
+    if ("leg" %in% names(own) && own$leg[i] < max(events$leg)) return("")
+    half  <- half[half$checkpoint_index == own$checkpoint_index[i], ]
     times <- sort(half$race_time[half$t_end <= own$t_end[i]])
     place <- match(own$race_time[i], times)
     secs  <- function(gap) { n <- max(1, round(gap)); paste(n, if (n == 1) "second" else "seconds") }
@@ -128,9 +134,39 @@ medal_calls <- function(events, nation) {
     behind  <- min(behind, chasers[chasers > 0])
     if (place <= 3 && behind <= 6) paste(tools::toTitleCase(MEDALS[place]), "by", secs(behind)) else ""
   })
-  close <- nzchar(note)
-  tibble(name = own$fullName[close], kind = "moment", at = own$t_end[close], title = "Fight for the medals",
-         note = note[close], lap = own$lap[close], start = own$start_offset[close])
+  tibble(name = own$fullName, kind = "moment", at = own$t_end, title = if_else(nzchar(note), "Fight for the medals", "Half a lap to go"),
+         note = note, target = "", lap = own$lap, start = own$start_offset)
+}
+
+# Told to stay with or to catch someone who is too fast for them: after the first split
+strain_calls <- function(mine, moves) {
+  if (NROW(moves) == 0) return(NULL)
+  moves <- moves[!is.na(moves$strain), ]
+  row   <- match(paste(moves$name, moves$strain), paste(mine$fullName, mine$checkpoint_index))
+  moves <- moves[!is.na(row), ]
+  row   <- row[!is.na(row)]
+  tibble(name = moves$name, kind = if_else(moves$tactic == "Catch", "chase", "strain"), at = mine$t_end[row],
+         title = if_else(moves$tactic == "Catch", "The gap isn't closing", "Struggling to keep up"), note = "",
+         target = moves$target, lap = mine$lap[row], start = mine$start_offset[row])
+}
+
+# Someone faster came past in the first half of a lap (not the last one, which has a call there)
+caught_calls <- function(events, nation, moves) {
+  half <- events[events$nation == nation & events$checkpoint_type == "SPLIT" & events$part == LAP_PARTS / 2 & events$lap > 1 & events$lap < events$laps, ]
+  # Those who follow someone have their own plans
+  busy <- if (NROW(moves)) with(moves[moves$tactic %in% names(FOLLOW), ], paste(name, k)) else character()
+  half <- half[!paste(half$fullName, half$checkpoint_index + LAP_PARTS / 2) %in% busy, ]
+  by   <- map_chr(seq_len(nrow(half)), function(i) {
+    then <- events[events$checkpoint_index == half$checkpoint_index[i] - LAP_PARTS / 2, ]
+    now  <- events[events$checkpoint_index == half$checkpoint_index[i] & events$nation != nation, ]
+    was  <- then$t_end[match(now$id, then$id)] - then$t_end[match(half$id[i], then$id)]
+    is   <- now$t_end - half$t_end[i]
+    past <- which(was > 2 & abs(is) <= 2)
+    if (length(past)) now$id[past[which.max(was[past])]] else ""
+  })
+  half <- half[nzchar(by), ]
+  tibble(name = half$fullName, kind = "caught", at = half$t_end, title = "Caught from behind", note = "",
+         target = by[nzchar(by)], lap = half$lap, start = half$start_offset)
 }
 
 # The next stop among the calls still open: list(at, calls), or NULL.
@@ -144,7 +180,7 @@ next_stop <- function(calls) {
 
 # ---- Clock -------------------------------------------------------------------
 
-AUTO_SPEED <- c(shooting = 1, leaders = 2, approach = 4, finish = 4, last_lap = 10, course = 14, away = 40, over = 60)
+AUTO_SPEED <- c(shooting = 1, leaders = 2, approach = 4, finish = 4, last_lap = 10, line = 2, trickle = 20, course = 14, away = 40, over = 60)
 
 # When the athletes at the front shoot, as from-to rows: the first five into the
 # range, while the player's are still to come. In interval starts nobody is at the
@@ -159,8 +195,9 @@ leaders_shooting <- function(shoots, nation, first_wins) {
   tibble(what = "leaders", from = rivals$t_start, to = rivals$shoot_end)
 }
 
-# How fast the clock runs by itself at `t`, and until when: list(speed, until).
-auto_speed <- function(events, shoots, nation, leaders, t) {
+# How fast the clock runs by itself at `t`, and until when: list(speed, until). With the
+# finish line on screen (`watch_finish`: finish_runs()) it slows down for those who matter there.
+auto_speed <- function(events, shoots, nation, leaders, t, watch_finish = NULL) {
   mine  <- events[events$nation == nation, ]
   range <- shoots[shoots$nation == nation, ]
   first <- range$t_start + map_dbl(range$shot_times, 1)  # the first shot
@@ -172,13 +209,14 @@ auto_speed <- function(events, shoots, nation, leaders, t) {
     tibble(what = "finish",   from = end$t_end - 12, to = end$t_end + 4),
     tibble(what = "last_lap", from = final$t_start, to = final$t_end),
     tibble(what = "course",   from = mine$t_start, to = mine$t_end),
-    leaders
+    leaders,
+    if (!is.null(watch_finish)) tibble(what = if_else(watch_finish$key, "line", "trickle"), from = watch_finish$fin - 14, to = watch_finish$fin + 3)
   )
-  if (nrow(mine) == 0 || t >= max(mine$t_end) + 4) return(list(speed = AUTO_SPEED[["over"]], until = Inf))
+  if (is.null(watch_finish) && (nrow(mine) == 0 || t >= max(mine$t_end) + 4)) return(list(speed = AUTO_SPEED[["over"]], until = Inf))
   now  <- spans$what[spans$from <= t & spans$to > t]
   what <- intersect(names(AUTO_SPEED), now)[1]
   ends <- c(spans$from, spans$to)
-  list(speed = AUTO_SPEED[[if (is.na(what)) "away" else what]], until = min(ends[ends > t], Inf))
+  list(speed = AUTO_SPEED[[if (!is.na(what)) what else if (t >= max(mine$t_end, 0) + 4) "over" else "away"]], until = min(ends[ends > t], Inf))
 }
 
 # ---- Course ------------------------------------------------------------------

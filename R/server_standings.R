@@ -35,8 +35,8 @@ event_points <- function(st, info) {
 
 server_standings <- function(input, output, session, career_state) {
 
-  session$userData$record_race_results <- function(results, info, starters) {
-    career_state(record_race(career_state(), results, info, starters))
+  session$userData$record_race_results <- function(results, info, starters, worn) {
+    career_state(record_race(career_state(), results, info, starters, worn))
     session$userData$request_career_save()
   }
 

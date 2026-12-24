@@ -63,6 +63,7 @@ server_career <- function(input, output, session, career_state, race) {
         career_myteam_ui()
       },
       "Training"   = career_training_ui(),
+      "Scouting"   = career_scouting_ui(),
       "Calendar"   = career_calendar_ui(),
       "Standings"  = isolate(career_standings_ui(input$standings_series, input$standings_gender_wc, input$standings_gender_ibu)),
       "Results"    = isolate(career_results_ui(session$userData$opened_series() %||% input$results_series)),
@@ -76,6 +77,7 @@ server_career <- function(input, output, session, career_state, race) {
       "HQ"         = "Headquarters",
       "My Team"    = "My Team",
       "Training"   = "Training",
+      "Scouting"   = "Scouting",
       "Calendar"   = "Season Calendar",
       "Standings"  = "Season Standings",
       "Results"    = "Race Results",
@@ -168,7 +170,7 @@ server_career <- function(input, output, session, career_state, race) {
     before <- st
     st <- apply_training_week(st)
     st$time$week <- as.integer(st$time$week + 1L)
-    st <- next_moment(weekly_moods(st))
+    st <- ensure_scouting(ensure_workshop(next_moment(weekly_moods(st))))
     news <- st$team_life$news
     st$team_life$news <- NULL
 
@@ -297,6 +299,10 @@ server_career <- function(input, output, session, career_state, race) {
     career_state(answer_moment(req(career_state()), input$moment_answer))
     request_save()
   })
+  observeEvent(input$workshop_card, {
+    career_state(choose_card(req(career_state()), input$workshop_card))
+    request_save()
+  })
   observeEvent(input$hq_athlete, {
     req(input$hq_athlete %in% athlete_pool(career_state())$fullName)
     session$userData$go_biathlete(input$hq_athlete)
@@ -341,14 +347,10 @@ server_career <- function(input, output, session, career_state, race) {
     is_my_team <- nzchar(my_nation) && nzchar(nation_code) && (nation_code == my_nation)
 
     # Current-week assignment label
-    # Player's team: reflect live WC/IBU assignment; others: static level field
+    # Player's team: their squad; others: static level field
     level_label <- if (is_my_team) {
-      wc_ids  <- (st$roster$assignments[[gender_str]] %||% list())$wc  %||% character()
-      ibu_ids <- (st$roster$assignments[[gender_str]] %||% list())$ibu %||% character()
-      if (name %in% wc_ids)       "World Cup"
-      else if (name %in% ibu_ids) "IBU Cup"
-      else if (name %in% st$roster$assignments[[gender_str]]$rest) "Resting"
-      else                        "\u2014"
+      key <- detect(names(SQUADS), \(k) name %in% st$roster$assignments[[gender_str]][[k]])
+      if (is.null(key)) "\u2014" else SQUADS[[key]]
     } else {
       as.character(ath$level %||% "")
     }

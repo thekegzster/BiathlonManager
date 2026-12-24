@@ -37,7 +37,8 @@ moment_context <- function(st) {
   team   <- current_athletes(own_athletes(st), st) |>
     filter(fullName %in% squad_names(st), !fullName %in% st$team_life$asked) |>
     mutate(
-      squad = case_when(fullName %in% unlist(map(squads, "wc")) ~ "wc", fullName %in% unlist(map(squads, "rest")) ~ "rest", TRUE ~ "ibu"),
+      squad = case_when(fullName %in% unlist(map(squads, "wc")) ~ "wc", fullName %in% unlist(map(squads, "practice")) ~ "practice",
+                        fullName %in% unlist(map(squads, "junior")) ~ "junior", TRUE ~ "ibu"),
       age   = coalesce(age, 27)
     )
   races <- st$history$races
@@ -120,7 +121,7 @@ MOMENTS <- list(
                   perhaps(0.5, list(form_by(a$fullName, 2.5), mood_by(a$fullName, 4)), list(mood_by(a$fullName, -10)), "Watch me.", "So that's how it is.")))
   },
   slump = function(ctx) {
-    a <- any_of_them(filter(ctx$team, form <= -1.5, !out, squad != "rest"))
+    a <- any_of_them(filter(ctx$team, form <= -1.5, !out, squad != "practice"))
     if (is.null(a)) return(NULL)
     moment(a$fullName, "Nothing works at the moment. I don't know why.",
            option("Take a week off", "Maybe that's what I need.", list(do = "away", name = a$fullName), energy_by(a$fullName, 12), mood_by(a$fullName, 8), form_by(a$fullName, 1.5)),
@@ -182,7 +183,7 @@ MOMENTS <- list(
     a <- any_of_them(filter(ctx$team, age >= 32, ctx$week >= 6))
     if (is.null(a)) return(NULL)
     moment(a$fullName, "I think this is my last season.",
-           option("One more year", "", perhaps(0.55, list(mood_by(a$fullName, 8), list(do = "staying", name = a$fullName)), list(mood_by(a$fullName, -4)),
+           option("One more year", "", perhaps(0.55 * 0.4^years_talked_round(ctx$st, a$fullName), list(mood_by(a$fullName, 8), list(do = "staying", name = a$fullName)), list(mood_by(a$fullName, -4)),
                                                "You're right. I'm not done.", "I'll think about it.")),
            option("Enjoy it", "Then I'll go out with a bang.", mood_by(a$fullName, 15), form_by(a$fullName, 2), list(do = "farewell", name = a$fullName)))
   },

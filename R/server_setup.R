@@ -1,4 +1,32 @@
 # Setup tab: build the startlist and start the race.
+
+# A relay startlist: one card per team, three to a row like the start grid.
+relay_startlist_cards <- function(roster, ratings, own_nation, career = FALSE) {
+  cards <- map(split(seq_len(nrow(roster)), roster$team_order), function(rows) {
+    nation <- roster$nation[rows[1]]
+    tags$div(
+      class = paste("relay-card", if (nation == own_nation) "is-own"),
+      tags$div(
+        class = "relay-card__head",
+        tags$span(class = "relay-card__bib", roster$team_order[rows[1]]),
+        HTML(flag_img(nation, height = 40)),
+        tags$span(class = "relay-card__nation", nation)
+      ),
+      map(rows[order(roster$leg[rows])], function(i) {
+        tags$div(
+          class = "relay-card__athlete", `data-name` = roster$fullName[i],
+          ondblclick = "Shiny.setInputValue('open_biathlete', this.dataset.name, {priority: 'event'})",
+          tags$span(class = "relay-card__leg", roster$leg[i]),
+          tags$span(class = "relay-card__name", roster$fullName[i],
+                    if (career) tagList(form_arrow(ratings$form[i]), setback_chip(ratings$setback[[i]]))),
+          tags$span(class = "relay-card__ovr", round(ratings$overall_rating[i]))
+        )
+      })
+    )
+  })
+  tags$div(class = "bm-startlist-cards relay-grid", unname(cards))
+}
+
 server_setup <- function(input, output, session, race, race_ctx, race_athletes, career_state) {
 
   is_career_race <- reactive(identical(session$userData$get_mode(), "career_race"))
@@ -40,6 +68,8 @@ server_setup <- function(input, output, session, race, race_ctx, race_athletes, 
       tags$span(class = "bm-pill", paste(label, coalesce(as.character(round(value)), "--")))
     }
 
+    if (is_team) return(relay_startlist_cards(roster, ratings, nation, career))
+
     seed    <- race$sprint_seed()
     gaps    <- if (!is.null(seed)) {
       behind <- seed$race_seconds[match(roster$fullName, seed$fullName)] - min(seed$race_seconds)
@@ -66,12 +96,12 @@ server_setup <- function(input, output, session, race, race_ctx, race_athletes, 
           class = "bm-athrow__right",
           if (!is.null(gaps)) tags$span(class = "bm-pill", gaps[i]),
           tags$span(class = "bm-pill bm-pill--bib",
-                    if (is_team) paste0(roster$team_order[i], "-", roster$leg[i]) else paste0("#", roster$order[i])),
+                    paste0("#", roster$order[i])),
           tags$span(class = "bm-pill bm-pill--ovr", paste("OVR", round(ratings$overall_rating[i]))),
           pill("Ski", ratings$ski_rating[i]),
           pill("Acc", ratings$shoot_accuracy_rating[i]),
           pill("Spd", ratings$shoot_speed_rating[i]),
-          if (!career && !is_team) tags$button(
+          if (!career) tags$button(
             class = "bm-athrow__remove", type = "button", title = "Remove from startlist",
             onclick = "Shiny.setInputValue('remove_athlete', this.closest('.bm-athrow').dataset.name, {priority: 'event'})",
             "\u00d7"
@@ -250,7 +280,7 @@ server_setup <- function(input, output, session, race, race_ctx, race_athletes, 
 
     load_race(race, run_race(apply_venue_to_field(field, ctx$venue_id), ctx$race_type,
                              roster, race$sprint_seed(), coached = ctx$nation,
-                             service = if (is_career_race()) ski_service(career_state())))
+                             skis = if (is_career_race()) team_skis(career_state(), ctx) else list(nation = ctx$nation, fleet = quick_fleet())))
     tabs <- if (is_career_race()) "career_race_tabs" else "new_game_tabs"
     updateTabsetPanel(session, tabs, selected = "Race")
   })

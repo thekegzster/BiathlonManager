@@ -10,16 +10,15 @@ server_season <- function(input, output, session, career_state) {
   output$season_body <- renderUI({
     req(session$userData$get_mode() == "career_season")
     st <- req(career_state())
-    if (is.null(st$offseason)) season_review_body(st) else if (!is.null(st$offseason$camp)) camp_body(st) else offseason_body(st)
+    if (is.null(st$offseason)) season_review_body(st) else if (!is.null(st$offseason$team)) team_day_body(st, team_gender(), team_open()) else offseason_body(st)
   })
 
   output$season_next_btn <- renderUI({
     st <- req(career_state())
     if (is.null(st$offseason)) {
       actionButton("season_finish", "Off-season \u2192", class = "bm-btn bm-btn--primary")
-    } else if (!is.null(st$offseason$camp)) {
-      actionButton("camp_sign", "Sign Juniors \u2192", class = "bm-btn bm-btn--primary",
-                   disabled = !camp_full(st$offseason$camp))
+    } else if (!is.null(st$offseason$team)) {
+      actionButton("team_done", "Confirm Team \u2192", class = "bm-btn bm-btn--primary", disabled = !team_ready(st))
     } else {
       actionButton("season_start", paste("Start Season", st$progress$season, "\u2192"), class = "bm-btn bm-btn--primary")
     }
@@ -32,24 +31,22 @@ server_season <- function(input, output, session, career_state) {
     session$userData$request_career_save()
   })
 
-  # Junior trial camp. Saved after every test, so its result stands.
-  change_camp <- function(change) {
+  # Team day. Every answer is saved at once, so it stands.
+  team_gender <- reactiveVal("M")
+  team_open   <- reactiveVal(NULL)  # the prospect whose results are open
+  observeEvent(input$team_gender, team_gender(input$team_gender))
+  observeEvent(input$team_prospect, team_open(if (!identical(team_open(), input$team_prospect)) input$team_prospect))
+
+  on_team_day <- function(change) {
     st <- req(career_state())
-    st$offseason$camp <- change(req(st$offseason$camp))
-    career_state(st)
+    req(st$offseason$team)
+    career_state(change(st))
     session$userData$request_career_save()
   }
-  observeEvent(input$camp_test, {
-    req(input$camp_test$kind %in% c("ski", "shoot"))
-    change_camp(\(camp) extra_test(camp, input$camp_test$name, input$camp_test$kind))
-  })
-  observeEvent(input$camp_pick, change_camp(\(camp) pick_junior(camp, input$camp_pick)))
-  observeEvent(input$camp_sign, {
-    st <- req(career_state())
-    req(camp_full(req(st$offseason$camp)))
-    career_state(ensure_goals(sign_juniors(st)))
-    session$userData$request_career_save()
-  })
+  observeEvent(input$team_offer, on_team_day(\(st) make_offer(st, input$team_offer$name, input$team_offer$offer)))
+  observeEvent(input$team_release, on_team_day(\(st) release_athlete(st, input$team_release)))
+  observeEvent(input$team_sign, on_team_day(\(st) sign_prospect(st, input$team_sign)))
+  observeEvent(input$team_done, on_team_day(\(st) ensure_goals(close_team_day(st))))
 
   observeEvent(input$back_athlete, {
     st <- req(career_state())
@@ -69,10 +66,11 @@ server_season <- function(input, output, session, career_state) {
 
   observeEvent(input$season_start, {
     st <- req(career_state())
-    req(is.null(st$offseason$camp))
+    req(is.null(st$offseason$team))
     st$offseason <- NULL
     st <- back_athlete(st)
     if (!is.null(st$money)) st$money$saved <- budget_left(st)
+    st <- ensure_scouting(ensure_workshop(settle_squads(st)))
     career_state(st)
     session$userData$request_career_save()
     session$userData$go_career_tab("HQ")

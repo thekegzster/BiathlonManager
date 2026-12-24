@@ -98,6 +98,7 @@ career_ui <- function() {
         career_nav_item("HQ", active = TRUE),
         career_nav_item("My Team"),
         career_nav_item("Training"),
+        career_nav_item("Scouting"),
         div(class = "career-nav-divider"),
         career_nav_item("Calendar"),
         career_nav_item("Standings"),
@@ -169,7 +170,8 @@ career_calendar_ui <- function() {
       tabsetPanel(
         id = "calendar_series",
         tabPanel("World Cup", uiOutput("calendar_venue_list_wc")),
-        tabPanel("IBU Cup",   uiOutput("calendar_venue_list_ibu"))
+        tabPanel("IBU Cup",   uiOutput("calendar_venue_list_ibu")),
+        tabPanel("Juniors",   uiOutput("calendar_venue_list_junior"))
       )
     ),
     div(

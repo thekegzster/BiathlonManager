@@ -15,10 +15,11 @@ career_race_pools <- function(st, info, open = FALSE) {
 
   legs    <- if (is_team_race(info$race_type)) relay_legs(info$race_type, info$gender)
   genders <- if (info$gender == "X") names(legs) else info$gender
-  resting <- unlist(map(st$roster$assignments, "rest"))
+  resting <- squad_of(st, "practice")
   away    <- away_now(st)
   is_wc   <- info$series == "World Cup"
   champs  <- info$series == CHAMPS
+  squad_key <- squad_for(info$series)
 
   own     <- current_athletes(own_athletes(st), st)
   own     <- own[order(-own$overall_rating, own$fullName), ]
@@ -27,15 +28,17 @@ career_race_pools <- function(st, info, open = FALSE) {
 
   pools <- lapply(setNames(genders, genders), function(g) {
     athletes <- own[own$gender == g & !own$out & !own$fullName %in% away, ]
+    if (info$series == JUNIOR) athletes <- athletes[is_junior(athletes$age), ]
 
     if (!is.null(seed)) {
       athletes <- athletes[athletes$fullName %in% seed$fullName, ]
       return(list(athletes = athletes, cap = nrow(athletes), default = setdiff(athletes$fullName, resting)))
     }
 
-    spots <- if (champs) champs_spots(nation, g, nation_pool(st)) else if (is_wc) nation_spots(nation, g, nation_pool(st)) else IBU_SPOTS
-    # Everyone who isn't resting can be picked for the championships, best first
-    squad <- if (champs) setdiff(athletes$fullName, resting) else st$roster$assignments[[g]][[if (is_wc) "wc" else "ibu"]]
+    spots <- switch(squad_key %||% "champs", champs = champs_spots(nation, g, nation_pool(st)), wc = nation_spots(nation, g, nation_pool(st)),
+                    junior = JUNIOR_SPOTS, IBU_SPOTS)
+    # Everyone who isn't in the practice squad can be picked for the championships, best first
+    squad <- if (champs) setdiff(athletes$fullName, resting) else st$roster$assignments[[g]][[squad_key]]
     # Places in a mass start belong to athletes, not nations
     if (!is.null(qualified)) {
       athletes <- athletes[athletes$fullName %in% qualified, ]
@@ -65,7 +68,7 @@ busy_athletes <- function(st, info) {
 
 # The team when the player lets the week run by itself: the best of the squad for
 # this series, topped up with others if a relay needs them. Tired and ill athletes
-# count for less and resting ones never race. Form is left out on purpose: the
+# count for less and the practice squad never races. Form is left out on purpose: the
 # choice can then be predicted, which is what makes projected_energy() right.
 auto_picks <- function(st, info, pools) {
   busy   <- busy_athletes(st, info)
@@ -74,10 +77,10 @@ auto_picks <- function(st, info, pools) {
   anchor <- if (relay) relay_promise(st, info, "anchor")
   bind_rows(imap(pools, function(pool, g) {
     squads <- st$roster$assignments[[g]]
-    squad  <- if (info$series == CHAMPS) pool$athletes$fullName else squads[[if (info$series == "World Cup") "wc" else "ibu"]]
+    squad  <- if (info$series == CHAMPS) pool$athletes$fullName else squads[[squad_for(info$series)]]
     # Plain indexing: this runs dozens of times for a projection
     a     <- pool$athletes
-    entry <- !a$fullName %in% squads$rest
+    entry <- !a$fullName %in% squads$practice
     if (info$race_type != "PU") {
       entry <- entry & !a$fullName %in% busy & (is_team_race(info$race_type) | a$fullName %in% squad)
     }
@@ -147,7 +150,7 @@ race_through <- function(st) {
 missed_pursuit <- function(st, info) {
   sprint <- st$history$results[[race_key(info, "SP")]]
   missed <- sprint$fullName[sprint$rank > 60]
-  setdiff(missed, unlist(map(st$roster$assignments, "rest")))
+  setdiff(missed, squad_of(st, "practice"))
 }
 
 # The same for a mass start: who would have started if everyone could.
@@ -209,6 +212,11 @@ career_startlist <- function(st, info, picks, seed = NULL) {
       select(fullName, nation, gender, order))
   }
 
+  if (info$series == JUNIOR) {
+    entries <- bind_rows(junior_entries(athletes, g, nation, busy_athletes(st, info)), picks)
+    return(seed_startlist(entries, info$race_type, athletes = athlete_pool(st)))
+  }
+
   is_ibu  <- info$series == "IBU Cup"
   entries <- build_base_startlist(
     athletes, nations, g,
@@ -226,20 +234,19 @@ career_startlist <- function(st, info, picks, seed = NULL) {
   seed_startlist(entries, info$race_type, standings, athletes = athlete_pool(st))
 }
 
-ski_service <- function(st) support(st, unique(nation_pool(st)$nat), "skis")
-
 # Simulate a race in one go: list(results, events)
 simulate_career_race <- function(st, info, picks, seed = NULL) {
   events <- athlete_pool(st) |>
     apply_training_to_field(st) |>
     apply_venue_to_field(info$venue_id) |>
-    run_race(info$race_type, career_startlist(st, info, picks, seed), seed, service = ski_service(st))
+    run_race(info$race_type, career_startlist(st, info, picks, seed), seed, skis = team_skis(st, info))
   list(results = compute_results(events, info$race_type, is_pursuit = !is.null(seed)), events = events)
 }
 
 # Store a finished race: standings, calendar progress, history, and its effect on
-# the athletes who started.
-record_race <- function(st, results, info, starters) {
+# the athletes who started. `worn`: the player's skis, by athlete.
+record_race <- function(st, results, info, starters, worn = NULL) {
+  st     <- remember_podiums(st, results, worn)
   missed <- if (info$race_type == "PU") missed_pursuit(st, info) else if (is_mass_start(info$race_type)) missed_mass_start(st, info)
   st     <- apply_race_effects(st, results, starters) |> race_moods(results, info, starters)
   for (name in setdiff(missed, starters)) {
@@ -249,7 +256,7 @@ record_race <- function(st, results, info, starters) {
   }
   if (info$series == CHAMPS) {
     st$medals <- bind_rows(all_medals(st), race_medals(st, results, info, starters))
-  } else {
+  } else if (info$series != JUNIOR) {
     key <- standings_key(info)
     ids <- if (is_team_race(info$race_type)) "nation" else c("fullName", "nation")
     st$standings[[key]] <- add_to_standings(st$standings[[key]], results, ids)
@@ -278,7 +285,7 @@ can_enter <- function(st, info) {
   nation  <- norm_code(st$roster$nation)
   genders <- if (info$gender == "X") c("M", "W") else info$gender
   if (info$series == "World Cup" && all(map_int(genders, \(g) nation_spots(nation, g, nation_pool(st))) == 0)) return(FALSE)
-  if (info$series == "IBU Cup" && !is_team_race(info$race_type) && length(st$roster$assignments[[info$gender]]$ibu) == 0) return(FALSE)
+  if (info$series %in% c("IBU Cup", JUNIOR) && !is_team_race(info$race_type) && length(st$roster$assignments[[info$gender]][[squad_for(info$series)]]) == 0) return(FALSE)
   race <- career_race_pools(st, info)
   !is.null(race) && any(map_int(race$pools, "cap") > 0)
 }
@@ -309,7 +316,7 @@ simulate_week <- function(st, progress = function(share, info) NULL, until = NUL
     progress(done / total, info)
     race <- career_race_pools(st, info)
     sim  <- simulate_career_race(st, info, auto_picks(st, info, race$pools), race$seed)
-    st   <- record_race(st, sim$results, info, unique(sim$events$fullName))
+    st   <- record_race(st, sim$results, info, unique(sim$events$fullName), worn_skis(sim$events))
     done <- done + 1
   }
   st

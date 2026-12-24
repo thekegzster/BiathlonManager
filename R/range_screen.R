@@ -35,8 +35,9 @@ short_names <- function(names) {
   if_else(shared, paste0(substr(names, 1, 1), ". ", surname), surname)
 }
 
-# What is on each mat now, for the browser. `active`: rows of range_now()
-range_mats <- function(active, nation, t) {
+# What is on each mat now, for the browser. `active`: rows of range_now(); `bibs`: see
+# leader_bibs()
+range_mats <- function(active, nation, t, bibs = NULL) {
   # With more athletes than mats, the next one waits until the mat is free
   active <- active[order(active$shoot_end < t, active$t_start), ]
   active <- active[!duplicated(active$mat), ]
@@ -46,7 +47,7 @@ range_mats <- function(active, nation, t) {
     over   <- a$fired >= length(a$shot_times[[1]])
     list(
       mat = a$mat, key = paste(a$fullName, a$checkpoint_index), who = a$fullName, name = a$short, nation = a$nation,
-      own = a$nation == nation, stance = if (grepl("prone", a$checkpoint_label)) "prone" else "stand",
+      own = a$nation == nation, stance = if (grepl("prone", a$checkpoint_label)) "prone" else "stand", bib = bib_class(a$fullName, bibs),
       dots = I(map_chr(states, shot_dot_class)),
       spares = if (a$relay) spares_left(a$fired) else -1L,
       place = if (over) ordinal(a$place) else ""
@@ -82,8 +83,11 @@ range_screen_ui <- function() {
   half <- MATS %/% 2L
   div(
     class = "range-screen", id = "range_screen",
+    # The bib of an athlete who leads both: half yellow, half red
+    tags$svg(class = "svg-defs", width = 0, height = 0, `aria-hidden` = "true", HTML(
+      '<linearGradient id="bib_both"><stop offset="50%" stop-color="#facc15"/><stop offset="50%" stop-color="#dc2626"/></linearGradient>')),
     div(class = "range-screen__top", span(class = "range-screen__title", textOutput("range_title", inline = TRUE)), uiOutput("range_wind", inline = TRUE),
-        tags$button(type = "button", class = "bm-btn bm-btn--sm range-screen__close", onclick = "rangeScreen(false)", "Close")),
+        tags$button(type = "button", class = "bm-btn bm-btn--sm range-screen__close", onclick = "raceScreen('range', false)", "Close")),
     div(class = "range-screen__bank", lapply(seq_len(half), mat)),
     div(class = "range-screen__bank", lapply(half + seq_len(half), mat))
   )

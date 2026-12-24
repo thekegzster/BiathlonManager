@@ -69,8 +69,8 @@ default_career_state <- function(player_name, save_name) {
       nation      = NULL,
       athletes    = tibble::tibble(),
       assignments = list(
-        M = list(wc = character(), ibu = character()),
-        W = list(wc = character(), ibu = character())
+        M = list(),
+        W = list()
       )
     ),
     # By fullName: baseline changes, form, energy and setbacks, and this week's training plan (R/training.R)

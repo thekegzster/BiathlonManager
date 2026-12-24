@@ -104,8 +104,9 @@ weekly_moods <- function(state) {
       if (was == "wc" && is == "ibu") by <- by - if (name %in% best) DROPPED * 1.5 else DROPPED
       if (was != "wc" && is == "wc" && was == "ibu") by <- by + PROMOTED
       if (is == "ibu" && spots > 0 && name %in% best) by <- by - 2
-      # Rest is welcome when it's needed, not when they are fit and want to race
-      if (is == "rest") by <- by + if (dev$energy < TIRED_BELOW || !is.null(dev$setback)) 2 else -4
+      # A break is welcome when it's needed, not when they are fit and want to race. The
+      # young know that practice comes first.
+      if (is == "practice" && !is_junior(team$age[team$fullName == name])) by <- by + if (dev$energy < TIRED_BELOW || !is.null(dev$setback)) 2 else -3
       state <- change_mood(state, name, by)
     }
   }

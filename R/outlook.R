@@ -44,7 +44,7 @@ season_outlook <- function(state, runs = OUTLOOK_RUNS) {
   points   <- matrix(0, runs, n_distinct(nations$nat), dimnames = list(NULL, unique(nations$nat)))
 
   for (g in c("M", "W")) {
-    for (series in SERIES) {
+    for (series in setdiff(SERIES, JUNIOR)) {
       field <- filter(outlook_field(athletes, nations, series), gender == g)
       races <- calendar[calendar$series == series & calendar$gender == g & !calendar$race_type %in% TEAM_RACES, ]
       mine  <- which(field$nation == nation)
