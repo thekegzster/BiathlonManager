@@ -23,6 +23,13 @@ server_shell <- function(input, output, session, race) {
     )
   })
 
+  # Career mode is in the nation's colours, from the moment it is picked
+  observe({
+    nation <- if (startsWith(mode(), "career")) career_state()$roster$nation else ""
+    if (identical(mode(), "career_setup")) nation <- selected_nation()
+    session$sendCustomMessage("nation_theme", nation_theme(norm_code(nation %||% "")) %||% list())
+  })
+
   # Opening a career always starts at HQ
   enter_career <- function() {
     session$userData$go_career_tab("HQ")
@@ -148,6 +155,7 @@ server_shell <- function(input, output, session, race) {
     req(st)
 
     st <- ensure_rivals(st)
+    if (nzchar(norm_code(st$roster$nation))) st <- ensure_goals(ensure_calendar_in_state(st))
     career_state(st)
     selected_nation(st$roster$nation)
     removeModal()
@@ -242,11 +250,13 @@ server_shell <- function(input, output, session, race) {
       return()
     }
     st <- req(career_state())
-    st$roster$nation   <- selected_nation()
+    st$roster$nation <- selected_nation()
+    st <- first_budgets(ensure_goals(ensure_calendar_in_state(st)))
     career_state(st)
     save_career_state(st)
 
-    enter_career()
+    # The first budget comes before the first season
+    mode("career_season")
     showNotification(paste0("Career created with team ", selected_nation(), "."), type = "message")
   })
 

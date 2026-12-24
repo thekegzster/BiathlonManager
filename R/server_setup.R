@@ -86,7 +86,7 @@ server_setup <- function(input, output, session, race, race_ctx, race_athletes, 
   max_picks <- function(ctx) {
     if (is_team_race(ctx$race_type)) return(sum(relay_legs(ctx$race_type, ctx$gender)))
     spots <- nation_spots(ctx$nation, ctx$gender)  # only used in quick races
-    if (spots == 0) IBU_SPOTS else spots
+    if (spots == 0) IBU_SPOTS else max(2L, spots)
   }
 
   output$my_team <- renderUI({
@@ -178,7 +178,8 @@ server_setup <- function(input, output, session, race, race_ctx, race_athletes, 
     athlete <- filter(field_df(), fullName == input$add_athlete) |> select(fullName, nation, gender)
     req(nrow(athlete) == 1, !athlete$fullName %in% race$roster()$fullName)
     roster <- race$roster()
-    if (nrow(roster) >= field_cap_for(race_ctx()$race_type)) {
+    places <- if (race_ctx()$race_type == "PU") 60 else field_cap_for(race_ctx()$race_type)
+    if (nrow(roster) >= places) {
       roster <- roster[-max(which(roster$nation != race$team()$nation)), ]
     }
     # Keep the player's starters as they are
@@ -213,7 +214,8 @@ server_setup <- function(input, output, session, race, race_ctx, race_athletes, 
     }
 
     load_race(race, run_race(apply_venue_to_field(field, ctx$venue_id), ctx$race_type,
-                             roster, race$sprint_seed()))
+                             roster, race$sprint_seed(), coached = ctx$nation,
+                             service = if (is_career_race()) ski_service(career_state())))
     tabs <- if (is_career_race()) "career_race_tabs" else "new_game_tabs"
     updateTabsetPanel(session, tabs, selected = "Race")
   })

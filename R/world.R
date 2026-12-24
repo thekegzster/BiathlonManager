@@ -85,8 +85,31 @@ make_junior <- function(nation, gender, athletes, taken, boost = 0) {
            age = sample(18:20, 1), talent = exp(rnorm(1, 0.15 + boost / 40, 0.4)))
 }
 
-# World Cup places follow team strength, but move by at most one a season.
-update_nations <- function(nations, athletes) {
+# A nation outside the World Cup earns one place, for men or women, if an athlete
+# finishes this high in the IBU Cup overall. About the level where World Cup points
+# are within reach. It keeps that single place with a finish in the World Cup
+# overall, or by reaching the IBU Cup line again.
+PROMOTION_PLACE <- 40L
+KEEP_PLACE      <- 100L
+
+# Best overall place of each nation, Inf without points: a vector along `nations`
+best_overall <- function(standings, series, nations) {
+  map2_dbl(nations$nat, nations$gender, function(nat, g) {
+    s <- standings[[paste0(series, "_", tolower(g))]]
+    min(s$rank[s$nation == nat & s$points > 0], Inf)
+  })
+}
+
+# World Cup places follow team strength, but move by at most one a season. Nations
+# with one place or none have to earn it in the standings.
+update_nations <- function(nations, athletes, standings = NULL) {
+  before <- nations$wc_spots
+  promoted <- best_overall(standings, "ibu_cup", nations) <= PROMOTION_PLACE
+  kept     <- before == 1 & best_overall(standings, "world_cup", nations) <= KEEP_PLACE
+  # A single place becomes two once there is a second athlete for it
+  good <- map2_int(nations$nat, nations$gender, \(nat, g) {
+    sum(athletes$overall_rating[athletes$nation == nat & athletes$gender == g] >= WORLD_CUP_MIN_RATING)
+  })
   strength <- athletes |>
     summarise(strength = sum(head(sort(overall_rating, decreasing = TRUE), 4)), .by = c(nation, gender))
   nations |>
@@ -96,8 +119,13 @@ update_nations <- function(nations, athletes) {
       spots  = pmax(spots - 1, pmin(spots + 1, earned)),
       .by    = gender
     ) |>
-    select(nat, gender, spots) |>
-    add_world_cup_spots(athletes)
+    transmute(nat, gender, spots, wc_spots = case_when(
+      before >= 2 & good >= 1 ~ spots,
+      before >= 2             ~ 1,  # one last season to defend it
+      kept & good >= 2        ~ 2,
+      promoted | kept         ~ 1,
+      TRUE                    ~ 0
+    ))
 }
 
 # Overall ratings drift a little every season. This puts the best 60 and the
@@ -115,9 +143,9 @@ steady_level <- function(athletes) {
   shift_ratings(athletes, tibble(ski = change, prone = change, stand = change))
 }
 
-# Everything that happens between two seasons. `boost` improves the player's junior
-# intake. The news for the off-season screen is stored in state$offseason.
-start_new_season <- function(state, boost = 0) {
+# Everything that happens between two seasons. `goals`: how many the player reached.
+# The news for the off-season screen is stored in state$offseason.
+start_new_season <- function(state, goals = 0) {
   nation   <- norm_code(state$roster$nation)
   athletes <- athlete_pool(state)
   if (!"talent" %in% names(athletes)) athletes$talent <- exp(rnorm(nrow(athletes), 0, 0.25))
@@ -133,10 +161,10 @@ start_new_season <- function(state, boost = 0) {
   retired  <- athletes[leaving, ]
   athletes <- athletes[!leaving, ]
   taken    <- c(athlete_pool(state)$fullName, combined_df$fullName)
+  boost    <- JUNIOR_POINTS * support(state, retired$nation, "juniors")
   juniors  <- vector("list", nrow(retired))
   for (i in seq_along(juniors)) {
-    juniors[[i]] <- make_junior(retired$nation[i], retired$gender[i], athletes, taken,
-                                boost = if (retired$nation[i] == nation) boost else 0)
+    juniors[[i]] <- make_junior(retired$nation[i], retired$gender[i], athletes, taken, boost[[i]])
     taken <- c(taken, juniors[[i]]$fullName)
   }
   juniors  <- bind_rows(juniors)
@@ -147,8 +175,21 @@ start_new_season <- function(state, boost = 0) {
   state$athlete_development <- setNames(devs, athlete_pool(state)$fullName)[intersect(athletes$fullName, athlete_pool(state)$fullName)] |>
     map(\(d) list(base = d$base * 0, form = d$form * 0.3, energy = 100, setback = NULL))
 
-  state$world <- list(athletes = athletes, nations = update_nations(nation_pool(state), athletes))
+  old_nations <- nation_pool(state)
+  nations     <- update_nations(old_nations, athletes, state$standings)
+  state$world <- list(athletes = athletes, nations = nations)
+  moved       <- (nations$wc_spots > 0) != (old_nations$wc_spots > 0)
+
+  # A nation new to the World Cup sends its best athlete unless the player changes it
+  for (g in names(state$roster$assignments)) {
+    if (nation_spots(nation, g, old_nations) == 0 && nation_spots(nation, g, nations) > 0) {
+      team <- filter(athletes, nation == !!nation, gender == g) |> arrange(desc(overall_rating))
+      state$roster$assignments[[g]] <- split_squads(team$fullName, character(), team$fullName, nation_spots(nation, g, nations))
+    }
+  }
   state$offseason <- list(
+    moves   = transmute(nations[moved, ], nation = nat, gender, up = wc_spots > 0) |>
+      arrange(desc(nation == !!nation), desc(up), nation),
     retired = filter(retired, nation == !!nation) |> arrange(desc(overall_rating)) |> select(fullName, nation, age, overall_rating),
     stars   = filter(retired, nation != !!nation, overall_rating >= 85) |> arrange(desc(overall_rating)) |>
       select(fullName, nation, age, overall_rating),
@@ -156,8 +197,10 @@ start_new_season <- function(state, boost = 0) {
       select(fullName, nation, age, overall_rating, ski_rating, prone_rating, stand_rating)
   )
 
+  state <- season_budgets(state, goals, old_nations, nations)
   state$previous_standings <- state$standings
   state$standings <- NULL
+  for (g in names(state$roster$assignments)) state$roster$assignments[[g]]$rest <- character()
   state$history   <- list(races = tibble(), results = list())
   state$calendar  <- list(seed = (state$calendar$seed %||% 1) + 1)
   state$goals     <- NULL

@@ -14,10 +14,6 @@ biathlete_tab_ui <- function() {
               "Search:",
               choices = NULL,
               options = list(placeholder = "Type a name...")
-            ),
-            tags$div(
-              class = "bm-bio__tip",
-              "Tip: double-click any athlete in the Setup startlist to open their page here."
             )
           )
         ),

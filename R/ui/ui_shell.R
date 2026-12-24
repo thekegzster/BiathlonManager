@@ -12,11 +12,33 @@ build_ui <- function() {
         Shiny.addCustomMessageHandler('set_career_nav_active', function(tab) {
           setActive('.career-nav-item', function(el) { return el.dataset.tab === tab; });
         });
+        // Colours of the player's nation; the ones not sent go back to normal
+        var nationVars = [];
+        Shiny.addCustomMessageHandler('nation_theme', function(vars) {
+          var root = document.documentElement.style;
+          nationVars.forEach(function(name) { root.removeProperty(name); });
+          nationVars = Object.keys(vars);
+          nationVars.forEach(function(name) { root.setProperty(name, vars[name]); });
+        });
         Shiny.addCustomMessageHandler('set_speed_active', function(speed) {
           setActive('.bm-btn--speed', function(el) { return el.id === 'speed_' + speed; });
         });
-        Shiny.addCustomMessageHandler('set_auto_pause_active', function(active) {
-          setActive('#auto_pause_toggle', function() { return active; });
+
+        // Remember how far each career tab was scrolled when something in it is
+        // clicked; the profile's Back button returns there once the tab is redrawn.
+        var tabScroll = {};
+        document.addEventListener('mousedown', function(e) {
+          var body = e.target.closest('.career-content__body');
+          var tab  = document.querySelector('.career-nav-item.active');
+          if (body && tab) tabScroll[tab.dataset.tab] = body.scrollTop;
+        }, true);
+        Shiny.addCustomMessageHandler('restore_scroll', function(tab) {
+          var goal = tabScroll[tab] || 0, tries = 0;
+          var timer = setInterval(function() {
+            var body = document.querySelector('.career-content__body');
+            if (body) body.scrollTop = goal;
+            if (!body || Math.abs(body.scrollTop - goal) < 2 || ++tries > 30) clearInterval(timer);
+          }, 100);
         });
 
         // Left column of the race screen: Startlist / Athlete
@@ -24,8 +46,12 @@ build_ui <- function() {
           setActive('.left-tab-btn', function(el) { return el.id === 'left_tab_' + tab; });
           setActive('.left-tab-panel', function(el) { return el.id === 'left-panel-' + tab; });
         }
-        Shiny.addCustomMessageHandler('showAthleteTab', function(msg) { leftColTab('athlete'); });
-      "))
+        Shiny.addCustomMessageHandler('showAthleteTab', function(msg) {
+          leftColTab('athlete');
+          raceDrawer(true);
+        });
+      ")),
+      includeScript("www/js/race.js")
     ),
     uiOutput("app_shell")
   )

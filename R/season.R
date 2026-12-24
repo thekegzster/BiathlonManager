@@ -7,14 +7,18 @@ own_finishes <- function(state, series) {
   nation  <- norm_code(state$roster$nation)
   results <- state$history$results
   results <- results[startsWith(names(results) %||% character(), paste0(series, "|"))]
-  bind_rows(imap(results, function(r, key) {
-    if (!"fullName" %in% names(r)) return(NULL)
-    r[r$nation == nation, ] |> transmute(fullName, rank, key = key)
-  }))
+  results <- keep(results, \(r) "fullName" %in% names(r))  # relays are scored by nation
+  own     <- map(results, \(r) which(r$nation == nation))
+  tibble(
+    fullName = as.character(unlist(map2(results, own, \(r, i) r$fullName[i]), use.names = FALSE)),
+    rank     = as.numeric(unlist(map2(results, own, \(r, i) r$rank[i]), use.names = FALSE)),
+    key      = rep(names(results) %||% character(), lengths(own))
+  )
 }
 
 # What an athlete usually achieves in a season, by their place in a list of all
-# starters ordered by rating. Measured from simulated seasons.
+# starters ordered by rating. Measured from simulated seasons of ten rounds.
+SEASON_SHARE <- 0.86  # individual races in a season now, compared with then
 EXPECTED <- list(
   "World Cup" = tribble(
     ~place, ~podiums, ~top10, ~top40, ~overall,
@@ -44,6 +48,15 @@ EXPECTED <- list(
   )
 )
 
+# The athletes every nation would enter in a series if it went by rating alone.
+series_entries <- function(athletes, nations, series) {
+  athletes |>
+    left_join(nations, by = c(nation = "nat", gender = "gender")) |>
+    mutate(wc_spots = coalesce(wc_spots, 0),
+           order    = rank(-overall_rating, ties.method = "first"), .by = c(nation, gender)) |>
+    filter(if (series == "World Cup") order <= wc_spots else order > wc_spots & order <= wc_spots + IBU_SPOTS)
+}
+
 # Two goals that fit the team: a place in the overall standings and a number of
 # good results. Nations without World Cup places are judged on the IBU Cup.
 make_goals <- function(state) {
@@ -52,12 +65,7 @@ make_goals <- function(state) {
   in_wc   <- any(nations$wc_spots[nations$nat == nation] > 0)
   series  <- if (in_wc) "World Cup" else "IBU Cup"
 
-  # The athletes each nation would enter, strongest first
-  places <- current_athletes(athlete_pool(state), state) |>
-    left_join(nations, by = c(nation = "nat", gender = "gender")) |>
-    mutate(wc_spots = coalesce(wc_spots, 0),
-           order    = rank(-overall_rating, ties.method = "first"), .by = c(nation, gender)) |>
-    filter(if (in_wc) order <= wc_spots else order > wc_spots & order <= wc_spots + IBU_SPOTS) |>
+  places <- series_entries(current_athletes(athlete_pool(state), state), nations, series) |>
     mutate(place = rank(-overall_rating, ties.method = "first"), .by = gender) |>
     filter(nation == !!nation) |>
     pull(place)
@@ -69,17 +77,23 @@ make_goals <- function(state) {
   finish  <- if (totals[["3"]] >= 6) "3" else if (totals[["10"]] >= 4) "10" else "40"
   list(
     list(kind = "overall", series = series, target = overall),
-    list(kind = "finishes", series = series, finish = as.numeric(finish), target = max(2, round(0.9 * totals[[finish]])))
+    list(kind = "finishes", series = series, finish = as.numeric(finish), target = max(2, round(0.9 * SEASON_SHARE * totals[[finish]])))
   )
 }
 
 ensure_goals <- function(state) {
-  if (is.null(state$goals) && nzchar(norm_code(state$roster$nation))) state$goals <- make_goals(state)
+  if (!nzchar(norm_code(state$roster$nation))) return(state)
+  if (is.null(state$goals)) state$goals <- make_goals(state)
+  # Saves from before the championships existed get their goal once they have them
+  if (!is.null(state$calendar$championships) && !any(map_lgl(state$goals, \(g) g$kind %in% c("medals", "champs_finish")))) {
+    state$goals <- c(state$goals, list(make_champs_goal(state)))
+  }
   state
 }
 
 # list(label, now, done) for one goal
 goal_status <- function(goal, state) {
+  if (goal$kind %in% c("medals", "champs_finish")) return(champs_goal_status(goal, state))
   if (goal$kind == "overall") {
     key  <- if (goal$series == "World Cup") "world_cup_" else "ibu_cup_"
     mine <- map(paste0(key, c("m", "w")), \(k) {
@@ -137,7 +151,7 @@ finish_season <- function(state) {
   season <- as.character(state$progress$season %||% SEASON_YEAR)
   goals  <- map(state$goals, goal_status, state = state)
   state$past_seasons[[season]] <- list(globes = season_globes(state), goals = goals, history = state$history)
-  start_new_season(state, boost = 4 * sum(map_lgl(goals, "done")))
+  start_new_season(state, goals = sum(map_lgl(goals, "done")))
 }
 
 # Globes an athlete won in earlier seasons, e.g. "2026 Overall"

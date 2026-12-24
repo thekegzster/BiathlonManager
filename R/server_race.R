@@ -16,9 +16,9 @@ leaderboard_at <- function(events, k, t) {
   prev  <- done[done$checkpoint_index == k - 1, ]
   moved <- rank(prev$race_time[match(at_k$id, prev$id)], ties.method = "first") - seq_len(nrow(at_k))
   arrow <- if (k == 1) "" else case_when(
-    moved > 0 ~ paste0("<span style='color:#1a8f2a;'>\u25B2 ", moved, "</span>"),
-    moved < 0 ~ paste0("<span style='color:#c62828;'>\u25BC ", -moved, "</span>"),
-    TRUE      ~ "<span style='color:#777;'>\u2192 0</span>"
+    moved > 0 ~ paste0("<span style='color:var(--green);'>\u25B2 ", moved, "</span>"),
+    moved < 0 ~ paste0("<span style='color:var(--red);'>\u25BC ", -moved, "</span>"),
+    TRUE      ~ ""
   )
 
   at_k |>
@@ -36,6 +36,49 @@ leaderboard_at <- function(events, k, t) {
     )
 }
 
+# One target with the bullets that were aimed at it. `x`, `y`: where they landed, in
+# target radii; those far off are drawn at the edge.
+target_svg <- function(hit, x = numeric(), y = numeric(), hits = logical(), class = "") {
+  far <- pmax(1, sqrt(x^2 + y^2) / 1.42)
+  tags$svg(
+    class = paste("target", class), viewBox = "-1.6 -1.6 3.2 3.2",
+    tags$circle(class = paste("target__disc", if (isTRUE(hit)) "is-hit" else if (isFALSE(hit)) "is-miss"), r = 1),
+    tags$g(class = "target__shots", lapply(seq_along(x), \(i) {
+      tags$circle(class = paste("bullet", if (hits[i]) "is-hit" else "is-miss"), r = 0.17,
+                  cx = round(x[i] / far[i], 2), cy = round(-y[i] / far[i], 2))
+    }))
+  )
+}
+
+# Which of the five targets each shot was aimed at: spares go to the first one left.
+aimed_at <- function(hits) {
+  open <- which(!hits[1:5])
+  at   <- 1:5
+  for (s in seq_along(hits)[-(1:5)]) {
+    at <- c(at, open[1])
+    if (hits[s]) open <- open[-1]
+  }
+  at
+}
+
+# A flag that shows where the wind blows and how hard
+wind_flag <- function(w) {
+  level <- wind_level(w)
+  long  <- 8 + 20 * abs(w)
+  side  <- if (w < 0) -1 else 1
+  span(class = paste0("wind wind--", tolower(level)),
+       tags$svg(viewBox = "0 0 64 26",
+                tags$line(x1 = 32, x2 = 32, y1 = 2, y2 = 25),
+                tags$path(d = sprintf("M32 3 L%.1f %.1f L32 13 Z", 32 + side * long, 8 + 12 * (1 - abs(w))^2))),
+       level)
+}
+
+# Snow with its colour, which skis made for it share
+snow_name  <- function(snow, label = snow) span(class = paste0("snow snow--", tolower(snow)), label)
+snow_label <- function(skis, i) {
+  tagList(snow_name(skis$snow[i]), span(class = "snow-temp", paste0(sub("-", "\u2212", skis$temp[i]), "\u00b0")))
+}
+
 # What the five targets look like at time `t`: "pending" (not shot yet), TRUE
 # (hit), "spare" (missed, may still be cleared with a spare) or FALSE (penalty).
 target_states <- function(times, hits, t_start, t_end_shooting, t) {
@@ -51,11 +94,12 @@ target_states <- function(times, hits, t_start, t_end_shooting, t) {
   states
 }
 
-server_race <- function(input, output, session, race, race_ctx, race_athletes) {
+server_race <- function(input, output, session, race, race_ctx, race_athletes, career_state) {
 
   race_view    <- reactiveVal("race")   # "race" | "results"
-  speed_factor <- reactiveVal(15)
-  auto_pause   <- reactiveVal(FALSE)
+  speed_factor <- reactiveVal("auto")   # "auto" or a number
+  answered     <- reactiveVal(character()) # coaching calls that were made
+  call         <- reactiveVal(NULL)     # the calls to make now; the race waits for them
   viewer_name  <- reactiveVal("")       # athlete shown next to the startlist
 
   output$race_view <- reactive(race_view())
@@ -65,9 +109,12 @@ server_race <- function(input, output, session, race, race_ctx, race_athletes) {
   is_team    <- reactive(is_team_race(race_ctx()$race_type))
   is_pursuit <- reactive(race_ctx()$race_type == "PU" && !is.null(race$sprint_seed()))
 
+  # First across the line wins, as opposed to an interval start
+  first_wins <- reactive(is_team() || is_pursuit() || is_mass_start(race_ctx()$race_type))
+
   # Events of the loaded race, plus what the leaderboard needs. Runs once per race.
   events <- reactive({
-    req(race$events()) |>
+    req(race$coached() %||% race$events()) |>
       mutate(
         id        = if (isolate(is_team())) nation else fullName,
         race_time = if (isolate(is_team() || is_pursuit())) t_end else t_end - start_offset
@@ -90,8 +137,8 @@ server_race <- function(input, output, session, race, race_ctx, race_athletes) {
   observeEvent(race$events(), {
     race_view("race")
     viewer_name("")
-    commentary_time <<- -1
-    commentary(NULL)
+    answered(character())
+    call(NULL)
   }, ignoreNULL = FALSE)
 
   # ---------------------------------------------------------------
@@ -101,17 +148,22 @@ server_race <- function(input, output, session, race, race_ctx, race_athletes) {
     req(race$running())
     invalidateLater(TICK_MS, session)
     isolate({
-      now  <- race$sim_time()
-      then <- min(end_time(), now + TICK_MS / 1000 * speed_factor())
+      now   <- race$sim_time()
+      speed <- speed_factor()
+      stop  <- end_time()
+      if (speed == "auto") {
+        auto  <- auto_speed(events(), shoots(), race_ctx()$nation, leaders(), now)
+        speed <- auto$speed
+        stop  <- min(stop, auto$until)
+      }
+      then <- min(stop, now + TICK_MS / 1000 * speed)
 
-      # Stop when one of the player's athletes reaches the range
-      if (auto_pause()) {
-        arrivals <- shoots()$t_start[shoots()$nation == race_ctx()$nation]
-        arrivals <- arrivals[arrivals > now & arrivals <= then]
-        if (length(arrivals)) {
-          then <- min(arrivals)
-          race$running(FALSE)
-        }
+      # The race waits for the player at a coaching call
+      due <- next_stop(filter(calls(), !key %in% answered()))
+      if (!is.null(due) && due$at <= then) {
+        then <- max(now, due$at)
+        race$running(FALSE)
+        call(due$calls)
       }
       race$sim_time(then)
     })
@@ -119,19 +171,25 @@ server_race <- function(input, output, session, race, race_ctx, race_athletes) {
 
   observeEvent(input$start_pause, {
     req(race$events(), race$sim_time() < end_time())
+    if (!is.null(call())) return(carry_on())
     race$running(!race$running())
   })
   observeEvent(race$running(), {
     updateActionButton(session, "start_pause", label = if (race$running()) "Pause" else "Start")
   })
 
-  observeEvent(input$reset, {
-    race$running(FALSE)
-    race$sim_time(0)
-    commentary_time <<- -1
-    commentary(NULL)
-  })
+  engine  <- reactive(attr(req(race$coached() %||% race$events()), "engine"))
+  wind    <- reactive(round(wind_at(engine()$wind, race$sim_time()) * 10) / 10)
+  snow    <- reactive(snow_at(engine()$skis, race$sim_time()))
+  output$wind <- renderUI(tagList(snow_label(engine()$skis, snow()), wind_flag(wind())))
 
+  calls   <- reactive(coach_calls(events(), race_ctx()$nation))
+  leaders <- reactive(leaders_shooting(shoots(), race_ctx()$nation, first_wins()))
+
+  observeEvent(input$speed_auto, {
+    speed_factor("auto")
+    session$sendCustomMessage("set_speed_active", "auto")
+  })
   for (s in c(1, 5, 15)) local({
     s <- s
     observeEvent(input[[paste0("speed_", s, "x")]], {
@@ -140,20 +198,11 @@ server_race <- function(input, output, session, race, race_ctx, race_athletes) {
     })
   })
 
-  observeEvent(input$auto_pause_toggle, {
-    auto_pause(!auto_pause())
-    session$sendCustomMessage("set_auto_pause_active", auto_pause())
-  })
-
-  jump_to <- function(t) {
+  observeEvent(input$skip_to_finish, {
     race$running(FALSE)
-    race$sim_time(t)
-  }
-  observeEvent(input$next_checkpoint, {
-    upcoming <- events()$t_end[events()$t_end > race$sim_time() + 0.1]
-    if (length(upcoming)) jump_to(min(upcoming))
+    call(NULL)
+    race$sim_time(end_time())
   })
-  observeEvent(input$skip_to_finish, jump_to(end_time()))
 
   output$clock_ui <- renderUI({
     tags$div(
@@ -176,7 +225,7 @@ server_race <- function(input, output, session, race, race_ctx, race_athletes) {
   # Startlist and leaderboard tables. Rendered once; afterwards only their data
   # is replaced, and only when it changed.
   # ---------------------------------------------------------------
-  live_table <- function(id, columns, data, scroll_y) {
+  live_table <- function(id, columns, data, ...) {
     n     <- length(columns)
     proxy <- DT::dataTableProxy(id)
     shown <- reactiveVal(NULL)
@@ -186,7 +235,7 @@ server_race <- function(input, output, session, race, race_ctx, race_athletes) {
         as_tibble(setNames(rep(list(character()), n + 2), c(names(columns), "highlight", "name"))),
         rownames = FALSE, escape = FALSE, selection = "single",
         colnames = c(unname(columns), "highlight", "name"),
-        options  = highlight_options(n, hidden = c(n, n + 1), scrollY = scroll_y, scrollCollapse = TRUE),
+        options  = highlight_options(n, hidden = c(n, n + 1), ...),
         callback = DT::JS(sprintf(
           "table.on('dblclick', 'tbody tr', function() {
              var d = table.row(this).data();
@@ -235,30 +284,270 @@ server_race <- function(input, output, session, race, race_ctx, race_athletes) {
     mutate(rows, highlight = nation_code == !!nation)
   })
   live_table("startlist", c(nation = "", athlete = "Name", status = "Status"),
-             startlist_data, "calc(100vh - 290px)")
+             startlist_data, scrollY = "calc(100vh - 330px)", scrollCollapse = TRUE)
+
+  # The standings on screen. "live" shows those that matter most to the player's
+  # athletes, and stays with one for a while before moving on.
+  following <- reactive((input$checkpoint_view %||% "live") == "live")
+  focus     <- reactiveVal(list(k = 1L, name = ""))
+  FOCUS_TICKS <- 8
+  focus_age <- Inf
+  observe({
+    now <- focus_checkpoint(events(), race_ctx()$nation, first_wins(), race$sim_time())
+    focus_age <<- focus_age + 1
+    if (identical(now, isolate(focus())) || (isolate(race$running()) && focus_age < FOCUS_TICKS)) return()
+    focus_age <<- 0
+    focus(now)
+  })
+  checkpoint <- reactive(if (following()) focus()$k else as.integer(input$checkpoint_view))
+
+  output$leaderboard_title <- renderText(checkpoint_name(events(), checkpoint()))
 
   leaderboard_data <- reactive({
-    lb <- leaderboard_at(events(), as.integer(req(input$checkpoint_view)), race$sim_time())
+    lb   <- leaderboard_at(events(), checkpoint(), race$sim_time())
+    ours <- race_ctx()$nation
     if (is.null(lb)) {
-      dash <- "\u2014"
-      return(tibble(rank = dash, fullName = if (is_team()) "No teams yet" else "No athletes yet",
-                    flag = dash, split = dash, cumulative = dash, gap = dash,
-                    misses_cp = dash, misses_total = dash, highlight = FALSE, name = ""))
+      return(tibble(rank = "\u2014", athlete = if (is_team()) "No teams yet" else "No athletes yet",
+                    gap = "\u2014", misses_total = "\u2014", highlight = FALSE, name = ""))
     }
-    mutate(lb, name = fullName, flag = flag_img(nation, height = 14),
-           highlight = nation == race_ctx()$nation)
+    star <- if (following()) focus()$name else ""
+    lb <- mutate(lb, name = fullName, highlight = nation == ours,
+                 athlete = paste0(flag_img(nation, height = 14), " &nbsp;",
+                                  if_else(fullName == star, "<b class='lb-focus'>", "<b>"), if (is_team()) nation else fullName, "</b>"))
+    if (!following()) return(lb)
+
+    # Live: the player's athletes who are still to come stay in sight at the end
+    here    <- if (is_team()) lb$nation else lb$fullName
+    waiting <- setdiff(events()$id[events()$nation == ours], here)
+    bind_rows(
+      mutate(lb, across(c(rank, gap, misses_total), as.character)),
+      tibble(rank = "\u2014", gap = "\u2014", misses_total = "\u2014", highlight = TRUE, name = if (is_team()) "" else waiting,
+             athlete = paste0(flag_img(ours, height = 14), " &nbsp;<b>", waiting, "</b>"))[seq_along(waiting), ]
+    )
   })
-  live_table(
-    "leaderboard",
-    c(rank = "Rank", fullName = "Name", flag = "Country", split = "Split",
-      cumulative = "Cumulative Time", gap = "Gap", misses_cp = "Misses", misses_total = "Total Misses"),
-    leaderboard_data, "calc(100vh - 155px)"
-  )
+  live_table("leaderboard", c(rank = "Place", athlete = "Name", gap = "Gap", misses_total = "Misses"), leaderboard_data)
 
   observeEvent(race$events(), {
-    cps <- distinct(events(), checkpoint_index, checkpoint_label)
-    updateSelectInput(session, "checkpoint_view",
-                      choices = setNames(cps$checkpoint_index, cps$checkpoint_label), selected = 1)
+    cps <- sort(unique(events()$checkpoint_index))
+    updateSelectInput(session, "checkpoint_view", selected = "live",
+                      choices = c(Live = "live", setNames(cps, checkpoint_name(events(), cps))))
+  })
+
+  # ---------------------------------------------------------------
+  # Course view
+  # ---------------------------------------------------------------
+  on_course <- reactive(course_positions(events(), race$sim_time()))
+
+  output$course_lap <- renderText({
+    here <- on_course()
+    if (nrow(here) == 0) return("")
+    mine <- here[here$nation == race_ctx()$nation, ]
+    paste0("Lap ", max(if (nrow(mine)) mine$lap else here$lap), " / ", max(events()$lap))
+  })
+
+  # The best rated rivals, followed until the race has leaders of its own
+  favourites <- reactive({
+    pool <- race_athletes()
+    events() |>
+      distinct(id, nation, fullName) |>
+      filter(nation != race_ctx()$nation) |>
+      mutate(rating = pool$overall_rating[match(fullName, pool$fullName)]) |>
+      summarise(rating = mean(rating, na.rm = TRUE), .by = id) |>
+      slice_max(rating, n = if (first_wins()) 10 else 6, with_ties = FALSE) |>
+      pull(id)
+  })
+  rivals <- reactive(rivals_to_follow(events(), race_ctx()$nation, favourites(), first_wins(), race$sim_time()))
+
+  # Place and gap of these athletes: where they are now if the first across the line
+  # wins, otherwise at the last checkpoint they passed
+  places_now <- function(names) {
+    places <- latest_places(events(), names, race$sim_time())
+    if (!first_wins()) return(places)
+    now <- live_places(events(), race$sim_time()) |> filter(fullName %in% names) |> select(-id)
+    bind_rows(now, filter(places, !fullName %in% now$fullName))
+  }
+
+  # The player's athletes and the rivals. In a pack only the front three rivals are
+  # named; in interval starts all of them, as long as there is room.
+  observe({
+    here   <- on_course()
+    ours   <- race_ctx()$nation
+    shown  <- here[here$nation == ours | here$id %in% rivals(), ]
+    places <- places_now(shown$fullName)
+    session$sendCustomMessage("course", lapply(seq_len(nrow(shown)), function(i) {
+      place <- places$place[match(shown$fullName[i], places$fullName)]
+      name  <- if (is_team()) shown$nation[i] else word(shown$fullName[i], -1)
+      if (first_wins() && shown$nation[i] != ours && isTRUE(place > 3)) name <- ""
+      list(id = shown$id[i], who = shown$fullName[i], nation = shown$nation[i], x = round(shown$x[i], 4), own = shown$nation[i] == ours,
+           minor = name == "" || !first_wins() && shown$nation[i] != ours,
+           label = trimws(if (is.na(place)) name else paste(place, name)))
+    }))
+  })
+
+  # ---------------------------------------------------------------
+  # Coaching calls: the race stops, the player chooses, the race goes on
+  # ---------------------------------------------------------------
+  given <- reactiveVal(list())  # by athlete: the order that counts now, for their card
+  observeEvent(race$events(), given(list()), ignoreNULL = FALSE)
+
+  # Clicks on the sights wait in the browser until the call is answered, whichever way
+  clicks_for <- function(waiting, name) {
+    asked <- input$coach_clicks
+    key   <- waiting$key[waiting$name == name]
+    if (!identical(asked$key[[name]], key)) return(c(x = 0, y = 0))
+    xy <- suppressWarnings(as.integer(c(asked$x[[name]], asked$y[[name]])))
+    setNames(pmax(-15L, pmin(15L, coalesce(xy, 0L))), c("x", "y"))
+  }
+  give_order <- function(waiting, name, orders) {
+    clicks <- if (waiting$kind[1] == "shoot") clicks_for(waiting, name) else c(x = 0, y = 0)
+    if (any(clicks != 0)) orders <- c(orders, list(click_x = clicks[["x"]], click_y = clicks[["y"]]))
+    if (length(orders) > 0) race$coached(order_athlete(race$coached() %||% race$events(), name, orders, race$sim_time()))
+  }
+
+  # Go on without a word to those who are left
+  carry_on <- function() {
+    waiting <- call()
+    walk(waiting$name, \(name) give_order(waiting, name, list()))
+    answered(c(answered(), waiting$key))
+    call(NULL)
+    race$running(TRUE)
+  }
+
+  options_for <- function(waiting, name) {
+    now     <- race$sim_time()
+    # At the start of a mass start or relay everyone is together
+    grouped <- waiting$kind[1] == "pace" && first_wins() &&
+      (now < 1 && !is_pursuit() || in_group(live_places(events(), now), name))
+    call_options(waiting$kind[1], grouped)
+  }
+
+  # The last target: where the bullets went, and buttons to click the sights
+  sights_pad <- function(waiting, name) {
+    t    <- race$sim_time()
+    last <- filter(shoots(), fullName == name, t_end <= t) |> tail(1)
+    if (nrow(last) == 0) return(NULL)
+    clicks <- clicks_for(waiting, name)
+    scale  <- STANCE_SCALE[[if (grepl("prone", last$checkpoint_label)) "prone" else "stand"]]
+    pad    <- function(dir, sign) {
+      tags$button(type = "button", class = paste0("sight-btn sight-btn--", dir), onclick = sprintf("clickSights(this, '%s')", dir),
+                  `aria-label` = paste("One click", dir), sign)
+    }
+    div(
+      class = "sights", `data-name` = name, `data-key` = waiting$key[waiting$name == name],
+      `data-x` = clicks[["x"]], `data-y` = clicks[["y"]], `data-step` = CLICK * scale,
+      pad("up", "\u25b2"), pad("left", "\u25c0"),
+      target_svg(NULL, last$shot_x[[1]], last$shot_y[[1]], last$shot_hits[[1]], class = "target--group"),
+      pad("right", "\u25b6"), pad("down", "\u25bc"),
+      div(class = "sights__wind", wind_flag(wind_at(engine()$wind, last$t_start)))
+    )
+  }
+
+  # ---------------------------------------------------------------
+  # Skis: before the start the player tests a few pairs and picks one
+  # ---------------------------------------------------------------
+  tested <- reactiveVal(integer())  # the pair of every test run so far
+  observeEvent(race$events(), tested(integer()), ignoreNULL = FALSE)
+  before_start <- reactive(!is.null(race$events()) && race$sim_time() == 0 && !race$running() && is.null(call()) && length(answered()) == 0)
+
+  output$ski_room <- renderUI({
+    if (!before_start()) return(NULL)
+    skis <- engine()$skis
+    if (is.null(skis$tests)) return(NULL)
+    runs <- tested()
+    left <- skis$runs - length(runs)
+    send <- function(id, i) sprintf("event.stopPropagation(); Shiny.setInputValue('%s', %d, {priority: 'event'})", id, i)
+    div(
+      class = "ski-room",
+      div(class = "ski-room__top",
+          span(class = "call__title", "Skis"),
+          snow_label(skis, 1),
+          span(class = "forecast", if (skis$risk == 0) "Stable" else tagList("\u2192 ", snow_name(skis$snow[2]), sprintf("%d%%", round(100 * skis$risk)))),
+          span(class = "ski-room__runs", `aria-label` = paste(left, "test runs left"),
+               lapply(seq_len(skis$runs), \(i) span(class = paste("run-pip", if (i <= left) "is-left"))))),
+      div(class = "ski-room__pairs", lapply(seq_along(skis$pairs), function(i) {
+        times <- skis$tests[i, seq_len(sum(runs == i))]
+        div(
+          class = paste("ski-pair", if (skis$pick[[skis$coached]] == i) "is-picked"), role = "button", tabindex = 0,
+          onclick = send("ski_pick", i), onkeydown = "if (event.key === 'Enter' && event.target === this) this.click()",
+          div(class = "ski-pair__name", snow_name(skis$kinds[i], skis$pairs[i])),
+          div(class = "ski-pair__times", lapply(times, \(s) span(sprintf("%.2f", s)))),
+          tags$button(type = "button", class = "call-btn", disabled = if (left == 0) NA, onclick = send("ski_test", i), "Test")
+        )
+      })),
+      # The only Start button until the race is on, so the skis aren't missed
+      tags$button(type = "button", class = "bm-btn bm-btn--primary ski-room__start",
+                  onclick = "document.getElementById('start_pause').click()", "Start Race \u2192")
+    )
+  })
+  observeEvent(input$ski_test, {
+    req(before_start(), length(tested()) < engine()$skis$runs, input$ski_test %in% 1:6)
+    tested(c(tested(), as.integer(input$ski_test)))
+  })
+  observeEvent(input$ski_pick, {
+    req(before_start(), !is.null(engine()$skis$tests), input$ski_pick %in% 1:6)
+    race$coached(choose_skis(race$coached() %||% race$events(), as.integer(input$ski_pick)))
+  })
+
+  output$coach_call <- renderUI({
+    waiting <- call()
+    if (is.null(waiting)) return(NULL)
+    isolate({
+      team <- team_rows()
+      div(
+        class = paste("call", if (nrow(waiting) > 2) "is-many"),
+        div(class = "call__top", span(class = "call__title", waiting$title[1]),
+            if (waiting$kind[1] == "shoot") wind_flag(wind()),
+            actionLink("call_skip", "Leave it to them", class = "call__skip")),
+        lapply(waiting$name, function(name) {
+          a    <- team[team$fullName == name, ]
+          note <- waiting$note[waiting$name == name]
+          div(
+            class = "call__row",
+            div(class = "call__who",
+                div(class = "call__facts",
+                    span(class = "call__name", name),
+                    if (nzchar(note)) span(class = "call__note", note),
+                    if (!nzchar(note) && !is.na(a$place)) span(class = "call__place", paste0("#", a$place)),
+                    if (!nzchar(note) && !is.na(a$place) && a$place > 1) span(paste0("+", formatMS(a$gap))),
+                    span(misses_text(a$misses))),
+                feeling_line(a$level, a$feeling)),
+            if (waiting$kind[1] == "shoot") sights_pad(waiting, name),
+            div(class = "call__options", lapply(options_for(waiting, name), function(choice) {
+              tags$button(type = "button", class = "call-btn", `data-name` = name, `data-choice` = choice,
+                          onclick = "Shiny.setInputValue('coach_order', Object.assign({}, this.dataset), {priority: 'event'})", choice)
+            }))
+          )
+        })
+      )
+    })
+  })
+  observeEvent(input$call_skip, if (!is.null(call())) carry_on())
+
+  observeEvent(input$coach_order, {
+    waiting <- req(call())
+    name    <- intersect(input$coach_order$name, waiting$name)
+    kind    <- waiting$kind[1]
+    req(length(name) == 1)
+    choice  <- intersect(input$coach_order$choice, options_for(waiting, name))
+    req(length(choice) == 1)
+
+    now <- race$sim_time()
+    give_order(waiting, name, order_for(kind, choice))
+
+    # Counts until the end of the shooting or lap it was for
+    mine  <- filter(events(), fullName == name, t_end > now, (checkpoint_type == "SHOOT") == (kind == "shoot"))
+    until <- if (kind == "shoot") mine$t_end[1] else max(mine$t_end[mine$lap == mine$lap[1]])
+    orders <- given()
+    orders[[name]] <- list(label = if (!choice %in% c("Steady", "Normal")) choice, until = until)
+    given(orders)
+
+    if (nrow(waiting) == 1) {
+      answered(c(answered(), waiting$key))
+      call(NULL)
+      return(race$running(TRUE))
+    }
+    answered(c(answered(), waiting$key[waiting$name == name]))
+    call(waiting[waiting$name != name, ])
   })
 
   # ---------------------------------------------------------------
@@ -268,23 +557,23 @@ server_race <- function(input, output, session, race, race_ctx, race_athletes) {
     a <- filter(race_athletes(), fullName == viewer_name())
     div(
       class = "bm-bio bm-bio--compact",
-      if (nrow(a) == 0) {
-        div(class = "bio-wrap",
-            div(class = "bio-empty", "Click a biathlete in the Startlist or Leaderboard to view ratings."))
-      } else {
-        div(
-          class = "bio-wrap",
-          div(
-            class = "bio-header",
-            tags$img(src = paste0("CountryFlags/", a$nation, ".png"), height = 24, class = "bio-flag"),
-            div(div(class = "bio-name", a$fullName),
-                div(class = "bio-sub", paste(a$nation, "\u2022", a$gender)))
-          ),
-          div(class = "bio-hr"),
-          rating_medals(a)
-        )
-      }
+      if (nrow(a) == 0) div(class = "bio-wrap", div(class = "bio-empty", "No athlete selected"))
+      else session$userData$athlete_panel(a)
     )
+  })
+
+  # The race so far of one athlete changes only when they pass a checkpoint; the
+  # places can still change behind them
+  passed_now <- reactive(if (!is.null(race$events())) sum(events()$t_end <= race$sim_time()))
+  session$userData$athlete_panel <- function(a) {
+    passed_now()
+    athlete_panel(a, if (in_career()) career_state(), if (!is.null(race$events())) events(), isolate(race$sim_time()))
+  }
+
+  # A click on one of the player's athletes, or on someone on the map
+  observeEvent(input$view_athlete, {
+    viewer_name(input$view_athlete)
+    session$sendCustomMessage("showAthleteTab", list())
   })
 
   observeEvent(input$open_biathlete, {
@@ -295,96 +584,92 @@ server_race <- function(input, output, session, race, race_ctx, race_athletes) {
   # ---------------------------------------------------------------
   # Range feed
   # ---------------------------------------------------------------
+  on_range <- reactive(range_now(shoots(), race$sim_time()))
+
+  # The player's athletes: big targets with every bullet, and the place they are
+  # heading for
+  own_shooting <- reactiveVal(NULL)
+  observe({
+    t   <- race$sim_time()
+    own <- filter(on_range(), nation == race_ctx()$nation) |> arrange(t_start)
+    own_shooting(pmap(own, function(fullName, stage, checkpoint_label, shot_times, shot_hits, shot_x, shot_y, t_start, shoot_end, fired, place, ...) {
+      list(name = fullName, stance = if (grepl("prone", checkpoint_label)) "Prone" else "Standing", place = place, fired = fired,
+           at = aimed_at(shot_hits), hits = shot_hits, x = shot_x, y = shot_y, times = shot_times)
+    }))
+  })
+  shot_time <- function(a, i) {
+    span(class = "shot-time", if (i <= a$fired) sprintf("%.1f sec", a$times[i]))
+  }
+  output$own_range <- renderUI({
+    now <- own_shooting()
+    if (length(now) == 0) return(NULL)
+    div(class = paste("big-ranges", if (length(now) > 1) "is-shared", if (length(now) > 3) "is-many"), lapply(now, function(a) {
+      shot <- seq_len(a$fired)
+      div(
+        class = "big-range",
+        div(class = "big-range__top", span(class = "big-range__name", a$name), span(class = "big-range__stance", a$stance),
+            span(class = "big-range__place", ordinal(a$place))),
+        # Before each target the seconds that shot took, spares after the last one
+        div(
+          class = "big-range__targets",
+          lapply(1:5, function(i) {
+            here <- shot[a$at[shot] == i]
+            hit  <- if (length(here)) any(a$hits[here])
+            tagList(shot_time(a, i), target_svg(hit, a$x[here], a$y[here], a$hits[here]))
+          }),
+          if (length(a$times) > 5) div(class = "shot-spares", lapply(6:length(a$times), \(i) shot_time(a, i))),
+          # The whole shooting, from the mat to the last shot
+          div(class = "shot-total", if (a$fired == length(a$times)) sprintf("%.1f sec", sum(round(a$times, 1))))
+        )
+      )
+    }))
+  })
+
+  # A small list: the leading rivals, or in interval starts everyone who is shooting
   output$range_feed <- renderUI({
     t      <- race$sim_time()
-    nation <- race_ctx()$nation
-    # Athletes stay listed for a few seconds after leaving the range
-    active <- shoots() |>
-      filter(t_start <= t, t <= shoot_end + 8) |>
-      arrange(nation != !!nation, t_start)
-
-    if (nrow(active) == 0) {
-      return(tags$div(class = "range-feed-empty", "No athletes on the range"))
-    }
-    lapply(seq_len(nrow(active)), function(i) {
+    active <- arrange(on_range(), t_start)
+    if (first_wins()) active <- active |> filter(id %in% rivals()) |> slice_min(place, n = 6, with_ties = FALSE) |> arrange(t_start)
+    if (nrow(active) == 0) return(NULL)
+    div(class = paste("rival-range", if (!first_wins()) "is-compact"), lapply(seq_len(nrow(active)), function(i) {
       a <- active[i, ]
       make_range_row(
-        a$fullName, a$nation,
+        if (first_wins()) a$fullName else paste0(substr(a$fullName, 1, 1), ". ", word(a$fullName, -1)), a$nation,
         target_states(a$shot_times[[1]], a$shot_hits[[1]], a$t_start, a$shoot_end, t),
         shoot_stage = a$stage,
-        highlight   = a$nation == nation,
+        highlight   = a$nation == race_ctx()$nation,
         shoot_type  = if (grepl("prone", a$checkpoint_label)) "prone" else "stand"
+      )
+    }))
+  })
+
+  # ---------------------------------------------------------------
+  # Live feed: what happened to the player's athletes and in the race for the win
+  # ---------------------------------------------------------------
+  story <- reactive({
+    nation <- race_ctx()$nation
+    bind_rows(ski_story(events(), engine()$skis, nation),
+              race_story(events(), nation, head(favourites(), 3), first_wins())) |>
+      arrange(t)
+  })
+  told  <- reactiveVal(NULL)
+  observe(told(tail(filter(story(), t <= race$sim_time()), 12)))
+
+  output$live_feed <- renderUI({
+    lines <- told()
+    if (is.null(lines)) return(NULL)
+    lapply(rev(seq_len(nrow(lines))), function(i) {
+      l <- lines[i, ]
+      div(
+        class = paste("feed-item", if (nzchar(l$tone)) paste0("is-", l$tone), if (l$own) "is-own", if (i == nrow(lines)) "is-new"),
+        if (nzchar(l$nation)) tags$img(src = paste0("CountryFlags/", l$nation, ".png"), alt = l$nation),
+        div(div(class = "feed-item__name", l$name), div(class = "feed-item__text", l$text))
       )
     })
   })
 
   # ---------------------------------------------------------------
-  # Live commentary: top 5 at each checkpoint, top 10 at the finish.
-  # Lines disappear after 20 seconds.
-  # ---------------------------------------------------------------
-  commentary      <- reactiveVal(NULL)
-  commentary_time <- -1   # race time already covered
-
-  observe({
-    t    <- race$sim_time()
-    ev   <- events()
-    from <- commentary_time
-    commentary_time <<- t
-    if (isolate(is_team())) return()
-
-    # Places can only get worse as others arrive, so only new arrivals can earn a line
-    arrived <- ev |>
-      filter(t_end <= t, checkpoint_index %in% unique(ev$checkpoint_index[ev$t_end > from & ev$t_end <= t])) |>
-      group_by(checkpoint_index) |>
-      mutate(place = rank(race_time, ties.method = "first")) |>
-      ungroup() |>
-      filter(t_end > from, place <= if_else(is_finish, 10, 5)) |>
-      arrange(desc(t_end))
-    if (nrow(arrived) == 0) return()
-
-    nation <- isolate(race_ctx()$nation)
-    lines <- arrived |>
-      transmute(
-        html = sprintf(
-          '<span class="race-commentary__event %s %s %s">%s \u2014 %s \u2014 %s</span>',
-          case_when(place == 1 ~ "race-commentary__event--leader",
-                    place == 2 ~ "race-commentary__event--silver",
-                    place == 3 ~ "race-commentary__event--bronze", TRUE ~ ""),
-          if_else(is_finish, "race-commentary__event--finish", ""),
-          if_else(nation == !!nation, "race-commentary__event--user", ""),
-          case_when(is_finish ~ paste0("P", place, " FINISH"), place == 1 ~ "P1 LEADS", TRUE ~ paste0("P", place)),
-          fullName,
-          if_else(is_finish, formatHMS(race_time), checkpoint_label)
-        ),
-        expires = as.numeric(Sys.time()) + 20
-      )
-    commentary(head(bind_rows(lines, isolate(commentary())), 40))
-  })
-
-  output$race_commentary <- renderUI({
-    lines <- commentary()
-    if (!is.null(lines)) {
-      now   <- as.numeric(Sys.time())
-      lines <- lines[lines$expires > now, ]
-      if (nrow(lines)) invalidateLater((min(lines$expires) - now) * 1000 + 50, session)
-    }
-    tags$div(
-      class = "race-commentary",
-      tags$div(class = "race-commentary__label", "LIVE"),
-      tags$div(
-        class = "race-commentary__feed",
-        if (is.null(lines) || nrow(lines) == 0) {
-          tags$span(style = "color:var(--text-dim); font-size:11px;", "Waiting for notable moments...")
-        } else {
-          tags$div(class = "race-commentary__events",
-                   HTML(paste(lines$html, collapse = '<span class="race-commentary__sep">|</span>')))
-        }
-      )
-    )
-  })
-
-  # ---------------------------------------------------------------
-  # Your athletes (pinned above the startlist)
+  # Your athletes 
   # ---------------------------------------------------------------
   output$your_team_col_title <- renderUI({
     nation <- race_ctx()$nation
@@ -392,42 +677,73 @@ server_race <- function(input, output, session, race, race_ctx, race_athletes) {
     HTML(paste0(flag_img(nation, height = 13), "&nbsp;<strong>", nation, "</strong> Athletes"))
   })
 
-  output$your_athletes_panel <- renderUI({
+  feeling_line <- function(level, text) {
+    if (nzchar(text)) div(class = paste0("feeling feeling--", level), paste0("\u201c", text, "\u201d"))
+  }
+
+  now_out <- function(ev, t) unique(ev$fullName[ev$t_start <= t & ev$t_end > t])
+
+  # What the cards show; a render only follows when something in it changed
+  team_rows <- reactive({
     nation <- race_ctx()$nation
     team   <- filter(status(), nation == !!nation)
     if (nrow(team) == 0) return(NULL)
-
-    t  <- race$sim_time()
-    ev <- events()
-    # Same checkpoint as the leaderboard, so the places agree
-    here <- ev[ev$checkpoint_index == as.integer(input$checkpoint_view %||% 1) & ev$t_end <= t, ]
-    here <- here[order(here$race_time), ]
-    at_range <- shoots()$fullName[shoots()$t_start <= t & shoots()$t_end > t]
-
-    tags$div(class = "your-athletes-panel", pmap(team, function(fullName, checkpoint_label, status, ...) {
-      shooting <- fullName %in% at_range
-      place    <- match(fullName, here$fullName)
-      tags$div(
-        class = paste0("your-athlete-row", if (shooting) " at-range", if (status == "Finished") " finished"),
-        tags$div(class = "your-athlete-name", fullName),
-        tags$div(class = "your-athlete-status",
-                 if (shooting) "At Range" else if (status == "On course") checkpoint_label else status),
-        tags$div(class = "your-athlete-pos", if (is.na(place)) "\u2014" else paste0("#", place))
+    t      <- race$sim_time()
+    ev     <- events()
+    ev     <- ev[ev$nation == nation, ]
+    feel   <- map(team$fullName, \(n) if (n %in% now_out(ev, t)) athlete_feeling(race$coached() %||% race$events(), n, t))
+    shot   <- ev[ev$checkpoint_type == "SHOOT" & ev$t_end <= t, ]
+    now    <- ev[ev$t_start <= t & ev$t_end > t, ]
+    at     <- match(team$fullName, now$fullName)
+    order  <- map_chr(team$fullName, \(n) if (t < (given()[[n]]$until %||% -1)) given()[[n]]$label %||% "" else "")
+    team |>
+      left_join(places_now(team$fullName), by = "fullName") |>
+      mutate(
+        shooting = coalesce(now$checkpoint_type[at] == "SHOOT", FALSE),
+        where    = case_when(shooting ~ "On the range", now$lap[at] == max(ev$lap) ~ "Last lap",
+                             TRUE ~ paste("Lap", now$lap[at], "of", max(ev$lap))),
+        misses   = map_int(fullName, \(n) as.integer(sum(shot$misses[shot$fullName == n]))),
+        order    = order,
+        level    = map_chr(feel, \(f) f$level %||% ""),
+        feeling  = map_chr(feel, \(f) f$text %||% ""),
+        gap      = round(gap)
       )
-    }))
+  })
+  shown_team <- reactiveVal(NULL)
+  observe(shown_team(team_rows()))
+
+  output$your_athletes_panel <- renderUI({
+    team <- shown_team()
+    if (is.null(team)) return(NULL)
+    gap_text <- function(place, gap) if (place == 1) "Leader" else paste0("+", formatMS(gap))
+    line <- function(fullName, note, place, class) {
+      div(class = paste("ath-line", class), `data-athlete` = fullName, role = "button", tabindex = 0, span(class = "ath-line__name", fullName), span(class = "ath-line__note", note),
+          if (!is.na(place)) span(class = "ath-card__place", paste0("#", place)))
+    }
+    tags$div(
+      class = "your-athletes-panel",
+      pmap(filter(team, status == "On course"), function(fullName, where, misses, order, shooting, place, gap, level, feeling, ...) {
+        div(
+          class = paste("ath-card", if (shooting) "is-shooting"), `data-athlete` = fullName, role = "button", tabindex = 0,
+          div(class = "ath-card__top",
+              span(class = "ath-card__name", fullName),
+              if (!is.na(place)) tagList(span(class = "ath-card__gap", gap_text(place, gap)),
+                                         span(class = "ath-card__place", paste0("#", place)))),
+          feeling_line(level, feeling),
+          div(class = "ath-card__where", span(where), span(misses_text(misses)),
+              if (nzchar(order)) span(class = "ath-card__order", order))
+        )
+      }),
+      pmap(filter(team, status == "Not started"), \(fullName, ...) line(fullName, "Not started", NA, "is-waiting")),
+      pmap(filter(team, status == "Finished"), \(fullName, place, gap, ...) line(fullName, gap_text(place, gap), place, "is-done"))
+    )
   })
 
   # ---------------------------------------------------------------
   # Results
   # ---------------------------------------------------------------
   output$show_results_btn <- renderUI({
-    if (finished()) {
-      actionButton("show_results", "Show Results", class = "bm-btn bm-btn--primary")
-    } else {
-      # Greyed out until everyone has finished
-      tags$button(class = "bm-btn", type = "button", disabled = "disabled",
-                  style = "opacity:0.32; cursor:not-allowed;", "Show Results")
-    }
+    if (finished()) actionButton("show_results", "Show Results", class = "bm-btn bm-btn--primary")
   })
   observeEvent(input$show_results, race_view("results"))
   observeEvent(input$back_to_race, race_view("race"))
@@ -464,7 +780,8 @@ server_race <- function(input, output, session, race, race_ctx, race_athletes) {
 
     race$sprint_seed(seed)
     race$roster(roster)
-    load_race(race, run_race(apply_venue_to_field(combined_df, input$venue_id), "PU", roster, seed))
+    load_race(race, run_race(apply_venue_to_field(combined_df, input$venue_id), "PU", roster, seed,
+                             coached = race_ctx()$nation))
   })
 
   observeEvent(input$finish_race, {

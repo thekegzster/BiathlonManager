@@ -10,12 +10,12 @@
 SKILLS <- c("ski", "prone", "stand")
 
 TRAINING_PLANS <- list(
-  ski   = list(label = "Ski",   energy = -15),
-  prone = list(label = "Prone", energy = -10),
-  stand = list(label = "Stand", energy = -10),
+  ski   = list(label = "Ski",   energy = -12),
+  prone = list(label = "Prone", energy = -8),
+  stand = list(label = "Stand", energy = -8),
   rest  = list(label = "Rest",  energy = 30)
 )
-RACE_ENERGY  <- -5
+RACE_ENERGY  <- -4
 TIRED_BELOW  <- 60    # at or above this, athletes race at full speed
 MAX_SLOWDOWN <- 0.04  # share of ski speed lost at zero energy
 MAX_FORM     <- 6
@@ -102,6 +102,22 @@ current_athletes <- function(athletes, state) {
   )
 }
 
+# What the ratings mean on the track right now, form aside: share of athletes of the
+# same gender this one out-skis (1-99), and hit rates prone and standing.
+real_stats <- function(state, name) {
+  pool <- athlete_pool(state)
+  pool <- pool[pool$gender == pool$gender[pool$fullName == name], ]
+  gain <- map_dbl(pool$fullName, \(n) get_dev(state, n)$base[["ski"]])
+  me   <- match(name, pool$fullName)
+  base <- get_dev(state, name)$base
+  speed <- pool$skiSpeedKPH * (1 + gain * SPEED_PER_POINT)
+  list(
+    ski_percentile = clamp(round(100 * mean(speed <= speed[me], na.rm = TRUE)), 1, 99),
+    prone = clamp(pool$prone[me] + base[["prone"]] * HIT_PER_POINT, 0, 1),
+    stand = clamp(pool$stand[me] + base[["stand"]] * HIT_PER_POINT, 0, 1)
+  )
+}
+
 # ---- Weekly progress ---------------------------------------------------------
 
 # Average rating points gained from one session: the young learn fastest, and
@@ -122,8 +138,9 @@ age_drift <- function(age, skill) {
 tiredness <- function(energy) max(0, TIRED_BELOW - energy) / TIRED_BELOW
 
 # A new setback, or NULL. Tired athletes are up to three times as likely to get one.
-roll_setback <- function(energy) {
-  risk <- 1 + 2 * tiredness(energy)
+# `medical`: levels of the medical team above average.
+roll_setback <- function(energy, medical = 0) {
+  risk <- (1 + 2 * tiredness(energy)) * (1 - MEDICAL_RISK * medical)
   roll <- runif(1)
   kind <- if (roll < P_ILLNESS * risk) "illness" else if (roll < (P_ILLNESS + P_INJURY) * risk) "injury"
   if (is.null(kind)) return(NULL)
@@ -134,8 +151,10 @@ roll_setback <- function(energy) {
        weeks = s$min_weeks + sample.int(s$max_weeks - s$min_weeks + 1, 1) - 1)
 }
 
-# One week for one athlete. `ratings`: their age and current ratings.
-develop_athlete <- function(dev, plan, ratings) {
+# One week for one athlete. `ratings`: their age and current ratings. `team`: levels
+# of their nation's departments (R/budget.R).
+develop_athlete <- function(dev, plan, ratings, team = average_team()) {
+  team <- team - AVERAGE_LEVEL
   age <- coalesce(ratings$age, 27)  # a few birth years are unknown
   ill <- !is.null(dev$setback)
 
@@ -145,7 +164,8 @@ develop_athlete <- function(dev, plan, ratings) {
     # Most sessions give a little, a few click; tired athletes gain less
     if (trained && !ill) {
       gain   <- session_gain(age, ratings[[paste0(skill, "_rating")]])
-      change <- change + rexp(1) * gain * (1 - 0.7 * tiredness(dev$energy)) * (ratings$talent %||% 1)
+      change <- change + rexp(1) * gain * (1 - 0.7 * tiredness(dev$energy)) * (ratings$talent %||% 1) *
+        (1 + COACH_GAIN * team[[if (skill == "ski") "ski_coach" else "shooting_coach"]])
     }
     dev$base[[skill]] <- dev$base[[skill]] + change
 
@@ -161,21 +181,27 @@ develop_athlete <- function(dev, plan, ratings) {
     # Training through it can make it drag on; rest sometimes clears it early
     lucky <- runif(1)
     weeks <- dev$setback$weeks - 1
-    if (plan == "rest" && lucky < 0.2) weeks <- weeks - 1
+    if (plan == "rest" && lucky < 0.2 + 0.1 * team[["medical"]]) weeks <- weeks - 1
     if (plan != "rest" && lucky < 0.4) weeks <- weeks + 1
     dev$setback$weeks <- weeks
     if (weeks <= 0) dev["setback"] <- list(NULL)
   } else {
-    dev["setback"] <- list(roll_setback(dev$energy))
+    dev["setback"] <- list(roll_setback(dev$energy, team[["medical"]]))
   }
   dev
 }
 
 # What rival coaches choose: rest when ill or low on energy, otherwise train,
-# skiing most often and the weaker shooting position more than the other.
-rival_plans <- function(athletes) {
+# skiing most often and the weaker shooting position more than the other. Medal
+# contenders rest before the championships, then sharpen their form.
+# `to_champs`: weeks from the next races to the championships.
+rival_plans <- function(athletes, nations = nation_scores, to_champs = NA) {
   n        <- nrow(athletes)
-  resting  <- !map_lgl(athletes$setback, is.null) | athletes$energy < runif(n, 55, 85)
+  rest_below <- runif(n, 55, 85)
+  if (to_champs %in% -1:2) {
+    rest_below[is_contender(athletes, nations)] <- if (to_champs > 0) 85 else 72
+  }
+  resting  <- !map_lgl(athletes$setback, is.null) | athletes$energy < rest_below
   shooting <- if_else(runif(n) < 0.65, athletes$prone_rating < athletes$stand_rating,
                       athletes$prone_rating >= athletes$stand_rating)
   case_when(resting ~ "rest", runif(n) < 0.45 ~ "ski", shooting ~ "prone", TRUE ~ "stand")
@@ -186,14 +212,16 @@ apply_training_week <- function(state, rivals_only = FALSE) {
   mine     <- squad_names(state)
   athletes <- current_athletes(athlete_pool(state), state)
   if (rivals_only) athletes <- filter(athletes, nation != norm_code(state$roster$nation))
-  plans    <- rival_plans(athletes)
+  plans    <- rival_plans(athletes, nation_pool(state), weeks_to_champs(state, (state$time$week %||% 0L) + 1L))
   own      <- which(athletes$fullName %in% mine)
   plans[own] <- map_chr(athletes$fullName[own], get_plan, state = state)
+
+  teams <- map(set_names(unique(athletes$nation)), \(n) team_levels(state, n))
 
   # Plain lists: picking table rows one by one is slow
   ratings <- transpose(select(athletes, age, any_of("talent"), ends_with("_rating")))
   state$athlete_development[athletes$fullName] <- lapply(seq_along(plans), function(i) {
-    develop_athlete(get_dev(state, athletes$fullName[i]), plans[i], ratings[[i]])
+    develop_athlete(get_dev(state, athletes$fullName[i]), plans[i], ratings[[i]], teams[[athletes$nation[i]]])
   })
   state
 }

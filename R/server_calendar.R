@@ -19,8 +19,16 @@ server_calendar <- function(input, output, session, career_state) {
     }
   })
 
-  wc_stops  <- reactive(career_state()$calendar$world_cup_stops)
-  ibu_stops <- reactive(career_state()$calendar$ibu_cup_stops)
+  # The championships appear in both lists, between the rounds before and after them
+  with_champs <- function(calendar, stops) {
+    if (is.null(stops)) return(NULL)
+    if (is.null(calendar$championships)) return(stops)
+    stops <- rbind(stops, calendar$championships[names(stops)])
+    stops[order(ifelse(stops$round == CHAMPS_ROUND, champs_after(calendar) + 0.5, stops$round)), ]
+  }
+  wc_stops  <- reactive(with_champs(career_state()$calendar, career_state()$calendar$world_cup_stops))
+  ibu_stops <- reactive(with_champs(career_state()$calendar, career_state()$calendar$ibu_cup_stops))
+  season    <- reactive(current_season(career_state()))
 
   # Selected round per series; remembered in the save
   selected_round <- function(key) reactive(as.integer(career_state()$ui[[key]] %||% 1L))
@@ -51,7 +59,8 @@ server_calendar <- function(input, output, session, career_state) {
         rr <- stops_df[i, , drop = FALSE]
         is_sel <- identical(as.integer(selected_round), as.integer(rr$round))
 
-        cls <- paste("bm-nation", if (is_sel) "is-selected" else "")
+        champs <- rr$series == CHAMPS
+        cls <- paste("bm-nation", if (is_sel) "is-selected" else "", if (champs) "bm-nation--champs")
 
         # Use venue country for flags (your app already uses CountryFlags/<CODE>.png)
         ctry <- rr$country %||% ""
@@ -75,7 +84,7 @@ server_calendar <- function(input, output, session, career_state) {
           ),
           tags$div(
             class = "bm-nation__meta",
-            tags$div(class = "bm-nation__code", paste0("R", rid, "  •  ", ctry)),
+            tags$div(class = "bm-nation__code", if (champs) champs_name(season()) else paste0("R", rid, "  •  ", ctry)),
             tags$div(class = "bm-nation__hint", vnm)
           )
         )
@@ -117,8 +126,6 @@ server_calendar <- function(input, output, session, career_state) {
     rr <- active_stop()
     req(nrow(rr) == 1)
 
-    series <- active_series()
-    round  <- rr$round %||% ""
     vnm    <- rr$name %||% ""
     ctry   <- rr$country %||% ""
 
@@ -135,7 +142,7 @@ server_calendar <- function(input, output, session, career_state) {
       ),
       div(
         class = "calendar-venue-header__meta",
-        div(class = "calendar-venue-header__series", paste0(series, "  \u2022  Round ", round)),
+        div(class = "calendar-venue-header__series", event_title(rr, season())),
         div(class = "calendar-venue-header__name", paste0(vnm, ", ", ctry))
       )
     )
@@ -149,11 +156,11 @@ server_calendar <- function(input, output, session, career_state) {
     st       <- career_state()
     round_no <- as.integer(stop_row$round)
     races    <- st$calendar$race_calendar |>
-      filter(series == active_series(), round == round_no)
+      filter(series == stop_row$series, round == round_no)
 
     # Only the next race of the current week can be started
-    is_current <- identical(as.integer(st$time$week), round_no)
-    next_no    <- if (is_current) next_race_no(st, active_series(), round_no) else NA_integer_
+    ready   <- pending_races(st, stop_row$series, st$time$week)
+    next_no <- ready$race_no[ready$round == round_no][1]
 
     df <- races |>
       transmute(
@@ -186,7 +193,7 @@ server_calendar <- function(input, output, session, career_state) {
   }, server = FALSE)
 
   observeEvent(input$calendar_race_go, {
-    races <- pending_races(career_state(), active_series(), active_stop()$round)
+    races <- pending_races(career_state(), active_stop()$series, career_state()$time$week)
     req(nrow(races) > 0)
     session$userData$launch_career_race(race_info(races[1, ]))
   })

@@ -130,64 +130,6 @@ career_ui <- function() {
 
 # ---- Tab content panels ------------------------------------
 
-career_hq_ui <- function() {
-  div(
-    class = "hq-grid",
-
-    # Row 1 — Upcoming races (wide) + Season Progress (narrow)
-    div(
-      class = "hq-card hq-card--wide",
-      div(class = "hq-card__header",
-        div(class = "hq-card__title", "Upcoming Races")
-      ),
-      div(class = "hq-card__body",
-        uiOutput("hq_upcoming_races")
-      )
-    ),
-    div(
-      class = "hq-card",
-      div(class = "hq-card__header",
-        div(class = "hq-card__title", "Season Overview")
-      ),
-      div(class = "hq-card__body hq-card__body--scroll",
-        uiOutput("hq_season_progress")
-      )
-    ),
-
-    # Row 2 — WC Standings (wide) + Recent Results (narrow)
-    div(
-      class = "hq-card hq-card--wide",
-      div(class = "hq-card__header",
-        div(class = "hq-card__title", "World Cup Standings — Top 8")
-      ),
-      div(class = "hq-card__body",
-        uiOutput("hq_standings_snapshot")
-      )
-    ),
-    div(
-      class = "hq-card",
-      div(class = "hq-card__header",
-        div(class = "hq-card__title", "Last Race — Top 5")
-      ),
-      div(class = "hq-card__body",
-        uiOutput("hq_recent_results")
-      )
-    ),
-
-    # Row 3 — Team Energy (full width)
-    div(
-      class = "hq-card hq-card--full",
-      div(class = "hq-card__header",
-        div(class = "hq-card__title", "Team Energy"),
-        div(style = "font-size:11px; color:var(--text-dim);", uiOutput("hq_team_nation_label"))
-      ),
-      div(class = "hq-card__body",
-        uiOutput("hq_team_form")
-      )
-    )
-  )
-}
-
 career_myteam_ui <- function() {
   div(
     uiOutput("myteam_team_header"),
@@ -238,15 +180,16 @@ career_calendar_ui <- function() {
   )
 }
 
-career_standings_ui <- function() {
+# The arguments are the inner tabs to open, so that coming back lands where you were.
+career_standings_ui <- function(series = NULL, gender_wc = NULL, gender_ibu = NULL) {
   div(
     class = "standings-container",
     tabsetPanel(
-      id = "standings_series",
+      id = "standings_series", selected = series,
       tabPanel(
         "World Cup",
         tabsetPanel(
-          id = "standings_gender_wc",
+          id = "standings_gender_wc", selected = gender_wc,
           tabPanel("Men",   div(style="padding-top:10px;", DT::DTOutput("standings_wc_m"))),
           tabPanel("Women", div(style="padding-top:10px;", DT::DTOutput("standings_wc_w"))),
           tabPanel("Relay", div(style="padding-top:10px;", DT::DTOutput("standings_relay_wc")))
@@ -255,23 +198,24 @@ career_standings_ui <- function() {
       tabPanel(
         "IBU Cup",
         tabsetPanel(
-          id = "standings_gender_ibu",
+          id = "standings_gender_ibu", selected = gender_ibu,
           tabPanel("Men",   div(style="padding-top:10px;", DT::DTOutput("standings_ibu_m"))),
           tabPanel("Women", div(style="padding-top:10px;", DT::DTOutput("standings_ibu_w"))),
           tabPanel("Relay", div(style="padding-top:10px;", DT::DTOutput("standings_relay_ibu")))
         )
-      )
+      ),
+      tabPanel("Championships", uiOutput("standings_champs"))
     )
   )
 }
 
-career_results_ui <- function() {
+career_results_ui <- function(series = NULL) {
   div(
     class = "race-results",
     div(
       class = "race-list",
       uiOutput("results_season_ui"),
-      radioButtons("results_series", NULL, c("World Cup", "IBU Cup"), inline = TRUE),
+      div(class = "series-tabs", radioButtons("results_series", NULL, SERIES, selected = series, inline = TRUE)),
       uiOutput("results_race_list")
     ),
     div(class = "race-results__main", uiOutput("results_race_heading"), DT::DTOutput("results_race_table"))
@@ -284,6 +228,7 @@ career_results_ui <- function() {
 career_biathletes_ui <- function() {
   div(
     class = "bm-biathletes",
+    uiOutput("biathlete_back_ui"),
     div(
       class = "bm-biathletes__search",
       selectizeInput(

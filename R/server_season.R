@@ -29,9 +29,18 @@ server_season <- function(input, output, session, career_state) {
     session$userData$request_career_save()
   })
 
+  observeEvent(input$budget_level, {
+    st <- req(career_state())
+    req(st$offseason, st$money, input$budget_level$department %in% names(DEPARTMENTS))
+    st <- set_level(st, input$budget_level$department, as.numeric(input$budget_level$level))
+    career_state(req(st))
+    session$userData$request_career_save()
+  })
+
   observeEvent(input$season_start, {
     st <- req(career_state())
     st$offseason <- NULL
+    if (!is.null(st$money)) st$money$saved <- budget_left(st)
     career_state(st)
     session$userData$request_career_save()
     session$userData$go_career_tab("HQ")

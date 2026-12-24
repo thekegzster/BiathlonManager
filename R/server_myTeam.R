@@ -1,13 +1,15 @@
-# Career "My Team" tab: World Cup / IBU Cup squads.
+# Career "My Team" tab: World Cup and IBU Cup squads, and athletes resting from races.
 
 TIER_COLORS <- c("#6B7A8D", "#C07030", "#B8C0C8", "#D4AA3A", "#B8E6FF")
 
 # Split a gender's athletes into squads: keep the World Cup picks up to `cap`,
-# everyone else races the IBU Cup.
-split_squads <- function(wc, ibu, all_ids, cap) {
-  wc   <- head(intersect(wc, all_ids), cap)
-  rest <- setdiff(all_ids, wc)
-  list(wc = wc, ibu = union(intersect(ibu, rest), rest))
+# everyone else who isn't resting races the IBU Cup.
+split_squads <- function(wc, ibu, all_ids, cap, rest = character()) {
+  rest   <- as.character(intersect(rest, all_ids))
+  racing <- setdiff(all_ids, rest)
+  wc     <- head(intersect(wc, racing), cap)
+  others <- setdiff(racing, wc)
+  list(wc = wc, ibu = union(intersect(ibu, others), others), rest = rest)
 }
 
 server_myTeam <- function(input, output, session, career_state) {
@@ -30,9 +32,10 @@ server_myTeam <- function(input, output, session, career_state) {
   })
   my_team <- function(g) my_team_df() |> filter(gender == g) |> arrange(desc(overall_rating))
 
-  save_squads <- function(g, wc, ibu) {
+  save_squads <- function(g, wc, ibu, rest) {
     st      <- career_state()
-    squads  <- split_squads(wc, ibu, my_team(g)$fullName, nation_spots(norm_code(st$roster$nation), g, nation_pool(st)))
+    squads  <- split_squads(wc, ibu, my_team(g)$fullName,
+                            nation_spots(norm_code(st$roster$nation), g, nation_pool(st)), rest)
     changed <- !identical(squads, st$roster$assignments[[g]])
     if (changed) {
       st$roster$assignments[[g]] <- squads
@@ -49,7 +52,7 @@ server_myTeam <- function(input, output, session, career_state) {
     for (g in c("M", "W")) {
       current <- isolate(career_state())$roster$assignments[[g]]
       if (length(unlist(current)) == 0) current$wc <- my_team(g)$fullName
-      isolate(save_squads(g, current$wc, current$ibu))
+      isolate(save_squads(g, current$wc, current$ibu, current$rest))
     }
   })
 
@@ -119,7 +122,8 @@ server_myTeam <- function(input, output, session, career_state) {
       sortable::bucket_list(
         header = NULL, group_name = prefix, orientation = "horizontal", class = "mt-bucket",
         sortable::add_rank_list("World Cup", (cards[squads$wc]),  paste0(prefix, "_wc")),
-        sortable::add_rank_list("IBU Cup",   (cards[squads$ibu]), paste0(prefix, "_ibu"))
+        sortable::add_rank_list("IBU Cup",   (cards[squads$ibu]), paste0(prefix, "_ibu")),
+        sortable::add_rank_list("Resting",   (cards[squads$rest]), paste0(prefix, "_rest"))
       )
     )
   }
@@ -130,35 +134,38 @@ server_myTeam <- function(input, output, session, career_state) {
     tags$div(
       class = "mt-assign",
       tags$div(class = "mt-assign__info", tags$span(class = "mt-assign__tip",
-        "Drag athletes between World Cup and IBU squads. World Cup capacity is enforced automatically.")),
+        "Drag athletes between squads.")),
       tags$div(class = "mt-assign__grid", squad_column("M", "Men"), squad_column("W", "Women"))
     )
   })
 
   walk(c("M", "W"), function(g) {
-    wc_id  <- paste0("myteam_", tolower(g), "_wc")
-    ibu_id <- paste0("myteam_", tolower(g), "_ibu")
-    observeEvent(input[[wc_id]], {
-      squads <- save_squads(g, input[[wc_id]], input[[ibu_id]])
-      if (!identical(squads$wc, as.character(input[[wc_id]]))) redraw(redraw() + 1L)
+    lists <- reactive({
+      ids <- paste0("myteam_", tolower(g), c("_wc", "_ibu", "_rest"))
+      setNames(lapply(ids, \(id) as.character(input[[id]])), c("wc", "ibu", "rest"))
+    })
+    observeEvent(lists(), {
+      req(length(unlist(lists())) > 0)
+      squads <- save_squads(g, lists()$wc, lists()$ibu, lists()$rest)
+      if (!identical(squads$wc, lists()$wc)) redraw(redraw() + 1L)
     }, ignoreInit = TRUE)
   })
 
   # Shared DT renderer for a gender
   render_squad_dt <- function(g) {
     DT::renderDT({
-      wc_ids <- roster()$assignments[[g]]$wc
+      squads <- roster()$assignments[[g]]
 
       df <- my_team_df() |>
         filter(gender == g) |>
         arrange(desc(overall_rating)) |>
         transmute(
-          Squad  = ifelse(fullName %in% wc_ids, "WC", "IBU"),
+          Squad  = case_when(fullName %in% squads$wc ~ "WC", fullName %in% squads$rest ~ "REST", TRUE ~ "IBU"),
           Name   = fullName,
           Ski    = ski_rating,
           Acc    = shoot_accuracy_rating,
-          Prone  = paste0(round(prone  * 100L), "%"),
-          Stand  = paste0(round(stand  * 100L), "%"),
+          Prone  = round(prone_rating),
+          Stand  = round(stand_rating),
           Speed  = shoot_speed_rating,
           OVR    = overall_rating
         )
@@ -178,8 +185,7 @@ server_myTeam <- function(input, output, session, career_state) {
           columnDefs = list(
             list(targets = 0L, className = "dt-center", width = "48px"),
             list(targets = 1L, className = "dt-left",   width = "200px"),
-            list(targets = c(2L, 3L, 6L, 7L), className = "dt-right", width = "54px"),
-            list(targets = c(4L, 5L),          className = "dt-center", width = "68px")
+            list(targets = 2:7, className = "dt-right", width = "54px")
           )
         ),
         class = "bm-dt bm-dt--myteam bm-dt--squad"
@@ -187,12 +193,12 @@ server_myTeam <- function(input, output, session, career_state) {
         DT::formatStyle(
           "Squad",
           backgroundColor = DT::styleEqual(
-            c("WC", "IBU"),
-            c("rgba(212,170,58,0.15)", "rgba(56,189,248,0.10)")
+            c("WC", "IBU", "REST"),
+            c("rgba(212,170,58,0.15)", "rgba(56,189,248,0.10)", "rgba(74,222,128,0.10)")
           ),
           color = DT::styleEqual(
-            c("WC", "IBU"),
-            c("#D4AA3A", "#38bdf8")
+            c("WC", "IBU", "REST"),
+            c("#D4AA3A", "#38bdf8", "#4ade80")
           ),
           fontWeight   = "700",
           fontSize     = "11px",
@@ -213,7 +219,7 @@ server_myTeam <- function(input, output, session, career_state) {
           textAlign  = "center"
         ) |>
         DT::formatStyle(
-          c("Ski", "Acc", "Speed"),
+          c("Ski", "Acc", "Prone", "Stand", "Speed"),
           color = DT::styleInterval(c(60, 70, 80, 90), TIER_COLORS)
         )
     }, server = FALSE)

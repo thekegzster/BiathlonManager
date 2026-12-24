@@ -24,25 +24,6 @@ server_biathlete_page <- function(input, output, session, race, race_ctx, race_a
         "No biathlete selected. Double-click an athlete in the Startlist or Leaderboard, or search above."
       )))
     }
-    headshot <- headshot_src(a$fullName)
-
-    div(
-      class = "bio-wrap",
-      div(
-        class = "bio-header",
-        if (!is.null(headshot)) {
-          div(class = "bio-headshot-wrap", tags$img(src = headshot, class = "bio-headshot", alt = a$fullName))
-        },
-        div(
-          class = "bio-header__info",
-          div(class = "bio-header__name-row",
-              tags$img(src = paste0("CountryFlags/", a$nation, ".png"), height = 20, class = "bio-flag"),
-              div(class = "bio-name", a$fullName)),
-          div(class = "bio-sub", paste(a$nation, "\u2022", if (a$gender == "M") "Men" else "Women"))
-        )
-      ),
-      div(class = "bio-hr"),
-      rating_medals(a)
-    )
+    session$userData$athlete_panel(a)
   })
 }

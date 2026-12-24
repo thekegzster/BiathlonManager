@@ -1,163 +1,96 @@
+# The lap as a map; www/js/race.js moves the flags along the line
+course_map <- function() {
+  line <- paste("M400 188 L560 188 C650 188 665 130 625 92 C590 60 540 80 500 64 C450 44 460 30 400 34",
+                "C340 40 370 102 310 106 C250 110 260 40 190 34 C110 26 40 62 45 120 C48 172 90 188 150 188 Z")
+  div(
+    class = "course", id = "course_map", `data-range` = RANGE_AT,
+    div(class = "course__lap", textOutput("course_lap", inline = TRUE)),
+    tags$svg(
+      viewBox = "0 0 700 230", preserveAspectRatio = "none",
+      tags$path(class = "course-line", d = line),
+      tags$line(class = "course-range", y1 = 188, y2 = 188),
+      tags$line(class = "course-finish", x1 = 400, x2 = 400, y1 = 180, y2 = 196)
+    ),
+    div(class = "course__range", "Range"),
+    uiOutput("wind", class = "course__wind")
+  )
+}
+
 race_tab_ui <- function() {
+  speed <- function(id, label, class = "") actionButton(paste0("speed_", id), label, class = paste("bm-btn bm-btn--speed", class))
+
   tabPanel(
     "Race",
     div(
       class = "race-shell",
 
-      conditionalPanel(
-        condition = "output.race_view == 'race'",
-
-        # --- Control bar -------------------------------------------
+      # --- Control bar ---------------------------------------------
+      div(
+        class = "race-controls",
+        actionButton("start_pause", "Start", class = "bm-btn bm-btn--primary"),
         div(
-          class = "race-controls",
+          class = "race-controls__group",
+          speed("auto", "Auto", "active"), speed("1x", "1\u00d7"), speed("5x", "5\u00d7"), speed("15x", "15\u00d7")
+        ),
+        actionButton("skip_to_finish", "Skip to Finish", class = "bm-btn"),
+        uiOutput("clock_ui"),
+        div(
+          class = "race-controls__right",
+          tags$button(type = "button", class = "bm-btn", onclick = "raceDrawer()", "Startlist"),
+          uiOutput("show_results_btn")
+        )
+      ),
 
-          # Play/Pause + Reset
-          div(
-            class = "race-controls__group",
-            actionButton("start_pause", "Start", class = "bm-btn bm-btn--primary"),
-            actionButton("reset", "Reset", class = "bm-btn")
-          ),
+      div(
+        class = "race-body",
 
-          div(class = "race-controls__sep"),
-
-          # Speed presets
-          div(
-            class = "race-controls__group",
-            tags$span(
-              style = "font-size:11px; color:var(--text-dim); font-weight:700;
-                       text-transform:uppercase; letter-spacing:.06em;",
-              "Speed"
-            ),
-            actionButton("speed_1x",  "1\u00d7",  class = "bm-btn bm-btn--speed"),
-            actionButton("speed_5x",  "5\u00d7",  class = "bm-btn bm-btn--speed"),
-            actionButton("speed_15x", "15\u00d7", class = "bm-btn bm-btn--speed active")
-          ),
-
-          div(class = "race-controls__sep"),
-
-          # Jump controls
-          div(
-            class = "race-controls__group",
-            actionButton("next_checkpoint", "Next Checkpoint", class = "bm-btn"),
-            actionButton("skip_to_finish",  "Skip to Finish",  class = "bm-btn")
-          ),
-
-          div(class = "race-controls__sep"),
-
-          # Auto-pause toggle
-          div(
-            class = "race-controls__group",
-            actionButton("auto_pause_toggle", "Auto-pause", class = "bm-btn bm-btn--sm")
-          ),
-
-          div(class = "race-controls__sep"),
-
-          # Clock
-          uiOutput("clock_ui"),
-
-          # Show results
-          div(style = "margin-left:auto;", uiOutput("show_results_btn"))
+        div(
+          class = "race-col",
+          div(class = "race-col__title", uiOutput("your_team_col_title")),
+          div(class = "race-col__body", uiOutput("your_athletes_panel"))
         ),
 
-        # --- Live commentary strip (horizontal) --------------------
-        uiOutput("race_commentary"),
-
-        # --- Three-column race body --------------------------------
         div(
-          class = "race-body",
-
-          # Column 1: Your team (pinned) + Startlist/Athlete tabs
+          class = "race-col",
+          uiOutput("ski_room"),
+          course_map(),
+          uiOutput("own_range"),
+          uiOutput("coach_call"),
           div(
-            class = "race-col",
-
-            div(
-              class = "race-col__title",
-              uiOutput("your_team_col_title")
-            ),
-            div(
-              class = "race-col__body",
-
-              # Your athletes — always pinned at top
-              uiOutput("your_athletes_panel"),
-
-              # Tab switcher fills all remaining space
-              div(
-                class = "left-col-tabs-wrapper",
-
-                # Tab strip
-                div(
-                  class = "left-tab-strip",
-                  tags$button(
-                    id      = "left_tab_startlist",
-                    class   = "left-tab-btn active",
-                    onclick = "leftColTab('startlist')",
-                    "Startlist"
-                  ),
-                  tags$button(
-                    id      = "left_tab_athlete",
-                    class   = "left-tab-btn",
-                    onclick = "leftColTab('athlete')",
-                    "Athlete"
-                  )
-                ),
-
-                # Tab content area
-                div(
-                  class = "left-tab-content",
-
-                  div(
-                    id    = "left-panel-startlist",
-                    class = "left-tab-panel active",
-                    DTOutput("startlist")
-                  ),
-
-                  div(
-                    id    = "left-panel-athlete",
-                    class = "left-tab-panel",
-                    uiOutput("biathlete_viewer")
-                  )
-                )
-              )
-            )
+            class = "race-col__title race-col__title--split",
+            textOutput("leaderboard_title", inline = TRUE),
+            selectInput("checkpoint_view", NULL, choices = c(Live = "live"), width = "190px")
           ),
+          div(class = "race-col__body", DTOutput("leaderboard"))
+        ),
 
-          # Column 2: Leaderboard
+        div(
+          class = "race-col",
+          div(class = "race-range", uiOutput("range_feed")),
+          div(class = "race-col__title", "Live"),
+          div(class = "race-col__body", uiOutput("live_feed"))
+        ),
+
+        # Startlist and athlete details slide in over the live feed
+        div(
+          class = "race-drawer", id = "race_drawer",
           div(
-            class = "race-col",
-            div(
-              class = "race-col__title",
-              "Leaderboard",
-              tags$span(
-                style = "float:right; margin-top:-1px;",
-                selectInput("checkpoint_view", NULL,
-                  choices = NULL,
-                  width   = "200px"
-                )
-              )
-            ),
-            div(
-              class = "race-col__body",
-              DTOutput("leaderboard")
-            )
+            class = "left-tab-strip",
+            tags$button(id = "left_tab_startlist", class = "left-tab-btn active", onclick = "leftColTab('startlist')", "Startlist"),
+            tags$button(id = "left_tab_athlete", class = "left-tab-btn", onclick = "leftColTab('athlete')", "Athlete"),
+            tags$button(class = "left-tab-btn race-drawer__close", onclick = "raceDrawer(false)", "\u00d7")
           ),
-
-          # Column 3: Range feed only
           div(
-            class = "race-col",
-            div(class = "race-col__title", "Range Feed"),
-            div(
-              class = "race-col__body",
-              div(
-                style = "padding:6px;",
-                uiOutput("range_feed")
-              )
-            )
+            class = "left-tab-content",
+            div(id = "left-panel-startlist", class = "left-tab-panel active", DTOutput("startlist")),
+            div(id = "left-panel-athlete", class = "left-tab-panel", uiOutput("biathlete_viewer"))
           )
         )
       )
     )
   )
 }
+
 
 # Full-screen results dashboard for the quick-simulate path.
 # Uses sim_results_* outputs so it doesn't conflict with the race server.

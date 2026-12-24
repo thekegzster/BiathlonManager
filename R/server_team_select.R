@@ -124,9 +124,14 @@ server_team_select <- function(input, output, session, career_state, race) {
       MX  = paste0(tag("Mixed Relay"), "  \u2022  Pick 2 women + 2 men, in running order"),
       SMX = paste0(tag("Single Mixed"), "  \u2022  Pick 1 woman + 1 man"),
       RL  = paste0(tag("Relay"), "  \u2022  Pick 4 athletes, in running order"),
-      paste0("Click a row to select  \u2022  max ", cap, " athletes")
+      if (is_mass_start(info$race_type)) {
+        size <- field_cap_for(info$race_type)
+        paste0(tag("Mass Start"), "  \u2022  Top ", size * 2 / 3, " overall + best ", size / 3, " this week  \u2022  ", cap, " qualified")
+      } else {
+        paste0("Click a row to select  \u2022  max ", cap, " athletes")
+      }
     )
-    if (cap == 0) hint <- "You have no athletes for this race. It will run without your nation."
+    if (cap == 0 && !is_mass_start(info$race_type)) hint <- "You have no athletes for this race. It will run without your nation."
 
     column <- function(label, slot) {
       div(class = "bm-teamselect__split-col",
@@ -141,7 +146,7 @@ server_team_select <- function(input, output, session, career_state, race) {
         div(class = "bm-teamselect__raceinfo-text",
           div(class = "bm-teamselect__raceinfo-venue", venue$name),
           div(class = "bm-teamselect__raceinfo-meta",
-            paste0(info$series, "  \u2022  Round ", info$round, "  \u2022  ",
+            paste0(event_title(info, current_season(career_state())), "  \u2022  ",
                    race_title(info$race_type, info$gender)))
         )
       ),

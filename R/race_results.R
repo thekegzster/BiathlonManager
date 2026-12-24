@@ -1,9 +1,24 @@
 # Final results: calculation plus the widgets shared by the live race results
 # screen and the instant "Simulate" results screen.
 
+# Each relay team's legs, by nation: who skied, their shooting stage by stage (as
+# penalties+spare rounds) and how far behind the leaders they handed over.
+relay_leg_results <- function(events, shooting) {
+  shot <- shooting |>
+    arrange(checkpoint_index) |>
+    summarise(shooting = paste0(misses, "+", extra, collapse = "  "), .by = c(nation, leg))
+  legs <- events |>
+    summarise(t = max(t_end), .by = c(nation, leg, fullName)) |>
+    left_join(shot, by = c("nation", "leg")) |>
+    mutate(gap = format_gap(rank(t, ties.method = "first"), t - min(t)), .by = leg) |>
+    arrange(leg)
+  split(select(legs, fullName, shooting, gap), legs$nation)
+}
+
 # One row per athlete, or per nation for relays. In a pursuit, places are decided
 # by who crosses the line first, so the start gap counts.
 compute_results <- function(events, race_type, is_pursuit = FALSE) {
+  attr(events, "engine") <- NULL  # only needed while racing; results go into the save
   shooting <- events |>
     filter(checkpoint_type == "SHOOT") |>
     mutate(extra = pmax(0L, lengths(shot_times) - 5L))
@@ -12,6 +27,7 @@ compute_results <- function(events, race_type, is_pursuit = FALSE) {
     totals <- shooting |>
       group_by(nation) |>
       summarise(penalty_loops = sum(misses), extra_rounds = sum(extra), .groups = "drop")
+    legs <- relay_leg_results(events, shooting)
 
     events |>
       group_by(nation) |>
@@ -22,17 +38,23 @@ compute_results <- function(events, race_type, is_pursuit = FALSE) {
         rank     = row_number(),
         country  = flag_img(nation),
         shooting = paste0(penalty_loops, "+", extra_rounds),
-        gap      = format_gap(rank, finish_time_abs - min(finish_time_abs))
+        gap      = format_gap(rank, finish_time_abs - min(finish_time_abs)),
+        legs     = unname(.env$legs[nation])
       ) |>
-      select(rank, country, nation, shooting, penalty_loops, extra_rounds, gap, finish_time_abs)
+      select(rank, country, nation, shooting, penalty_loops, extra_rounds, gap, finish_time_abs, legs)
   } else {
     totals <- shooting |>
       group_by(fullName) |>
       summarise(shooting = paste(misses, collapse = "+"), total_misses = sum(misses), .groups = "drop")
 
+    ski <- events |>
+      filter(checkpoint_type != "SHOOT") |>
+      summarise(ski_seconds = sum(segment_seconds), .by = fullName)
+
     events |>
       filter(is_finish) |>
       left_join(totals, by = "fullName", suffix = c("", ".y")) |>
+      left_join(ski, by = "fullName") |>
       mutate(race_seconds = if (is_pursuit) t_end else t_end - start_offset) |>
       arrange(race_seconds) |>
       mutate(
@@ -40,7 +62,7 @@ compute_results <- function(events, race_type, is_pursuit = FALSE) {
         country = flag_img(nation),
         gap     = format_gap(rank, race_seconds - min(race_seconds))
       ) |>
-      select(rank, country, nation, fullName, shooting, total_misses, gap, race_seconds)
+      select(rank, country, nation, fullName, shooting, total_misses, gap, race_seconds, ski_seconds)
   }
 }
 
@@ -58,6 +80,26 @@ highlight_options <- function(highlight_col, hidden = highlight_col, ...) {
   )
 }
 
+# The legs of one relay team, opened under its row in the results
+leg_details <- function(legs) {
+  as.character(div(
+    class = "leg-details",
+    div(class = "leg-details__line leg-details__head", span("Leg"), span("Athlete"), span("Shooting"), span("Behind first")),
+    pmap(mutate(legs, leg = row_number()), \(fullName, shooting, gap, leg)
+      div(class = "leg-details__line", span(leg), span(fullName), span(shooting), span(gap)))
+  ))
+}
+
+# Clicking a team opens and closes its legs
+TOGGLE_LEGS <- DT::JS("
+  table.on('click', 'tbody tr', function() {
+    var row = table.row(this), data = row.data();
+    if (!data) return;
+    var open = !row.child.isShown();
+    if (open) row.child(data[data.length - 1]).show(); else row.child.hide();
+    $(this).toggleClass('is-open', open).find('.team-toggle').attr('aria-expanded', open);
+  });")
+
 results_datatable <- function(results, highlight_nation = "", selection = "multiple") {
   is_team <- !"fullName" %in% names(results)
   out <- results |>
@@ -67,6 +109,15 @@ results_datatable <- function(results, highlight_nation = "", selection = "multi
            any_of(if (is_team) c("PL+ER" = "shooting") else c(Shooting = "shooting")),
            any_of(c("Total Misses" = "total_misses")),
            Gap = gap, highlight)
+
+  # Races saved before legs were kept can't be opened
+  if ("legs" %in% names(results)) {
+    out <- mutate(out,
+                  Team = paste0('<button type="button" class="team-toggle" aria-expanded="false">', Team, "</button>"),
+                  legs = map_chr(results$legs, leg_details))
+    return(DT::datatable(out, rownames = FALSE, escape = FALSE, selection = "none", callback = TOGGLE_LEGS, class = "display relay-results",
+                         options = highlight_options(ncol(out) - 2L, hidden = ncol(out) - 1:2)))
+  }
 
   DT::datatable(out, rownames = FALSE, escape = FALSE, selection = selection,
                 options = highlight_options(ncol(out) - 1L))

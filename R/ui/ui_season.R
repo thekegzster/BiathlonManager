@@ -21,7 +21,7 @@ season_line <- function(nation, name, right, highlight = FALSE) {
 goal_line <- function(goal) {
   div(class = paste("goal", if (goal$done) "is-done"),
       span(class = "goal__mark", if (goal$done) "\u2713" else "\u25cb"),
-      span(class = "goal__label", goal$label), span(class = "goal__now", goal$now))
+      span(class = "goal__label", goal$label), span(class = "goal__now", goal$now), coins(GOAL_PAY, sign = TRUE))
 }
 
 season_review_body <- function(st) {
@@ -45,7 +45,7 @@ season_review_body <- function(st) {
     season_line(nation, if (is.na(fullName)) nation else fullName, trimws(label), nation == norm_code(st$roster$nation))
   })
 
-  finishes <- bind_rows(own_finishes(st, "World Cup"), own_finishes(st, "IBU Cup"))
+  finishes <- bind_rows(own_finishes(st, "World Cup"), own_finishes(st, "IBU Cup"), own_finishes(st, CHAMPS))
   medal    <- function(cls, label, n) {
     div(class = paste0("sp-medal sp-medal--", cls), div(class = "sp-medal__n", n), div(class = "sp-medal__lbl", label))
   }
@@ -61,6 +61,9 @@ season_review_body <- function(st) {
     class = "season-grid",
     season_panel("Crystal Globes", div(class = "champions", champion("M"), champion("W")), lines),
     div(
+      if (!is.null(st$calendar$championships)) {
+        season_panel(champs_name(current_season(st)), medal_table_ui(season_medals(st), nation, n = 5))
+      },
       season_panel("Your Goals", lapply(st$goals, \(g) goal_line(goal_status(g, st)))),
       season_panel("Your Season", div(class = "sp-medals",
         medal("gold", "Gold", sum(ranks == 1)), medal("silver", "Silver", sum(ranks == 2)),
@@ -73,7 +76,13 @@ season_review_body <- function(st) {
 }
 
 offseason_body <- function(st) {
-  news <- st$offseason
+  news  <- st$offseason
+  goals <- season_panel("Goals", lapply(st$goals, \(g) goal_line(modifyList(goal_status(g, st), list(now = "")))))
+  # Saves from before budgets can already be in their off-season
+  budget <- if (!is.null(st$money)) budget_panel(st)
+  # A new career only has its budget to settle
+  if (isTRUE(news$first)) return(div(class = "season-grid", budget, goals))
+
   aged <- function(df) {
     if (nrow(df) == 0) return(div(class = "sp-no-results", "Nobody this year"))
     pmap(df, function(fullName, nation, age, overall_rating) {
@@ -86,11 +95,18 @@ offseason_body <- function(st) {
         div(pill("Ski", ski_rating), pill("Prone", prone_rating), pill("Stand", stand_rating)), ovr_badge(round(overall_rating)))
   })
 
+  moves <- pmap(news$moves %||% tibble(), function(nation, gender, up) {
+    season_line(nation, paste(nation, if (gender == "M") "men" else "women"),
+                span(class = if (up) "move is-up" else "move is-down", if (up) "\u2191 World Cup" else "\u2193 IBU Cup"),
+                nation == norm_code(st$roster$nation))
+  })
+
   div(
     class = "season-grid",
-    season_panel("New Juniors", if (length(juniors)) juniors else div(class = "sp-no-results", "Nobody this year")),
+    div(budget, season_panel("New Juniors", if (length(juniors)) juniors else div(class = "sp-no-results", "Nobody this year"))),
     div(
-      season_panel("Goals", lapply(st$goals, \(g) goal_line(modifyList(goal_status(g, st), list(now = ""))))),
+      goals,
+      if (length(moves)) season_panel("World Cup Spots", moves),
       season_panel("Retired From Your Team", aged(news$retired)),
       season_panel("Retired Stars", aged(head(news$stars, 8)))
     )

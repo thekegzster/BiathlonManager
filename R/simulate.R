@@ -1,6 +1,11 @@
 # ==============================================================================
 # Race simulation
 # ==============================================================================
+# A race is made in two steps. First everything left to chance is drawn: speeds,
+# shot times and one random number per shot. Then the checkpoints are worked out
+# from those draws and from the orders each athlete skis and shoots by. So when
+# the player changes an order halfway, the race can be worked out again with
+# everything that has already happened staying exactly as it was.
 
 RANGE_EXIT_SEC  <- 5   # time to leave the range after the last shot
 RELOAD_SEC      <- 6   # extra time per hand-loaded relay spare
@@ -11,80 +16,214 @@ FALLBACK_SHOT_S <- 2.5 # shot time when an athlete has no shooting data
 RACE_DAY_SCALE  <- 0.8
 RACE_DAY_MAX_SD <- 0.6 # km/h
 
-# Simulate every athlete in `names` over one race and return one row per
-# athlete per checkpoint. `start_offsets_sec` lines up with `names`.
-simulateFieldEvents <- function(df, race_type, names, start_offsets_sec) {
-  rows    <- match(names, df$fullName)
-  offsets <- as.numeric(start_offsets_sec)[!is.na(rows)]
-  field   <- df[rows[!is.na(rows)], ]
-  n       <- nrow(field)
-  if (n == 0) return(tibble())
+# ---- Orders ------------------------------------------------------------------
 
-  fmt     <- getRaceDetails(race_type)
-  n_laps  <- fmt$ski_laps
-  n_shoot <- length(fmt$shoots)
+LAP_PARTS <- 4L  # split times come after each quarter of a lap; the last is the range or the finish
 
-  # ---- Skiing: one race-day speed per athlete, then lap-to-lap variation ----
+# Ways to ski a lap: change in ski speed (share), in how fast the legs are used up
+# (share), and in misses at the next shooting (share).
+TACTICS <- list(
+  "Save"          = c(speed = -0.015, drain = -1.4,  aim = -0.06),
+  "Steady"        = c(speed = 0,      drain = 0,     aim = 0),
+  "Push"          = c(speed = 0.015,  drain = 1.4,   aim = 0.06),
+  # In a group
+  "Sit in"        = c(speed = -0.002, drain = -0.35, aim = -0.02),
+  "Take the lead" = c(speed = 0.005,  drain = 0.47,  aim = 0.02),
+  "Attack"        = c(speed = 0.024,  drain = 2.2,   aim = 0.1),
+  # Close to a medal, halfway round the last lap
+  "Go now"                = c(speed = 0.03,  drain = 1.4, aim = 0),
+  "Wait for the sprint"   = c(speed = 0.022, drain = 1.4, aim = 0),
+  "Settle for the place"  = c(speed = 0,     drain = 0,   aim = 0)
+)
+# Some are a gamble: how often they work, with fresh and with heavy legs, and the
+# speed when they don't
+GAMBLES <- list(
+  "Attack"              = c(fresh = 0.7,  heavy = 0.4, fail = 0.006),
+  "Go now"              = c(fresh = 0.6,  heavy = 0.3, fail = -0.025),
+  "Wait for the sprint" = c(fresh = 0.65, heavy = 0.4, fail = -0.008)
+)
+
+STYLES <- c(Careful = -1, Normal = 0, Fast = 1)
+
+LEGS_USED  <- 0.65   # share of the legs a steady race takes...
+LEGS_SD    <- 0.1    # ...which differs per athlete and day
+LEGS_LOW   <- 0.3    # below this, legs get heavy
+HEAVY_LEGS <- 0.08   # share of speed lost with nothing left
+HEAVY_AIM  <- 0.5    # extra misses with nothing left
+
+# Effect of careful, normal and fast shooting
+STYLE_MISSES <- c(0.8, 1, 1.27)
+STYLE_TIME   <- c(1.15, 1, 0.87)
+
+# ---- Wind and sights ---------------------------------------------------------
+
+WIND_STEP    <- 20    # seconds between changes of the wind
+WIND_MEAN    <- 0.39  # usual strength; at this, athletes shoot as well as their data says
+WIND_MISSES  <- 0.9   # extra misses per unit of strength...
+STYLE_WIND   <- c(0.8, 1, 1.3)  # ...times this, by shooting style
+WIND_LEVELS  <- c(Calm = 0, Breezy = 0.28, Gusty = 0.6)  # from this strength
+
+# Where bullets land, for the player's athletes: distances in target radii. Their
+# sights are a little off on the day and the wind pushes the shots sideways.
+SIGHT_SD     <- 0.36
+SIGHT_DRIFT  <- 0.07  # how much the aim wanders from one shooting to the next
+WIND_DRIFT   <- 0.6
+CLICK        <- 0.2   # one click on the sights
+STANCE_SCALE <- c(prone = 1, stand = 0.6)  # the standing target is bigger
+COACHED_MISSES <- 0.55 # makes up for what sights that are off cost on average
+
+# Wind for a whole race: from -1 (hard to the left) to 1 (hard to the right).
+draw_wind <- function() {
+  usual <- sample(c(0, 0.25, 0.5, 0.75), 1, prob = c(0.25, 0.35, 0.25, 0.15)) * sample(c(-1, 1), 1)
+  gusts <- as.numeric(stats::filter(rnorm(900, 0, 0.09), 0.94, method = "recursive"))
+  clamp_wind(usual + gusts)
+}
+clamp_wind <- function(w) pmax(-1, pmin(1, w))
+wind_at    <- function(wind, t) wind[pmin(length(wind), floor(pmax(0, t) / WIND_STEP) + 1)]
+wind_level <- function(w) names(WIND_LEVELS)[findInterval(abs(w), WIND_LEVELS)]
+
+# What athletes choose without the player: mostly steady, often a push at the end.
+# On average this is worth as much as skiing steady and shooting normally.
+auto_orders <- function(n, n_laps, n_shoot, legs_used) {
+  pick <- function(size, odds) sample(c(-1, 0, 1), size, TRUE, odds)
+  pace <- matrix(pick(n * n_laps, c(0.1, 0.85, 0.05)), nrow = n)
+  # The last lap is pushed by those who feel they have the legs for it
+  pace[, n_laps] <- as.numeric(rnorm(n, legs_used, LEGS_SD / 2) < LEGS_USED - 0.04)
+  pace   <- pace[, rep(seq_len(n_laps), each = LAP_PARTS), drop = FALSE] + 2  # one per part of a lap
+  effect <- function(what) matrix(map_dbl(TACTICS[c("Save", "Steady", "Push")], what)[pace], nrow = n)
+  none   <- matrix(0, n, n_shoot)
+  list(speed = effect("speed"), drain = effect("drain"), aim = effect("aim"),
+       shoot = matrix(pick(n * n_shoot, c(0.2, 0.6, 0.2)), nrow = n), click_x = none, click_y = none)
+}
+
+# ---- Drawing and working out a field -----------------------------------------
+
+# Everything left to chance for these athletes. Athletes of the `coached` nation
+# wait for the player's orders; the others follow their own.
+draw_field <- function(df, race_type, names, coached = "") {
+  rows  <- match(names, df$fullName)
+  field <- df[rows[!is.na(rows)], ]
+  n     <- nrow(field)
+  if (n == 0) return(NULL)
+  fmt   <- getRaceDetails(race_type)
+
+  # Skiing: one race-day speed per athlete, then lap-to-lap variation
   race_day_sd <- pmin(field$sdSkiSpeedKPH * RACE_DAY_SCALE, RACE_DAY_MAX_SD)
   race_speed  <- pmax(0.1, rnorm(n, field$skiSpeedKPH, race_day_sd))
-  lap_speed   <- matrix(pmax(0.1, rnorm(n * n_laps, race_speed, 0.5)), nrow = n)
-  lap_sec     <- unname(fmt$ski_km[field$gender]) / lap_speed * 3600
+  lap_speed   <- matrix(pmax(0.1, rnorm(n * fmt$ski_laps, race_speed, 0.5)), nrow = n)
 
-  # ---- Shooting: a [athlete x shot] matrix per stage; unused spares are NA ----
-  shot_time <- function(mean, sd) {
-    ok  <- !is.na(mean) & !is.na(sd) & sd > 0
-    out <- rep(FALLBACK_SHOT_S, n)
-    out[ok] <- pmax(0.3, rnorm(sum(ok), mean[ok], sd[ok]))
-    out
+  # Shooting: an [athlete x shot] matrix per stage, spares included
+  stages <- lapply(fmt$shoots, function(stance) {
+    shot_time <- function(k, extra = 0) {
+      mean <- field[[paste0(stance, "_shot", k, "_avgSpeed")]] + extra
+      sd   <- field[[paste0(stance, "_shot", k, "_sdSpeed")]]
+      ok   <- !is.na(mean) & !is.na(sd) & sd > 0
+      out  <- rep(FALLBACK_SHOT_S, n)
+      out[ok] <- pmax(0.3, rnorm(sum(ok), mean[ok], sd[ok]))
+      out
+    }
+    times <- c(lapply(1:5, shot_time), lapply(seq_len(fmt$relay_spares), \(s) shot_time(5, RELOAD_SEC)))
+    list(p_hit = coalesce(field[[stance]], 0),
+         times = matrix(unlist(times), nrow = n),
+         luck  = matrix(runif(n * length(times)), nrow = n),
+         angle = matrix(runif(n * length(times), 0, 2 * pi), nrow = n),
+         scale = STANCE_SCALE[[stance]])
+  })
+
+  legs_used <- pmax(0.4, rnorm(n, LEGS_USED, LEGS_SD))
+  orders <- auto_orders(n, fmt$ski_laps, length(fmt$shoots), legs_used)
+  mine   <- field$nation == coached
+  orders <- map(orders, \(x) { x[mine, ] <- 0; x })
+  n_shoot <- length(fmt$shoots)
+  drift   <- \() matrix(rnorm(n * n_shoot, 0, SIGHT_DRIFT), nrow = n) + rnorm(n, 0, SIGHT_SD)
+
+  list(
+    race_type = race_type,
+    athletes  = select(field, fullName, nation, gender),
+    lap_sec   = unname(fmt$ski_km[field$gender]) / lap_speed * 3600,
+    legs_used = legs_used,
+    stages    = stages,
+    orders    = orders,
+    mine      = mine,
+    sight_x   = drift() * mine,
+    sight_y   = drift() * mine,
+    luck      = matrix(runif(n * fmt$ski_laps), nrow = n),
+    # How well athletes judge their own legs: mostly close, now and then far off
+    feel      = matrix(rnorm(n * fmt$ski_laps, 0, if_else(runif(n * fmt$ski_laps) < 0.15, 0.2, 0.04)), nrow = n)
+  )
+}
+
+# One row per athlete per checkpoint. `offsets`: start times in seconds. The
+# player's athletes also get where every bullet landed (shot_x, shot_y).
+build_field <- function(draw, offsets, engine) {
+  fmt     <- getRaceDetails(draw$race_type)
+  n       <- nrow(draw$athletes)
+  n_laps  <- fmt$ski_laps
+  n_shoot <- length(fmt$shoots)
+  legs    <- rep(1, n)
+  clock   <- offsets
+  wind    <- engine$wind
+  glide   <- ski_glide(engine$skis)[draw$athletes$nation, , drop = FALSE]
+  heavy   <- function(legs) pmax(0, LEGS_LOW - legs) / LEGS_LOW
+
+  no_shots   <- vector("list", n)
+  lap <- part <- 1L
+  checkpoint <- function(type, label, sec, misses = NA_integer_, times = no_shots, hits = no_shots, x = no_shots, y = no_shots) {
+    tibble(athlete = seq_len(n), checkpoint_type = type, checkpoint_label = label,
+           segment_seconds = sec, misses = misses, shot_times = times, shot_hits = hits, shot_x = x, shot_y = y, legs = legs,
+           lap = lap, part = part)
   }
 
-  stages <- lapply(fmt$shoots, function(stance) {
-    avg   <- function(k) field[[paste0(stance, "_shot", k, "_avgSpeed")]]
-    sdev  <- function(k) field[[paste0(stance, "_shot", k, "_sdSpeed")]]
-    p_hit <- pmin(0.99, field[[stance]])
-    shoot <- function() coalesce(runif(n) < p_hit, FALSE)
-
-    times <- vapply(1:5, function(k) shot_time(avg(k), sdev(k)), numeric(n))
-    hits  <- vapply(1:5, function(k) shoot(), logical(n))
-    dim(times) <- dim(hits) <- c(n, 5L)
-    missed <- 5L - as.integer(rowSums(hits))
+  shoot <- function(k, aim) {
+    stage  <- draw$stages[[k]]
+    style  <- draw$orders$shoot[, k] + 2
+    now    <- wind_at(wind, clock)
+    p_miss <- (1 - stage$p_hit) * STYLE_MISSES[style] * (1 + WIND_MISSES * (abs(now) - WIND_MEAN) * STYLE_WIND[style]) *
+      (1 + aim) * (1 + HEAVY_AIM * heavy(legs)) * if_else(draw$mine, COACHED_MISSES, 1)
+    # Shots scatter round the middle just so much that this share misses the target
+    spread <- sqrt(log(1 - stage$luck) / log(pmax(0.01, pmin(0.95, p_miss))))
+    drift  <- draw$sight_x[, k] + draw$mine * WIND_DRIFT * (now - wind[1])  # the sights were set in the first wind
+    x      <- spread * cos(stage$angle) + stage$scale * (drift + CLICK * draw$orders$click_x[, k])
+    y      <- spread * sin(stage$angle) + stage$scale * (draw$sight_y[, k] + CLICK * draw$orders$click_y[, k])
+    hits   <- x^2 + y^2 < 1
+    times  <- stage$times * STYLE_TIME[style]
+    missed <- 5L - as.integer(rowSums(hits[, 1:5, drop = FALSE]))
 
     # Relay spares are only used while targets are still standing
     for (s in seq_len(fmt$relay_spares)) {
       needs  <- missed > 0L
-      hit    <- shoot()
-      times  <- cbind(times, ifelse(needs, shot_time(avg(5) + RELOAD_SEC, sdev(5)), NA))
-      hits   <- cbind(hits,  ifelse(needs, hit, NA))
-      missed <- missed - (needs & hit)
+      missed <- missed - (needs & hits[, 5 + s])
+      hits[!needs, 5 + s] <- times[!needs, 5 + s] <- x[!needs, 5 + s] <- y[!needs, 5 + s] <- NA
     }
-
-    list(
-      misses = missed,
-      sec    = rowSums(times, na.rm = TRUE) + RANGE_EXIT_SEC + fmt$penalty * missed,
-      times  = apply(times, 1, function(x) x[!is.na(x)], simplify = FALSE),
-      hits   = apply(hits,  1, function(x) x[!is.na(x)], simplify = FALSE)
-    )
-  })
-
-  # ---- Checkpoints: midpoint, lap and (while stages remain) shooting per lap ----
-  no_shots <- vector("list", n)
-  checkpoint <- function(type, label, sec, misses = NA_integer_, times = no_shots, hits = no_shots) {
-    tibble(athlete = seq_len(n), checkpoint_type = type, checkpoint_label = label,
-           segment_seconds = sec, misses = misses, shot_times = times, shot_hits = hits)
+    fired <- function(m) lapply(seq_len(n), \(i) m[i, !is.na(m[i, ])])
+    where <- function(m) if (any(draw$mine)) fired(m) else no_shots
+    list(misses = missed, times = fired(times), hits = fired(hits), x = where(x), y = where(y),
+         sec = rowSums(times, na.rm = TRUE) + RANGE_EXIT_SEC + fmt$penalty * missed)
   }
 
+  # Per lap: the splits, the end of the lap and (while stages remain) the shooting
+  lap_km      <- fmt$ski_km[[draw$athletes$gender[1]]]
   checkpoints <- list()
   for (lap in seq_len(n_laps)) {
-    half <- lap_sec[, lap] / 2
-    checkpoints <- c(checkpoints, list(
-      checkpoint("SPLIT", paste0("Lap ", lap, " \u2014 Midpoint"), half),
-      checkpoint("LAP",   paste0("Lap ", lap), half)
-    ))
+    for (part in seq_len(LAP_PARTS)) {
+      at     <- LAP_PARTS * (lap - 1) + part
+      before <- legs
+      legs   <- pmin(1, pmax(0, legs - draw$legs_used / (LAP_PARTS * n_laps) * (1 + draw$orders$drain[, at])))
+      speed  <- (1 + draw$orders$speed[, at]) * (1 - HEAVY_LEGS * heavy((before + legs) / 2)) *
+        (1 + glide[cbind(seq_len(n), snow_at(engine$skis, clock))])
+      sec    <- draw$lap_sec[, lap] / LAP_PARTS / speed
+      clock  <- clock + sec
+      checkpoints <- c(checkpoints, list(
+        if (part < LAP_PARTS) checkpoint("SPLIT", paste(round(lap_km * (lap - 1 + part / LAP_PARTS), 1), "km"), sec)
+        else checkpoint("LAP", paste("Lap", lap), sec)
+      ))
+    }
     if (lap <= n_shoot) {
-      st <- stages[[lap]]
+      st    <- shoot(lap, draw$orders$aim[, at])
+      clock <- clock + st$sec
       checkpoints <- c(checkpoints, list(
         checkpoint("SHOOT", paste0("Shoot ", lap, " (", fmt$shoots[lap], ")"),
-                   st$sec, st$misses, st$times, st$hits)
+                   st$sec, st$misses, st$times, st$hits, st$x, st$y)
       ))
     }
   }
@@ -93,9 +232,9 @@ simulateFieldEvents <- function(df, race_type, names, start_offsets_sec) {
     mutate(checkpoint_index = as.integer(checkpoint_index)) |>
     arrange(athlete, checkpoint_index) |>
     mutate(
-      fullName     = field$fullName[athlete],
-      nation       = field$nation[athlete],
-      gender       = field$gender[athlete],
+      fullName     = draw$athletes$fullName[athlete],
+      nation       = draw$athletes$nation[athlete],
+      gender       = draw$athletes$gender[athlete],
       start_offset = offsets[athlete],
       t_end        = start_offset + ave(segment_seconds, athlete, FUN = cumsum),
       t_start      = t_end - segment_seconds,
@@ -104,50 +243,141 @@ simulateFieldEvents <- function(df, race_type, names, start_offsets_sec) {
     select(-athlete)
 }
 
-# Simulate a relay leg by leg; each leg starts when the nation's previous one ends.
-simulateRelayFieldEvents <- function(df, roster, race_type) {
-  n_legs <- sum(relay_legs(race_type))
-  roster <- roster |>
-    arrange(team_order, leg) |>
-    group_by(nation) |>
-    filter(n() == n_legs) |>
-    ungroup()
-  if (nrow(roster) == 0) return(tibble())
+# ---- Whole races -------------------------------------------------------------
 
-  handover <- setNames(rep(0, n_distinct(roster$nation)), unique(roster$nation))
-  legs     <- vector("list", n_legs)
+# Work out all events of a race. `engine`: list(draws, wind, skis, offsets), one draw per relay
+# leg and a single one otherwise. It travels with the events for order_athlete().
+build_race <- function(engine) {
+  if (is.null(engine$draws[[1]])) return(tibble())
+  if (!is_team_race(engine$draws[[1]]$race_type)) {
+    events <- build_field(engine$draws[[1]], engine$offsets, engine)
+  } else {
+    # Each leg starts when the nation's previous one ends
+    handover <- NULL
+    legs     <- vector("list", length(engine$draws))
+    for (lg in seq_along(engine$draws)) {
+      draw   <- engine$draws[[lg]]
+      nation <- draw$athletes$nation
+      ev     <- build_field(draw, if (lg == 1) rep(0, length(nation)) else unname(handover[nation]), engine)
+      handover <- with(ev[ev$is_finish, ], setNames(t_end, nation))
 
-  for (lg in seq_len(n_legs)) {
-    team <- roster[roster$leg == lg, ]
-    ev   <- simulateFieldEvents(df, race_type, team$fullName, handover[team$nation])
-
-    finish <- ev[ev$is_finish, ]
-    handover[finish$nation] <- finish$t_end
-
-    # Checkpoint numbers run on across the whole relay
-    legs[[lg]] <- ev |>
-      mutate(
-        leg              = lg,
-        checkpoint_index = (lg - 1L) * max(checkpoint_index) + checkpoint_index,
-        checkpoint_label = paste0("L", lg, " ", checkpoint_label)
-      )
+      # Checkpoint numbers run on across the whole relay
+      legs[[lg]] <- ev |>
+        mutate(
+          leg              = lg,
+          checkpoint_index = (lg - 1L) * max(checkpoint_index) + checkpoint_index,
+          checkpoint_label = paste0("L", lg, " ", checkpoint_label)
+        )
+    }
+    events <- bind_rows(legs)
   }
-  bind_rows(legs)
+  attr(events, "engine") <- engine
+  events
 }
 
 # Run any race. `sprint_seed` (fullName, race_seconds) gives a pursuit its
-# staggered start; without it a pursuit is run as an interval start.
-run_race <- function(df, race_type, roster, sprint_seed = NULL) {
-  if (is_team_race(race_type)) return(simulateRelayFieldEvents(df, roster, race_type))
+# staggered start; without it a pursuit is run as an interval start. `coached`:
+# the nation that gets its orders from the player. `service`: see draw_skis().
+run_race <- function(df, race_type, roster, sprint_seed = NULL, coached = "", service = NULL) {
+  if (is_team_race(race_type)) {
+    n_legs <- sum(relay_legs(race_type))
+    roster <- roster |>
+      arrange(team_order, leg) |>
+      group_by(nation) |>
+      filter(n() == n_legs) |>
+      ungroup()
+    draws <- lapply(seq_len(n_legs), \(lg) draw_field(df, race_type, roster$fullName[roster$leg == lg], coached))
+    return(build_race(list(draws = draws, wind = draw_wind(), skis = draw_skis(unique(roster$nation), coached, service))))
+  }
 
-  roster  <- arrange(roster, order)
+  roster  <- roster |> arrange(order) |> filter(fullName %in% df$fullName)
   offsets <- if (race_type == "PU" && !is.null(sprint_seed)) {
     secs <- sprint_seed$race_seconds[match(roster$fullName, sprint_seed$fullName)]
     secs - min(sprint_seed$race_seconds)
-  } else if (race_type %in% c("MS", "M6")) {
+  } else if (is_mass_start(race_type)) {
     rep(0, nrow(roster))
   } else {
     (seq_len(nrow(roster)) - 1) * 30
   }
-  simulateFieldEvents(df, race_type, roster$fullName, offsets)
+  nations <- unique(df$nation[match(roster$fullName, df$fullName)])
+  build_race(list(draws = list(draw_field(df, race_type, roster$fullName, coached)), wind = draw_wind(),
+                  skis = draw_skis(nations, coached, service), offsets = offsets))
+}
+
+# Give an athlete orders at race time `now` and work the race out again. `orders`:
+#   tactic           a name from TACTICS, for the rest of the lap
+#   shoot            shooting style, at the next shooting
+#   click_x, click_y clicks on the sights, from the next shooting on
+order_athlete <- function(events, name, orders, now) {
+  engine <- attr(events, "engine")
+  for (lg in seq_along(engine$draws)) {
+    draw <- engine$draws[[lg]]
+    i    <- match(name, draw$athletes$fullName)
+    if (is.na(i)) next
+    ev    <- events[events$fullName == name, ]
+    range <- ev[ev$checkpoint_type == "SHOOT", ]
+    ski   <- ev[ev$checkpoint_type != "SHOOT", ]
+
+    k <- which(range$t_start >= now)[1]
+    if (!is.na(k)) {
+      if (!is.null(orders$shoot)) draw$orders$shoot[i, k] <- orders$shoot
+      for (what in intersect(names(orders), c("click_x", "click_y"))) {
+        rest <- k:nrow(range)
+        draw$orders[[what]][i, rest] <- draw$orders[[what]][i, rest] + orders[[what]]
+      }
+    }
+
+    part <- which(ski$t_end > now)[1]
+    if (!is.null(orders$tactic) && !is.na(part)) {
+      lap    <- ski$lap[part]
+      effect <- TACTICS[[orders$tactic]]
+      gamble <- GAMBLES[[orders$tactic]]
+      if (!is.null(gamble)) {
+        fresh <- legs_at(events, now)[[name]] >= LEGS_LOW
+        # Another draw for the last push than for an attack earlier in the lap
+        luck  <- if (orders$tactic == "Attack") draw$luck[i, lap] else 1 - draw$luck[i, lap]
+        if (luck > gamble[[if (fresh) "fresh" else "heavy"]]) effect[["speed"]] <- gamble[["fail"]]
+      }
+      rest <- part:(LAP_PARTS * lap)  # to the end of the lap
+      if (orders$tactic == "Wait for the sprint") rest <- LAP_PARTS * lap
+      done <- if (rest[1] == part) max(0, (now - ski$t_start[part]) / ski$segment_seconds[part]) else 0
+      for (what in names(effect)) {
+        before <- draw$orders[[what]][i, rest[1]]
+        draw$orders[[what]][i, rest]    <- effect[[what]]
+        draw$orders[[what]][i, rest[1]] <- done * before + (1 - done) * effect[[what]]
+      }
+    }
+    engine$draws[[lg]] <- draw
+  }
+  build_race(engine)
+}
+
+# Legs left (0-1) at race time `t`, by athlete.
+legs_at <- function(events, t) {
+  ev     <- events[events$t_start <= t, ]
+  before <- c(1, head(ev$legs, -1))
+  before[!duplicated(ev$fullName)] <- 1
+  part   <- pmin(1, (t - ev$t_start) / ev$segment_seconds)
+  last   <- !duplicated(ev$fullName, fromLast = TRUE)
+  setNames((before + part * (ev$legs - before))[last], ev$fullName[last])
+}
+
+# How an athlete says their legs feel: what they think will be left at the finish.
+FEELINGS <- list(
+  empty  = c("These legs won't last", "I'm struggling", "I'm just hanging on"),
+  heavy  = c("Legs are a bit heavy", "Not my best legs today", "I need to be careful"),
+  okay   = c("Feeling okay", "Legs are fine", "All under control"),
+  strong = c("I've got more in me", "I feel great", "Legs are flying")
+)
+athlete_feeling <- function(events, name, t) {
+  ski  <- events[events$fullName == name & events$checkpoint_type != "SHOOT", ]
+  lap  <- c(ski$lap[ski$t_end > t], max(ski$lap))[1]
+  for (draw in attr(events, "engine")$draws) {
+    i <- match(name, draw$athletes$fullName)
+    if (is.na(i)) next
+    left   <- legs_at(events, t)[name] - draw$legs_used[i] * mean(ski$t_end > t) + draw$feel[i, lap]
+    level  <- names(FEELINGS)[findInterval(left, c(-Inf, 0.15, 0.28, 0.45))]
+    return(list(level = level, text = FEELINGS[[level]][(nchar(name) + lap) %% 3 + 1]))
+  }
+  list(level = "okay", text = "")
 }

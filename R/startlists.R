@@ -144,21 +144,28 @@ draw_start_groups <- function(ranked) {
   ), ]
 }
 
-# Mass start field: most places go to the top of the ranking (25 of 30), the rest
-# to the best athletes of this event outside it. Bibs follow that order.
-# `event_points`: named points from this event's races; NULL makes them up.
-# `locked` athletes always start. `wildcard_nation` gets one place if it has none.
-mass_start_field <- function(ranked, cap, athletes = combined_df, event_points = NULL, locked = character(),
-                             wildcard_nation = NULL) {
-  n_ranked <- round(cap * 25 / 30)
-  others   <- tail(ranked, -n_ranked)
-  points   <- if (is.null(event_points)) {
-    overall <- athletes$overall_rating[match(others$fullName, athletes$fullName)]
-    coalesce(overall, 60) + rnorm(nrow(others), 0, 8)
-  } else {
-    coalesce(as.numeric(event_points[others$fullName]), 0)
+# Mass start field: two thirds of the places (20 of 30) go to the top of the ranking,
+# the rest to whoever outside it has the most `points` from this event. Bibs follow
+# that order. `ranked`: best first; `points`: one number per row of it.
+mass_start_field <- function(ranked, cap, points, nation_cap = Inf) {
+  field <- integer()
+  fill  <- function(rows, size) {
+    for (i in rows) {
+      if (length(field) >= size) break
+      if (sum(ranked$nation[field] == ranked$nation[i]) < nation_cap) field <<- c(field, i)
+    }
   }
-  field <- bind_rows(head(ranked, n_ranked), head(others[order(-points), ], cap - n_ranked))
+  fill(seq_len(nrow(ranked)), round(cap * 20 / 30))
+  rest <- setdiff(seq_len(nrow(ranked)), field)
+  fill(rest[order(-points[rest])], cap)
+  ranked[field, ]
+}
+
+# Mass start field for a quick race, where this event's points are made up. `locked`
+# athletes always start. `wildcard_nation` gets one place if it has none.
+quick_mass_start <- function(ranked, cap, locked = character(), wildcard_nation = NULL) {
+  overall <- combined_df$overall_rating[match(ranked$fullName, combined_df$fullName)]
+  field   <- mass_start_field(ranked, cap, coalesce(overall, 60) + rnorm(nrow(ranked), 0, 8))
 
   if (!is.null(wildcard_nation) && !wildcard_nation %in% field$nation) {
     locked <- head(ranked$fullName[ranked$nation == wildcard_nation], 1)
@@ -173,11 +180,12 @@ mass_start_field <- function(ranked, cap, athletes = combined_df, event_points =
 }
 
 # Put a field in its real start order for this race type and number the bibs.
-# `...` is passed to mass_start_field().
+# `...` is passed to quick_mass_start(); career mass starts have their own rules
+# (mass_start_qualifiers).
 seed_startlist <- function(roster, race_type, standings = NULL, athletes = combined_df, ...) {
   ranked <- rank_field(roster, standings, athletes)
-  field  <- if (race_type %in% c("MS", "M6")) {
-    mass_start_field(ranked, field_cap_for(race_type), athletes, ...)
+  field  <- if (is_mass_start(race_type)) {
+    quick_mass_start(ranked, field_cap_for(race_type), ...)
   } else {
     draw_start_groups(ranked)
   }
@@ -219,7 +227,7 @@ quick_startlist <- function(race_type, g, player_nation, venue_id = "", picks = 
   }
   wildcard <- if (is.null(picks)) player_nation
 
-  if (race_type %in% c("MS", "M6")) {
+  if (is_mass_start(race_type)) {
     return(list(roster = seed_startlist(entries, race_type, locked = picks, wildcard_nation = wildcard)))
   }
   if (race_type != "PU") return(list(roster = seed_startlist(entries, race_type)))

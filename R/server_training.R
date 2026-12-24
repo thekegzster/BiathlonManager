@@ -1,6 +1,7 @@
 # Career "Training" tab: one choice per athlete per week.
 
-training_table <- function(st, g) {
+# `projected`: energy after next week's races, by athlete.
+training_table <- function(st, g, projected) {
   athletes <- own_athletes(st) |>
     filter(fullName %in% squad_names(st, g)) |>
     current_athletes(st) |>
@@ -21,7 +22,7 @@ training_table <- function(st, g) {
   athlete_row <- function(a) {
     plan   <- get_plan(st, a$fullName)
     energy <- round(a$energy)
-    after  <- round(clamp(a$energy + TRAINING_PLANS[[plan]]$energy, 0, 100))
+    after  <- round(projected[[a$fullName]])
     skill  <- function(key) {
       div(class = "tr-num", round(a[[paste0(key, "_rating")]]), form_arrow(a[[paste0(key, "_form")]]))
     }
@@ -58,12 +59,13 @@ training_table <- function(st, g) {
     )
   }
 
-  tagList(squad("wc", "World Cup"), squad("ibu", "IBU Cup"))
+  tagList(squad("wc", "World Cup"), squad("ibu", "IBU Cup"), squad("rest", "Resting"))
 }
 
 server_training <- function(input, output, session, career_state) {
-  output$training_m <- renderUI(training_table(req(career_state()), "M"))
-  output$training_w <- renderUI(training_table(req(career_state()), "W"))
+  projected <- reactive(projected_energy(req(career_state())))
+  output$training_m <- renderUI(training_table(req(career_state()), "M", projected()))
+  output$training_w <- renderUI(training_table(req(career_state()), "W", projected()))
 
   # A choice applies to one athlete, or to a whole squad ("squad:M:wc")
   observeEvent(input$training_pick, {

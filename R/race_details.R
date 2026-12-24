@@ -27,4 +27,6 @@ getRaceDetails <- function(race_type) {
 }
 
 # Largest allowed field (Inf when the race has no limit)
+is_mass_start <- function(race_type) race_type %in% c("MS", "M6")
+
 field_cap_for <- function(race_type) switch(race_type, MS = 30, M6 = 60, Inf)

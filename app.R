@@ -44,7 +44,7 @@ server <- function(input, output, session) {
 
   # Race screens (quick race and career)
   server_setup(input, output, session, race, race_ctx, race_athletes, career_state)
-  server_race(input, output, session, race, race_ctx, race_athletes)
+  server_race(input, output, session, race, race_ctx, race_athletes, career_state)
   server_biathlete_page(input, output, session, race, race_ctx, race_athletes)
 }
 

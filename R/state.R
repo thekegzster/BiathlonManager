@@ -25,6 +25,7 @@ new_race_state <- function() {
   list(
     roster      = reactiveVal(EMPTY_STARTLIST), # startlist
     events      = reactiveVal(NULL),            # simulated checkpoints
+    coached     = reactiveVal(NULL),            # the same after the player's calls
     sim_time    = reactiveVal(0),               # playback position (seconds)
     running     = reactiveVal(FALSE),
     sprint_seed = reactiveVal(NULL),            # sprint results that seed a pursuit
@@ -39,6 +40,7 @@ new_race_state <- function() {
 load_race <- function(race, events) {
   race$running(FALSE)
   race$sim_time(0)
+  race$coached(NULL)
   race$events(events)
 }
 

@@ -1,13 +1,14 @@
 # Season calendar: generation, and tracking which race is next.
 
+ROUNDS <- 9L  # of the World Cup and of the IBU Cup
+
 pick_one <- function(x) x[sample.int(length(x), 1)]
 
 create_venue_schedules <- function(venue_details,
-                                   n_events = 10,
-                                   n_wrl_wc = 9,
-                                   forbidden_ibu_positions_wc = c(1, 2, 7, 10),
-                                   na_countries = c("USA", "CAN"),
-                                   na_forbidden_position = 7) {
+                                   n_events = ROUNDS,
+                                   n_wrl_wc = ROUNDS - 1,
+                                   forbidden_ibu_positions_wc = c(1, 2, ROUNDS),
+                                   na_countries = c("USA", "CAN")) {
 
   vd <- venue_details
   vd$venue_id <- as.character(vd$venue_id)
@@ -54,19 +55,13 @@ create_venue_schedules <- function(venue_details,
       return(out)
     }
 
-    # Determine valid block starts so that NA block does NOT include forbidden position
     starts <- 1:(n_events - k + 1)
-    valid_starts <- starts[!(na_forbidden_position >= starts & na_forbidden_position <= (starts + k - 1))]
+    valid_starts <- starts
 
     fixed_is_set <- (length(fixed_pos) == 1 && length(fixed_id) == 1)
 
     fixed_is_na <- FALSE
     if (fixed_is_set) fixed_is_na <- fixed_id %in% na_ids
-
-    # If constraints eliminate all valid starts, relax the NA-forbidden constraint rather than crashing
-    if (length(valid_starts) == 0) {
-      valid_starts <- starts
-    }
 
     if (fixed_is_set && fixed_is_na) {
       # Block must include fixed_pos
@@ -194,8 +189,8 @@ create_venue_schedules <- function(venue_details,
 }
 
 create_season_race_calendar <- function(venue_schedules,
-                                        max_individual_outside_1_7 = 2L,
-                                        max_mixedpkg_outside_1_7   = 2L,
+                                        max_individual_outside_1 = 2L,
+                                        max_mixedpkg_outside_1   = 2L,
                                         p_mixedpkg = 0.25,
                                         p_individual = 0.30,
                                         p_sprint_alone = 0.15) {
@@ -257,20 +252,19 @@ create_season_race_calendar <- function(venue_schedules,
       r <- tour_df$round[i]
       stop_row <- tour_df[i, , drop = FALSE]
 
-      # ---- Fixed programs for round 1 and round 7 ----
+      # ---- Fixed programs for the first and last round ----
       if (r == 1L) {
         # All races except mass start variant
         events <- c("SP", "PU", "IN", "RL", "MX", "SMX")
 
-      } else if (r == 7L) {
-        # All races including mass start variant
-        events <- c("SP", "PU", "IN", "RL", ms_type, "MX", "SMX")
+      } else if (r == ROUNDS) {
+        events <- c("SP", "PU", ms_type)
 
       } else {
 
         # ---- Normal rounds: exactly 6 races total ----
         # Either 3 paired events (6 races) or mixedpkg + 2 paired events (2 + 4 = 6)
-        can_use_mixed <- mixed_used_outside < max_mixedpkg_outside_1_7
+        can_use_mixed <- mixed_used_outside < max_mixedpkg_outside_1
         include_mixedpkg <- can_use_mixed && (runif(1) < p_mixedpkg)
 
         n_pairs_needed <- if (include_mixedpkg) 2L else 3L
@@ -298,7 +292,7 @@ create_season_race_calendar <- function(venue_schedules,
         if (!mass_allowed) candidates <- setdiff(candidates, ms_type)
 
         # Prefer to include Individual if we "want" it and we still have quota
-        can_use_ind <- ind_used_outside < max_individual_outside_1_7
+        can_use_ind <- ind_used_outside < max_individual_outside_1
         want_ind <- can_use_ind && (runif(1) < p_individual)
 
         # Build a weighted-ish fill set without extra packages
@@ -334,7 +328,7 @@ create_season_race_calendar <- function(venue_schedules,
           pairs <- c("SP", pairs)
         }
 
-        # Update counters (outside rounds 1 and 7 only)
+        # Update counters (outside the first and last round only)
         if ("IN" %in% pairs) ind_used_outside <- ind_used_outside + 1L
         if (include_mixedpkg) mixed_used_outside <- mixed_used_outside + 1L
         if (("SP" %in% pairs) && !("PU" %in% pairs)) sprint_alone_used <- TRUE
@@ -358,10 +352,39 @@ create_season_race_calendar <- function(venue_schedules,
   out
 }
 
+# Before the championships existed, round 7 was a long event in their place. Take it
+# out of seasons that haven't raced it yet.
+drop_old_round_7 <- function(st) {
+  cal   <- st$calendar$race_calendar
+  raced <- any(st$history$races[["round"]] >= 7)
+  if (is.null(cal) || max(cal$round) <= ROUNDS || (st$time$week %||% 0L) > 7 || raced) return(st)
+
+  renumber <- function(df) {
+    df <- df[df$round != 7, ]
+    later <- df$round > 7
+    df$round[later] <- df$round[later] - 1L
+    if ("week" %in% names(df)) df$week[df$week > 7] <- df$week[df$week > 7] - 1L
+    df
+  }
+  new <- renumber(cal)
+  # Fewer races, so fewer good results to ask for
+  individual <- function(df, series) sum(df$series == series & !df$race_type %in% c("RL", "MX", "SMX"))
+  st$goals <- map(st$goals, function(g) {
+    if (g$kind == "finishes") g$target <- max(2, round(g$target * individual(new, g$series) / individual(cal, g$series)))
+    g
+  })
+  st$calendar$race_calendar   <- new
+  st$calendar$world_cup_stops <- renumber(st$calendar$world_cup_stops)
+  st$calendar$ibu_cup_stops   <- renumber(st$calendar$ibu_cup_stops)
+  if (!is.null(st$time$max_week)) st$time$max_week <- season_weeks(st)
+  st
+}
+
 # Create the season calendar the first time a career needs it. It is seeded from
 # the save name, so a save always gets the same season.
 ensure_calendar_in_state <- function(st) {
-  if (isTRUE(st$calendar$generated)) return(st)
+  st <- drop_old_round_7(st)
+  if ("week" %in% names(st$calendar$race_calendar)) return(st)
 
   # Seeding must not leak out, or every race afterwards would be predictable
   old_rng <- get0(".Random.seed", envir = globalenv(), inherits = FALSE)
@@ -369,6 +392,8 @@ ensure_calendar_in_state <- function(st) {
 
   seed <- st$calendar$seed %||% (sum(utf8ToInt(st$meta$save_name)) * 101L)
   set.seed(seed)
+  # A calendar from before the championships existed only needs those added
+  if (isTRUE(st$calendar$generated)) return(add_championships(st))
   schedules <- create_venue_schedules(venue_details)
 
   st$calendar$seed            <- seed
@@ -377,7 +402,7 @@ ensure_calendar_in_state <- function(st) {
   st$calendar$race_calendar   <- create_season_race_calendar(schedules)
   st$calendar$progress        <- st$calendar$progress %||% list("World Cup" = list(), "IBU Cup" = list())
   st$calendar$generated       <- TRUE
-  st
+  add_championships(st)
 }
 
 # race_no of the next unraced event in a round, or NA once the round is complete.
@@ -390,12 +415,13 @@ next_race_no <- function(st, series_name, round_no) {
   if (length(nos)) min(nos) else NA_integer_
 }
 
-# Unraced events of one round, in running order.
-pending_races <- function(st, series_name, round_no) {
-  next_no <- next_race_no(st, series_name, round_no)
+# Unraced events of one series, in running order; only those of one week if given.
+pending_races <- function(st, series_name, week = NULL) {
   cal     <- st$calendar$race_calendar
-  if (is.na(next_no)) return(cal[0, ])
-  cal[cal$series == series_name & cal$round == round_no & cal$race_no >= next_no, ]
+  cal     <- cal[cal$series == series_name & (if (is.null(week)) TRUE else cal$week == week), ]
+  rounds  <- unique(cal$round)
+  next_no <- map_int(rounds, \(r) next_race_no(st, series_name, r))
+  cal[coalesce(cal$race_no >= next_no[match(cal$round, rounds)], FALSE), ]
 }
 
 # Race context (from one calendar row) passed around while a career race is set up.
@@ -415,7 +441,7 @@ race_key <- function(info, race_type = info$race_type) {
 }
 
 find_next_pending_race <- function(st) {
-  for (series_name in c("World Cup", "IBU Cup")) {
+  for (series_name in SERIES) {
     pending <- pending_races(st, series_name, st$time$week)
     if (nrow(pending) > 0) return(race_info(pending[1, ]))
   }
