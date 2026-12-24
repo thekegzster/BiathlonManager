@@ -767,7 +767,7 @@ html, body {
 
 .bm-roster__grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
 }
 
@@ -850,7 +850,7 @@ html, body {
 
 .mt-assign__grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 20px;
 }
 
@@ -914,8 +914,19 @@ html, body {
   padding: 0 !important;
 }
 
+/* The squads fill the width however few athletes are in them */
+.bucket-list.mt-bucket {
+  display: flex;
+  flex: 1 1 100%;
+  min-width: 0;
+  flex-flow: column nowrap !important;
+  gap: 10px;
+}
+
 .mt-bucket .rank-list-container {
-  flex: 1 !important;
+  flex: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
   border-radius: var(--radius) !important;
   overflow: hidden !important;
   border: 1px solid var(--border) !important;
@@ -965,13 +976,12 @@ html, body {
 }
 
 .mt-bucket .rank-list {
-  display: flex !important;
-  flex-direction: row !important;
-  flex-wrap: wrap !important;
-  align-content: flex-start !important;
+  display: grid !important;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  align-content: start !important;
   gap: 5px !important;
   padding: 6px !important;
-  min-height: 84px !important;
+  min-height: 70px !important;
   background: transparent !important;
   border: none !important;
   flex: 1 !important;
@@ -979,7 +989,7 @@ html, body {
 
 .mt-bucket .rank-list-item,
 .mt-bucket .default-sortable-item {
-  width: calc(50% - 3px) !important;
+  width: auto !important;
   box-sizing: border-box !important;
   padding: 5px 6px !important;
   margin-bottom: 0 !important;
@@ -1083,7 +1093,6 @@ html, body {
 .mt-card__stats {
   display: flex;
   gap: 10px;
-  padding-left: 37px; /* indent to align under name, past the OVR badge */
 }
 
 .mt-card__stat {
@@ -3254,11 +3263,24 @@ table.dataTable tbody tr.highlight-row.highlight-row:hover > td { background: co
 /* ================================================================
    SEASON GOALS, REVIEW AND OFF-SEASON
    ================================================================ */
-.goal { display: flex; align-items: center; gap: 8px; padding: 5px 0; font-size: 13px; color: var(--text-muted); }
-.goal__mark { width: 16px; color: var(--text-dim); }
-.goal__label { flex: 1; }
-.goal__now { font-weight: 700; color: var(--text); }
-.goal.is-done, .goal.is-done .goal__mark, .goal.is-done .goal__now { color: var(--green); }
+.goal { display: flex; align-items: center; gap: 12px; padding: 8px 0; font-size: 13px; color: var(--text); }
+.goal + .goal { border-top: 1px solid var(--border); }
+.goal__picture { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; object-fit: cover; object-position: top; border-radius: 50%; background: var(--bg-hover); overflow: hidden; }
+.goal__initial { font-size: 14px; font-weight: 800; color: var(--text-muted); }
+.goal__text { flex: 1; min-width: 0; }
+.goal__from { font-size: 11px; color: var(--text-muted); }
+.goal__label { font-weight: 600; line-height: 1.3; }
+.goal__now { font-weight: 700; white-space: nowrap; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.goal.is-done .goal__now { font-size: 16px; color: var(--green); }
+.goal.is-missed { color: var(--text-dim); }
+.goal.is-missed .goal__picture, .goal.is-missed .coins { opacity: 0.4; }
+.goal.is-missed .goal__now { color: var(--text-dim); }
+.hq-event .goal { margin-top: 14px; padding: 0; border: 0; color: #fff; }
+.hq-event .goal + .goal { margin-top: 8px; }
+.hq-event .goal__from, .hq-event .goal__now { color: rgba(255,255,255,0.7); }
+.ambition { display: block; width: 100%; margin-bottom: 6px; padding: 2px 10px; text-align: left; background: transparent; border: 1px solid var(--border); border-radius: var(--radius); }
+.ambition:hover, .ambition:focus-visible { border-color: var(--accent); }
+.ambition.is-backed { background: var(--accent-dim); border-color: var(--accent); }
 
 .globe-chip { margin-left: 6px; padding: 1px 7px; font-size: 10px; font-weight: 700; border-radius: 4px; color: var(--tier-gold); border: 1px solid currentColor; }
 
@@ -3285,6 +3307,47 @@ table.dataTable tbody tr.highlight-row.highlight-row:hover > td { background: co
 .junior { display: flex; align-items: center; gap: 12px; padding: 8px; border-top: 1px solid var(--border); }
 .junior__name { flex: 1; font-size: 14px; font-weight: 700; color: var(--text); }
 .junior__age { margin-left: 8px; font-size: 12px; font-weight: 400; color: var(--text-dim); }
+
+/* Junior trial camp */
+.camp { max-width: 1100px; margin: 0 auto; }
+.camp__top { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+.camp__title { font-size: 18px; font-weight: 800; color: var(--text); }
+#camp_sign:disabled { opacity: 0.35; cursor: default; }
+.camp-group { overflow-x: auto; }
+.camp-group__top { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.camp-group__top .season-panel__title { margin: 0; }
+.camp-group__spots { display: inline-flex; gap: 5px; }
+.camp-spot { width: 18px; height: 6px; border-radius: 3px; background: var(--border-light); }
+.camp-spot.is-filled { background: var(--accent); }
+.camp-group__gone { margin-left: auto; font-size: 12px; color: var(--text-dim); }
+.camp-row { display: grid; grid-template-columns: minmax(150px, 1.3fr) 110px minmax(190px, 2fr) 58px 136px 64px 92px; gap: 14px; align-items: center; min-width: 900px; padding: 8px; border-top: 1px solid var(--border); }
+.camp-row--head { padding-block: 4px; font-size: 11px; color: var(--text-dim); border-top: 0; }
+.camp-row--head .camp-targets { text-align: center; }
+.camp-row.is-picked { background: var(--accent-dim); }
+.camp-row__age { font-size: 12px; color: var(--text-muted); }
+.camp-line { width: 110px; height: 46px; }
+.camp-line polyline { fill: none; stroke: var(--text-dim); stroke-width: 1.5; }
+.camp-line circle { fill: var(--text-muted); }
+.camp-line text { font-size: 11px; fill: var(--text); }
+.camp-ski { display: flex; align-items: center; gap: 14px; }
+.camp-ski__track { position: relative; flex: 1; height: 16px; margin: 0 6px; border-bottom: 1px solid var(--border-light); }
+.camp-ski__run { position: absolute; bottom: -6px; width: 11px; height: 11px; margin-left: -5px; border-radius: 50%; background: var(--text); opacity: 0.8; }
+.camp-ski__run.is-new { animation: camp-run 1s cubic-bezier(0.2, 0.6, 0.3, 1); }
+.camp-ski__time { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text); }
+.camp-targets { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.camp-targets .target { width: 64px; height: 64px; }
+.camp-targets.is-new .bullet { animation: camp-shot 0.25s backwards; }
+.camp-targets.is-new .bullet:nth-last-child(4) { animation-delay: 0.2s; }
+.camp-targets.is-new .bullet:nth-last-child(3) { animation-delay: 0.4s; }
+.camp-targets.is-new .bullet:nth-last-child(2) { animation-delay: 0.6s; }
+.camp-targets.is-new .bullet:nth-last-child(1) { animation-delay: 0.8s; }
+.camp-test, .camp-sign { padding: 6px 0; font-size: 12px; font-weight: 700; color: var(--text); background: var(--bg-panel); border: 1px solid var(--border-light); border-radius: var(--radius); }
+.camp-test:hover:enabled, .camp-test:focus-visible, .camp-sign:hover, .camp-sign:focus-visible { border-color: var(--accent); }
+.camp-test:disabled { opacity: 0.35; cursor: default; }
+.camp-row.is-picked .camp-sign { color: var(--accent); border-color: var(--accent); }
+@keyframes camp-run { from { left: 0; } }
+@keyframes camp-shot { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .camp-ski__run.is-new, .camp-targets.is-new .bullet { animation: none; } }
 
 /* Flag and country code in the standings */
 .bm-nationcell { display: flex; align-items: center; gap: 10px; }
@@ -3460,6 +3523,7 @@ table.dataTable tbody tr.highlight-row.highlight-row:hover > td { background: co
 .snow--all-round::before { background: linear-gradient(90deg, #818cf8 50%, #22d3ee 50%); }
 .snow-temp { font-size: 12px; font-weight: 700; color: var(--text-muted); }
 #ski_room { flex-shrink: 0; }
+.ski-room-box { container-type: inline-size; }
 .ski-room { padding: 10px 16px 14px; background: var(--bg-active); border-bottom: 2px solid var(--accent); }
 .ski-room__top { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
 .ski-room__top .snow, .ski-room__top .snow-temp { font-size: 14px; }
@@ -3469,13 +3533,13 @@ table.dataTable tbody tr.highlight-row.highlight-row:hover > td { background: co
 .ski-room__runs { display: flex; gap: 5px; margin-left: auto; }
 .run-pip { width: 10px; height: 10px; border-radius: 50%; border: 1px solid var(--text-dim); }
 .run-pip.is-left { background: var(--yellow); border-color: var(--yellow); }
-.ski-room__pairs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.ski-room__pairs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .ski-pair { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 8px; padding: 8px 10px; cursor: pointer; background: var(--bg-panel); border: 2px solid var(--border); border-radius: var(--radius); }
 .ski-pair:hover, .ski-pair:focus-visible { border-color: var(--border-light); }
 .ski-pair.is-picked { border-color: var(--accent); }
-.ski-pair__name .snow { font-size: 13px; }
-.ski-pair__times { grid-area: 2 / 1; display: flex; gap: 8px; min-height: 18px; font-size: 13px; font-weight: 700; color: var(--yellow); font-variant-numeric: tabular-nums; }
-.ski-pair .call-btn { grid-area: 1 / 2 / 3; min-width: 58px; padding: 6px 8px; }
+.ski-pair__name .snow { font-size: 13px; white-space: nowrap; }
+.ski-pair .call-btn { min-width: 58px; padding: 6px 8px; }
+.ski-pair .call-btn.is-waiting { color: #111; background: var(--yellow); border-color: var(--yellow); }
 .ski-pair .call-btn:disabled { opacity: 0.35; cursor: default; }
 
 /* Wind flag */
@@ -3528,8 +3592,7 @@ table.dataTable tbody tr.highlight-row.highlight-row:hover > td { background: co
 .champs-modal__name { margin-top: 14px; font-size: 24px; font-weight: 800; color: var(--tier-gold); }
 .champs-modal__venue { margin-bottom: 18px; font-size: 14px; color: var(--text-muted); }
 .champs-modal .medal-table { margin-bottom: 14px; text-align: left; }
-.champs-modal .goal { justify-content: center; }
-.champs-modal .goal__label { flex: 0 1 auto; }
+.champs-modal .goal { max-width: 360px; margin: 0 auto; text-align: left; }
 
 .champs-tab { margin: 14px 0 0; }
 .bm-nation--champs .bm-nation__code,
@@ -3589,3 +3652,37 @@ table.dataTable tbody tr.standings-line td { box-shadow: inset 0 -2px var(--gree
 .leg-details__line > :nth-child(3) { white-space: pre; }
 .leg-details__line > :last-child { text-align: right; }
 .leg-details__head { font-size: 12px; color: var(--text-muted); }
+
+/* Ski tests, and the finish of the skis */
+.ski-duels { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 6px 22px; margin-top: 10px; }
+.ski-duel { display: flex; align-items: center; gap: 10px; }
+.ski-duel__pairs { flex: 1; min-width: 0; }
+.ski-duel__track { display: flex; align-items: center; gap: 8px; padding: 2px 0; font-size: 12px; color: var(--text-muted); }
+.ski-duel__track:first-child { font-weight: 700; color: var(--text); }
+.ski-duel__name { width: 88px; white-space: nowrap; }
+.ski-duel__hill { flex: 1; }
+.ski-duel__glide { display: block; height: 5px; border-radius: 3px; background: var(--text-dim); }
+.ski-duel__track:first-child .ski-duel__glide { background: var(--yellow); }
+.ski-duel__gap { min-width: 42px; font-size: 14px; font-weight: 800; text-align: right; color: var(--text); font-variant-numeric: tabular-nums; }
+.ski-duel.is-new .ski-duel__glide { animation: ski-glide 0.9s cubic-bezier(0.2, 0.6, 0.3, 1); }
+@keyframes ski-glide { from { width: 0; } }
+@media (prefers-reduced-motion: reduce) { .ski-duel.is-new .ski-duel__glide { animation: none; } }
+.ski-finishes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+.ski-finish { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 2px 10px; padding: 6px 12px; font-size: 13px; font-weight: 700; color: var(--text); background: var(--bg-panel); border: 2px solid var(--border); border-radius: var(--radius); cursor: pointer; }
+.ski-finish:hover, .ski-finish:focus-visible { border-color: var(--border-light); }
+.ski-finish.is-picked { border-color: var(--accent); }
+.ski-finish svg { height: 28px; max-width: 100%; }
+@container (max-width: 560px) {
+  .ski-room__pairs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.ski-finish line { stroke: var(--text-dim); stroke-width: 1; }
+.ski-finish .is-up { fill: var(--green); }
+.ski-finish .is-down { fill: var(--red); }
+
+/* Zeroing before the start */
+.ski-room__back { margin-left: auto; }
+.zero-pads { display: grid; grid-template-columns: repeat(auto-fill, minmax(142px, 1fr)); gap: 8px; }
+.zero-pad { padding: 8px; background: var(--bg-panel); border: 1px solid var(--border); border-radius: var(--radius); }
+.zero-pad__name { margin-bottom: 6px; font-size: 12px; font-weight: 700; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
+.zero-pad .sights { grid-template: 18px 84px 18px / 20px 84px 20px; justify-content: center; }
+.zero-pad .sights .target { width: 84px; height: 84px; }

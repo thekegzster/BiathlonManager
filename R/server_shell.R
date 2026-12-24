@@ -251,7 +251,7 @@ server_shell <- function(input, output, session, race) {
     }
     st <- req(career_state())
     st$roster$nation <- selected_nation()
-    st <- first_budgets(ensure_goals(ensure_calendar_in_state(st)))
+    st <- ensure_goals(first_budgets(ensure_calendar_in_state(st)))
     career_state(st)
     save_career_state(st)
 

@@ -23,8 +23,21 @@ server_myTeam <- function(input, output, session, career_state) {
     athletes(if (nzchar(norm_code(st$roster$nation))) current_athletes(own_athletes(st), st))
   })
 
-  # Bumped to redraw the squad lists when the player drags in too many athletes
-  redraw <- reactiveVal(0L)
+  # The squads the browser shows, by gender. Dragging changes them there first, so the
+  # lists are only redrawn when the save differs from them. Redrawing after every drag
+  # would send the squads back again, and two quick drags could go on like that forever.
+  # Every drawing has a number, part of its input names, so nothing is heard from old ones.
+  shown   <- list()
+  redraw  <- reactiveVal(0L)
+  drawing <- reactiveVal(0L)
+  list_ids <- function(g) paste0("myteam_", tolower(g), "_", drawing(), c("_wc", "_ibu", "_rest"))
+  same_squads <- function(a, b) all(map_lgl(c("wc", "ibu", "rest"), \(k) setequal(a[[k]], b[[k]])))
+  observe({
+    squads <- req(roster())$assignments
+    if (length(shown) > 0 && !all(map_lgl(c("M", "W"), \(g) same_squads(squads[[g]], shown[[g]])))) {
+      isolate(redraw(redraw() + 1L))
+    }
+  })
 
   my_team_df <- reactive({
     req(athletes()) |>
@@ -98,39 +111,48 @@ server_myTeam <- function(input, output, session, career_state) {
   squad_column <- function(g, title) {
     df     <- my_team(g)
     cards  <- setNames(lapply(seq_len(nrow(df)), function(i) athlete_card(df[i, ])), df$fullName)
-    squads <- roster()$assignments[[g]]
-    spots  <- nation_spots(norm_code(roster()$nation), g, nation_pool(isolate(career_state())))
-    n_wc   <- length(squads$wc)
+    squads <- isolate(roster())$assignments[[g]]
+    shown[[g]] <<- squads
     prefix <- paste0("myteam_", tolower(g))
+    ids    <- isolate(list_ids(g))
 
     tags$div(
       class = "mt-assign__col",
       tags$div(
         class = "mt-assign__col-header",
         tags$div(class = "mt-assign__col-title", title),
-        tags$div(
-          class = "mt-assign__col-cap",
-          tags$span(class = "mt-cap__label", if (spots == 0) "IBU Cup nation" else paste0(n_wc, " / ", spots, " WC spots")),
-          tags$div(class = "mt-cap__bar",
-            tags$div(
-              class = paste("mt-cap__fill", if (n_wc >= spots) "mt-cap__fill--full" else "mt-cap__fill--ok"),
-              style = paste0("width:", min(100, round(n_wc / max(1, spots) * 100)), "%")
-            )
-          )
-        )
+        uiOutput(paste0(prefix, "_spots"), class = "mt-assign__col-cap")
       ),
       sortable::bucket_list(
         header = NULL, group_name = prefix, orientation = "horizontal", class = "mt-bucket",
-        sortable::add_rank_list("World Cup", (cards[squads$wc]),  paste0(prefix, "_wc")),
-        sortable::add_rank_list("IBU Cup",   (cards[squads$ibu]), paste0(prefix, "_ibu")),
-        sortable::add_rank_list("Resting",   (cards[squads$rest]), paste0(prefix, "_rest"))
+        sortable::add_rank_list("World Cup", (cards[squads$wc]),  ids[1]),
+        sortable::add_rank_list("IBU Cup",   (cards[squads$ibu]), ids[2]),
+        sortable::add_rank_list("Resting",   (cards[squads$rest]), ids[3])
       )
     )
   }
 
+  # How many World Cup places are taken
+  walk(c("M", "W"), function(g) {
+    output[[paste0("myteam_", tolower(g), "_spots")]] <- renderUI({
+      n_wc  <- length(roster()$assignments[[g]]$wc)
+      spots <- nation_spots(norm_code(roster()$nation), g, nation_pool(isolate(career_state())))
+      tagList(
+        tags$span(class = "mt-cap__label", if (spots == 0) "IBU Cup nation" else paste0(n_wc, " / ", spots, " WC spots")),
+        tags$div(class = "mt-cap__bar",
+          tags$div(
+            class = paste("mt-cap__fill", if (n_wc >= spots) "mt-cap__fill--full" else "mt-cap__fill--ok"),
+            style = paste0("width:", min(100, round(n_wc / max(1, spots) * 100)), "%")
+          )
+        )
+      )
+    })
+  })
+
   output$myteam_assignment_ui <- renderUI({
     redraw()
     req(my_team_df())
+    isolate(drawing(drawing() + 1L))
     tags$div(
       class = "mt-assign",
       tags$div(class = "mt-assign__info", tags$span(class = "mt-assign__tip",
@@ -139,15 +161,20 @@ server_myTeam <- function(input, output, session, career_state) {
     )
   })
 
+  # Coming back to the tab must not show the squads from before the last drags
+  session$userData$redraw_my_team <- function() isolate(redraw(redraw() + 1L))
+
   walk(c("M", "W"), function(g) {
     lists <- reactive({
-      ids <- paste0("myteam_", tolower(g), c("_wc", "_ibu", "_rest"))
-      setNames(lapply(ids, \(id) as.character(input[[id]])), c("wc", "ibu", "rest"))
+      setNames(lapply(list_ids(g), \(id) as.character(input[[id]])), c("wc", "ibu", "rest"))
     })
     observeEvent(lists(), {
-      req(length(unlist(lists())) > 0)
+      # The three lists arrive one by one: wait until everyone is in exactly one of them
+      req(identical(sort(unlist(lists(), use.names = FALSE)), sort(unlist(shown[[g]], use.names = FALSE))))
+      shown[[g]] <<- lists()
       squads <- save_squads(g, lists()$wc, lists()$ibu, lists()$rest)
-      if (!identical(squads$wc, lists()$wc)) redraw(redraw() + 1L)
+      # Too many athletes in the World Cup squad: put them back
+      if (!same_squads(squads, lists())) redraw(redraw() + 1L)
     }, ignoreInit = TRUE)
   })
 

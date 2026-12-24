@@ -9,6 +9,7 @@
 
 RANGE_EXIT_SEC  <- 5   # time to leave the range after the last shot
 RELOAD_SEC      <- 6   # extra time per hand-loaded relay spare
+MIN_SHOT_SEC    <- 0.8 # nobody shoots faster than this
 FALLBACK_SHOT_S <- 2.5 # shot time when an athlete has no shooting data
 
 # How much ski speed changes from race to race. Each athlete's own spread is scaled
@@ -70,7 +71,7 @@ SIGHT_DRIFT  <- 0.07  # how much the aim wanders from one shooting to the next
 WIND_DRIFT   <- 0.6
 CLICK        <- 0.2   # one click on the sights
 STANCE_SCALE <- c(prone = 1, stand = 0.6)  # the standing target is bigger
-COACHED_MISSES <- 0.55 # makes up for what sights that are off cost on average
+COACHED_MISSES <- 0.65 # makes up for the wind and for sights that are not quite right
 
 # Wind for a whole race: from -1 (hard to the left) to 1 (hard to the right).
 draw_wind <- function() {
@@ -119,7 +120,10 @@ draw_field <- function(df, race_type, names, coached = "") {
       sd   <- field[[paste0(stance, "_shot", k, "_sdSpeed")]]
       ok   <- !is.na(mean) & !is.na(sd) & sd > 0
       out  <- rep(FALLBACK_SHOT_S, n)
-      out[ok] <- pmax(0.3, rnorm(sum(ok), mean[ok], sd[ok]))
+      out[ok] <- rnorm(sum(ok), mean[ok], sd[ok])
+      # The quickest ones differ a little too
+      low <- out < MIN_SHOT_SEC
+      out[low] <- MIN_SHOT_SEC + runif(sum(low), 0, 0.6)
       out
     }
     times <- c(lapply(1:5, shot_time), lapply(seq_len(fmt$relay_spares), \(s) shot_time(5, RELOAD_SEC)))
@@ -147,6 +151,8 @@ draw_field <- function(df, race_type, names, coached = "") {
     mine      = mine,
     sight_x   = drift() * mine,
     sight_y   = drift() * mine,
+    zero_luck = matrix(runif(n * 5), nrow = n),
+    zero_turn = matrix(runif(n * 5, 0, 2 * pi), nrow = n),
     luck      = matrix(runif(n * fmt$ski_laps), nrow = n),
     # How well athletes judge their own legs: mostly close, now and then far off
     feel      = matrix(rnorm(n * fmt$ski_laps, 0, if_else(runif(n * fmt$ski_laps) < 0.15, 0.2, 0.04)), nrow = n)
@@ -164,6 +170,8 @@ build_field <- function(draw, offsets, engine) {
   clock   <- offsets
   wind    <- engine$wind
   glide   <- ski_glide(engine$skis)[draw$athletes$nation, , drop = FALSE]
+  finish  <- engine$skis$finish[draw$athletes$nation]
+  wear    <- engine$skis$wear * wear_length(draw$race_type)
   heavy   <- function(legs) pmax(0, LEGS_LOW - legs) / LEGS_LOW
 
   no_shots   <- vector("list", n)
@@ -186,7 +194,7 @@ build_field <- function(draw, offsets, engine) {
     x      <- spread * cos(stage$angle) + stage$scale * (drift + CLICK * draw$orders$click_x[, k])
     y      <- spread * sin(stage$angle) + stage$scale * (draw$sight_y[, k] + CLICK * draw$orders$click_y[, k])
     hits   <- x^2 + y^2 < 1
-    times  <- stage$times * STYLE_TIME[style]
+    times  <- pmax(stage$times * STYLE_TIME[style], MIN_SHOT_SEC)
     missed <- 5L - as.integer(rowSums(hits[, 1:5, drop = FALSE]))
 
     # Relay spares are only used while targets are still standing
@@ -208,9 +216,10 @@ build_field <- function(draw, offsets, engine) {
     for (part in seq_len(LAP_PARTS)) {
       at     <- LAP_PARTS * (lap - 1) + part
       before <- legs
+      period <- snow_at(engine$skis, clock)
       legs   <- pmin(1, pmax(0, legs - draw$legs_used / (LAP_PARTS * n_laps) * (1 + draw$orders$drain[, at])))
       speed  <- (1 + draw$orders$speed[, at]) * (1 - HEAVY_LEGS * heavy((before + legs) / 2)) *
-        (1 + glide[cbind(seq_len(n), snow_at(engine$skis, clock))])
+        (1 + glide[cbind(seq_len(n), period)] + (period == 1) * finish_glide(finish, wear, (at - 0.5) / (LAP_PARTS * n_laps)) / 100)
       sec    <- draw$lap_sec[, lap] / LAP_PARTS / speed
       clock  <- clock + sec
       checkpoints <- c(checkpoints, list(
@@ -350,6 +359,18 @@ order_athlete <- function(events, name, orders, now) {
     engine$draws[[lg]] <- draw
   }
   build_race(engine)
+}
+
+# The five prone shots an athlete of the player zeroes with before the start, in the
+# first wind: where they land and whether they hit.
+zero_shots <- function(engine, name) {
+  draw   <- detect(engine$draws, \(d) name %in% d$athletes$fullName)
+  i      <- match(name, draw$athletes$fullName)
+  p_miss <- clamp((1 - draw$stages[[1]]$p_hit[i]) * COACHED_MISSES, 0.01, 0.95)
+  spread <- sqrt(log(1 - draw$zero_luck[i, ]) / log(p_miss))
+  x      <- spread * cos(draw$zero_turn[i, ]) + draw$sight_x[i, 1]
+  y      <- spread * sin(draw$zero_turn[i, ]) + draw$sight_y[i, 1]
+  list(x = x, y = y, hits = x^2 + y^2 < 1)
 }
 
 # Legs left (0-1) at race time `t`, by athlete.

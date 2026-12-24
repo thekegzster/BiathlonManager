@@ -102,22 +102,6 @@ current_athletes <- function(athletes, state) {
   )
 }
 
-# What the ratings mean on the track right now, form aside: share of athletes of the
-# same gender this one out-skis (1-99), and hit rates prone and standing.
-real_stats <- function(state, name) {
-  pool <- athlete_pool(state)
-  pool <- pool[pool$gender == pool$gender[pool$fullName == name], ]
-  gain <- map_dbl(pool$fullName, \(n) get_dev(state, n)$base[["ski"]])
-  me   <- match(name, pool$fullName)
-  base <- get_dev(state, name)$base
-  speed <- pool$skiSpeedKPH * (1 + gain * SPEED_PER_POINT)
-  list(
-    ski_percentile = clamp(round(100 * mean(speed <= speed[me], na.rm = TRUE)), 1, 99),
-    prone = clamp(pool$prone[me] + base[["prone"]] * HIT_PER_POINT, 0, 1),
-    stand = clamp(pool$stand[me] + base[["stand"]] * HIT_PER_POINT, 0, 1)
-  )
-}
-
 # ---- Weekly progress ---------------------------------------------------------
 
 # Average rating points gained from one session: the young learn fastest, and

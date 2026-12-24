@@ -58,7 +58,10 @@ server_career <- function(input, output, session, career_state, race) {
   output$career_tab_content <- renderUI({
     switch(career_nav_tab(),
       "HQ"         = uiOutput("hq"),
-      "My Team"    = career_myteam_ui(),
+      "My Team"    = {
+        session$userData$redraw_my_team()
+        career_myteam_ui()
+      },
       "Training"   = career_training_ui(),
       "Calendar"   = career_calendar_ui(),
       "Standings"  = isolate(career_standings_ui(input$standings_series, input$standings_gender_wc, input$standings_gender_ibu)),
@@ -204,6 +207,23 @@ server_career <- function(input, output, session, career_state, race) {
     career_state(run_races(st))
     request_save()
     go_career_tab("HQ")
+  })
+
+  # ---------------------------------------------------------------
+  # Goals reached by the latest races. Places in the standings can still change, so
+  # those are only settled at the end of the season.
+  # ---------------------------------------------------------------
+  goals_done <- reactiveVal(NULL)
+  observeEvent(list(career_state()$meta$save_name, career_state()$progress$season, NROW(career_state()$history$races)), {
+    st     <- career_state()
+    done   <- keep(goals_status(st), \(g) g$done && g$kind == "finishes")
+    career <- paste(st$meta$save_name, st$progress$season)
+    before <- goals_done()
+    goals_done(list(career = career, labels = map_chr(done, "label")))
+    if (!identical(before$career, career)) return()
+    for (goal in discard(done, \(g) g$label %in% before$labels)) {
+      showNotification(goal_line(goal, "goal--news"), duration = 10, type = "message")
+    }
   })
 
   # ---------------------------------------------------------------
@@ -515,9 +535,9 @@ server_career <- function(input, output, session, career_state, race) {
             )
           },
           div(class = "sp-medals ath-stats",
-            stat_tile(ordinal(season$ski_percentile), "Ski Percentile"),
-            stat_tile(paste0(round(season$prone * 100), "%"), "Prone Shooting"),
-            stat_tile(paste0(round(season$stand * 100), "%"), "Standing Shooting")
+            stat_tile(rank_text(season$ski_percentile), "Ski Percentile"),
+            stat_tile(percent_text(season$prone), "Prone Shooting"),
+            stat_tile(percent_text(season$stand), "Standing Shooting")
           )
         ),
         div(class = "bm-ath-season",

@@ -1,32 +1,47 @@
 # The athlete page of the race screens: ratings, their season, and the race so far.
 
-# Share of the field this athlete out-skied and their hit rates, over the season's
-# individual races. Without any yet, what they are capable of. `st` is NULL in quick
-# races, which go by the real season behind the data.
+# Share of the field this athlete out-skied in the season's individual races, and
+# their hit rates in all races, spare rounds included. NA without any yet. Quick
+# races (`st` is NULL) go by the real season behind the data.
 season_stats <- function(st, athlete) {
   if (is.null(st)) {
     peers <- combined_df$skiSpeedKPH[combined_df$gender == athlete$gender]
     return(list(ski_percentile = clamp(round(100 * mean(peers <= athlete$skiSpeedKPH, na.rm = TRUE)), 1, 99),
                 prone = athlete$prone, stand = athlete$stand))
   }
-  stats <- real_stats(st, athlete$fullName)
-  hits  <- list(prone = numeric(), stand = numeric())
-  ski   <- numeric()
+  hits <- shots <- c(prone = 0, stand = 0)
+  ski  <- numeric()
   for (key in names(st$history$results)) {
-    race <- st$history$results[[key]]
-    me   <- match(athlete$fullName, race[["fullName"]])
-    if (length(me) == 0 || is.na(me)) next
-    misses <- as.numeric(strsplit(race$shooting[me], "+", fixed = TRUE)[[1]])
+    race   <- st$history$results[[key]]
     stance <- getRaceDetails(strsplit(key, "|", fixed = TRUE)[[1]][3])$shoots
-    for (s in names(hits)) hits[[s]] <- c(hits[[s]], 5 - misses[stance == s])
-    # Saves from before ski times were kept don't have them
-    times <- race[["ski_seconds"]]
-    if (length(times) > 1) ski <- c(ski, mean(times[-me] > times[me]))
+    me     <- match(athlete$fullName, race[["fullName"]])
+    if (length(me) && !is.na(me)) {
+      misses <- as.numeric(strsplit(race$shooting[me], "+", fixed = TRUE)[[1]])
+      spares <- 0
+      # Saves from before ski times were kept don't have them
+      times <- race[["ski_seconds"]]
+      if (length(times) > 1) ski <- c(ski, mean(times[-me] > times[me]))
+    } else {
+      # In a relay: "penalties+spare rounds" for every stage of their leg
+      leg <- filter(bind_rows(race[["legs"]][race$nation == athlete$nation]), if_any(any_of("fullName"), \(n) n == athlete$fullName))
+      if (nrow(leg) == 0) next
+      stages <- strsplit(strsplit(leg$shooting[1], "  ", fixed = TRUE)[[1]], "+", fixed = TRUE)
+      misses <- as.numeric(map_chr(stages, 1))
+      spares <- as.numeric(map_chr(stages, 2))
+    }
+    for (s in names(hits)) {
+      hits[[s]]  <- hits[[s]] + sum((5 - misses)[stance == s])
+      shots[[s]] <- shots[[s]] + sum((5 + spares + 0 * misses)[stance == s])
+    }
   }
-  for (s in names(hits)) if (length(hits[[s]])) stats[[s]] <- mean(hits[[s]]) / 5
-  if (length(ski)) stats$ski_percentile <- clamp(round(100 * mean(ski)), 1, 99)
-  stats
+  list(ski_percentile = if (length(ski)) clamp(round(100 * mean(ski)), 1, 99) else NA,
+       prone = if (shots[["prone"]] > 0) hits[["prone"]] / shots[["prone"]] else NA,
+       stand = if (shots[["stand"]] > 0) hits[["stand"]] / shots[["stand"]] else NA)
 }
+
+# For the screen; a dash without any races yet
+percent_text <- function(x) if (is.na(x)) "\u2013" else paste0(round(100 * x), "%")
+rank_text    <- function(x) if (is.na(x)) "\u2013" else ordinal(x)
 
 misses_text <- function(n) if (n == 1) "1 miss" else paste(n, "misses")
 
@@ -81,9 +96,9 @@ athlete_panel <- function(athlete, st, events, t) {
       class = "ath-part", tags$h4("This season"),
       standings,
       div(class = "sp-medals",
-          tile(ordinal(stats$ski_percentile), "Ski Percentile"),
-          tile(paste0(round(100 * stats$prone), "%"), "Prone"),
-          tile(paste0(round(100 * stats$stand), "%"), "Standing"))
+          tile(rank_text(stats$ski_percentile), "Ski Percentile"),
+          tile(percent_text(stats$prone), "Prone"),
+          tile(percent_text(stats$stand), "Standing"))
     ),
     div(class = "ath-part", tags$h4("Ratings"), rating_medals(athlete))
   )

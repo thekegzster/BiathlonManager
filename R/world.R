@@ -36,53 +36,40 @@ retirement_chance <- function(age, overall) {
   pmin(1, p * case_when(overall >= 85 & coalesce(age, 27) < 33 ~ 0.2, overall >= 88 ~ 0.6, overall < 60 & coalesce(age, 27) >= 26 ~ 2, TRUE ~ 1))
 }
 
-# Nations too small to supply varied junior names share names with neighbours.
-NAME_NEIGHBOURS <- list(
-  c("NOR", "SWE", "DEN", "GRL"), c("USA", "CAN", "GBR", "AUS"), c("GER", "AUT", "SUI"),
-  c("ROU", "MDA"), c("CRO", "SLO", "SRB", "BIH", "MKD"), c("ESP", "ARG", "CHI", "MEX"),
-  c("CZE", "SVK"), c("KAZ", "UZB", "BRT"), c("BEL", "NED")
-)
-EXTRA_NAMES <- list(
-  BRA = list(M = "Joao Pedro Lucas Rafael", W = "Ana Julia Larissa Camila", last = "Silva Santos Oliveira Costa Almeida"),
-  CHN = list(M = "Wei Jun Hao Lei", W = "Mei Lan Xue Ying", last = "Wang Li Zhang Chen Zhao"),
-  GRE = list(M = "Giorgos Nikos Dimitris Petros", W = "Maria Eleni Sofia Katerina", last = "Papadakis Nikolaidis Georgiou Vlachos"),
-  JPN = list(M = "Haruto Ren Takumi Kenta", W = "Yui Aoi Sakura Hana", last = "Sato Suzuki Tanaka Ito Kobayashi"),
-  KOR = list(M = "Minjun Jihoon Seojun Dohyun", W = "Seoyeon Jiwoo Minseo Hayoon", last = "Kim Lee Park Choi Jung"),
-  MAR = list(M = "Youssef Omar Mehdi Hamza", W = "Salma Imane Nadia Sara", last = "Alaoui Bennani Tazi Idrissi"),
-  MGL = list(M = "Bataar Temuulen Ganbold Erdene", W = "Oyun Saran Nomin Tuya", last = "Batbayar Ganbaatar Dorj Munkh"),
-  THA = list(M = "Somchai Anan Niran Krit", W = "Mali Ploy Siriporn Nara", last = "Srisai Chaiyasit Wongsa Suksan")
-)
+# Popular first names and surnames of every nation, separated by semicolons. Mostly
+# from github.com/sigpwned/popular-names-by-country-dataset (CC0).
+JUNIOR_NAMES <- read.csv("data/junior_names.csv", colClasses = "character")
 
-# A new name for a junior, mixed from the first and last names of their nation.
-junior_name <- function(nation, gender, taken) {
-  group <- c(nation, unlist(keep(NAME_NEIGHBOURS, \(g) nation %in% g)))
-  known <- combined_df[combined_df$nation %in% group & combined_df$gender == gender, ]
-  if (sum(known$nation == nation) >= 6) known <- known[known$nation == nation, ]
-  if (nrow(known) == 0) known <- combined_df[combined_df$nation %in% group, ]
-  extra <- EXTRA_NAMES[[nation]]
-  words <- function(x) if (is.null(x)) character() else strsplit(x, " ")[[1]]
-  first <- c(word(known$fullName, 1), words(extra[[gender]]))
-  last  <- c(word(known$fullName, -1), words(extra$last))
-
-  for (try in 1:200) {
-    name <- paste(sample(first, 1), sample(last, 1))
-    if (!name %in% taken) return(name)
-  }
-  paste(name, "Jr")
+# A new name for a junior from the popular names of their nation. Never the name of
+# an athlete in `taken`. If possible, nobody in `team` (their countrymen) has the same
+# first name or a surname that starts the same, so they are easy to tell apart.
+junior_name <- function(nation, gender, taken, team = character()) {
+  names <- strsplit(unlist(JUNIOR_NAMES[JUNIOR_NAMES$nation == nation, c(gender, paste0("last_", gender))]), ";")
+  all   <- expand.grid(first = names[[1]], last = names[[2]], stringsAsFactors = FALSE)
+  full  <- paste(all$first, all$last)
+  start  <- function(x) substr(sub(".* ", "", x), 1, 5)  # of the last word
+  shared <- (all$first %in% sub(" .*", "", team)) + 2 * (start(all$last) %in% start(team))
+  free   <- which(!full %in% taken)
+  if (length(free) == 0) return(paste0(sample(full, 1), "-", sample(names[[2]], 1)))
+  best   <- free[shared[free] == min(shared[free])]
+  full[best[sample.int(length(best), 1)]]
 }
 
 # One junior. Built from a real athlete of about the right level, so their
-# shooting rhythm and consistency are believable. `boost`: better intake.
-make_junior <- function(nation, gender, athletes, taken, boost = 0) {
+# shooting rhythm and consistency are believable. `boost`: better intake;
+# `spread`: how much their level varies.
+# `countrymen`: names of the athletes of their nation.
+make_junior <- function(nation, gender, athletes, taken, countrymen, boost = 0, spread = 8) {
   team     <- athletes$overall_rating[athletes$nation == nation & athletes$gender == gender]
   level    <- if (length(team)) mean(team) else 45
-  target   <- clamp(rnorm(1, level - 13 + boost, 8), 30, 78)
+  age      <- sample(18:20, 1)
+  target   <- clamp(rnorm(1, level - 13 + boost + 2.5 * (age - 19), spread), 30, 78)
   peers    <- combined_df[combined_df$gender == gender, ]
   template <- slice_sample(slice_min(peers, abs(overall_rating - target), n = 8, with_ties = FALSE), n = 1)
 
   shift_ratings(template, tibble(ski = rnorm(1, 0, 3), prone = rnorm(1, 0, 4), stand = rnorm(1, 0, 4))) |>
-    mutate(fullName = junior_name(!!nation, !!gender, taken), nation = !!nation, level = "IBU",
-           age = sample(18:20, 1), talent = exp(rnorm(1, 0.15 + boost / 40, 0.4)))
+    mutate(fullName = junior_name(!!nation, !!gender, taken, countrymen), nation = !!nation, level = "IBU",
+           age = !!age, talent = exp(rnorm(1, 0.15 + boost / 40, 0.4)))
 }
 
 # A nation outside the World Cup earns one place, for men or women, if an athlete
@@ -143,9 +130,9 @@ steady_level <- function(athletes) {
   shift_ratings(athletes, tibble(ski = change, prone = change, stand = change))
 }
 
-# Everything that happens between two seasons. `goals`: how many the player reached.
+# Everything that happens between two seasons. `goal_pay`: what the player's goals earned.
 # The news for the off-season screen is stored in state$offseason.
-start_new_season <- function(state, goals = 0) {
+start_new_season <- function(state, goal_pay = 0) {
   nation   <- norm_code(state$roster$nation)
   athletes <- athlete_pool(state)
   if (!"talent" %in% names(athletes)) athletes$talent <- exp(rnorm(nrow(athletes), 0, 0.25))
@@ -156,27 +143,39 @@ start_new_season <- function(state, goals = 0) {
   points <- map(set_names(SKILLS), \(s) map_dbl(devs, \(d) d$base[[s]]) + summer + rnorm(nrow(athletes), 0, 0.9))
   athletes <- shift_ratings(athletes, as_tibble(points)) |> mutate(age = age + 1)
 
-  # Retirements, each replaced by a junior
+  # Retirements. Other nations replace each with a junior; the player's own juniors
+  # come to a trial camp first (R/camp.R).
   leaving  <- runif(nrow(athletes)) < retirement_chance(athletes$age, athletes$overall_rating)
   retired  <- athletes[leaving, ]
   athletes <- athletes[!leaving, ]
   taken    <- c(athlete_pool(state)$fullName, combined_df$fullName)
-  boost    <- JUNIOR_POINTS * support(state, retired$nation, "juniors")
-  juniors  <- vector("list", nrow(retired))
+  spots    <- if (nzchar(nation)) camp_spots(nation, athletes, retired) else c(M = 0, W = 0)
+  intake   <- bind_rows(
+    retired |> filter(nation != !!nation) |> select(nation, gender),
+    tibble(nation = !!nation, gender = rep(names(spots), camp_size(spots)))
+  )
+  boost    <- JUNIOR_POINTS * support(state, intake$nation, "juniors") + CAMP_OFFSET * (intake$nation == nation)
+  juniors  <- vector("list", nrow(intake))
   for (i in seq_along(juniors)) {
-    juniors[[i]] <- make_junior(retired$nation[i], retired$gender[i], athletes, taken, boost[[i]])
+    others       <- c(athletes$fullName[athletes$nation == intake$nation[i]],
+                      map_chr(juniors[which(intake$nation[seq_len(i - 1)] == intake$nation[i])], "fullName"))
+    juniors[[i]] <- make_junior(intake$nation[i], intake$gender[i], athletes, taken, others, boost[[i]],
+                                if (intake$nation[i] == nation) CAMP_SPREAD else 8)
     taken <- c(taken, juniors[[i]]$fullName)
   }
-  juniors  <- bind_rows(juniors)
-  athletes <- bind_rows(athletes, juniors)
-  athletes <- steady_level(athletes)
+  athletes <- steady_level(bind_rows(athletes, bind_rows(juniors)))
+  at_camp  <- athletes$fullName %in% map_chr(juniors[intake$nation == nation], "fullName")
+  trialists <- athletes[at_camp, ]
+  athletes  <- athletes[!at_camp, ]
 
   # Everyone is rested; a little of last season's form carries over
   state$athlete_development <- setNames(devs, athlete_pool(state)$fullName)[intersect(athletes$fullName, athlete_pool(state)$fullName)] |>
     map(\(d) list(base = d$base * 0, form = d$form * 0.3, energy = 100, setback = NULL))
 
   old_nations <- nation_pool(state)
-  nations     <- update_nations(old_nations, athletes, state$standings)
+  # Whoever is signed counts for next season's World Cup places
+  newcomers   <- trialists |> filter(row_number() <= spots[gender], .by = gender)
+  nations     <- update_nations(old_nations, bind_rows(athletes, newcomers), state$standings)
   state$world <- list(athletes = athletes, nations = nations)
   moved       <- (nations$wc_spots > 0) != (old_nations$wc_spots > 0)
 
@@ -190,20 +189,20 @@ start_new_season <- function(state, goals = 0) {
   state$offseason <- list(
     moves   = transmute(nations[moved, ], nation = nat, gender, up = wc_spots > 0) |>
       arrange(desc(nation == !!nation), desc(up), nation),
-    retired = filter(retired, nation == !!nation) |> arrange(desc(overall_rating)) |> select(fullName, nation, age, overall_rating),
+    retired = filter(retired, nation == !!nation) |> arrange(desc(overall_rating)) |> select(fullName, nation, age, overall_rating, gender),
     stars   = filter(retired, nation != !!nation, overall_rating >= 85) |> arrange(desc(overall_rating)) |>
       select(fullName, nation, age, overall_rating),
-    juniors = filter(athletes, nation == !!nation, fullName %in% juniors$fullName) |> arrange(desc(overall_rating)) |>
-      select(fullName, nation, age, overall_rating, ski_rating, prone_rating, stand_rating)
+    camp    = if (sum(spots) > 0) make_camp(trialists, spots, camp_tests(team_levels(state)[["juniors"]]))
   )
 
-  state <- season_budgets(state, goals, old_nations, nations)
+  state <- season_budgets(state, goal_pay, old_nations, nations)
   state$previous_standings <- state$standings
   state$standings <- NULL
   for (g in names(state$roster$assignments)) state$roster$assignments[[g]]$rest <- character()
   state$history   <- list(races = tibble(), results = list())
   state$calendar  <- list(seed = (state$calendar$seed %||% 1) + 1)
   state$goals     <- NULL
+  state$ambitions <- NULL
   state$ui        <- NULL
   state$time$week <- 0L
   state$progress$season <- as.integer((state$progress$season %||% SEASON_YEAR) + 1)

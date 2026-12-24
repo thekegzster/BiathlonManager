@@ -31,7 +31,7 @@ function showClicks(box) {
   box.querySelector('.target__shots').setAttribute('transform', 'translate(' + d.x * d.step + ',' + -d.y * d.step + ')');
 }
 $(document).on('shiny:value', function(e) {
-  if (e.name === 'coach_call') setTimeout(function() { document.querySelectorAll('.sights').forEach(showClicks); }, 0);
+  if (e.name === 'coach_call' || e.name === 'ski_room') setTimeout(function() { document.querySelectorAll('.sights').forEach(showClicks); }, 0);
 });
 
 // The server says where everyone is about twice a second; in between, the flags
@@ -123,6 +123,7 @@ $(document).on('shiny:value', function(e) {
 
     var seen = {};
     list.forEach(function(m) {
+      if (!isFinite(m.x)) return;  // one bad position would stop the whole map
       seen[m.id] = true;
       var k = markers[m.id];
       if (!k) k = markers[m.id] = create(m, box);

@@ -45,7 +45,6 @@ nation_medals <- function(st, seasons = NULL) {
 # Opening and closing screens, shown when the weeks change
 champs_modal <- function(st, closing = FALSE) {
   event  <- st$calendar$championships
-  goal   <- keep(st$goals, \(g) g$kind %in% c("medals", "champs_finish"))
   nation <- norm_code(st$roster$nation)
   modalDialog(
     div(class = "champs-modal",
@@ -53,7 +52,7 @@ champs_modal <- function(st, closing = FALSE) {
         div(class = "champs-modal__name", paste(champs_name(current_season(st)), current_season(st))),
         div(class = "champs-modal__venue", event$name),
         if (closing) medal_table_ui(season_medals(st), nation, n = 6),
-        lapply(goal, \(g) goal_line(goal_status(g, st)))),
+        lapply(event_goals(st, CHAMPS), goal_line)),
     footer = modalButton("Continue"), easyClose = TRUE, size = "m", class = "bm-modal"
   )
 }

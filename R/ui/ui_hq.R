@@ -19,7 +19,7 @@ hq_ui <- function(st) {
       div(
         class = "hq__side",
         hq_standings(st, nation),
-        hq_section("Goals", lapply(st$goals, \(g) goal_line(goal_status(g, st))), hq_record(st)),
+        hq_section("Goals", lapply(goals_status(st), goal_line), hq_record(st)),
         hq_latest(st, nation)
       )
     )
@@ -66,7 +66,9 @@ hq_event <- function(st, event, nation, main, coming) {
       class = "hq-event__place",
       div(class = "hq-event__venue", info$venue),
       div(class = "hq-event__name", span(HTML(flag_img(info$country, height = if (is.null(main)) 12 else 15)), title), if (!is.null(main)) hq_countdown(st, info$series)),
-      main
+      main,
+      # What is at stake here
+      lapply(event_goals(st, info$series, info$round), goal_line)
     ),
     hq_programme(st, event, nation, coming)
   )
@@ -117,7 +119,7 @@ hq_squad <- function(st) {
   if (length(squad_names(st)) == 0) return(div(class = "hq-none", "Pick your squad in My Team"))
   group <- function(gender, key, label) {
     names <- st$roster$assignments[[gender]][[key]]
-    rows  <- team[match(names[nzchar(names)], team$fullName), ]
+    rows  <- team[match(intersect(names, team$fullName), team$fullName), ]
     if (nrow(rows) == 0) return(NULL)
     tagList(
       div(class = "hq-squad__group", label),

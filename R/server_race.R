@@ -172,6 +172,7 @@ server_race <- function(input, output, session, race, race_ctx, race_athletes, c
   observeEvent(input$start_pause, {
     req(race$events(), race$sim_time() < end_time())
     if (!is.null(call())) return(carry_on())
+    zero_sights()
     race$running(!race$running())
   })
   observeEvent(race$running(), {
@@ -199,6 +200,7 @@ server_race <- function(input, output, session, race, race_ctx, race_athletes, c
   })
 
   observeEvent(input$skip_to_finish, {
+    zero_sights()
     race$running(FALSE)
     call(NULL)
     race$sim_time(end_time())
@@ -426,8 +428,12 @@ server_race <- function(input, output, session, race, race_ctx, race_athletes, c
     t    <- race$sim_time()
     last <- filter(shoots(), fullName == name, t_end <= t) |> tail(1)
     if (nrow(last) == 0) return(NULL)
+    click_pad(waiting, name, last$shot_x[[1]], last$shot_y[[1]], last$shot_hits[[1]],
+              STANCE_SCALE[[if (grepl("prone", last$checkpoint_label)) "prone" else "stand"]],
+              div(class = "sights__wind", wind_flag(wind_at(engine()$wind, last$t_start))))
+  }
+  click_pad <- function(waiting, name, x, y, hits, scale, ...) {
     clicks <- clicks_for(waiting, name)
-    scale  <- STANCE_SCALE[[if (grepl("prone", last$checkpoint_label)) "prone" else "stand"]]
     pad    <- function(dir, sign) {
       tags$button(type = "button", class = paste0("sight-btn sight-btn--", dir), onclick = sprintf("clickSights(this, '%s')", dir),
                   `aria-label` = paste("One click", dir), sign)
@@ -436,56 +442,125 @@ server_race <- function(input, output, session, race, race_ctx, race_athletes, c
       class = "sights", `data-name` = name, `data-key` = waiting$key[waiting$name == name],
       `data-x` = clicks[["x"]], `data-y` = clicks[["y"]], `data-step` = CLICK * scale,
       pad("up", "\u25b2"), pad("left", "\u25c0"),
-      target_svg(NULL, last$shot_x[[1]], last$shot_y[[1]], last$shot_hits[[1]], class = "target--group"),
-      pad("right", "\u25b6"), pad("down", "\u25bc"),
-      div(class = "sights__wind", wind_flag(wind_at(engine()$wind, last$t_start)))
+      target_svg(NULL, x, y, hits, class = "target--group"),
+      pad("right", "\u25b6"), pad("down", "\u25bc"), ...
     )
   }
 
   # ---------------------------------------------------------------
-  # Skis: before the start the player tests a few pairs and picks one
+  # Skis: before the start the player tests pairs against each other, picks one and
+  # chooses its finish
   # ---------------------------------------------------------------
-  tested <- reactiveVal(integer())  # the pair of every test run so far
-  observeEvent(race$events(), tested(integer()), ignoreNULL = FALSE)
+  duels  <- reactiveVal(list())  # every test so far: list(a, b, ahead)
+  waiting_pair <- reactiveVal(NULL)  # chosen for a test, but without an opponent
+  observeEvent(race$events(), { duels(list()); waiting_pair(NULL) }, ignoreNULL = FALSE)
   before_start <- reactive(!is.null(race$events()) && race$sim_time() == 0 && !race$running() && is.null(call()) && length(answered()) == 0)
+  can_prepare  <- function() before_start() && !is.null(engine()$skis$test_off)
+
+  # Then every athlete zeroes: five shots, and their sights are clicked before the start
+  at_range <- reactiveVal(FALSE)
+  observeEvent(race$events(), at_range(FALSE), ignoreNULL = FALSE)
+  observeEvent(input$to_range, at_range(isTRUE(input$to_range)))
+  zeroing <- reactive({
+    names <- unlist(map(attr(req(race$events()), "engine")$draws, \(d) d$athletes$fullName[d$mine]))
+    tibble(name = names, key = paste(names, "zero", sep = "|"), kind = "shoot")
+  })
+  zero_sights <- function() {
+    if (can_prepare()) walk(zeroing()$name, \(name) give_order(zeroing(), name, list()))
+  }
+  zero_room <- function() {
+    isolate(div(
+      class = "ski-room",
+      div(class = "ski-room__top",
+          span(class = "call__title", "Zeroing"),
+          tags$button(type = "button", class = "bm-btn bm-btn--sm ski-room__back",
+                      onclick = "Shiny.setInputValue('to_range', false, {priority: 'event'})", "\u2190 Skis")),
+      div(class = "zero-pads", lapply(zeroing()$name, function(name) {
+        shots <- zero_shots(engine(), name)
+        div(class = "zero-pad", div(class = "zero-pad__name", name),
+            click_pad(zeroing(), name, shots$x, shots$y, shots$hits, STANCE_SCALE[["prone"]]))
+      })),
+      # The only Start button until the race is on, so none of this is missed
+      tags$button(type = "button", class = "bm-btn bm-btn--primary ski-room__start",
+                  onclick = "document.getElementById('start_pause').click()", "Start Race \u2192")
+    ))
+  }
 
   output$ski_room <- renderUI({
-    if (!before_start()) return(NULL)
+    if (!can_prepare()) return(NULL)
+    if (at_range()) return(zero_room())
     skis <- engine()$skis
-    if (is.null(skis$tests)) return(NULL)
-    runs <- tested()
-    left <- skis$runs - length(runs)
-    send <- function(id, i) sprintf("event.stopPropagation(); Shiny.setInputValue('%s', %d, {priority: 'event'})", id, i)
+    done <- duels()
+    left <- skis$runs - length(done)
+    mine <- skis$coached
+    send <- function(id, value) sprintf("event.stopPropagation(); Shiny.setInputValue('%s', %s, {priority: 'event'})", id, value)
+    pair <- function(i) snow_name(skis$kinds[i], skis$pairs[i])
     div(
       class = "ski-room",
       div(class = "ski-room__top",
           span(class = "call__title", "Skis"),
           snow_label(skis, 1),
           span(class = "forecast", if (skis$risk == 0) "Stable" else tagList("\u2192 ", snow_name(skis$snow[2]), sprintf("%d%%", round(100 * skis$risk)))),
-          span(class = "ski-room__runs", `aria-label` = paste(left, "test runs left"),
+          span(class = "ski-room__runs", `aria-label` = paste(left, "tests left"),
                lapply(seq_len(skis$runs), \(i) span(class = paste("run-pip", if (i <= left) "is-left"))))),
       div(class = "ski-room__pairs", lapply(seq_along(skis$pairs), function(i) {
-        times <- skis$tests[i, seq_len(sum(runs == i))]
+        waits <- identical(waiting_pair(), i)
         div(
-          class = paste("ski-pair", if (skis$pick[[skis$coached]] == i) "is-picked"), role = "button", tabindex = 0,
+          class = paste("ski-pair", if (skis$pick[[mine]] == i) "is-picked"), role = "button", tabindex = 0,
           onclick = send("ski_pick", i), onkeydown = "if (event.key === 'Enter' && event.target === this) this.click()",
-          div(class = "ski-pair__name", snow_name(skis$kinds[i], skis$pairs[i])),
-          div(class = "ski-pair__times", lapply(times, \(s) span(sprintf("%.2f", s)))),
-          tags$button(type = "button", class = "call-btn", disabled = if (left == 0) NA, onclick = send("ski_test", i), "Test")
+          div(class = "ski-pair__name", pair(i)),
+          tags$button(type = "button", class = paste("call-btn", if (waits) "is-waiting"), disabled = if (left == 0) NA,
+                      `aria-pressed` = if (waits) "true" else "false", onclick = send("ski_test", i),
+                      if (is.null(waiting_pair()) || waits) "Test" else "vs")
         )
       })),
-      # The only Start button until the race is on, so the skis aren't missed
+      if (length(done)) div(class = "ski-duels", lapply(rev(seq_along(done)), function(k) {
+        d     <- done[[k]]
+        first <- if (d$ahead >= 0) d$a else d$b
+        far   <- abs(d$ahead)
+        track <- function(i, behind) {
+          div(class = "ski-duel__track", span(class = "ski-duel__name", pair(i)),
+              span(class = "ski-duel__hill", span(class = "ski-duel__glide", style = sprintf("width:%.0f%%", 100 - 3.5 * min(behind, 24)))))
+        }
+        div(class = paste("ski-duel", if (k == length(done)) "is-new"),
+            div(class = "ski-duel__pairs", track(first, 0), track(if (first == d$a) d$b else d$a, far)),
+            span(class = "ski-duel__gap", if (far == 0) "=" else paste0("+", far, " m")))
+      })),
+      div(class = "ski-finishes", lapply(names(FINISHES), function(name) {
+        laps   <- finish_outlook(skis, name, race_ctx()$race_type)
+        height <- 13 * laps / FINISH_GAIN
+        tags$button(
+          type = "button", class = paste("ski-finish", if (skis$finish[[mine]] == name) "is-picked"),
+          `aria-pressed` = if (skis$finish[[mine]] == name) "true" else "false", onclick = send("ski_finish", sprintf("'%s'", name)),
+          name,
+          # One bar per lap: up is faster than an even finish, down is slower
+          HTML(sprintf("<svg viewBox='0 0 %d 32' aria-hidden='true'><line x1='0' x2='%d' y1='16' y2='16'/>%s</svg>", 12 * length(laps), 12 * length(laps),
+                       paste(sprintf("<rect class='%s' x='%d' y='%.1f' width='8' height='%.1f'/>", if_else(height >= 0, "is-up", "is-down"),
+                                     12L * seq_along(laps) - 10L, 16 - pmax(height, 0), abs(height)), collapse = "")))
+        )
+      })),
       tags$button(type = "button", class = "bm-btn bm-btn--primary ski-room__start",
-                  onclick = "document.getElementById('start_pause').click()", "Start Race \u2192")
+                  onclick = "Shiny.setInputValue('to_range', true, {priority: 'event'})", "To the Range \u2192")
     )
   })
+  # The first pair waits for an opponent; the second starts the test
   observeEvent(input$ski_test, {
-    req(before_start(), length(tested()) < engine()$skis$runs, input$ski_test %in% 1:6)
-    tested(c(tested(), as.integer(input$ski_test)))
+    req(can_prepare(), length(duels()) < engine()$skis$runs, input$ski_test %in% 1:6)
+    pair  <- as.integer(input$ski_test)
+    other <- waiting_pair()
+    if (is.null(other)) return(waiting_pair(pair))
+    waiting_pair(NULL)
+    if (other != pair) {
+      duels(c(duels(), list(list(a = other, b = pair, ahead = ski_duel(engine()$skis, other, pair, length(duels()) + 1)))))
+    }
   })
   observeEvent(input$ski_pick, {
-    req(before_start(), !is.null(engine()$skis$tests), input$ski_pick %in% 1:6)
-    race$coached(choose_skis(race$coached() %||% race$events(), as.integer(input$ski_pick)))
+    req(can_prepare(), input$ski_pick %in% 1:6)
+    race$coached(choose_skis(race$coached() %||% race$events(), pair = as.integer(input$ski_pick)))
+  })
+  observeEvent(input$ski_finish, {
+    req(can_prepare(), input$ski_finish %in% names(FINISHES))
+    race$coached(choose_skis(race$coached() %||% race$events(), finish = input$ski_finish))
   })
 
   output$coach_call <- renderUI({
@@ -648,7 +723,7 @@ server_race <- function(input, output, session, race, race_ctx, race_athletes, c
   # ---------------------------------------------------------------
   story <- reactive({
     nation <- race_ctx()$nation
-    bind_rows(ski_story(events(), engine()$skis, nation),
+    bind_rows(ski_story(events(), engine()$skis, nation, race_ctx()$race_type),
               race_story(events(), nation, head(favourites(), 3), first_wins())) |>
       arrange(t)
   })

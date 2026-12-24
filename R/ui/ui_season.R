@@ -18,10 +18,31 @@ season_line <- function(nation, name, right, highlight = FALSE) {
       HTML(flag_img(nation, height = 14)), span(class = "season-line__name", name), span(class = "season-line__right", right))
 }
 
-goal_line <- function(goal) {
-  div(class = paste("goal", if (goal$done) "is-done"),
-      span(class = "goal__mark", if (goal$done) "\u2713" else "\u25cb"),
-      span(class = "goal__label", goal$label), span(class = "goal__now", goal$now), coins(GOAL_PAY, sign = TRUE))
+# Who wants it, what, and how far it is
+goal_line <- function(goal, class = NULL) {
+  div(class = paste("goal", if (goal$done) "is-done" else if (goal$missed) "is-missed", class),
+      goal_picture(goal),
+      div(class = "goal__text", div(class = "goal__from", goal$from), div(class = "goal__label", goal$label)),
+      span(class = "goal__now", if (goal$done) span(`aria-label` = "Reached", "\u2713") else if (goal$missed) span(`aria-label` = "Missed", "\u2715") else goal$now),
+      coins(goal$pay, sign = TRUE))
+}
+
+goal_picture <- function(goal) {
+  photo <- if (!is.null(goal$face)) headshot_src(goal$face)
+  if (!is.null(photo)) return(tags$img(class = "goal__picture", src = photo, alt = ""))
+  if (!is.null(goal$face)) return(span(class = "goal__picture goal__initial", `aria-hidden` = "true", substr(goal$face, 1, 1)))
+  span(class = "goal__picture", HTML(flag_img(goal$flag, height = 18)))
+}
+
+# Three athletes with an ambition; the player gets behind one of them
+ambition_picker <- function(st) {
+  if (length(st$ambitions) == 0) return(NULL)
+  season_panel("Back an Athlete", div(role = "radiogroup", lapply(seq_along(st$ambitions), function(i) {
+    backed <- identical(as.integer(st$backed), i)
+    goal   <- c(st$ambitions[[i]], list(now = "", done = FALSE, missed = FALSE))
+    tags$button(type = "button", class = paste("ambition", if (backed) "is-backed"), role = "radio", `aria-checked` = if (backed) "true" else "false",
+                onclick = sprintf("Shiny.setInputValue('back_athlete', %d, {priority: 'event'})", i), goal_line(goal))
+  })))
 }
 
 season_review_body <- function(st) {
@@ -64,7 +85,7 @@ season_review_body <- function(st) {
       if (!is.null(st$calendar$championships)) {
         season_panel(champs_name(current_season(st)), medal_table_ui(season_medals(st), nation, n = 5))
       },
-      season_panel("Your Goals", lapply(st$goals, \(g) goal_line(goal_status(g, st)))),
+      season_panel("Your Goals", lapply(goals_status(st), goal_line)),
       season_panel("Your Season", div(class = "sp-medals",
         medal("gold", "Gold", sum(ranks == 1)), medal("silver", "Silver", sum(ranks == 2)),
         medal("bronze", "Bronze", sum(ranks == 3)), medal("top10", "Top 10", sum(ranks <= 10)))),
@@ -77,15 +98,18 @@ season_review_body <- function(st) {
 
 offseason_body <- function(st) {
   news  <- st$offseason
-  goals <- season_panel("Goals", lapply(st$goals, \(g) goal_line(modifyList(goal_status(g, st), list(now = "")))))
+  goals <- tagList(
+    season_panel("Goals", lapply(st$goals, \(g) goal_line(c(g, list(now = "", done = FALSE, missed = FALSE))))),
+    ambition_picker(st)
+  )
   # Saves from before budgets can already be in their off-season
   budget <- if (!is.null(st$money)) budget_panel(st)
   # A new career only has its budget to settle
-  if (isTRUE(news$first)) return(div(class = "season-grid", budget, goals))
+  if (isTRUE(news$first)) return(div(class = "season-grid", budget, div(goals)))
 
   aged <- function(df) {
     if (nrow(df) == 0) return(div(class = "sp-no-results", "Nobody this year"))
-    pmap(df, function(fullName, nation, age, overall_rating) {
+    pmap(df, function(fullName, nation, age, overall_rating, ...) {
       season_line(nation, fullName, paste0(if (is.na(age)) "" else paste0("age ", age, " \u00b7 "), round(overall_rating)))
     })
   }

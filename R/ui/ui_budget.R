@@ -9,12 +9,14 @@ level_effect <- function(department, level) {
   percent <- function(share) paste0(round(100 * abs(d) * share), "%")
   if (department == "skis") {
     secs <- round(abs(d) * SERVICE_GLIDE / 100 * 1500, 1)
-    return(paste0(test_runs(level), " test runs", if (d != 0) paste0(", ", secs, " sec ", if (d > 0) "faster" else "slower", " over 10 km")))
+    return(paste0(test_runs(level), if (test_runs(level) == 1) " ski test" else " ski tests", if (d != 0) paste0(", ", secs, " sec ", if (d > 0) "faster" else "slower", " over 10 km")))
+  }
+  if (department == "juniors") {
+    return(paste0(camp_tests(level), " extra trial tests", if (d != 0) paste0(", juniors ", if (d > 0) "+" else "\u2212", JUNIOR_POINTS * abs(d))))
   }
   if (d == 0) return("Average")
   switch(department,
     medical = paste(percent(MEDICAL_RISK), if (d > 0) "less illness" else "more illness"),
-    juniors = paste0("New juniors ", if (d > 0) "+" else "\u2212", JUNIOR_POINTS * abs(d)),
     paste(percent(COACH_GAIN), if (d > 0) "more progress" else "less progress")
   )
 }

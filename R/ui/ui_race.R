@@ -52,7 +52,7 @@ race_tab_ui <- function() {
 
         div(
           class = "race-col",
-          uiOutput("ski_room"),
+          uiOutput("ski_room", class = "ski-room-box"),
           course_map(),
           uiOutput("own_range"),
           uiOutput("coach_call"),

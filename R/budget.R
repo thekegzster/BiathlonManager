@@ -37,10 +37,10 @@ support <- function(state, nations, department) {
 # Enough, with an average season, for an average team
 federation_pay <- function(nations, nation) BASE_PAY + round(sum(nations$wc_spots[nations$nat == nation]) / 2)
 
-# What a nation earned, by source. `n_goals`: goals it reached; `moved_up`: World Cup
+# What a nation earned, by source. `goal_pay`: for goals it reached; `moved_up`: World Cup
 # spots won for a new team.
-season_income <- function(nations, nation, n_goals = 0, medals = 0, globes = 0, moved_up = 0) {
-  lines <- c(Federation = federation_pay(nations, nation), Goals = GOAL_PAY * n_goals, Medals = min(MAX_MEDAL_PAY, medals),
+season_income <- function(nations, nation, goal_pay = 0, medals = 0, globes = 0, moved_up = 0) {
+  lines <- c(Federation = federation_pay(nations, nation), Goals = goal_pay, Medals = min(MAX_MEDAL_PAY, medals),
              Globes = min(MAX_GLOBE_PAY, globes), "World Cup spot" = SPOT_PAY * moved_up)
   lines[lines > 0]
 }
@@ -93,21 +93,21 @@ settle_budgets <- function(state, income) {
 # A new career: everyone starts with what their federation pays, plus an average season
 first_budgets <- function(state) {
   nations <- nation_pool(state)
-  income  <- map(set_names(unique(nations$nat)), \(n) season_income(nations, n, n_goals = 1))
+  income  <- map(set_names(unique(nations$nat)), \(n) season_income(nations, n, goal_pay = GOAL_PAY))
   state   <- settle_budgets(state, income)
   state$offseason <- list(first = TRUE)
   state
 }
 
-# After a season. `goals`: goals the player reached. Other nations' goals aren't
-# followed, so they reach about half of theirs.
-season_budgets <- function(state, goals, old_nations, new_nations) {
+# After a season. `goal_pay`: what the player's goals earned. Other nations' goals
+# aren't followed, so they reach about a third of theirs.
+season_budgets <- function(state, goal_pay, old_nations, new_nations) {
   medals <- medal_table(season_medals(state))
   globes <- season_globes(state)
   income <- map(set_names(unique(new_nations$nat)), function(n) {
     season_income(
       new_nations, n,
-      n_goals  = if (n == norm_code(state$roster$nation)) goals else rbinom(1, 3, 0.5),
+      goal_pay = if (n == norm_code(state$roster$nation)) goal_pay else GOAL_PAY * rbinom(1, 4, 1 / 3),
       medals   = sum(medals$total[medals$nation == n]),
       globes   = sum(globes$nation == n),
       moved_up = sum(new_nations$wc_spots > 0 & old_nations$wc_spots == 0 & new_nations$nat == n)
