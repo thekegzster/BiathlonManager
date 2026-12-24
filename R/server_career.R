@@ -168,6 +168,9 @@ server_career <- function(input, output, session, career_state, race) {
     before <- st
     st <- apply_training_week(st)
     st$time$week <- as.integer(st$time$week + 1L)
+    st <- next_moment(weekly_moods(st))
+    news <- st$team_life$news
+    st$team_life$news <- NULL
 
     st$ui <- st$ui %||% list()
     cal <- st$calendar$race_calendar
@@ -179,6 +182,8 @@ server_career <- function(input, output, session, career_state, race) {
     request_save()
     showNotification(paste0("Advanced to Week ", st$time$week, "."),
                      type = "message", duration = 2)
+    for (n in news) showNotification(tagList(tags$b(n$name), paste0(" \u201c", n$text, "\u201d")), type = "warning", duration = 10)
+    if (!is.null(st$team_life$moment)) go_career_tab("HQ")
     if (isTRUE(weeks_to_champs(st) == 0L)) showModal(champs_modal(st))
     if (isTRUE(weeks_to_champs(st) == -2L)) showModal(champs_modal(st, closing = TRUE))
 
@@ -287,6 +292,10 @@ server_career <- function(input, output, session, career_state, race) {
 
   observeEvent(input$upcoming_race_go, {
     start_own_race(req(next_own_race(career_state(), input$upcoming_race_go)))
+  })
+  observeEvent(input$moment_answer, {
+    career_state(answer_moment(req(career_state()), input$moment_answer))
+    request_save()
   })
   observeEvent(input$hq_athlete, {
     req(input$hq_athlete %in% athlete_pool(career_state())$fullName)
@@ -513,6 +522,10 @@ server_career <- function(input, output, session, career_state, race) {
               div(class = "bm-ath-status__item",
                 span(class = "bm-ath-status__label", "Energy"),
                 span(class = paste0("bm-ath-status__val bm-ath-status__val--", energy_cls), energy)
+              ),
+              div(class = "bm-ath-status__item",
+                span(class = "bm-ath-status__label", "Mood"),
+                span(class = "bm-ath-status__val", mood_face(ath$mood))
               )
             )
           },

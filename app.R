@@ -16,7 +16,7 @@ server <- function(input, output, session) {
     if (race_type == "SPPU") race_type <- if (is.null(race$sprint_seed())) "SP" else "PU"
     list(
       race_type = race_type,
-      gender    = team$gender,
+      gender    = quick_gender(race_type, team),
       venue_id  = input$venue_id %||% "",
       nation    = team$nation
     )

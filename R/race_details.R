@@ -18,9 +18,13 @@ RACE_FORMATS <- local({
     M6  = fmt(3,    2.5, 5, ppss, 25),
     RL  = fmt(2.5,  2,   3, ps,   25, spares = 3L),
     MX  = fmt(2.5,  2,   3, ps,   25, spares = 3L),
-    SMX = fmt(2.5,  2,   2, ps,   25, spares = 3L)
+    SMX = fmt(1.5,  1.5, 2, ps,   13, spares = 3L)
   )
 })
+
+# In a single mixed relay the two take turns and go twice. A turn ends with the
+# standing shooting, only the last one has another lap to the finish. Laps by turn:
+SMX_TURNS <- c(2L, 2L, 2L, 3L)
 
 getRaceDetails <- function(race_type) {
   RACE_FORMATS[[race_type]] %||% stop("Unknown race_type: ", race_type)

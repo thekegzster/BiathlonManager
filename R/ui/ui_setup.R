@@ -1,12 +1,12 @@
-QUICK_RACE_TYPES <- c("IN", "SI", "SP", "PU", "SPPU", "MS", "M6", "RL")
+QUICK_RACE_TYPES <- c("IN", "SI", "SP", "PU", "SPPU", "MS", "M6", "RL", "MX", "SMX")
 
 # `team` is the player's quick race team; NULL in career mode.
 setup_tab_ui <- function(team = NULL) {
   race_types <- setNames(QUICK_RACE_TYPES, RACE_LABELS[QUICK_RACE_TYPES])
 
-  # A relay needs four athletes
-  if (!is.null(team) && sum(combined_df$gender == team$gender & combined_df$nation == team$nation) < 4) {
-    race_types <- race_types[race_types != "RL"]
+  # Only relays the nation can fill
+  if (!is.null(team)) {
+    race_types <- keep(race_types, \(rt) !is_team_race(rt) || can_run_relay(team$nation, rt, team$gender))
   }
 
   tabPanel(
@@ -27,7 +27,7 @@ setup_tab_ui <- function(team = NULL) {
             div(
               class = "setup-team",
               HTML(flag_img(team$nation, height = 22)),
-              div(class = "setup-team__name", team_name(team$gender, team$nation)),
+              div(class = "setup-team__name", textOutput("setup_team_name", inline = TRUE)),
               actionButton("change_team", "Change", class = "bm-btn bm-btn--sm")
             )
           },
@@ -52,7 +52,8 @@ setup_tab_ui <- function(team = NULL) {
 
         tags$hr(),
 
-        uiOutput("my_team")
+        uiOutput("my_team"),
+        htmltools::findDependencies(sortable::sortable_js("my_team"))  # for the relay order
       ),
 
       # Right main: startlist

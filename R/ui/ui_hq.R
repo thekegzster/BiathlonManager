@@ -12,6 +12,7 @@ hq_ui <- function(st) {
   nation <- norm_code(st$roster$nation)
   div(
     class = "hq",
+    hq_moment(st),
     hq_week(st, nation),
     div(
       class = "hq__below",
@@ -112,6 +113,29 @@ hq_programme <- function(st, event, nation, coming) {
   }))
 }
 
+# ---- Moments -----------------------------------------------------------------
+
+# An athlete with something to say, the player's two answers, then their reaction
+hq_moment <- function(st) {
+  m <- st$team_life$moment
+  if (is.null(m) || !m$who %in% own_athletes(st)$fullName) return(NULL)
+  answered <- !is.null(m$reply)
+  tags$section(
+    class = paste("hq-moment", if (answered) "is-answered"), `aria-live` = "polite",
+    goal_picture(list(face = m$who)),
+    div(
+      class = "hq-moment__talk",
+      div(class = "hq-moment__who", hq_button("hq_athlete", m$who, "hq-moment__name", m$who), mood_face(get_mood(st, m$who)),
+          if (!is.null(m$other)) tagList(hq_button("hq_athlete", m$other, "hq-moment__name is-other", m$other), mood_face(get_mood(st, m$other)))),
+      div(class = "hq-moment__text", paste0("\u201c", if (answered) m$reply else m$text, "\u201d"))
+    ),
+    if (answered) div(class = "hq-moment__answer", m$answer)
+    else div(class = "hq-moment__options", lapply(1:2, \(i) {
+      tags$button(type = "button", class = "hq-moment__option", onclick = sprintf("Shiny.setInputValue('moment_answer', %d, {priority: 'event'})", i), m$options[[i]]$label)
+    }))
+  )
+}
+
 # ---- Squad -------------------------------------------------------------------
 
 hq_squad <- function(st) {
@@ -123,10 +147,11 @@ hq_squad <- function(st) {
     if (nrow(rows) == 0) return(NULL)
     tagList(
       div(class = "hq-squad__group", label),
-      pmap(select(rows, fullName, form, energy, setback), function(fullName, form, energy, setback) {
+      pmap(select(rows, fullName, form, energy, setback, mood), function(fullName, form, energy, setback, mood) {
         tired <- if (energy >= TIRED_BELOW) "" else if (energy >= TIRED_BELOW / 2) "is-tired" else "is-spent"
         hq_button("hq_athlete", fullName, paste("hq-athlete", tired),
-                  span(class = "hq-athlete__name", fullName), form_arrow(form), setback_chip(setback),
+                  mood_face(mood), span(class = "hq-athlete__name", fullName), form_arrow(form), setback_chip(setback),
+                  if (fullName %in% away_now(st)) span(class = "setback setback--1", "Away"),
                   span(class = "hq-athlete__bar", span(style = paste0("width:", round(energy), "%"))),
                   span(class = "hq-athlete__energy", round(energy)))
       })

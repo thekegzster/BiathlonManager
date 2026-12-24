@@ -16,6 +16,7 @@ career_race_pools <- function(st, info, open = FALSE) {
   legs    <- if (is_team_race(info$race_type)) relay_legs(info$race_type, info$gender)
   genders <- if (info$gender == "X") names(legs) else info$gender
   resting <- unlist(map(st$roster$assignments, "rest"))
+  away    <- away_now(st)
   is_wc   <- info$series == "World Cup"
   champs  <- info$series == CHAMPS
 
@@ -25,7 +26,7 @@ career_race_pools <- function(st, info, open = FALSE) {
   qualified <- if (is_mass_start(info$race_type) && !open) mass_start_qualifiers(st, info)$fullName
 
   pools <- lapply(setNames(genders, genders), function(g) {
-    athletes <- own[own$gender == g & !own$out, ]
+    athletes <- own[own$gender == g & !own$out & !own$fullName %in% away, ]
 
     if (!is.null(seed)) {
       athletes <- athletes[athletes$fullName %in% seed$fullName, ]
@@ -67,7 +68,10 @@ busy_athletes <- function(st, info) {
 # count for less and resting ones never race. Form is left out on purpose: the
 # choice can then be predicted, which is what makes projected_energy() right.
 auto_picks <- function(st, info, pools) {
-  busy <- busy_athletes(st, info)
+  busy   <- busy_athletes(st, info)
+  relay  <- is_team_race(info$race_type)
+  spared <- if (relay) relay_promise(st, info, "no_relay")
+  anchor <- if (relay) relay_promise(st, info, "anchor")
   bind_rows(imap(pools, function(pool, g) {
     squads <- st$roster$assignments[[g]]
     squad  <- if (info$series == CHAMPS) pool$athletes$fullName else squads[[if (info$series == "World Cup") "wc" else "ibu"]]
@@ -79,7 +83,8 @@ auto_picks <- function(st, info, pools) {
     }
     a     <- a[entry, ]
     shape <- round(a$overall_rating) - 8 * map_dbl(a$energy, tiredness) - 1.5 * map_dbl(a$setback, \(s) s$cost %||% 0)
-    a[head(order(!a$fullName %in% squad, -shape, a$fullName), pool$cap), c("fullName", "nation", "gender")]
+    team  <- a[head(order(a$fullName %in% spared, !a$fullName %in% anchor, !a$fullName %in% squad, -shape, a$fullName), pool$cap), c("fullName", "nation", "gender")]
+    team[order(team$fullName %in% anchor), ]
   }))
 }
 
@@ -236,7 +241,7 @@ simulate_career_race <- function(st, info, picks, seed = NULL) {
 # the athletes who started.
 record_race <- function(st, results, info, starters) {
   missed <- if (info$race_type == "PU") missed_pursuit(st, info) else if (is_mass_start(info$race_type)) missed_mass_start(st, info)
-  st     <- apply_race_effects(st, results, starters)
+  st     <- apply_race_effects(st, results, starters) |> race_moods(results, info, starters)
   for (name in setdiff(missed, starters)) {
     dev <- get_dev(st, name)
     dev$energy <- clamp(dev$energy + RACE_ENERGY, 0, 100)

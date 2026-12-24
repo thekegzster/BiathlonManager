@@ -4,13 +4,20 @@ TICK_MS <- 500
 
 # Standings at checkpoint `k` at race time `t`. `events` needs an `id` (athlete,
 # or nation in relays) and `race_time` (the time that decides the ranking).
+# In a relay it is about the athletes on their leg, and about the teams when they change over
+# or finish.
 leaderboard_at <- function(events, k, t) {
-  done <- events[events$t_end <= t, ]
+  done <- events[events$t_end <= t & !events$lapped, ]
   at_k <- arrange(done[done$checkpoint_index == k, ], race_time)
   if (nrow(at_k) == 0) return(NULL)
 
   shots  <- done[done$checkpoint_type == "SHOOT" & done$checkpoint_index <= k, ]
-  totals <- tapply(shots$misses, factor(shots$id, at_k$id), sum, default = 0L)
+  relay  <- "leg" %in% names(events)
+  who    <- if (relay && at_k$is_finish[1]) "nation" else "fullName"
+  count  <- function(x) as.integer(tapply(x, factor(shots[[who]], at_k[[who]]), sum, default = 0L))
+  totals <- count(shots$misses)
+  # Penalty loops + spare rounds
+  if (relay) totals <- paste0(totals, "+", count(pmax(0L, lengths(shots$shot_times) - 5L)))
 
   # Places gained or lost since the previous checkpoint
   prev  <- done[done$checkpoint_index == k - 1, ]
@@ -25,24 +32,25 @@ leaderboard_at <- function(events, k, t) {
     mutate(
       rank_now = row_number(),
       rank = paste0(
-        "<span style='display:inline-flex; align-items:center; gap:4px; min-width:70px; white-space:nowrap;'>",
+        "<span style='display:inline-flex; align-items:center; gap:4px; min-width:50px; white-space:nowrap;'>",
         "<span>", rank_now, "</span>", arrow, "</span>"
       ),
       split        = formatHMS(segment_seconds),
       cumulative   = formatHMS(race_time),
       gap          = format_gap(rank_now, race_time - race_time[1]),
       misses_cp    = coalesce(misses, 0L),
-      misses_total = as.integer(totals)
+      misses_total = totals,
+      label        = .data[[who]]
     )
 }
 
 # One target with the bullets that were aimed at it. `x`, `y`: where they landed, in
 # target radii; those far off are drawn at the edge.
-target_svg <- function(hit, x = numeric(), y = numeric(), hits = logical(), class = "") {
+target_svg <- function(hit, x = numeric(), y = numeric(), hits = logical(), class = "", penalty = FALSE) {
   far <- pmax(1, sqrt(x^2 + y^2) / 1.42)
   tags$svg(
     class = paste("target", class), viewBox = "-1.6 -1.6 3.2 3.2",
-    tags$circle(class = paste("target__disc", if (isTRUE(hit)) "is-hit" else if (isFALSE(hit)) "is-miss"), r = 1),
+    tags$circle(class = paste("target__disc", if (isTRUE(hit)) "is-hit" else if (isFALSE(hit)) "is-miss", if (penalty) "is-penalty"), r = 1),
     tags$g(class = "target__shots", lapply(seq_along(x), \(i) {
       tags$circle(class = paste("bullet", if (hits[i]) "is-hit" else "is-miss"), r = 0.17,
                   cx = round(x[i] / far[i], 2), cy = round(-y[i] / far[i], 2))
@@ -80,8 +88,8 @@ snow_label <- function(skis, i) {
 }
 
 # What the five targets look like at time `t`: "pending" (not shot yet), TRUE
-# (hit), "spare" (missed, may still be cleared with a spare) or FALSE (penalty).
-target_states <- function(times, hits, t_start, t_end_shooting, t) {
+# (hit), "spare" (missed, but there are spare rounds to clear it) or FALSE (penalty).
+target_states <- function(times, hits, t_start, t) {
   fired  <- sum(t >= t_start + cumsum(times))
   first5 <- hits[1:5]
   missed <- which(!first5 & seq_len(5) <= fired)
@@ -89,7 +97,7 @@ target_states <- function(times, hits, t_start, t_end_shooting, t) {
 
   states <- as.list(first5)
   states[seq_len(5) > fired] <- "pending"
-  states[missed] <- if (t < t_end_shooting) "spare" else FALSE
+  states[missed] <- if (length(hits) > 5 && fired < length(hits)) "spare" else FALSE
   states[head(missed, spares_hit)] <- TRUE
   states
 }
@@ -124,14 +132,17 @@ server_race <- function(input, output, session, race, race_ctx, race_athletes, c
   shoots   <- reactive({
     events() |>
       filter(checkpoint_type == "SHOOT") |>
-      group_by(fullName) |>
+      group_by(fullName, start_offset) |>
       mutate(
         stage     = row_number(),
         shoot_end = t_start + vapply(shot_times, sum, numeric(1)) + RANGE_EXIT_SEC
       ) |>
-      ungroup()
+      ungroup() |>
+      mutate(mat = assign_mats(pick(everything()), first_wins()), short = short_names(fullName), relay = is_team())
   })
-  status <- reactive(deriveState(events(), race$sim_time()))
+  # Everyone who has a turn, also those whose team is out before it
+  turns  <- reactive(imap(engine()$draws, \(d, leg) mutate(d$athletes, leg = leg)) |> bind_rows())
+  status <- reactive(deriveState(events(), turns(), race$sim_time()))
 
   # A new race always opens on the live view
   observeEvent(race$events(), {
@@ -273,10 +284,12 @@ server_race <- function(input, output, session, race, race_ctx, race_athletes, c
 
     if (is_team()) {
       # A header row per nation followed by its legs
-      legs <- mutate(rows, nation = "", leg = ave(seq_along(name), nation_code, FUN = seq_along))
+      legs_of <- turns() |> summarise(first = min(leg), all = paste0("L", leg, collapse = " "), .by = fullName)
+      legs_of <- legs_of[match(rows$name, legs_of$fullName), ]
+      legs    <- mutate(rows, nation = "", leg = legs_of$first)
       legs$athlete <- paste0(
         "<span style='padding-left:18px; display:inline-block;'>",
-        "<span class='pill pill-bib'>L", legs$leg, "</span> ", legs$name, "</span>"
+        "<span class='pill pill-bib'>", legs_of$all, "</span> ", legs$name, "</span>"
       )
       headers <- distinct(legs, nation_code) |>
         mutate(nation = flag_img(nation_code, height = 14), status = "", name = "", leg = 0,
@@ -315,15 +328,25 @@ server_race <- function(input, output, session, race, race_ctx, race_athletes, c
     star <- if (following()) focus()$name else ""
     lb <- mutate(lb, name = fullName, highlight = nation == ours,
                  athlete = paste0(flag_img(nation, height = 14), " &nbsp;",
-                                  if_else(fullName == star, "<b class='lb-focus'>", "<b>"), if (is_team()) nation else fullName, "</b>"))
+                                  if_else(fullName == star, "<b class='lb-focus'>", "<b>"), label, "</b>"))
+    # Lapped: the player's own, and everyone in the standings at the finish
+    gone <- lapped_by(events(), race$sim_time())
+    if (checkpoint() < max(events()$checkpoint_index)) gone <- intersect(gone, events()$id[events()$nation == ours])
+    gone_in <- events()$nation[match(gone, events()$id)]
+    lb   <- bind_rows(
+      mutate(lb, across(c(rank, gap, misses_total), as.character)),
+      tibble(rank = "\u2014", gap = "LAP", misses_total = "\u2014", highlight = gone_in == ours, name = if (is_team()) "" else gone, label = gone,
+             is_finish = lb$is_finish[1], athlete = paste0(flag_img(gone_in, height = 14), " &nbsp;<b>", gone, "</b>"))[seq_along(gone), ] |>
+        filter(!label %in% lb$label, !(is_team() & gone_in %in% lb$nation))
+    )
     if (!following()) return(lb)
 
     # Live: the player's athletes who are still to come stay in sight at the end
-    here    <- if (is_team()) lb$nation else lb$fullName
-    waiting <- setdiff(events()$id[events()$nation == ours], here)
+    own     <- filter(events(), nation == ours, checkpoint_index == checkpoint(), !lapped)
+    waiting <- setdiff(if (is_team() && lb$is_finish[1]) own$nation else own$fullName, lb$label)
     bind_rows(
-      mutate(lb, across(c(rank, gap, misses_total), as.character)),
-      tibble(rank = "\u2014", gap = "\u2014", misses_total = "\u2014", highlight = TRUE, name = if (is_team()) "" else waiting,
+      lb,
+      tibble(rank = "\u2014", gap = "\u2014", misses_total = "\u2014", highlight = TRUE, name = if (identical(waiting, ours)) "" else waiting,
              athlete = paste0(flag_img(ours, height = 14), " &nbsp;<b>", waiting, "</b>"))[seq_along(waiting), ]
     )
   })
@@ -344,7 +367,9 @@ server_race <- function(input, output, session, race, race_ctx, race_athletes, c
     here <- on_course()
     if (nrow(here) == 0) return("")
     mine <- here[here$nation == race_ctx()$nation, ]
-    paste0("Lap ", max(if (nrow(mine)) mine$lap else here$lap), " / ", max(events()$lap))
+    if (nrow(mine) == 0) mine <- here
+    lead <- which.max(mine$lap)
+    paste0("Lap ", mine$lap[lead], " / ", mine$laps[lead])
   })
 
   # The best rated rivals, followed until the race has leaders of its own
@@ -374,15 +399,18 @@ server_race <- function(input, output, session, race, race_ctx, race_athletes, c
   observe({
     here   <- on_course()
     ours   <- race_ctx()$nation
-    shown  <- here[here$nation == ours | here$id %in% rivals(), ]
+    # In a relay the whole field is on the map
+    shown  <- here[is_team() | here$nation == ours | here$id %in% rivals(), ]
+    lines  <- if (is_team()) match(shown$id, sort(unique(events()$id))) %% 5 - 2 else rep(0, nrow(shown))
     places <- places_now(shown$fullName)
     session$sendCustomMessage("course", lapply(seq_len(nrow(shown)), function(i) {
       place <- places$place[match(shown$fullName[i], places$fullName)]
       name  <- if (is_team()) shown$nation[i] else word(shown$fullName[i], -1)
-      if (first_wins() && shown$nation[i] != ours && isTRUE(place > 3)) name <- ""
+      if (first_wins() && shown$nation[i] != ours && (isTRUE(place > 3) || is_team() && is.na(place))) name <- ""
       list(id = shown$id[i], who = shown$fullName[i], nation = shown$nation[i], x = round(shown$x[i], 4), own = shown$nation[i] == ours,
+           side = if (shown$nation[i] == ours) 0 else lines[i], small = is_team() && shown$nation[i] != ours,
            minor = name == "" || !first_wins() && shown$nation[i] != ours,
-           label = trimws(if (is.na(place)) name else paste(place, name)))
+           label = if (is_team() && name == "") "" else trimws(if (is.na(place)) name else paste(place, name)))
     }))
   })
 
@@ -409,19 +437,21 @@ server_race <- function(input, output, session, race, race_ctx, race_athletes, c
   # Go on without a word to those who are left
   carry_on <- function() {
     waiting <- call()
-    walk(waiting$name, \(name) give_order(waiting, name, list()))
+    walk(waiting$name, function(name) {
+      if (waiting$kind[1] == "shoot") return(give_order(waiting, name, list()))
+      usual <- filter(options_for(waiting, name), id == "hold")
+      if (usual$speed != 0 || usual$drain != 0) give_order(waiting, name, ski_order(usual))
+    })
     answered(c(answered(), waiting$key))
     call(NULL)
     race$running(TRUE)
   }
 
+  # For the course: a table, see ski_options()
   options_for <- function(waiting, name) {
-    now     <- race$sim_time()
-    # At the start of a mass start or relay everyone is together
-    grouped <- waiting$kind[1] == "pace" && first_wins() &&
-      (now < 1 && !is_pursuit() || in_group(live_places(events(), now), name))
-    call_options(waiting$kind[1], grouped)
+    if (waiting$kind[1] == "moment") medal_options() else ski_options(events(), name, race$sim_time(), first_wins())
   }
+  ski_order <- \(option) list(tactic = option$tactic, target = option$target, label = option$label)
 
   # The last target: where the bullets went, and buttons to click the sights
   sights_pad <- function(waiting, name) {
@@ -462,7 +492,7 @@ server_race <- function(input, output, session, race, race_ctx, race_athletes, c
   observeEvent(race$events(), at_range(FALSE), ignoreNULL = FALSE)
   observeEvent(input$to_range, at_range(isTRUE(input$to_range)))
   zeroing <- reactive({
-    names <- unlist(map(attr(req(race$events()), "engine")$draws, \(d) d$athletes$fullName[d$mine]))
+    names <- unique(unlist(map(attr(req(race$events()), "engine")$draws, \(d) d$athletes$fullName[d$mine])))
     tibble(name = names, key = paste(names, "zero", sep = "|"), kind = "shoot")
   })
   zero_sights <- function() {
@@ -563,6 +593,25 @@ server_race <- function(input, output, session, race, race_ctx, race_athletes, c
     race$coached(choose_skis(race$coached() %||% race$events(), finish = input$ski_finish))
   })
 
+  # One athlete out on the course: who is around them, their legs, and three ways to go on
+  ski_call <- function(waiting, name, a, note) {
+    around  <- others_around(events(), name, race$sim_time(), first_wins())
+    options <- options_for(waiting, name)
+    lap     <- waiting$lap[waiting$name == name][1]
+    turn    <- filter(events(), fullName == name, t_end > race$sim_time())
+    shoots_next <- any(turn$checkpoint_type == "SHOOT" & turn$lap == lap & turn$start_offset == turn$start_offset[1])
+    div(
+      class = "ski-call",
+      div(class = "ski-call__top",
+          span(class = "call__name", name),
+          if (nzchar(note)) span(class = "call__note", note)
+          else if (!is.na(a$place)) tagList(span(class = "call__place", paste0("#", a$place)), if (a$place > 1) span(paste0("+", formatMS(a$gap)))),
+          if (!is.na(a$legs)) legs_bar(a$legs, a$spare)),
+      gap_strip(around, race_ctx()$nation),
+      div(class = "ski-call__options", lapply(seq_len(nrow(options)), \(i) option_button(options[i, ], name, shoots_next)))
+    )
+  }
+
   output$coach_call <- renderUI({
     waiting <- call()
     if (is.null(waiting)) return(NULL)
@@ -576,6 +625,7 @@ server_race <- function(input, output, session, race, race_ctx, race_athletes, c
         lapply(waiting$name, function(name) {
           a    <- team[team$fullName == name, ]
           note <- waiting$note[waiting$name == name]
+          if (waiting$kind[1] != "shoot") return(ski_call(waiting, name, a, note))
           div(
             class = "call__row",
             div(class = "call__who",
@@ -584,10 +634,10 @@ server_race <- function(input, output, session, race, race_ctx, race_athletes, c
                     if (nzchar(note)) span(class = "call__note", note),
                     if (!nzchar(note) && !is.na(a$place)) span(class = "call__place", paste0("#", a$place)),
                     if (!nzchar(note) && !is.na(a$place) && a$place > 1) span(paste0("+", formatMS(a$gap))),
-                    span(misses_text(a$misses))),
+                    span(a$shots)),
                 feeling_line(a$level, a$feeling)),
-            if (waiting$kind[1] == "shoot") sights_pad(waiting, name),
-            div(class = "call__options", lapply(options_for(waiting, name), function(choice) {
+            sights_pad(waiting, name),
+            div(class = "call__options", lapply(names(STYLES), function(choice) {
               tags$button(type = "button", class = "call-btn", `data-name` = name, `data-choice` = choice,
                           onclick = "Shiny.setInputValue('coach_order', Object.assign({}, this.dataset), {priority: 'event'})", choice)
             }))
@@ -603,17 +653,18 @@ server_race <- function(input, output, session, race, race_ctx, race_athletes, c
     name    <- intersect(input$coach_order$name, waiting$name)
     kind    <- waiting$kind[1]
     req(length(name) == 1)
-    choice  <- intersect(input$coach_order$choice, options_for(waiting, name))
-    req(length(choice) == 1)
+    choices <- if (kind == "shoot") tibble(id = names(STYLES), label = id) else options_for(waiting, name)
+    choice  <- filter(choices, id %in% input$coach_order$choice)
+    req(nrow(choice) == 1)
 
     now <- race$sim_time()
-    give_order(waiting, name, order_for(kind, choice))
+    give_order(waiting, name, if (kind == "shoot") list(shoot = STYLES[[choice$id]]) else ski_order(choice))
 
     # Counts until the end of the shooting or lap it was for
     mine  <- filter(events(), fullName == name, t_end > now, (checkpoint_type == "SHOOT") == (kind == "shoot"))
-    until <- if (kind == "shoot") mine$t_end[1] else max(mine$t_end[mine$lap == mine$lap[1]])
+    until <- if (kind == "shoot") mine$t_end[1] else max(mine$t_end[mine$lap == mine$lap[1] & mine$start_offset == mine$start_offset[1]])
     orders <- given()
-    orders[[name]] <- list(label = if (!choice %in% c("Steady", "Normal")) choice, until = until)
+    orders[[name]] <- list(label = if (!choice$label %in% c("Own pace", "Normal")) choice$label, until = until)
     given(orders)
 
     if (nrow(waiting) == 1) {
@@ -672,29 +723,46 @@ server_race <- function(input, output, session, race, race_ctx, race_athletes, c
            at = aimed_at(shot_hits), hits = shot_hits, x = shot_x, y = shot_y, times = shot_times)
     }))
   })
+
+  # The whole range on a screen of its own
+  output$range_title <- renderText(paste(venue_info(race_ctx()$venue_id)$name, "range"))
+  output$range_wind  <- renderUI(wind_flag(wind()))
+  mats_sent <- NULL
+  observe({
+    if (!isTRUE(input$range_open) || is.null(race$events())) return(mats_sent <<- NULL)
+    now <- range_mats(on_range(), race_ctx()$nation, race$sim_time())
+    if (identical(now, mats_sent)) return()
+    mats_sent <<- now
+    session$sendCustomMessage("range_mats", now)
+  })
   shot_time <- function(a, i) {
-    span(class = "shot-time", if (i <= a$fired) sprintf("%.1f sec", a$times[i]))
+    span(class = "shot-time", if (i <= a$fired) tagList(sprintf("%.1f", a$times[i]), span(class = "unit", "sec")))
   }
   output$own_range <- renderUI({
     now <- own_shooting()
     if (length(now) == 0) return(NULL)
+    # The whole shooting, from the mat to the last shot
+    total <- \(a) div(class = "shot-total", if (a$fired == length(a$times)) sprintf("%.1f sec", sum(round(a$times, 1))))
     div(class = paste("big-ranges", if (length(now) > 1) "is-shared", if (length(now) > 3) "is-many"), lapply(now, function(a) {
       shot <- seq_len(a$fired)
       div(
         class = "big-range",
         div(class = "big-range__top", span(class = "big-range__name", a$name), span(class = "big-range__stance", a$stance),
             span(class = "big-range__place", ordinal(a$place))),
-        # Before each target the seconds that shot took, spares after the last one
+        # Before each target the seconds that shot took
         div(
           class = "big-range__targets",
           lapply(1:5, function(i) {
             here <- shot[a$at[shot] == i]
             hit  <- if (length(here)) any(a$hits[here])
-            tagList(shot_time(a, i), target_svg(hit, a$x[here], a$y[here], a$hits[here]))
+            tagList(shot_time(a, i), target_svg(hit, a$x[here], a$y[here], a$hits[here], penalty = isFALSE(hit) && (length(a$times) == 5 || a$fired == length(a$times))))
           }),
-          if (length(a$times) > 5) div(class = "shot-spares", lapply(6:length(a$times), \(i) shot_time(a, i))),
-          # The whole shooting, from the mat to the last shot
-          div(class = "shot-total", if (a$fired == length(a$times)) sprintf("%.1f sec", sum(round(a$times, 1))))
+          if (!is_team()) total(a)
+        ),
+        # A relay has a line of its own for the spare rounds
+        if (is_team()) div(
+          class = "big-range__spares", spare_rounds(spares_left(a$fired)),
+          if (a$fired > 5) lapply(6:a$fired, \(i) shot_time(a, i)), total(a)
         )
       )
     }))
@@ -710,10 +778,11 @@ server_race <- function(input, output, session, race, race_ctx, race_athletes, c
       a <- active[i, ]
       make_range_row(
         if (first_wins()) a$fullName else paste0(substr(a$fullName, 1, 1), ". ", word(a$fullName, -1)), a$nation,
-        target_states(a$shot_times[[1]], a$shot_hits[[1]], a$t_start, a$shoot_end, t),
+        target_states(a$shot_times[[1]], a$shot_hits[[1]], a$t_start, t),
         shoot_stage = a$stage,
         highlight   = a$nation == race_ctx()$nation,
-        shoot_type  = if (grepl("prone", a$checkpoint_label)) "prone" else "stand"
+        shoot_type  = if (grepl("prone", a$checkpoint_label)) "prone" else "stand",
+        spares      = if (a$relay) spares_left(a$fired)
       )
     }))
   })
@@ -724,6 +793,7 @@ server_race <- function(input, output, session, race, race_ctx, race_athletes, c
   story <- reactive({
     nation <- race_ctx()$nation
     bind_rows(ski_story(events(), engine()$skis, nation, race_ctx()$race_type),
+              move_story(events(), engine()$moves, nation),
               race_story(events(), nation, head(favourites(), 3), first_wins())) |>
       arrange(t)
   })
@@ -764,6 +834,7 @@ server_race <- function(input, output, session, race, race_ctx, race_athletes, c
     team   <- filter(status(), nation == !!nation)
     if (nrow(team) == 0) return(NULL)
     t      <- race$sim_time()
+    front  <- if (first_wins()) live_places(events(), t)
     ev     <- events()
     ev     <- ev[ev$nation == nation, ]
     feel   <- map(team$fullName, \(n) if (n %in% now_out(ev, t)) athlete_feeling(race$coached() %||% race$events(), n, t))
@@ -776,11 +847,18 @@ server_race <- function(input, output, session, race, race_ctx, race_athletes, c
       mutate(
         shooting = coalesce(now$checkpoint_type[at] == "SHOOT", FALSE),
         where    = case_when(shooting ~ "On the range", now$lap[at] == max(ev$lap) ~ "Last lap",
-                             TRUE ~ paste("Lap", now$lap[at], "of", max(ev$lap))),
+                             TRUE ~ paste("Lap", now$lap[at], "of", now$laps[at])),
         misses   = map_int(fullName, \(n) as.integer(sum(shot$misses[shot$fullName == n]))),
+        spares   = map_int(fullName, \(n) sum(pmax(0L, lengths(shot$shot_times[shot$fullName == n]) - 5L))),
+        shots    = if (is_team()) paste0(misses, "+", spares) else map_chr(misses, misses_text),
         order    = order,
         level    = map_chr(feel, \(f) f$level %||% ""),
         feeling  = map_chr(feel, \(f) f$text %||% ""),
+        legs     = map_dbl(feel, \(f) round((f$legs %||% NA_real_) * 50) / 50),
+        spare    = map_dbl(feel, \(f) round((f$spare %||% NA_real_) * 50) / 50),
+        # The leader is about to lap them; in steps of five seconds
+        margin   = map_dbl(if (is_team()) nation else fullName, \(who) if (first_wins()) lap_margin(events(), front, who, t) else Inf),
+        margin   = if_else(margin < 60, pmax(5, round(margin / 5) * 5), Inf),
         gap      = round(gap)
       )
   })
@@ -797,7 +875,7 @@ server_race <- function(input, output, session, race, race_ctx, race_athletes, c
     }
     tags$div(
       class = "your-athletes-panel",
-      pmap(filter(team, status == "On course"), function(fullName, where, misses, order, shooting, place, gap, level, feeling, ...) {
+      pmap(filter(team, status == "On course"), function(fullName, where, shots, order, shooting, place, gap, level, feeling, legs, spare, margin, ...) {
         div(
           class = paste("ath-card", if (shooting) "is-shooting"), `data-athlete` = fullName, role = "button", tabindex = 0,
           div(class = "ath-card__top",
@@ -805,10 +883,14 @@ server_race <- function(input, output, session, race, race_ctx, race_athletes, c
               if (!is.na(place)) tagList(span(class = "ath-card__gap", gap_text(place, gap)),
                                          span(class = "ath-card__place", paste0("#", place)))),
           feeling_line(level, feeling),
-          div(class = "ath-card__where", span(where), span(misses_text(misses)),
+          if (!is.na(legs)) legs_bar(legs, spare, label = FALSE),
+          if (is.finite(margin)) div(class = "ath-card__danger", sprintf("Leader %d s behind, about to lap", margin)),
+          div(class = "ath-card__where", span(where), span(shots),
               if (nzchar(order)) span(class = "ath-card__order", order))
         )
       }),
+      pmap(filter(team, status == "Resting"), \(fullName, ...) line(fullName, "Resting", NA, "is-waiting")),
+      pmap(filter(team, status == "Lapped"), \(fullName, ...) line(fullName, "Lapped", NA, "is-out")),
       pmap(filter(team, status == "Not started"), \(fullName, ...) line(fullName, "Not started", NA, "is-waiting")),
       pmap(filter(team, status == "Finished"), \(fullName, place, gap, ...) line(fullName, gap_text(place, gap), place, "is-done"))
     )

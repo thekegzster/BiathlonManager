@@ -54,7 +54,7 @@ $(document).on('shiny:value', function(e) {
     el.innerHTML = '<img alt=""><span></span>';
     el.querySelector('img').src = 'CountryFlags/' + m.nation + '.png';
     box.appendChild(el);
-    return { el: el, tag: el.querySelector('span'), x: m.x, goal: m.x, speed: 0, spot: 0 };
+    return { el: el, side: 0, tag: el.querySelector('span'), x: m.x, goal: m.x, speed: 0, spot: 0 };
   }
 
   function draw() {
@@ -74,10 +74,15 @@ $(document).on('shiny:value', function(e) {
     list.forEach(function(m) {
       var p = path.getPointAtLength((m.x % 1) * length);
       m.px = p.x * sx; m.py = p.y * sy;
+      if (m.side) {  // a big field skis side by side
+        var q = path.getPointAtLength(((m.x + 0.002) % 1) * length), dx = (q.x - p.x) * sx, dy = (q.y - p.y) * sy, d = Math.hypot(dx, dy) || 1;
+        m.px -= dy / d * 9 * m.side; m.py += dx / d * 9 * m.side;
+      }
       m.el.style.transform = 'translate(' + m.px + 'px,' + m.py + 'px)';
       taken.push({ x: m.px, y: m.py, w: 12, h: 8 });
     });
     list.forEach(function(m) {
+      if (!m.tag.textContent) { m.tag.style.visibility = 'hidden'; return; }
       var w = m.tag.offsetWidth / 2 + 2, h = 10;
       var at = function(i) {
         return { x: Math.max(w, Math.min(box.offsetWidth - w, m.px + SPOTS[i][0])),
@@ -127,7 +132,7 @@ $(document).on('shiny:value', function(e) {
       seen[m.id] = true;
       var k = markers[m.id];
       if (!k) k = markers[m.id] = create(m, box);
-      k.own = m.own; k.name = m.id; k.minor = m.minor;
+      k.own = m.own; k.side = m.side; k.el.classList.toggle('is-small', m.small); k.name = m.id; k.minor = m.minor;
       k.el.dataset.athlete = m.who;
       k.tag.textContent = m.label;
       var goal = Math.floor(k.x) + m.x;

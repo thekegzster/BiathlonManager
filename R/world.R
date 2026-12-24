@@ -145,7 +145,14 @@ start_new_season <- function(state, goal_pay = 0) {
 
   # Retirements. Other nations replace each with a junior; the player's own juniors
   # come to a trial camp first (R/camp.R).
-  leaving  <- runif(nrow(athletes)) < retirement_chance(athletes$age, athletes$overall_rating)
+  chance   <- retirement_chance(athletes$age, athletes$overall_rating)
+  mine     <- athletes$nation == nation
+  moods    <- map_dbl(devs, \(d) d$mood %||% MOOD_START)
+  chance[mine] <- chance[mine] * map_dbl(moods[mine], mood_retirement)
+  chance[athletes$fullName %in% state$team_life$farewell] <- 1
+  staying  <- athletes$fullName %in% state$team_life$staying
+  chance[staying] <- chance[staying] * 0.3
+  leaving  <- runif(nrow(athletes)) < chance
   retired  <- athletes[leaving, ]
   athletes <- athletes[!leaving, ]
   taken    <- c(athlete_pool(state)$fullName, combined_df$fullName)
@@ -170,7 +177,8 @@ start_new_season <- function(state, goal_pay = 0) {
 
   # Everyone is rested; a little of last season's form carries over
   state$athlete_development <- setNames(devs, athlete_pool(state)$fullName)[intersect(athletes$fullName, athlete_pool(state)$fullName)] |>
-    map(\(d) list(base = d$base * 0, form = d$form * 0.3, energy = 100, setback = NULL))
+    map(\(d) c(list(base = d$base * 0, form = d$form * 0.3, energy = 100, setback = NULL),
+               if (!is.null(d$mood)) list(mood = (d$mood + MOOD_START) / 2)))
 
   old_nations <- nation_pool(state)
   # Whoever is signed counts for next season's World Cup places
@@ -203,6 +211,7 @@ start_new_season <- function(state, goal_pay = 0) {
   state$calendar  <- list(seed = (state$calendar$seed %||% 1) + 1)
   state$goals     <- NULL
   state$ambitions <- NULL
+  state$team_life <- NULL
   state$ui        <- NULL
   state$time$week <- 0L
   state$progress$season <- as.integer((state$progress$season %||% SEASON_YEAR) + 1)

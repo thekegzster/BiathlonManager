@@ -8,17 +8,25 @@ relay_leg_results <- function(events, shooting) {
     arrange(checkpoint_index) |>
     summarise(shooting = paste0(misses, "+", extra, collapse = "  "), .by = c(nation, leg))
   legs <- events |>
-    summarise(t = max(t_end), .by = c(nation, leg, fullName)) |>
+    summarise(t = max(t_end), out = !any(is_finish), .by = c(nation, leg, fullName)) |>
     left_join(shot, by = c("nation", "leg")) |>
-    mutate(gap = format_gap(rank(t, ties.method = "first"), t - min(t)), .by = leg) |>
+    mutate(shooting = coalesce(shooting, ""), t = if_else(out, NA, t)) |>
+    mutate(gap = if_else(out, "LAP", format_gap(rank(t, ties.method = "first"), t - min(t, na.rm = TRUE))), .by = leg) |>
     arrange(leg)
   split(select(legs, fullName, shooting, gap), legs$nation)
 }
 
 # One row per athlete, or per nation for relays. In a pursuit, places are decided
-# by who crosses the line first, so the start gap counts.
+# by who crosses the line first, so the start gap counts. Whoever was lapped comes after
+# those who finished, by how far they got; they have no time.
 compute_results <- function(events, race_type, is_pursuit = FALSE) {
   attr(events, "engine") <- NULL  # only needed while racing; results go into the save
+  events   <- mutate(events, id = race_ids(events))
+  far      <- events |>
+    filter(!lapped) |>
+    slice_max(checkpoint_index, n = 1, by = id) |>
+    transmute(id, far = checkpoint_index, far_at = t_end)
+  out      <- names(lapped_at(events))
   shooting <- events |>
     filter(checkpoint_type == "SHOOT") |>
     mutate(extra = pmax(0L, lengths(shot_times) - 5L))
@@ -31,14 +39,16 @@ compute_results <- function(events, race_type, is_pursuit = FALSE) {
 
     events |>
       group_by(nation) |>
-      summarise(finish_time_abs = max(t_end), .groups = "drop") |>
+      summarise(finish_time_abs = if_else(nation[1] %in% out, NA, max(t_end)), .groups = "drop") |>
       left_join(totals, by = "nation") |>
-      arrange(finish_time_abs) |>
+      left_join(far, by = c(nation = "id")) |>
+      arrange(finish_time_abs, desc(far), far_at) |>
       mutate(
         rank     = row_number(),
         country  = flag_img(nation),
+        across(c(penalty_loops, extra_rounds), \(x) coalesce(x, 0L)),
         shooting = paste0(penalty_loops, "+", extra_rounds),
-        gap      = format_gap(rank, finish_time_abs - min(finish_time_abs)),
+        gap      = if_else(is.na(finish_time_abs), "LAP", format_gap(rank, finish_time_abs - min(finish_time_abs, na.rm = TRUE))),
         legs     = unname(.env$legs[nation])
       ) |>
       select(rank, country, nation, shooting, penalty_loops, extra_rounds, gap, finish_time_abs, legs)
@@ -52,15 +62,21 @@ compute_results <- function(events, race_type, is_pursuit = FALSE) {
       summarise(ski_seconds = sum(segment_seconds), .by = fullName)
 
     events |>
-      filter(is_finish) |>
-      left_join(totals, by = "fullName", suffix = c("", ".y")) |>
+      distinct(fullName, .keep_all = TRUE) |>
+      select(fullName, nation, start_offset) |>
+      left_join(filter(events, is_finish) |> select(fullName, t_end), by = "fullName") |>
+      left_join(far, by = c(fullName = "id")) |>
+      left_join(totals, by = "fullName") |>
       left_join(ski, by = "fullName") |>
       mutate(race_seconds = if (is_pursuit) t_end else t_end - start_offset) |>
-      arrange(race_seconds) |>
+      arrange(race_seconds, desc(far), far_at) |>
       mutate(
         rank    = row_number(),
         country = flag_img(nation),
-        gap     = format_gap(rank, race_seconds - min(race_seconds))
+        shooting     = coalesce(shooting, ""),
+        total_misses = coalesce(total_misses, 0L),
+        ski_seconds  = if_else(is.na(race_seconds), NA, ski_seconds),
+        gap     = if_else(is.na(race_seconds), "LAP", format_gap(rank, race_seconds - min(race_seconds, na.rm = TRUE)))
       ) |>
       select(rank, country, nation, fullName, shooting, total_misses, gap, race_seconds, ski_seconds)
   }
@@ -167,7 +183,7 @@ results_team_panel <- function(results, events, race_type, nation_code) {
       summarise(
         misses   = sum(misses, na.rm = TRUE),
         extras   = sum(pmax(0L, lengths(shot_times) - 5L)),
-        leg_time = sum(segment_seconds),
+        leg_time = if (any(is_finish)) sum(segment_seconds) else NA_real_,
         .groups  = "drop"
       )
 
@@ -189,7 +205,7 @@ results_team_panel <- function(results, events, race_type, nation_code) {
             div(class = "bm-results-leg-num", paste0("L", leg)),
             div(class = "bm-results-leg-name", fullName),
             div(class = paste0("bm-results-leg-shoot", if (misses > 0) " miss"), paste0(misses, "+", extras)),
-            div(class = "bm-results-leg-time", formatMS(leg_time))
+            div(class = "bm-results-leg-time", if (is.na(leg_time)) "LAP" else formatMS(leg_time))
           )
         })
       )
@@ -213,8 +229,8 @@ results_team_panel <- function(results, events, race_type, nation_code) {
             div(class = "bm-results-ath-name", fullName),
             div(
               class = "bm-results-ath-meta",
-              tags$span(class = "bm-results-ath-time", formatHMS(race_seconds)),
-              tags$span(class = "bm-results-ath-sep", "\u00b7"),
+              if (!is.na(race_seconds)) tagList(tags$span(class = "bm-results-ath-time", formatHMS(race_seconds)),
+                                                tags$span(class = "bm-results-ath-sep", "\u00b7")),
               tags$span(
                 class = if (total_misses > 0) "bm-shoot-miss" else "bm-shoot-clean",
                 paste0(shooting, "  (", total_misses, " miss", if (total_misses != 1) "es", ")")

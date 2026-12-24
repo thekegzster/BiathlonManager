@@ -51,7 +51,8 @@ build_ui <- function() {
           raceDrawer(true);
         });
       ")),
-      includeScript("www/js/race.js")
+      includeScript("www/js/race.js"),
+      includeScript("www/js/range.js")
     ),
     uiOutput("app_shell")
   )

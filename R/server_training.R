@@ -28,7 +28,7 @@ training_table <- function(st, g, projected) {
     }
     div(
       class = paste("tr-row", if (a$out) "is-out"),
-      div(class = "tr-name", tags$span(a$fullName), setback_chip(a$setback[[1]])),
+      div(class = "tr-name", mood_face(a$mood), tags$span(a$fullName), setback_chip(a$setback[[1]])),
       div(class = "tr-num tr-num--dim", if (is.na(a$age)) "\u2013" else a$age),
       div(class = "tr-num tr-num--ovr", round(a$overall_rating)),
       lapply(SKILLS, skill),

@@ -82,7 +82,8 @@ server_myTeam <- function(input, output, session, career_state) {
       tags$div(
         class = "mt-card__top",
         ovr_badge(row$overall_rating),
-        tags$div(class = "mt-card__name", row$fullName, setback_chip(row$setback[[1]]))
+        tags$div(class = "mt-card__name", row$fullName, setback_chip(row$setback[[1]])),
+        mood_face(row$mood)
       ),
       tags$div(
         class = "mt-card__stats",

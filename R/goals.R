@@ -275,7 +275,12 @@ make_goals <- function(state) {
 
 # The chosen ambition becomes a goal once the season starts
 back_athlete <- function(state) {
-  if (length(state$ambitions)) state$goals <- c(state$goals, state$ambitions[state$backed %||% 1L])
+  if (length(state$ambitions)) {
+    chosen <- state$backed %||% 1L
+    state$goals <- c(state$goals, state$ambitions[chosen])
+    state <- change_mood(state, map_chr(state$ambitions, "from"), -4)
+    state <- change_mood(state, state$ambitions[[chosen]]$from, 14)
+  }
   state$ambitions <- NULL
   state$backed    <- NULL
   state

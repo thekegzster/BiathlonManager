@@ -14,16 +14,24 @@ flag_img <- function(nation, height = 16){
 
 shot_dot_class <- function(x){
   if (is.character(x) && x == "pending") return("dot")
-  if (is.character(x) && x == "spare")   return("dot miss")
+  if (is.character(x) && x == "spare")   return("dot open")
   if (isTRUE(x))        return("dot hit")
   if (identical(x, FALSE)) return("dot miss")
   "dot"
 }
 
+# Spare rounds of a relay shooting that are still there after `fired` shots
+spares_left <- function(fired) 3L - pmax(0L, as.integer(fired) - 5L)
+spare_rounds <- function(left) {
+  span(class = "spares", role = "img", `aria-label` = paste(left, "spare rounds left"),
+       lapply(1:3, \(i) tags$i(class = paste("spare", if (i <= left) "is-left"))))
+}
+
 # shoot_type: "prone" | "stand" | "" (optional)
 # highlight:  TRUE if this is a user's nation athlete
+# spares:     spare rounds left; NULL outside of relays
 make_range_row <- function(name, nation, shot_states, shoot_stage,
-                            highlight = FALSE, shoot_type = "") {
+                            highlight = FALSE, shoot_type = "", spares = NULL) {
 
   # Stage badge
   stage_badge <- tags$span(
@@ -69,7 +77,8 @@ make_range_row <- function(name, nation, shot_states, shoot_stage,
       tags$div(
         class = "dot-wrap",
         lapply(shot_states, function(s) tags$span(class = shot_dot_class(s)))
-      )
+      ),
+      if (!is.null(spares)) spare_rounds(spares)
     )
   )
 }

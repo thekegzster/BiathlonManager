@@ -98,6 +98,7 @@ current_athletes <- function(athletes, state) {
     form       = (ski_form * 2 + prone_form + stand_form) / 4,
     energy     = map_dbl(devs, "energy"),
     setback    = map(devs, "setback"),
+    mood       = map_dbl(devs, \(d) d$mood %||% MOOD_START),
     out        = map_lgl(devs, is_out)
   )
 }
@@ -153,7 +154,7 @@ develop_athlete <- function(dev, plan, ratings, team = average_team()) {
     }
     dev$base[[skill]] <- dev$base[[skill]] + change
 
-    form <- dev$form[[skill]] * 0.8 + rnorm(1, 0, 0.6) - 1.5 * tiredness(dev$energy)
+    form <- dev$form[[skill]] * 0.8 + rnorm(1, 0, 0.6) - 1.5 * tiredness(dev$energy) + mood_push(dev$mood)
     if (trained) form <- form + rnorm(1, 1.4, 1.2)
     if (ill)     form <- form - dev$setback$level * 0.7
     dev$form[[skill]] <- limit_form(form)

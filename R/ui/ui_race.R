@@ -36,6 +36,7 @@ race_tab_ui <- function() {
         uiOutput("clock_ui"),
         div(
           class = "race-controls__right",
+          tags$button(type = "button", id = "range_button", class = "bm-btn", `aria-pressed` = "false", onclick = "rangeScreen()", "Range"),
           tags$button(type = "button", class = "bm-btn", onclick = "raceDrawer()", "Startlist"),
           uiOutput("show_results_btn")
         )
@@ -70,6 +71,8 @@ race_tab_ui <- function() {
           div(class = "race-col__title", "Live"),
           div(class = "race-col__body", uiOutput("live_feed"))
         ),
+
+        range_screen_ui(),
 
         # Startlist and athlete details slide in over the live feed
         div(

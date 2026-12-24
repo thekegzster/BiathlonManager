@@ -207,8 +207,9 @@ pursuit_roster <- function(seed, athletes = combined_df) {
 # with one wildcard if nobody qualifies for a limited field).
 # `others`: keep these opponents instead of drawing a new field.
 quick_startlist <- function(race_type, g, player_nation, venue_id = "", picks = NULL, others = NULL) {
-  field  <- filter(combined_df, gender == g)
-  is_ibu <- nation_spots(player_nation, g) == 0
+  genders <- if (g == "X") c("W", "M") else g
+  field   <- filter(combined_df, gender %in% genders)
+  is_ibu  <- any(map_int(genders, nation_spots, nation = player_nation) == 0)
 
   if (is_team_race(race_type)) {
     roster <- others %||% build_relay_startlist(if (is_ibu) field else world_cup_athletes(field), race_type, g)
@@ -248,10 +249,28 @@ relay_legs <- function(race_type, g = "M") {
   switch(race_type, MX = c(W = 2L, M = 2L), SMX = c(W = 1L, M = 1L), setNames(4L, g))
 }
 
+# Where coaches put their athletes, best one first: usually the best goes last and a
+# reliable one starts, but every team does it a little differently.
+# Teams that could be lapped start with their best, to stay in the race for longer.
+relay_order <- function(n, in_danger = FALSE) {
+  if (in_danger) return(seq_len(n) + rnorm(n, 0, 0.3))
+  usual <- if (n == 4) c(4, 3, 1, 2) else rev(seq_len(n))
+  usual + rnorm(n, 0, 1.1)
+}
+
+# Seconds an athlete usually needs for a lap of a relay, shooting included
+relay_lap_seconds <- function(athletes, race_type) {
+  fmt    <- getRaceDetails(race_type)
+  misses <- 5 * (2 - coalesce(athletes$prone, 0.7) - coalesce(athletes$stand, 0.7))
+  unname(fmt$ski_km[athletes$gender]) / athletes$skiSpeedKPH * 3600 + (misses * (RELOAD_SEC + FALLBACK_SHOT_S)) / fmt$ski_laps
+}
+LAP_DANGER <- 0.83  # expected to end up this share of a lap behind the best team
+
 # One team per nation that can fill every leg, picked by rating plus a little noise.
 # Team bibs follow the relay standings, then team strength.
 build_relay_startlist <- function(athletes_df, race_type, g = "M", standings = NULL) {
   legs <- relay_legs(race_type, g)
+  race_laps <- if (race_type == "SMX") sum(SMX_TURNS) else sum(legs) * getRaceDetails(race_type)$ski_laps
 
   pool <- athletes_df |>
     filter(!is.na(nation), nation != "", gender %in% names(legs))
@@ -263,6 +282,13 @@ build_relay_startlist <- function(athletes_df, race_type, g = "M", standings = N
     filter(row_number() <= legs[gender]) |>
     group_by(nation) |>
     filter(n() == sum(legs)) |>
+    mutate(pace = mean(relay_lap_seconds(pick(everything()), race_type))) |>
+    ungroup() |>
+    mutate(behind = (pace / min(pace) - 1) * race_laps) |>
+    group_by(nation, gender) |>
+    mutate(leg_wish = relay_order(n(), behind[1] > LAP_DANGER)) |>
+    group_by(nation) |>
+    arrange(match(gender, names(legs)), leg_wish) |>
     mutate(leg = row_number(), strength = mean(.score)) |>
     ungroup()
 
@@ -273,6 +299,15 @@ build_relay_startlist <- function(athletes_df, race_type, g = "M", standings = N
     mutate(team_order = match(nation, unique(nation)), order = row_number()) |>
     select(fullName, nation, gender, team_order, leg, order)
 }
+
+# Whether a nation has the athletes for a relay.
+can_run_relay <- function(nation, race_type, g) {
+  legs <- relay_legs(race_type, g)
+  all(map_int(names(legs), \(x) sum(combined_df$gender == x & combined_df$nation == nation)) >= legs)
+}
+
+# Mixed relays are run by both genders ("X"), whichever team the player chose.
+quick_gender <- function(race_type, team) if (race_type %in% c("MX", "SMX")) "X" else team$gender
 
 # Replace one nation's relay team with the player's picks (women first in mixed
 # relays, otherwise in the order they were picked). The team keeps its bib.

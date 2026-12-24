@@ -1,23 +1,25 @@
-# Where every athlete is at race time `sim_time`: last completed checkpoint + status.
-deriveState <- function(field_events, sim_time) {
-  first_rows <- field_events[!duplicated(field_events$fullName), ]
+# Where every athlete is at race time `sim_time`. `turns`: fullName and nation, one row for
+# each time an athlete goes out.
+deriveState <- function(events, turns, sim_time) {
+  ended  <- events$fullName[events$is_finish & events$t_end <= sim_time]
+  out_on <- events$fullName[events$t_start <= sim_time & events$t_end > sim_time]
+  begun  <- events$fullName[events$t_start <= sim_time]
+  gone   <- lapped_by(events, sim_time)
 
-  # Rows are ordered by checkpoint within each athlete, so the last completed
-  # row per athlete is their latest checkpoint.
-  done <- field_events[field_events$t_end <= sim_time, ]
-  done <- done[!duplicated(done$fullName, fromLast = TRUE), ]
-  at   <- match(first_rows$fullName, done$fullName)
-
-  tibble(
-    fullName         = first_rows$fullName,
-    nation           = first_rows$nation,
-    checkpoint_label = coalesce(done$checkpoint_label[at], "No checkpoint"),
-    status           = case_when(
-      sim_time < first_rows$start_offset ~ "Not started",
-      done$is_finish[at]                 ~ "Finished",
-      TRUE                               ~ "On course"
-    )
-  )
+  turns |>
+    summarise(nation = first(nation), n = n(), .by = fullName) |>
+    mutate(
+      done   = map_int(fullName, \(name) sum(ended == name)),
+      status = case_when(
+        done >= n            ~ "Finished",
+        fullName %in% out_on ~ "On course",
+        !fullName %in% begun ~ "Not started",
+        fullName %in% gone | nation %in% gone ~ "Lapped",
+        done > 0             ~ "Resting",
+        TRUE                 ~ "Not started"
+      )
+    ) |>
+    select(fullName, nation, status)
 }
 
 # Reactive state of the race being set up or run, shared by the race modules.

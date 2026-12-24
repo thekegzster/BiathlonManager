@@ -13,22 +13,23 @@ season_stats <- function(st, athlete) {
   ski  <- numeric()
   for (key in names(st$history$results)) {
     race   <- st$history$results[[key]]
-    stance <- getRaceDetails(strsplit(key, "|", fixed = TRUE)[[1]][3])$shoots
+    format <- getRaceDetails(strsplit(key, "|", fixed = TRUE)[[1]][3])$shoots
     me     <- match(athlete$fullName, race[["fullName"]])
     if (length(me) && !is.na(me)) {
       misses <- as.numeric(strsplit(race$shooting[me], "+", fixed = TRUE)[[1]])
       spares <- 0
       # Saves from before ski times were kept don't have them
       times <- race[["ski_seconds"]]
-      if (length(times) > 1) ski <- c(ski, mean(times[-me] > times[me]))
+      if (length(times) > 1 && !is.na(times[me])) ski <- c(ski, mean(coalesce(times[-me], Inf) > times[me]))
     } else {
-      # In a relay: "penalties+spare rounds" for every stage of their leg
+      # In a relay: "penalties+spare rounds" for every stage of their legs
       leg <- filter(bind_rows(race[["legs"]][race$nation == athlete$nation]), if_any(any_of("fullName"), \(n) n == athlete$fullName))
       if (nrow(leg) == 0) next
-      stages <- strsplit(strsplit(leg$shooting[1], "  ", fixed = TRUE)[[1]], "+", fixed = TRUE)
+      stages <- strsplit(unlist(strsplit(leg$shooting, "  ", fixed = TRUE)), "+", fixed = TRUE)
       misses <- as.numeric(map_chr(stages, 1))
       spares <- as.numeric(map_chr(stages, 2))
     }
+    stance <- rep_len(format, length(misses))  # fewer than usual if they were lapped
     for (s in names(hits)) {
       hits[[s]]  <- hits[[s]] + sum((5 - misses)[stance == s])
       shots[[s]] <- shots[[s]] + sum((5 + spares + 0 * misses)[stance == s])
@@ -47,7 +48,7 @@ misses_text <- function(n) if (n == 1) "1 miss" else paste(n, "misses")
 
 # Place and gap at every checkpoint the athlete has passed by time `t`, latest first
 checkpoint_places <- function(events, name, t) {
-  done <- events[events$t_end <= t, ]
+  done <- events[events$t_end <= t & !events$lapped, ]
   mine <- done[done$fullName == name, ]
   mine <- mine[order(-mine$checkpoint_index), ]
   map(seq_len(nrow(mine)), function(i) {

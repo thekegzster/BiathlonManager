@@ -28,7 +28,7 @@ checkpoint_name <- function(events, k) {
 
 # Place and gap of each athlete at the last checkpoint they passed by time `t`.
 latest_places <- function(events, names, t) {
-  done <- events[events$t_end <= t, ]
+  done <- events[events$t_end <= t & !events$lapped, ]
   mine <- done[done$fullName %in% names, ]
   mine <- mine[!duplicated(mine$fullName, fromLast = TRUE), ]
   at   <- lapply(seq_len(nrow(mine)), \(i) done$race_time[done$checkpoint_index == mine$checkpoint_index[i]])
@@ -45,6 +45,8 @@ live_places <- function(events, t) {
   now  <- events[events$t_start < t & events$start_offset < t - 20, ]  # the first metres say nothing
   now  <- now[order(now$checkpoint_index), ]
   now  <- now[!duplicated(now$id, fromLast = TRUE), ]
+  # Out of the race: lapped, and not going on
+  now  <- now[!(now$t_end <= t & (now$lapped | now$id %in% lapped_by(events, t))), ]
   if (nrow(now) == 0) return(tibble(id = character(), fullName = character(), place = integer(), gap = numeric()))
   # How far they are, counted in checkpoints
   dist <- now$checkpoint_index - 1 + pmin(1, (t - now$t_start) / now$segment_seconds)
@@ -61,11 +63,12 @@ live_places <- function(events, t) {
 # athletes has reached. In interval starts: the latest shooting, point on the last
 # lap or finish. A shooting counts from when a few rivals have left the range.
 focus_checkpoint <- function(events, nation, first_wins, t) {
-  mine  <- events[events$nation == nation & events$t_start <= t, ]
+  mine  <- events[events$nation == nation & events$t_start <= t & !events$id %in% lapped_by(events, t), ]
+  events <- events[!events$lapped, ]
   left  <- table(events$checkpoint_index[events$t_end <= t])
   busy  <- as.integer(names(left)[left >= 3])
   since <- if_else(mine$checkpoint_type == "SHOOT" & mine$checkpoint_index %in% busy, mine$t_start, mine$t_end)
-  known <- since <= t
+  known <- since <= t & !mine$lapped
   if (first_wins) {
     known <- known & mine$checkpoint_index == max(mine$checkpoint_index[known], 0)
   } else {
@@ -94,22 +97,21 @@ coach_calls <- function(events, nation) {
   mine   <- events[events$nation == nation, ]
   shoots <- mine[mine$checkpoint_type == "SHOOT", ]
   starts <- mine[mine$checkpoint_type != "SHOOT" & mine$part == 1, ]
-  n_laps <- max(events$lap)
   bind_rows(
     tibble(name = shoots$fullName, kind = "shoot", at = shoots$t_start - CALL_LEAD,
            title = paste(if_else(grepl("prone", shoots$checkpoint_label), "Prone", "Standing"), "shooting"),
-           note = "", lap = shoots$lap),
+           note = "", lap = shoots$lap, start = shoots$start_offset),
     tibble(name = starts$fullName, kind = "pace", at = starts$t_start,
-           title = if_else(starts$lap == n_laps, "The last lap", paste("Lap", starts$lap, "of", n_laps)),
-           note = "", lap = starts$lap),
+           title = if_else(starts$lap == max(events$lap), "The last lap", paste("Lap", starts$lap, "of", starts$laps)),
+           note = "", lap = starts$lap, start = starts$start_offset),
     medal_calls(events, nation)
-  ) |> mutate(key = paste(name, kind, lap, sep = "|"))
+  ) |> mutate(key = paste(name, kind, lap, round(start), sep = "|")) |> select(-start)
 }
 
 # Athletes who are in a close fight for a medal halfway round the last lap
 MEDALS <- c("gold", "silver", "bronze")
 medal_calls <- function(events, nation) {
-  half <- events[events$checkpoint_type == "SPLIT" & events$part == LAP_PARTS / 2 & events$lap == max(events$lap), ]
+  half <- events[!events$lapped & events$checkpoint_type == "SPLIT" & events$part == LAP_PARTS / 2 & events$lap == max(events$lap), ]
   if ("leg" %in% names(half)) half <- half[half$leg == max(half$leg), ]
   own  <- half[half$nation == nation, ]
   note <- map_chr(seq_len(nrow(own)), function(i) {
@@ -128,28 +130,7 @@ medal_calls <- function(events, nation) {
   })
   close <- nzchar(note)
   tibble(name = own$fullName[close], kind = "moment", at = own$t_end[close], title = "Fight for the medals",
-         note = note[close], lap = own$lap[close])
-}
-
-# What the player can choose from; the second one is what athletes do by themselves.
-call_options <- function(kind, grouped) {
-  switch(kind,
-    shoot  = names(STYLES),
-    moment = c("Go now", "Settle for the place", "Wait for the sprint"),
-    if (grouped) c("Take the lead", "Sit in", "Attack") else c("Save", "Steady", "Push")
-  )
-}
-
-# The orders behind a choice, for order_athlete()
-order_for <- function(kind, choice) {
-  if (kind == "shoot") list(shoot = STYLES[[choice]]) else list(tactic = choice)
-}
-
-# Is this athlete skiing with others, close enough to sit in behind someone?
-GROUP_GAP <- 3  # seconds
-in_group <- function(places, name) {
-  gap <- places$gap[match(name, places$fullName)]
-  !is.na(gap) && sum(abs(places$gap - gap) <= GROUP_GAP) >= 3
+         note = note[close], lap = own$lap[close], start = own$start_offset[close])
 }
 
 # The next stop among the calls still open: list(at, calls), or NULL.
@@ -183,7 +164,7 @@ auto_speed <- function(events, shoots, nation, leaders, t) {
   mine  <- events[events$nation == nation, ]
   range <- shoots[shoots$nation == nation, ]
   first <- range$t_start + map_dbl(range$shot_times, 1)  # the first shot
-  end   <- mine[mine$is_finish, ]
+  end   <- mine[mine$is_finish | mine$lapped, ]
   final <- mine[mine$checkpoint_type != "SHOOT" & mine$lap == max(mine$lap, 0), ]
   spans <- bind_rows(
     tibble(what = "shooting", from = first - 4, to = range$shoot_end + 2),
@@ -210,7 +191,7 @@ course_positions <- function(events, t) {
   from <- (now$part - 1) / LAP_PARTS * RANGE_AT
   to   <- if_else(now$is_finish, 1, now$part / LAP_PARTS * RANGE_AT)
   x    <- if_else(now$checkpoint_type == "SHOOT", RANGE_AT + (0.2 + 0.6 * part) * (1 - RANGE_AT), from + part * (to - from))
-  tibble(fullName = now$fullName, nation = now$nation, id = now$id, lap = now$lap, x = x)
+  tibble(fullName = now$fullName, nation = now$nation, id = now$id, lap = now$lap, laps = now$laps, x = x)
 }
 
 # The rivals to follow. Where the first across the line wins: the top ten at the
@@ -224,7 +205,7 @@ rivals_to_follow <- function(events, nation, favourites, first_wins, t, n = 10) 
     best <- best[best$place <= 5, ]
     return(c(favourites, head(best$fullName[order(best$place, best$gap)], n)))
   }
-  done <- events[events$t_end <= t, ]
+  done <- events[events$t_end <= t & !events$lapped, ]
   left <- table(done$checkpoint_index)
   k    <- as.integer(names(left)[left >= n])
   if (length(k) == 0) return(favourites)
@@ -261,6 +242,10 @@ place_text <- function(place) if_else(place == 1, "in the lead", paste("in", map
 # Everything worth telling about the race, in order: time, id, nation, name, text,
 # tone ("good", "bad", "gold" or "") and own. Only uses what is known at that time.
 race_story <- function(events, nation, favourites, first_wins) {
+  out    <- lapped_at(events)
+  gone   <- tibble(t = as.numeric(out), id = names(out), nation = events$nation[match(names(out), events$id)],
+                   name = names(out), text = "Lapped and out of the race", tone = "bad", own = nation == !!nation)
+  events <- events[!events$lapped, ]
   told <- events[events$checkpoint_type == "SHOOT" | events$is_finish |
                    (events$checkpoint_type == "SPLIT" & events$part == LAP_PARTS / 2 & events$lap == max(events$lap)), ] |>
     group_by(checkpoint_index) |>
@@ -269,7 +254,7 @@ race_story <- function(events, nation, favourites, first_wins) {
       gap   = race_time - map_dbl(t_end, \(e) min(race_time[t_end <= e])),
       nth   = rank(t_end, ties.method = "first")
     ) |>
-    group_by(fullName) |>
+    group_by(fullName, start_offset) |>
     mutate(before = lag(place), last_shoot = checkpoint_type == "SHOOT" & lap == max(lap[checkpoint_type == "SHOOT"])) |>
     ungroup()
 
@@ -286,6 +271,7 @@ race_story <- function(events, nation, favourites, first_wins) {
     ),
     behind = if_else(place == 1, "", paste0(" \u00b7 +", formatMS(pmax(0, gap)))),
     text = case_when(
+      shot & own & is_finish    ~ paste0(result, ", hands over ", place_text(place), behind),
       shot & own                ~ paste0(result, ", leaves ", place_text(place), behind),
       shot & place == 1         ~ paste0(result, ", takes the lead"),
       shot                      ~ paste0(result, ", drops to ", map_chr(place, ordinal)),
@@ -309,6 +295,7 @@ race_story <- function(events, nation, favourites, first_wins) {
       (shot & misses >= 2 & ((first_wins & !is.na(before) & before <= 3) | id %in% favourites) & place > 3) |
       (home & if_else(rep(first_wins, n()), place <= 3, place == 1 & nth > 15))
   )
-  told |> filter(tell) |> arrange(t_end) |>
-    transmute(t = t_end, id, nation, name = fullName, text, tone, own)
+  told |> filter(tell) |>
+    transmute(t = t_end, id, nation, name = fullName, text, tone, own) |>
+    bind_rows(gone) |> arrange(t)
 }
