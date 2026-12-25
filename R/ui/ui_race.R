@@ -1,15 +1,11 @@
-# The lap as a map; www/js/race.js moves the flags along the line
+# The lap as a map; www/js/race.js draws the course of the venue and moves the flags along it
 course_map <- function() {
-  line <- paste("M400 188 L560 188 C650 188 665 130 625 92 C590 60 540 80 500 64 C450 44 460 30 400 34",
-                "C340 40 370 102 310 106 C250 110 260 40 190 34 C110 26 40 62 45 120 C48 172 90 188 150 188 Z")
   div(
     class = "course", id = "course_map", `data-range` = RANGE_AT,
     div(class = "course__lap", textOutput("course_lap", inline = TRUE)),
     tags$svg(
       viewBox = "0 0 700 230", preserveAspectRatio = "none",
-      tags$path(class = "course-line", d = line),
-      tags$line(class = "course-range", y1 = 188, y2 = 188),
-      tags$line(class = "course-finish", x1 = 400, x2 = 400, y1 = 180, y2 = 196)
+      tags$path(class = "course-line"), tags$line(class = "course-range"), tags$line(class = "course-finish")
     ),
     div(class = "course__range", "Range"),
     uiOutput("wind", class = "course__wind")
@@ -54,7 +50,7 @@ race_tab_ui <- function() {
 
         div(
           class = "race-col",
-          uiOutput("ski_room", class = "ski-room-box"),
+          uiOutput("zero_room"),
           course_map(),
           uiOutput("own_range"),
           uiOutput("coach_call"),

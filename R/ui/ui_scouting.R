@@ -6,8 +6,9 @@ career_scouting_ui <- function() {
       uiOutput("scout_panel", class = "scout-panel"))
 }
 
-pips <- function(left, all, label) {
-  span(class = "scout-pips", label, span(class = "scout-pips__row", `aria-label` = paste(left, "of", all, "left"),
+# `note`: shown when hovering over the label
+pips <- function(left, all, label, note = NULL) {
+  span(class = "scout-pips", if (is.null(note)) label else span(class = "has-note", tabindex = 0, label, span(class = "note", role = "tooltip", note)), span(class = "scout-pips__row", `aria-label` = paste(left, "of", all, "left"),
                                          lapply(seq_len(max(left, all)), \(i) span(class = paste("pip", if (i <= left) "is-left")))))
 }
 
@@ -24,8 +25,13 @@ scout_map_ui <- function(st, selected) {
   visits  <- table(factor(map_chr(keep(s$races, \(r) r$season == s$season), "region"), regions$region))
   click   <- "Shiny.setInputValue('scout_region', this.dataset.region, {priority: 'event'})"
   size    <- max(regions$width[1], regions$height[1]) / 420
+  # Long names stay inside the map
+  label_x <- function(i) {
+    half <- min(nchar(regions$region[i]) * 4.8, regions$width[1] / 2)
+    clamp(regions$x[i], half, regions$width[1] - half)
+  }
   tagList(
-    div(class = "scout__top", pips(s$trips, scout_trips(level), "Scouts"), pips(s$tryouts, scout_tryouts(level), "Tryouts")),
+    div(class = "scout__top", pips(s$trips, scout_trips(level), "Scouts"), pips(s$tryouts, scout_tryouts(level), "Tryouts", "For the whole season")),
     tags$svg(
       class = "scout-map", viewBox = sprintf("-16 -16 %.0f %.0f", regions$width[1] + 32, regions$height[1] + 32), role = "group", `aria-label` = "Regions",
       lapply(order(regions$region %in% selected), \(i) tags$path(
@@ -38,7 +44,7 @@ scout_map_ui <- function(st, selected) {
         tags$g(class = paste("region-race", if (seen) "is-seen"), transform = sprintf("translate(%.1f %.1f) scale(%.2f)", regions$x[i], regions$y[i], size),
                tags$circle(r = 11), if (seen) tags$path(d = "M-5 0 L-1.5 4 L5.5 -4") else tags$circle(class = "region-race__dot", r = 4))
       }),
-      lapply(which(regions$region %in% selected), \(i) tags$text(x = regions$x[i], y = regions$y[i] + 28 * size, `text-anchor` = "middle", regions$region[i]))
+      lapply(which(regions$region %in% selected), \(i) tags$text(x = label_x(i), y = regions$y[i] + 28 * size, `text-anchor` = "middle", regions$region[i]))
     )
   )
 }

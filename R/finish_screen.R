@@ -43,8 +43,15 @@ finish_board <- function(events, t, nation) {
   k    <- max(home$checkpoint_index)
   home <- home[home$checkpoint_index == k, ]
   home <- home[order(home$race_time), ]
+  relay <- "leg" %in% names(events)
+  shots <- events[events$checkpoint_type == "SHOOT" & events$checkpoint_index <= k, ]
+  who   <- if (relay) "nation" else "fullName"
+  shots <- shots[shots[[who]] %in% home[[who]], ]
+  # Misses of every shooting; in relays penalty loops and spare rounds so far
+  shooting <- if (relay) paste0(tapply(shots$misses, shots$nation, sum)[home$nation], "+", tapply(pmax(0L, lengths(shots$shot_times) - 5L), shots$nation, sum)[home$nation])
+              else tapply(shots$misses, shots$fullName, paste, collapse = "+")[home$fullName]
   list(title = checkpoint_name(events, k),
-       rows  = tibble(place = seq_len(nrow(home)), nation = home$nation, name = if ("leg" %in% names(events)) home$nation else home$fullName, who = home$fullName,
+       rows  = tibble(place = seq_len(nrow(home)), nation = home$nation, shooting = unname(shooting), name = if (relay) home$nation else home$fullName, who = home$fullName,
                       time = home$race_time, gap = home$race_time - home$race_time[1], own = home$nation == !!nation, new = home$t_end == max(home$t_end)))
 }
 
@@ -64,7 +71,7 @@ finish_board_ui <- function(board) {
     div(class = "finish-board__rows", HTML(with(board$rows, paste0(
       "<div class='finish-row", if_else(own, " is-own", ""), if_else(new, " is-new", ""), "' role='button' tabindex='0' data-athlete=\"", htmltools::htmlEscape(who, TRUE), "\">",
       "<span class='finish-row__place'>", place, "</span><img src='CountryFlags/", nation, ".png' alt='", nation, "'>",
-      "<span class='finish-row__name'>", htmltools::htmlEscape(name), "</span><span class='finish-row__time'>", format_tenths(time), "</span>",
+      "<span class='finish-row__name'>", htmltools::htmlEscape(name), "</span><span class='finish-row__shots'>", shooting, "</span><span class='finish-row__time'>", format_tenths(time), "</span>",
       "<span class='finish-row__gap'>", if_else(place > 1, paste0("+", if_else(gap < 60, sprintf("%.1f", gap), format_tenths(gap))), ""), "</span></div>", collapse = ""))))
   )
 }

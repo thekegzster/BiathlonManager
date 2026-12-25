@@ -155,13 +155,13 @@ server_shell <- function(input, output, session, race) {
     req(st)
 
     st <- ensure_rivals(st)
-    if (nzchar(norm_code(st$roster$nation))) st <- ensure_workshop(ensure_goals(ensure_team(ensure_calendar_in_state(st))))
+    if (nzchar(norm_code(st$roster$nation))) st <- ensure_goals(ensure_team(ensure_calendar_in_state(st)))
     career_state(st)
     selected_nation(st$roster$nation)
     removeModal()
 
     # A save without a nation was never finished: go back to picking one
-    if (!is.null(st$offseason)) mode("career_season")
+    if (!is.null(st$offseason) || !is.null(st$job$talks)) mode("career_season")
     else if (nzchar(st$roster$nation %||% "")) enter_career()
     else mode("career_setup")
     showNotification(paste0("Loaded career: ", save_name), type = "message")

@@ -34,6 +34,7 @@ outlook_field <- function(athletes, nations, series) {
 #             plus the column run
 #   overall   series, gender, fullName, run, rank: final places in the overall standings
 #   nations   World Cup points of every nation, one row per run
+#   cup       the nation's place in the Nations Cup, by run
 season_outlook <- function(state, runs = OUTLOOK_RUNS) {
   nation   <- norm_code(state$roster$nation)
   nations  <- nation_pool(state)
@@ -42,13 +43,14 @@ season_outlook <- function(state, runs = OUTLOOK_RUNS) {
   solo     <- list()
   overall  <- list()
   points   <- matrix(0, runs, n_distinct(nations$nat), dimnames = list(NULL, unique(nations$nat)))
+  cup      <- points
 
   for (g in c("M", "W")) {
     for (series in setdiff(SERIES, JUNIOR)) {
       field <- filter(outlook_field(athletes, nations, series), gender == g)
       races <- calendar[calendar$series == series & calendar$gender == g & !calendar$race_type %in% TEAM_RACES, ]
       mine  <- which(field$nation == nation)
-      if (nrow(races) == 0 || length(mine) == 0) next
+      if (nrow(races) == 0 || (length(mine) == 0 && series == "IBU Cup")) next
       n      <- nrow(field)
       noise  <- \(sd) matrix(rnorm(runs * n, 0, sd), runs)
       form   <- noise(SEASON_SPREAD)
@@ -73,6 +75,7 @@ season_outlook <- function(state, runs = OUTLOOK_RUNS) {
         rank <- row_ranks(time)
         if (!is.null(out)) rank[out] <- NA
         if (series != CHAMPS) total <- total + points_for_place(as.vector(rank))
+        if (series != "IBU Cup") cup <- add_columns(cup, nation_points(rank, field$nation))
         solo[[length(solo) + 1]] <- tibble(
           run = rep(seq_len(runs), length(mine)), series, round = races$round[i], race_type = type, gender = g,
           fullName = rep(field$fullName[mine], each = runs), rank = as.vector(rank[, mine]), misses = as.vector(misses[, mine])
@@ -89,10 +92,22 @@ season_outlook <- function(state, runs = OUTLOOK_RUNS) {
                                                fullName = rep(field$fullName[mine], each = runs), rank = as.vector(place[, mine]))
     }
   }
-  finishes <- bind_rows(solo, outlook_relays(athletes, nations, calendar, nation, runs)) |> filter(!is.na(rank))
-  list(finishes = finishes, overall = filter(bind_rows(overall), !is.na(rank)), nations = points)
+  relays   <- outlook_relays(athletes, nations, calendar, nation, runs)
+  for (relay in compact(map(relays, "cup"))) cup <- add_columns(cup, relay)
+  none     <- tibble(run = integer(), series = character(), round = integer(), race_type = character(), gender = character(),
+                     fullName = character(), rank = numeric(), misses = numeric())
+  finishes <- bind_rows(none, solo, map(relays, "finishes")) |> filter(!is.na(rank))
+  list(finishes = finishes, overall = filter(bind_rows(none[c("run", "series", "gender", "fullName", "rank")], overall), !is.na(rank)),
+       nations = points, cup = row_ranks(-cup)[, match(nation, colnames(cup))])
 }
 
+add_columns <- function(all, new) {
+  new <- new[, colnames(new) %in% colnames(all), drop = FALSE]
+  all[, colnames(new)] <- all[, colnames(new)] + new
+  all
+}
+
+# One entry per relay: finishes of the own team, and every nation's points for the Nations Cup
 outlook_relays <- function(athletes, nations, calendar, nation, runs) {
   races <- calendar[calendar$race_type %in% TEAM_RACES, ]
   pace  <- mutate(athletes, seconds = 3600 * 7.5 / skiSpeedKPH + 25 * 1.2 * (5 * (1 - prone) + 5 * (1 - stand)))
@@ -108,9 +123,12 @@ outlook_relays <- function(athletes, nations, calendar, nation, runs) {
       summarise(n = n(), seconds = mean(seconds), .by = nation) |>
       filter(n == sum(legs))
     mine <- match(nation, teams$nation)
-    if (is.na(mine)) return(NULL)
+    if (nrow(teams) == 0) return(NULL)
     time <- matrix(teams$seconds, runs, nrow(teams), byrow = TRUE) * (1 + rnorm(runs * nrow(teams), 0, RELAY_SPREAD))
-    tibble(run = seq_len(runs), series, round = races$round[i], race_type = races$race_type[i], gender = races$gender[i],
-           fullName = NA_character_, rank = row_ranks(time)[, mine], misses = NA_real_)
-  }) |> bind_rows()
+    rank <- row_ranks(time)
+    cup  <- if (series != "IBU Cup") matrix(coalesce(RELAY_POINTS[rank], 0), runs, dimnames = list(NULL, teams$nation))
+    if (is.na(mine)) return(list(cup = cup))
+    list(cup = cup, finishes = tibble(run = seq_len(runs), series, round = races$round[i], race_type = races$race_type[i], gender = races$gender[i],
+           fullName = NA_character_, rank = rank[, mine], misses = NA_real_))
+  })
 }

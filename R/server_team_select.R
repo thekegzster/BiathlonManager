@@ -50,27 +50,19 @@ server_team_select <- function(input, output, session, career_state, race) {
   })
 
   athlete_pick_html <- function(a) {
-    pill <- function(cls, label, value) {
-      sprintf("<span class='%s'>%s %s</span>", cls, label, coalesce(as.character(round(value)), "--"))
-    }
     html <- function(tags) map_chr(tags, \(x) if (is.null(x)) "" else as.character(x))
-    energy_pill <- sprintf("<span class='bm-pill' style='color:%s;'>Energy %d</span>",
-                           map_chr(a$energy, energy_color), round(a$energy))
+    energy <- sprintf("<span class='skill-chip'>Energy <b style='color:%s;'>%d</b></span>",
+                      map_chr(a$energy, energy_color), round(a$energy))
     paste0(
       "<div class='bm-athpick bm-athpick--row'>",
       "<div class='bm-athpick__left'>",
-      "<div class='bm-athpick__flag'>", flag_img(a$nation), "</div>",
-      "<div class='bm-athpick__namewrap'>",
       "<div class='bm-athpick__name'>", htmltools::htmlEscape(a$fullName), html(map(a$form, form_arrow)),
       html(map(a$setback, setback_chip)), "</div>",
-      "<div class='bm-athpick__nat'>", a$nation, "</div>",
-      "</div></div>",
+      "</div>",
       "<div class='bm-athpick__right'>",
-      energy_pill,
-      pill("bm-ovr", "OVR", a$overall_rating),
-      pill("bm-pill", "Ski", a$ski_rating),
-      pill("bm-pill", "Acc", a$shoot_accuracy_rating),
-      pill("bm-pill", "Spd", a$shoot_speed_rating),
+      energy,
+      html(pmap(select(a, Ski = ski_rating, Shoot = shoot_accuracy_rating, Speed = shoot_speed_rating), skill_chips)),
+      html(map(a$overall_rating, rating_badge)),
       "</div></div>"
     )
   }
@@ -128,7 +120,7 @@ server_team_select <- function(input, output, session, career_state, race) {
         size <- field_cap_for(info$race_type)
         paste0(tag("Mass Start"), "  \u2022  Top ", size * 2 / 3, " overall + best ", size / 3, " this week  \u2022  ", cap, " qualified")
       } else {
-        paste0("Click a row to select  \u2022  max ", cap, " athletes")
+        ""
       }
     )
     if (cap == 0 && !is_mass_start(info$race_type)) hint <- "You have no athletes for this race. It will run without your nation."
@@ -203,7 +195,7 @@ server_team_select <- function(input, output, session, career_state, race) {
     if (!picks_are_valid()) return()
 
     sim <- simulate_career_race(career_state(), p$info, picks(), p$seed)
-    session$userData$record_race_results(sim$results, p$info, unique(sim$events$fullName), worn_skis(sim$events))
+    session$userData$record_race_results(sim$results, p$info, unique(sim$events$fullName))
     sim_result(c(list(info = p$info), sim))
   })
 

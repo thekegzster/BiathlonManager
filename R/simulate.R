@@ -207,7 +207,6 @@ build_field <- function(draw, offsets, engine, legs = rep(1, nrow(draw$athletes)
   before  <- legs
   clock   <- offsets
   wind    <- engine$wind
-  glide   <- ski_glide(engine$skis, draw$athletes)
   heavy   <- function(legs) pmax(0, LEGS_LOW - legs) / LEGS_LOW
 
   no_shots   <- vector("list", n)
@@ -253,10 +252,8 @@ build_field <- function(draw, offsets, engine, legs = rep(1, nrow(draw$athletes)
     for (part in seq_len(LAP_PARTS)) {
       at     <- LAP_PARTS * (lap - 1) + part
       before <- legs
-      period <- snow_at(engine$skis, clock)
       legs   <- pmin(1, pmax(0, legs - draw$legs_used / (LAP_PARTS * draw$legs_over) * (1 + draw$orders$drain[, at])))
-      speed  <- (1 + draw$orders$speed[, at]) * (1 - HEAVY_LEGS * heavy((before + legs) / 2)) *
-        (1 + glide[cbind(seq_len(n), period)])
+      speed  <- (1 + draw$orders$speed[, at]) * (1 - HEAVY_LEGS * heavy((before + legs) / 2))
       sec    <- draw$lap_sec[, lap] / LAP_PARTS / speed
       clock  <- clock + sec
       checkpoints <- c(checkpoints, list(
@@ -295,7 +292,7 @@ build_field <- function(draw, offsets, engine, legs = rep(1, nrow(draw$athletes)
 # Legs at the start of the next turn, for athletes with this much left after their last
 turn_legs <- function(left) 1 - (1 - left) * (1 - TURN_RECOVER)
 
-# Work out all events of a race. `engine`: list(draws, wind, skis, offsets, first_wins), one draw per relay
+# Work out all events of a race. `engine`: list(draws, wind, offsets, first_wins), one draw per relay
 # leg and a single one otherwise. It travels with the events for order_athlete().
 build_race <- function(engine) {
   if (is.null(engine$draws[[1]])) return(tibble())
@@ -334,14 +331,8 @@ build_race <- function(engine) {
 
 # Run any race. `sprint_seed` (fullName, race_seconds) gives a pursuit its
 # staggered start; without it a pursuit is run as an interval start. `coached`:
-# the nation that gets its orders from the player. `skis`: the
-# player's skis, see draw_skis().
-run_race <- function(df, race_type, roster, sprint_seed = NULL, coached = "", skis = NULL) {
-  on_skis <- function(nations) {
-    mine <- df[df$fullName %in% roster$fullName & df$nation == (skis$nation %||% ""), ]
-    draw_skis(nations, skis, unique(mine$fullName[order(-mine$overall_rating)]))
-  }
-
+# the nation that gets its orders from the player.
+run_race <- function(df, race_type, roster, sprint_seed = NULL, coached = "") {
   if (is_team_race(race_type)) {
     n_legs <- sum(relay_legs(race_type))
     roster <- roster |>
@@ -351,7 +342,7 @@ run_race <- function(df, race_type, roster, sprint_seed = NULL, coached = "", sk
       ungroup()
     draws <- if (race_type == "SMX") draw_turns(df, race_type, roster, coached)
              else lapply(seq_len(n_legs), \(lg) draw_field(df, race_type, roster$fullName[roster$leg == lg], coached))
-    return(build_race(list(draws = draws, first_wins = TRUE, wind = draw_wind(), skis = on_skis(unique(roster$nation)))))
+    return(build_race(list(draws = draws, first_wins = TRUE, wind = draw_wind())))
   }
 
   roster  <- roster |> arrange(order) |> filter(fullName %in% df$fullName)
@@ -363,10 +354,9 @@ run_race <- function(df, race_type, roster, sprint_seed = NULL, coached = "", sk
   } else {
     (seq_len(nrow(roster)) - 1) * 30
   }
-  nations <- unique(df$nation[match(roster$fullName, df$fullName)])
   build_race(list(draws = list(draw_field(df, race_type, roster$fullName, coached)), wind = draw_wind(),
                   first_wins = is_mass_start(race_type) || race_type == "PU" && !is.null(sprint_seed),
-                  skis = on_skis(nations), offsets = offsets))
+                  offsets = offsets))
 }
 
 # Give an athlete orders at race time `now` and work the race out again. `orders`:

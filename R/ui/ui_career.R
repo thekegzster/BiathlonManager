@@ -69,9 +69,9 @@ career_team_select_screen_ui <- function() {
 # ============================================================
 # Main Career UI — PCM-style sidebar layout
 # ============================================================
-career_nav_item <- function(tab, active = FALSE) {
+career_nav_item <- function(tab, active = FALSE, ...) {
   tags$button(
-    class = paste("career-nav-item", if (active) "active"), `data-tab` = tab, tab,
+    class = paste("career-nav-item", if (active) "active"), `data-tab` = tab, tab, ...,
     onclick = sprintf("Shiny.setInputValue('career_nav', '%s', {priority: 'event'})", tab)
   )
 }
@@ -98,12 +98,13 @@ career_ui <- function() {
         career_nav_item("HQ", active = TRUE),
         career_nav_item("My Team"),
         career_nav_item("Training"),
-        career_nav_item("Scouting"),
+        career_nav_item("Scouting", FALSE, uiOutput("scouting_dot", inline = TRUE)),
         div(class = "career-nav-divider"),
         career_nav_item("Calendar"),
         career_nav_item("Standings"),
         career_nav_item("Results"),
-        career_nav_item("Biathletes")
+        career_nav_item("Biathletes"),
+        career_nav_item("Career")
       ),
       div(
         class = "career-sidebar__actions",
@@ -133,23 +134,8 @@ career_ui <- function() {
 
 career_myteam_ui <- function() {
   div(
-    uiOutput("myteam_team_header"),
     uiOutput("myteam_assignment_ui"),
-    div(
-      class = "mt-squad-section",
-      div(class = "mt-squad-section__title", "Full Squad Stats"),
-      div(
-        class = "bm-roster__grid",
-        div(class = "bm-roster__col",
-          div(class = "bm-roster__title", "Men"),
-          DT::DTOutput("myteam_men")
-        ),
-        div(class = "bm-roster__col",
-          div(class = "bm-roster__title", "Women"),
-          DT::DTOutput("myteam_women")
-        )
-      )
-    )
+    uiOutput("mt_peek", class = "peek")
   )
 }
 
@@ -166,7 +152,6 @@ career_calendar_ui <- function() {
     class = "calendar-layout",
     div(
       class = "calendar-left",
-      div(class = "bm-panel__title", "Schedule"),
       tabsetPanel(
         id = "calendar_series",
         tabPanel("World Cup", uiOutput("calendar_venue_list_wc")),
@@ -183,7 +168,7 @@ career_calendar_ui <- function() {
 }
 
 # The arguments are the inner tabs to open, so that coming back lands where you were.
-career_standings_ui <- function(series = NULL, gender_wc = NULL, gender_ibu = NULL) {
+career_standings_ui <- function(series = NULL, gender_wc = NULL, gender_ibu = NULL, gender_junior = NULL) {
   div(
     class = "standings-container",
     tabsetPanel(
@@ -206,6 +191,15 @@ career_standings_ui <- function(series = NULL, gender_wc = NULL, gender_ibu = NU
           tabPanel("Relay", div(style="padding-top:10px;", DT::DTOutput("standings_relay_ibu")))
         )
       ),
+      tabPanel(
+        "Junior Cup",
+        tabsetPanel(
+          id = "standings_gender_junior", selected = gender_junior,
+          tabPanel("Men",   div(style="padding-top:10px;", DT::DTOutput("standings_junior_m"))),
+          tabPanel("Women", div(style="padding-top:10px;", DT::DTOutput("standings_junior_w")))
+        )
+      ),
+      tabPanel("Nations Cup", uiOutput("standings_nations")),
       tabPanel("Championships", uiOutput("standings_champs"))
     )
   )
@@ -260,9 +254,8 @@ career_race_ui <- function() {
       condition = "output.race_view != 'results'",
       div(
         class = "mode-topbar",
-        div(class = "mode-topbar__left",
-          uiOutput("career_race_label")
-        ),
+        div(class = "mode-topbar__left"),
+        div(class = "mode-topbar__center", div(class = "bm-topbar__title", textOutput("career_race_label", inline = TRUE))),
         div(class = "mode-topbar__right",
           actionButton("career_exit_race_btn", "Exit Race", class = "bm-topbtn")
         )

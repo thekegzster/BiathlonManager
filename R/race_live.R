@@ -90,6 +90,7 @@ focus_checkpoint <- function(events, nation, first_wins, t) {
 # with someone or is passed. `at` is when the call is due, `note` something to show with the
 # athlete, `target` who it is about (athlete, or nation in relays).
 CALL_LEAD <- 25  # seconds before the range that its call is made
+CALL_WAIT <- 3   # seconds after the range before the next one, to look at the targets
 
 # Athletes this close together (seconds) are handled in one stop
 CALL_GROUP <- c(shoot = 20, pace = 15, moment = 5, strain = 3, chase = 3, caught = 3)
@@ -103,7 +104,7 @@ coach_calls <- function(events, nation, moves = NULL) {
     tibble(name = shoots$fullName, kind = "shoot", at = shoots$t_start - CALL_LEAD,
            title = paste(if_else(grepl("prone", shoots$checkpoint_label), "Prone", "Standing"), "shooting"),
            note = "", target = "", lap = shoots$lap, start = shoots$start_offset),
-    tibble(name = starts$fullName, kind = "pace", at = starts$t_start,
+    tibble(name = starts$fullName, kind = "pace", at = starts$t_start + if_else(starts$lap > 1, CALL_WAIT, 0),
            title = if_else(starts$lap == max(events$lap), "The last lap", paste("Lap", starts$lap, "of", starts$laps)),
            note = "", target = "", lap = starts$lap, start = starts$start_offset),
     half_lap_calls(events, nation),
@@ -254,9 +255,13 @@ rivals_to_follow <- function(events, nation, favourites, first_wins, t, n = 10) 
 
 # ---- Range -------------------------------------------------------------------
 
-# Athletes on the range at time `t` (and a few seconds after), with their targets
+# Seconds of the race for which athletes stay on screen after they have left the range: long
+# enough to see how they did, however fast the clock runs
+hang_time <- function(speed) min(50, 5 + 3 * speed)
+
+# Athletes on the range at time `t` (and `linger` seconds after), with their targets
 # and the place they leave in if every shot still to come hits.
-range_now <- function(shoots, t, linger = 6) {
+range_now <- function(shoots, t, linger = hang_time(1)) {
   shoots <- shoots |> mutate(
     fired = map2_int(shot_times, t_start, \(times, start) sum(t >= start + cumsum(times))),
     down  = map2_int(shot_hits, fired, \(hits, n) sum(head(hits, n))),

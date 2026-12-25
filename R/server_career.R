@@ -23,6 +23,9 @@ server_career <- function(input, output, session, career_state, race) {
     session$onFlushed(function() session$sendCustomMessage("set_career_nav_active", tab))
   })
 
+  output$scouting_dot <- renderUI(if (scouting_waits(req(career_state()))) span(class = "nav-dot", role = "img", `aria-label` = "Scouts are waiting"))
+  outputOptions(output, "scouting_dot", suspendWhenHidden = FALSE)
+
   # Navigate to Biathlete profile from any other tab/module
   session$userData$go_biathlete <- function(name) {
     selected_biathlete(name)
@@ -65,9 +68,10 @@ server_career <- function(input, output, session, career_state, race) {
       "Training"   = career_training_ui(),
       "Scouting"   = career_scouting_ui(),
       "Calendar"   = career_calendar_ui(),
-      "Standings"  = isolate(career_standings_ui(input$standings_series, input$standings_gender_wc, input$standings_gender_ibu)),
+      "Standings"  = isolate(career_standings_ui(input$standings_series, input$standings_gender_wc, input$standings_gender_ibu, input$standings_gender_junior)),
       "Results"    = isolate(career_results_ui(session$userData$opened_series() %||% input$results_series)),
       "Biathletes" = career_biathletes_ui(),
+      "Career"     = uiOutput("trophy_room"),
       uiOutput("hq")
     )
   })
@@ -81,7 +85,8 @@ server_career <- function(input, output, session, career_state, race) {
       "Calendar"   = "Season Calendar",
       "Standings"  = "Season Standings",
       "Results"    = "Race Results",
-      "Biathletes" = "Biathletes"
+      "Biathletes" = "Biathletes",
+      "Career"     = "Career"
     )
     tags$span(titles[[career_nav_tab()]] %||% career_nav_tab())
   })
@@ -135,9 +140,9 @@ server_career <- function(input, output, session, career_state, race) {
 
   run_races <- function(st, until = NULL) {
     if (if (is.null(until)) is.null(find_next_pending_race(st)) else identical(race_info(pending_races(st, until$series, st$time$week)[1, ]), until)) return(st)
-    withProgress(message = "Simulating", value = 0, {
+    withProgress(message = "", value = 0, {
       simulate_week(st, function(share, info) {
-        setProgress(share, detail = paste(series_title(info$series, current_season(st)), race_title(info$race_type, info$gender)))
+        setProgress(share, message = race_title(info$race_type, info$gender), detail = series_title(info$series, current_season(st)))
       }, until)
     })
   }
@@ -170,7 +175,9 @@ server_career <- function(input, output, session, career_state, race) {
     before <- st
     st <- apply_training_week(st)
     st$time$week <- as.integer(st$time$week + 1L)
-    st <- ensure_scouting(ensure_workshop(next_moment(weekly_moods(st))))
+    st <- rest_comebacks(st)
+    rested <- keep(comeback_status(st), "done")
+    st <- ensure_scouting(set_comebacks(next_moment(weekly_moods(st))))
     news <- st$team_life$news
     st$team_life$news <- NULL
 
@@ -184,6 +191,8 @@ server_career <- function(input, output, session, career_state, race) {
     request_save()
     showNotification(paste0("Advanced to Week ", st$time$week, "."),
                      type = "message", duration = 2)
+    for (goal in keep(rested, \(g) !g$from %in% cheered())) showNotification(goal_line(goal, "goal--news"), duration = 10, type = "message")
+    cheered(character())
     for (n in news) showNotification(tagList(tags$b(n$name), paste0(" \u201c", n$text, "\u201d")), type = "warning", duration = 10)
     if (!is.null(st$team_life$moment)) go_career_tab("HQ")
     if (isTRUE(weeks_to_champs(st) == 0L)) showModal(champs_modal(st))
@@ -221,16 +230,25 @@ server_career <- function(input, output, session, career_state, race) {
   # those are only settled at the end of the season.
   # ---------------------------------------------------------------
   goals_done <- reactiveVal(NULL)
+  cheered    <- reactiveVal(character())  # unhappy athletes who reached their goal this week
   observeEvent(list(career_state()$meta$save_name, career_state()$progress$season, NROW(career_state()$history$races)), {
     st     <- career_state()
     done   <- keep(goals_status(st), \(g) g$done && g$kind == "finishes")
     career <- paste(st$meta$save_name, st$progress$season)
     before <- goals_done()
-    goals_done(list(career = career, labels = map_chr(done, "label")))
+    met    <- keep(given_objectives(st), \(g) g$level == "challenge")
+    goals_done(list(career = career, labels = map_chr(done, "label"), met = map_chr(met, \(g) paste(g$from, g$label))))
+    happy  <- keep(comeback_status(st), "done")
+    known  <- cheered()
+    cheered(map_chr(happy, "from"))
     if (!identical(before$career, career)) return()
     for (goal in discard(done, \(g) g$label %in% before$labels)) {
       showNotification(goal_line(goal, "goal--news"), duration = 10, type = "message")
     }
+    for (goal in discard(met, \(g) paste(g$from, g$label) %in% before$met)) {
+      showNotification(objective_line(c(goal, list(now = "", done = TRUE)), who = TRUE), duration = 10, type = "message")
+    }
+    for (goal in discard(happy, \(g) g$from %in% known)) showNotification(goal_line(goal, "goal--news"), duration = 10, type = "message")
   })
 
   # ---------------------------------------------------------------
@@ -292,15 +310,14 @@ server_career <- function(input, output, session, career_state, race) {
     hq_ui(st)
   })
 
+  output$trophy_room <- renderUI(trophy_room_ui(req(career_state())))
+  observeEvent(input$hq_job, go_career_tab("Career"))
+
   observeEvent(input$upcoming_race_go, {
     start_own_race(req(next_own_race(career_state(), input$upcoming_race_go)))
   })
   observeEvent(input$moment_answer, {
     career_state(answer_moment(req(career_state()), input$moment_answer))
-    request_save()
-  })
-  observeEvent(input$workshop_card, {
-    career_state(choose_card(req(career_state()), input$workshop_card))
     request_save()
   })
   observeEvent(input$hq_athlete, {
@@ -338,7 +355,6 @@ server_career <- function(input, output, session, career_state, race) {
     dev <- get_dev(st, name)
 
     gender_str   <- toupper(as.character(ath$gender %||% "M"))
-    gender_name  <- if (gender_str == "M") "Men" else "Women"
     gender_key   <- if (gender_str == "M") "m" else "w"
     nation_code  <- toupper(trimws(as.character(ath$nation %||% "")))
 
@@ -360,12 +376,6 @@ server_career <- function(input, output, session, career_state, race) {
     energy_cls     <- if (energy >= TIRED_BELOW) "good" else if (energy >= TIRED_BELOW / 2) "warn" else "bad"
 
     ath <- current_athletes(ath, st)
-    ski_rat <- round(ath$ski_rating)
-    prone_rat <- round(ath$prone_rating)
-    stand_rat <- round(ath$stand_rating)
-    spd_rat <- round(ath$shoot_speed_rating)
-    ovr_rat <- round(ath$overall_rating)
-
     standing_row <- function(series) {
       s <- st$standings[[paste0(series, "_", gender_key)]]
       s[s$fullName == name, ]
@@ -386,88 +396,48 @@ server_career <- function(input, output, session, career_state, race) {
     headshot <- headshot_src(name)
     season   <- season_stats(st, filter(athlete_pool(st), fullName == name))
 
-    # Helper: rating tier class — matches race biathlete page medal system
-    rating_col <- function(v) {
-      if (v >= 90) "platinum"
-      else if (v >= 80) "gold"
-      else if (v >= 70) "silver"
-      else if (v >= 60) "bronze"
-      else "gray"
-    }
-
     stat_tile <- function(value, label) {
       div(class = "sp-medal", div(class = "sp-medal__n", value), div(class = "sp-medal__lbl", label))
     }
 
-    # Helper: attribute bar row
-    attr_bar <- function(label, val_display, fill_pct, color_class) {
-      div(class = "bm-attr-row",
-        div(class = "bm-attr-row__label", label),
-        div(class = "bm-attr-row__bar",
-          div(class = paste0("bm-attr-row__fill bm-attr-row__fill--", color_class),
-              style = paste0("width:", pmin(100, pmax(0, fill_pct)), "%;"))
-        ),
-        div(class = "bm-attr-row__val", val_display)
-      )
+    # Their place in a cup; NULL without a start
+    season_line <- function(series, srow) {
+      if (NROW(srow) == 0) return(NULL)
+      count <- function(n, what) paste(n, if (n == 1) what else paste0(what, "s"))
+      div(class = "ath-cup", span(class = "ath-cup__name", series),
+          span(class = "ath-cup__note", paste(count(srow$starts[1], "start"), count(srow$wins[1], "win"), sep = " \u00b7 ")),
+          span(class = "ath-cup__note", paste(srow$points[1], "pts")), tags$b(ordinal(srow$rank[1])))
     }
-
-    ovr_col <- rating_col(ovr_rat)
-    ski_col <- rating_col(ski_rat)
-    prone_col <- rating_col(prone_rat)
-    stand_col <- rating_col(stand_rat)
-    spd_col <- rating_col(spd_rat)
-
-    # Season standing blocks
-    season_block <- function(series_label, srow) {
-      if (NROW(srow) > 0) {
-        div(class = "bm-ath-season__series",
-          div(class = "bm-ath-season__series-title",
-            paste0(series_label, " \u2014 ", gender_name)),
-          div(class = "bm-ath-season__rank",  paste0("#", srow$rank[1])),
-          div(class = "bm-ath-season__points", paste0(as.integer(srow$points[1]), " pts")),
-          div(class = "bm-ath-season__stats",
-            span(class = "bm-ath-season__stat",   paste0(srow$starts[1], " starts")),
-            span(class = "bm-ath-season__sep",    " \u2022 "),
-            span(class = "bm-ath-season__stat",   paste0(srow$wins[1], " wins"))
-          )
-        )
-      } else {
-        div(class = "bm-ath-season__series",
-          div(class = "bm-ath-season__series-title",
-            paste0(series_label, " \u2014 ", gender_name)),
-          div(class = "bm-ath-season__none", "No results yet")
-        )
-      }
-    }
+    cups <- compact(list(season_line("World Cup", wc_row), season_line("IBU Cup", ibu_row)))
 
     # Race results section
     results_section <- if (nrow(race_hist) > 0) {
       result_rows <- lapply(seq_len(nrow(race_hist)), function(i) {
         r       <- race_hist[i, ]
         pos_cls <- if (!is.na(r$rank) && r$rank == 1L)  "bm-ath-result__pos--gold"
-                   else if (!is.na(r$rank) && r$rank <= 3L)  "bm-ath-result__pos--silver"
-                   else if (!is.na(r$rank) && r$rank <= 10L) "bm-ath-result__pos--bronze"
+                   else if (!is.na(r$rank) && r$rank == 2L)  "bm-ath-result__pos--silver"
+                   else if (!is.na(r$rank) && r$rank == 3L)  "bm-ath-result__pos--bronze"
                    else ""
         div(class = "bm-ath-result__row",
-          div(class = "bm-ath-result__week",   paste0("Wk ", r$week)),
+          div(class = "bm-ath-result__week",   r$week),
           div(class = "bm-ath-result__series", r$series),
           div(class = "bm-ath-result__type",   race_label(r$race_type)),
-          div(class = paste0("bm-ath-result__pos ", pos_cls), paste0("#", r$rank)),
-          div(class = "bm-ath-result__miss",   paste0(r$total_misses, "M")),
+          div(class = paste0("bm-ath-result__pos ", pos_cls), rank_text(r$rank)),
+          div(class = "bm-ath-result__miss",   r$total_misses),
           div(class = "bm-ath-result__gap",    r$gap)
         )
       })
       div(class = "bm-ath-results",
         div(class = "bm-ath-results__header",
-          div(class = "bm-ath-results__title", "Race Results This Season")
+          div(class = "bm-ath-results__title", "Races This Season")
         ),
         div(class = "bm-ath-result__table",
           div(class = "bm-ath-result__head",
-            div(class = "bm-ath-result__week",   "Wk"),
+            div(class = "bm-ath-result__week",   "Week"),
             div(class = "bm-ath-result__series", "Series"),
             div(class = "bm-ath-result__type",   "Race"),
-            div(class = "bm-ath-result__pos",    "Pos"),
-            div(class = "bm-ath-result__miss",   "Miss"),
+            div(class = "bm-ath-result__pos",    "Place"),
+            div(class = "bm-ath-result__miss",   "Misses"),
             div(class = "bm-ath-result__gap",    "Gap")
           ),
           result_rows
@@ -476,10 +446,10 @@ server_career <- function(input, output, session, career_state, race) {
     } else {
       div(class = "bm-ath-results",
         div(class = "bm-ath-results__header",
-          div(class = "bm-ath-results__title", "Race Results This Season")
+          div(class = "bm-ath-results__title", "Races This Season")
         ),
         div(class = "bm-ath-results__none",
-          "No race results recorded yet. Results populate after each completed or simulated race.")
+          "No races yet")
       )
     }
 
@@ -531,24 +501,18 @@ server_career <- function(input, output, session, career_state, race) {
               )
             )
           },
-          div(class = paste0("bm-ath-header__ovr bm-ath-header__ovr--", ovr_col), ovr_rat)
+          div(class = "bm-ath-header__ovr", rating_badge(ath$overall_rating))
         )
       ),
+
+      if (is_my_team && ath$mood < UNHAPPY) unhappy_ui(st, name),
+      if (is_my_team) objectives_ui(st, name),
 
       # Attributes + Season (two columns)
       div(class = "bm-ath-body",
         div(class = "bm-ath-attrs",
-          div(class = "bm-ath-attrs__title", "Attributes"),
-          attr_bar("Skiing",      tagList(ski_rat, form_arrow(ath$ski_form %||% 0)), ski_rat, ski_col),
-          attr_bar("Prone",       tagList(prone_rat, form_arrow(ath$prone_form %||% 0)), prone_rat, prone_col),
-          attr_bar("Standing",    tagList(stand_rat, form_arrow(ath$stand_form %||% 0)), stand_rat, stand_col),
-          attr_bar("Shoot Speed", spd_rat, spd_rat, spd_col),
-          if (is_my_team) {
-            tagList(
-              div(class = "bm-ath-attrs__divider"),
-              attr_bar("Energy", energy, energy, energy_cls)
-            )
-          },
+          div(class = "bm-ath-attrs__title", "Ratings"),
+          skill_ratings(ath, arrows = TRUE),
           div(class = "sp-medals ath-stats",
             stat_tile(rank_text(season$ski_percentile), "Ski Percentile"),
             stat_tile(percent_text(season$prone), "Prone Shooting"),
@@ -557,13 +521,14 @@ server_career <- function(input, output, session, career_state, race) {
         ),
         div(class = "bm-ath-season",
           div(class = "bm-ath-season__title", "This Season"),
-          season_block("World Cup", wc_row),
-          season_block("IBU Cup",   ibu_row),
+          if (length(cups)) cups else div(class = "bm-ath-season__none", "No races yet"),
           if (nrow(medals) > 0) {
             tagList(div(class = "bm-ath-season__title", "Medals"), medal_lines(medals, names = FALSE))
           }
         )
       ),
+
+      history_ui(st, name),
 
       # Race results
       results_section

@@ -35,8 +35,8 @@ event_points <- function(st, info) {
 
 server_standings <- function(input, output, session, career_state) {
 
-  session$userData$record_race_results <- function(results, info, starters, worn) {
-    career_state(record_race(career_state(), results, info, starters, worn))
+  session$userData$record_race_results <- function(results, info, starters) {
+    career_state(record_race(career_state(), results, info, starters))
     session$userData$request_career_save()
   }
 
@@ -90,9 +90,15 @@ server_standings <- function(input, output, session, career_state) {
     standings_wc_w      = "world_cup_w",
     standings_ibu_m     = "ibu_cup_m",
     standings_ibu_w     = "ibu_cup_w",
+    standings_junior_m  = "junior_m",
+    standings_junior_w  = "junior_w",
     standings_relay_wc  = "world_cup_relay",
     standings_relay_ibu = "ibu_cup_relay"
   )
+  output$standings_nations <- renderUI({
+    st <- req(career_state())
+    nations_cup_ui(nations_cup(st), norm_code(st$roster$nation))
+  })
   output$standings_champs <- renderUI({
     st      <- req(career_state())
     seasons <- sort(unique(c(all_medals(st)$season, if (!is.null(st$calendar$championships)) as.integer(current_season(st)))),
@@ -106,6 +112,8 @@ server_standings <- function(input, output, session, career_state) {
                      if (nrow(mine)) medal_lines(mine) else div(class = "sp-no-results", "No medals yet")))
   })
 
+  standings_of <- function(st, key) if (startsWith(key, "junior_")) junior_standings(st, toupper(sub("junior_", "", key))) else st$standings[[key]]
+
   iwalk(tables, function(key, id) {
     is_team <- grepl("relay", key)
     output[[id]] <- DT::renderDT({
@@ -114,16 +122,16 @@ server_standings <- function(input, output, session, career_state) {
       g       <- if (grepl("_m$", key)) "M" else "W"
       nations <- filter(nation_pool(st), gender == g)
       ibu     <- startsWith(key, "ibu_cup")
-      line    <- if (is_team) NULL
+      line    <- if (is_team || startsWith(key, "junior_")) NULL
         else if (ibu) list(place = PROMOTION_PLACE, label = paste("Top", PROMOTION_PLACE, "earns a World Cup spot"))
         else if (nation_spots(nation, g, nations) == 1) list(place = KEEP_PLACE, label = paste("Top", KEEP_PLACE, "keeps your World Cup spot"))
-      standings_table(st$standings[[key]], is_team, nation, line, if (ibu) nations$nat[nations$wc_spots == 0])
+      standings_table(standings_of(st, key), is_team, nation, line, if (ibu) nations$nat[nations$wc_spots == 0])
     })
 
     # Click a row to open the athlete's profile
     if (!is_team) observeEvent(input[[paste0(id, "_rows_selected")]], {
       row <- input[[paste0(id, "_rows_selected")]]
-      session$userData$go_biathlete(career_state()$standings[[key]]$fullName[row])
+      session$userData$go_biathlete(standings_of(career_state(), key)$fullName[row])
     })
   })
 }

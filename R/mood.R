@@ -6,6 +6,7 @@
 #   promises  list(kind, name, series, round, until)
 #   away      list(names, week): not with the team that week
 #   farewell  athletes in their last season, staying: talked out of stopping
+#   comebacks goals of this week for unhappy athletes, by name (R/comebacks.R)
 #   news      list(name, text): shown and cleared when the week changes
 
 MOOD_START <- 60
@@ -16,10 +17,13 @@ PROMOTED   <- 10
 
 get_mood <- function(state, name) get_dev(state, name)$mood %||% MOOD_START
 
-change_mood <- function(state, name, by) {
+# `why`: what they would say about it if it made them unhappy. Kept in `mood_why` (points
+# lost by reason) until it is forgotten.
+change_mood <- function(state, name, by, why = NULL) {
   for (n in name) {
     dev <- get_dev(state, n)
     dev$mood <- clamp((dev$mood %||% MOOD_START) + by, 0, 100)
+    if (by < 0 && !is.null(why)) dev$mood_why[why] <- sum(dev$mood_why[why], by, na.rm = TRUE)
     state$athlete_development[[n]] <- dev
   }
   state
@@ -48,7 +52,7 @@ race_moods <- function(state, results, info, starters) {
   nation <- norm_code(state$roster$nation)
   own    <- intersect(starters, own_athletes(state)$fullName)
   if (length(own) == 0) return(state)
-  for (name in own) if (get_dev(state, name)$energy < 35) state <- change_mood(state, name, -4)
+  for (name in own) if (get_dev(state, name)$energy < 35) state <- change_mood(state, name, -4, "You let me race on empty legs.")
 
   if (!"fullName" %in% names(results)) {
     rank <- results$rank[results$nation == nation]
@@ -61,7 +65,7 @@ race_moods <- function(state, results, info, starters) {
   for (i in which(results$fullName %in% own)) {
     better <- clamp(12 * (expected[i] - results$rank[i]) / nrow(results), -4, 4)
     podium <- if (results$rank[i] == 1) 6 else if (results$rank[i] <= 3) 4 else 0
-    state  <- change_mood(state, results$fullName[i], better + podium)
+    state  <- change_mood(state, results$fullName[i], better + podium, "My races are going badly.")
   }
   state
 }
@@ -73,7 +77,7 @@ relay_promises <- function(state, results, info, own) {
   here <- function(p) p$kind %in% c("anchor", "no_relay") && p$series == info$series && p$round == info$round && p$gender == info$gender
   for (p in keep(state$team_life$promises, here)) {
     kept <- if (p$kind == "anchor") is.null(last) || last == p$name else !p$name %in% own
-    if (!kept) state <- add_news(change_mood(state, p$name, -14), p$name, "You promised.")
+    if (!kept) state <- add_news(change_mood(state, p$name, -14, "You broke your promise."), p$name, "You promised.")
   }
   state$team_life$promises <- discard(state$team_life$promises, here)
   state
@@ -82,6 +86,35 @@ relay_promises <- function(state, results, info, own) {
 relay_promise <- function(state, info, kind) {
   p <- detect(state$team_life$promises, \(p) p$kind == kind && p$series == info$series && p$round == info$round && p$gender == info$gender)
   p$name
+}
+
+# ---- Why they are unhappy ----------------------------------------------------
+
+WHY_DROPPED  <- "I lost my place in the World Cup team."
+WHY_BETTER   <- "I'm good enough for the World Cup."
+WHY_PRACTICE <- "I want to race, not only practice."
+UNHAPPY      <- 45  # below this mood
+
+fade_reasons <- function(why) {
+  why <- why * (1 - MOOD_FADE)
+  if (any(why < -1.5)) why[why < -1.5]
+}
+
+# The main reasons an athlete of the player is unhappy, the worst first
+mood_reasons <- function(state, name, n = 3) {
+  dev <- get_dev(state, name)
+  if (length(dev$mood_why)) return(names(head(sort(dev$mood_why), n)))
+  # A save from before reasons were kept: what it looks like now
+  for (g in names(state$roster$assignments)) {
+    squads <- state$roster$assignments[[g]]
+    if (name %in% squads$practice) return(WHY_PRACTICE)
+    if (name %in% squads$ibu) {
+      team <- filter(current_athletes(own_athletes(state), state), gender == g)
+      wc   <- team$overall_rating[team$fullName %in% squads$wc]
+      if (length(wc) && team$overall_rating[team$fullName == name] >= min(wc)) return(WHY_BETTER)
+    }
+  }
+  if (dev$energy < TIRED_BELOW / 2) "I'm worn out." else "My season isn't going well."
 }
 
 # ---- Every week --------------------------------------------------------------
@@ -99,15 +132,15 @@ weekly_moods <- function(state) {
       dev  <- get_dev(state, name)
       was  <- if (!is.null(before)) names(keep(before[[g]], \(s) name %in% s))[1] else NA
       is   <- names(keep(now, \(s) name %in% s))[1]
-      by   <- (MOOD_START - (dev$mood %||% MOOD_START)) * MOOD_FADE
+      state$athlete_development[[name]]$mood_why <- fade_reasons(dev$mood_why)
+      state <- change_mood(state, name, (MOOD_START - (dev$mood %||% MOOD_START)) * MOOD_FADE)
       if (is.na(was)) was <- is
-      if (was == "wc" && is == "ibu") by <- by - if (name %in% best) DROPPED * 1.5 else DROPPED
-      if (was != "wc" && is == "wc" && was == "ibu") by <- by + PROMOTED
-      if (is == "ibu" && spots > 0 && name %in% best) by <- by - 2
+      if (was == "wc" && is == "ibu") state <- change_mood(state, name, if (name %in% best) -1.5 * DROPPED else -DROPPED, WHY_DROPPED)
+      if (was != "wc" && is == "wc" && was == "ibu") state <- change_mood(state, name, PROMOTED)
+      if (is == "ibu" && spots > 0 && name %in% best) state <- change_mood(state, name, -2, WHY_BETTER)
       # A break is welcome when it's needed, not when they are fit and want to race. The
       # young know that practice comes first.
-      if (is == "practice" && !is_junior(team$age[team$fullName == name])) by <- by + if (dev$energy < TIRED_BELOW || !is.null(dev$setback)) 2 else -3
-      state <- change_mood(state, name, by)
+      if (is == "practice" && !is_junior(team$age[team$fullName == name])) state <- change_mood(state, name, if (dev$energy < TIRED_BELOW || !is.null(dev$setback)) 2 else -3, WHY_PRACTICE)
     }
   }
   state$team_life$squads <- state$roster$assignments
@@ -120,7 +153,7 @@ weekly_moods <- function(state) {
     } else if (p$name %in% unlist(map(state$roster$assignments, "wc"))) {
       state <- change_mood(state, p$name, 5)
     } else if (state$time$week > p$until) {
-      state <- add_news(change_mood(state, p$name, -14), p$name, "I'm still waiting for that chance.")
+      state <- add_news(change_mood(state, p$name, -14, "You broke your promise."), p$name, "I'm still waiting for that chance.")
     } else {
       open <- c(open, list(p))
     }
@@ -132,7 +165,7 @@ weekly_moods <- function(state) {
 # ---- Display -----------------------------------------------------------------
 
 mood_word <- function(mood) {
-  if (mood >= 78) "Happy" else if (mood >= 45) "Content" else if (mood >= 25) "Unhappy" else "Fed up"
+  if (mood >= 78) "Happy" else if (mood >= UNHAPPY) "Content" else if (mood >= 25) "Unhappy" else "Fed up"
 }
 
 mood_face <- function(mood) {

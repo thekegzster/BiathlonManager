@@ -18,9 +18,6 @@ setup_tab_ui <- function(team = NULL) {
       div(
         class = "setup-sidebar-panel",
 
-        # In career mode the calendar decides the race
-        uiOutput("career_race_summary"),
-
         conditionalPanel(
           condition = "output.is_career_race_mode != true",
           if (!is.null(team)) {
@@ -48,7 +45,7 @@ setup_tab_ui <- function(team = NULL) {
           )
         ),
 
-        actionButton("go", "GO →", class = "bm-btn bm-btn--primary", style = "width:100%;"),
+        actionButton("go", "Continue →", class = "bm-btn bm-btn--primary", style = "width:100%;"),
 
         tags$hr(),
 

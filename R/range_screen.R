@@ -58,8 +58,8 @@ range_mats <- function(active, nation, t, bibs = NULL) {
 range_screen_ui <- function() {
   figure <- function(stance, rifle, head, arms, body, legs) {
     tags$svg(class = paste0("shooter shooter--", stance), viewBox = "0 0 40 64", `aria-hidden` = "true",
-             tags$path(class = "shooter__limb", d = legs), tags$path(class = "shooter__limb", d = arms), tags$path(class = "shooter__body", d = body),
-             tags$path(class = "shooter__rifle", d = rifle), tags$circle(cx = 20, cy = head, r = 4.6))
+             tags$path(class = "shooter__limb", d = legs), if (stance == "prone") tags$path(class = "shooter__limb", d = arms), tags$path(class = "shooter__body", d = body),
+             if (stance == "stand") tags$path(class = "shooter__limb", d = arms), tags$path(class = "shooter__rifle", d = rifle), tags$circle(cx = head[1], cy = head[2], r = 4.5))
   }
   mat <- function(i) {
     div(
@@ -71,10 +71,10 @@ range_screen_ui <- function() {
       div(class = "mat__lane"),
       div(
         class = "mat__place",
-        # Seen from behind: standing, and lying with the legs apart
-        figure("stand", rifle = "M24 1 V16", head = 10, arms = "M13 20 L9 28 L17 27 M27 20 L31 27 L25 21",
-               body = "M12 19 Q20 14 28 19 L26 37 L14 37 Z", legs = "M17 37 L15 58 M23 37 L26 58"),
-        figure("prone", rifle = "M23 3 V17", head = 18, arms = "M13 28 L9 22 L16 17 M27 28 L31 23 L25 18",
+        # Seen from behind: standing with the left side to the target, and lying with the legs apart
+        figure("stand", rifle = "M23 1 L22 20", head = c(18.5, 12.5), arms = "M19 24 L25 32 L23 16",
+               body = "M14 21 Q19 17 22 22 Q24 30 23 40 L16 40 Q17 30 14 21 Z", legs = "M18 39 L17 60 L22 60 M21 39 L23 54 L28 54"),
+        figure("prone", rifle = "M23 3 V17", head = c(20, 18), arms = "M13 28 L9 22 L16 17 M27 28 L31 23 L25 18",
                body = "M12 27 Q20 22 28 27 L25 44 L15 44 Z", legs = "M17 44 L13 61 M23 44 L28 61")
       ),
       div(class = "mat__mat", tags$img(alt = ""), span(class = "mat__rank"))

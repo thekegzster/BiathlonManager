@@ -29,9 +29,6 @@ nation_buttons <- function(nations, input_id, selected = NULL) {
 squad_card <- function(fullName, overall_rating, ski_rating, shoot_accuracy_rating,
                        shoot_speed_rating, ...) {
   headshot <- headshot_src(fullName)
-  stat <- function(label, value) {
-    tags$span(class = "bm-pill", paste(label, coalesce(as.character(round(value)), "--")))
-  }
   tags$div(
     class = "bm-squad__card",
     if (is.null(headshot)) tags$div(class = "bm-squad__photo")
@@ -39,10 +36,9 @@ squad_card <- function(fullName, overall_rating, ski_rating, shoot_accuracy_rati
     tags$div(
       class = "bm-squad__info",
       tags$div(class = "bm-squad__name", fullName),
-      tags$div(class = "bm-squad__stats",
-               stat("Ski", ski_rating), stat("Acc", shoot_accuracy_rating), stat("Spd", shoot_speed_rating))
+      skill_chips(Ski = ski_rating, Shoot = shoot_accuracy_rating, Speed = shoot_speed_rating)
     ),
-    ovr_badge(overall_rating)
+    rating_badge(overall_rating)
   )
 }
 

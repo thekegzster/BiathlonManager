@@ -37,6 +37,11 @@ venue_details <- data.frame(
   stringsAsFactors = FALSE
 )
 
+# The lap of every venue as a drawing: 700 by 230, starting at the finish line and ending
+# with the straight of the range
+COURSES <- read.csv("data/courses.csv")
+course_path <- function(venue_id) c(COURSES$path[COURSES$venue_id == (venue_id %||% "")], COURSES$path[1])[1]
+
 venue_info <- function(venue_id) {
   id <- as.character(venue_id %||% "")
   v  <- venue_details[venue_details$venue_id == id, , drop = FALSE]

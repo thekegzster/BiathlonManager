@@ -1,5 +1,5 @@
 # The junior season: two races and the Junior World Championships, for athletes of up to 22.
-# They are one more series in the calendar, without an overall.
+# They are one more series in the calendar. All three count for the overall.
 
 JUNIOR        <- "Junior Cup"
 JUNIOR_SPOTS  <- 4L
@@ -36,12 +36,26 @@ add_junior_races <- function(st) {
   st
 }
 
-# Other nations' juniors for one race. Those who raced elsewhere this week stay away.
-junior_entries <- function(athletes, g, nation, busy) {
+# Names in the other nations' junior teams: the best juniors who aren't good enough for
+# their nation's World Cup or IBU Cup team.
+junior_teams <- function(st, athletes, g) {
+  nations <- filter(nation_pool(st), gender == g)
   athletes |>
-    filter(gender == g, nation != !!nation, is_junior(age), !fullName %in% busy) |>
-    slice_max(overall_rating + rnorm(n(), 0, 3), n = JUNIOR_SPOTS, by = nation, with_ties = FALSE) |>
-    select(fullName, nation, gender)
+    filter(gender == g, nation != norm_code(st$roster$nation)) |>
+    arrange(desc(overall_rating)) |>
+    left_join(select(nations, nation = nat, wc_spots, spots), by = "nation") |>
+    mutate(place = row_number() - coalesce(wc_spots, 0), .by = nation) |>
+    filter(is_junior(age), place > 0, place > pmin(coalesce(spots, 0), IBU_SPOTS) | overall_rating < IBU_READY) |>
+    slice_head(n = JUNIOR_SPOTS, by = nation) |>
+    pull(fullName)
+}
+junior_week <- function(st) any(st$calendar$race_calendar$series == JUNIOR & st$calendar$race_calendar$week == st$time$week)
+
+# This season's overall, worked out from the results; NULL before the first race
+junior_standings <- function(st, g) {
+  results <- st$history$results
+  results <- results[startsWith(names(results) %||% character(), JUNIOR) & endsWith(names(results) %||% character(), paste0("|", g))]
+  reduce(unname(results), \(table, race) add_to_standings(table, race, c("fullName", "nation")), .init = NULL)
 }
 
 # Medals at the Junior World Championships by nation

@@ -213,11 +213,13 @@ career_startlist <- function(st, info, picks, seed = NULL) {
   }
 
   if (info$series == JUNIOR) {
-    entries <- bind_rows(junior_entries(athletes, g, nation, busy_athletes(st, info)), picks)
+    team    <- setdiff(junior_teams(st, athletes, g), busy_athletes(st, info))
+    entries <- bind_rows(select(filter(athletes, fullName %in% team), fullName, nation, gender), picks)
     return(seed_startlist(entries, info$race_type, athletes = athlete_pool(st)))
   }
 
   is_ibu  <- info$series == "IBU Cup"
+  if (is_ibu && junior_week(st)) athletes <- filter(athletes, !fullName %in% junior_teams(st, athletes, g))
   entries <- build_base_startlist(
     athletes, nations, g,
     standings      = all_standings,
@@ -239,16 +241,15 @@ simulate_career_race <- function(st, info, picks, seed = NULL) {
   events <- athlete_pool(st) |>
     apply_training_to_field(st) |>
     apply_venue_to_field(info$venue_id) |>
-    run_race(info$race_type, career_startlist(st, info, picks, seed), seed, skis = team_skis(st, info))
+    run_race(info$race_type, career_startlist(st, info, picks, seed), seed)
   list(results = compute_results(events, info$race_type, is_pursuit = !is.null(seed)), events = events)
 }
 
 # Store a finished race: standings, calendar progress, history, and its effect on
-# the athletes who started. `worn`: the player's skis, by athlete.
-record_race <- function(st, results, info, starters, worn = NULL) {
-  st     <- remember_podiums(st, results, worn)
+# the athletes who started.
+record_race <- function(st, results, info, starters) {
   missed <- if (info$race_type == "PU") missed_pursuit(st, info) else if (is_mass_start(info$race_type)) missed_mass_start(st, info)
-  st     <- apply_race_effects(st, results, starters) |> race_moods(results, info, starters)
+  st     <- apply_race_effects(st, results, starters) |> race_moods(results, info, starters) |> race_comebacks(results, info, starters)
   for (name in setdiff(missed, starters)) {
     dev <- get_dev(st, name)
     dev$energy <- clamp(dev$energy + RACE_ENERGY, 0, 100)
@@ -277,7 +278,7 @@ record_race <- function(st, results, info, starters, worn = NULL) {
            venue_id = info$venue_id, race_type = info$race_type, gender = info$gender, key = id)
   )
   st$history$results[[id]] <- select(results, -country, -any_of(c("penalty_loops", "extra_rounds")))
-  st
+  settle_objectives(st, starters)
 }
 
 # Does the player have anyone for this race?
@@ -316,7 +317,7 @@ simulate_week <- function(st, progress = function(share, info) NULL, until = NUL
     progress(done / total, info)
     race <- career_race_pools(st, info)
     sim  <- simulate_career_race(st, info, auto_picks(st, info, race$pools), race$seed)
-    st   <- record_race(st, sim$results, info, unique(sim$events$fullName), worn_skis(sim$events))
+    st   <- record_race(st, sim$results, info, unique(sim$events$fullName))
     done <- done + 1
   }
   st

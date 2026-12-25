@@ -1,5 +1,5 @@
 # Team budget. Every off-season each nation gets money for its size and results and
-# spends it on six departments (levels 0-4) that work for the coming season. Level
+# spends it on five departments (levels 0-4) that work for the coming season. Level
 # 2 is average: it changes nothing. Saves from before budgets have everyone there. The
 # squad department is about size: how many athletes fit in the team (R/squads.R).
 #   state$budgets  levels by nation
@@ -7,15 +7,14 @@
 
 AVERAGE_LEVEL <- 2L
 MAX_LEVEL     <- 4L   # the nth level costs n
-SERVICE_GLIDE <- 0.08 # percent of ski speed per level
 COACH_GAIN    <- 0.30 # share of training progress per level
 MEDICAL_RISK  <- 0.25 # share of illness and injury per level
 JUNIOR_POINTS <- 1    # rating points of prospects per level
 
-DEPARTMENTS <- c(skis = "Ski Service", ski_coach = "Ski Coach", shooting_coach = "Shooting Coach",
+DEPARTMENTS <- c(ski_coach = "Ski Coach", shooting_coach = "Shooting Coach",
                  medical = "Medical", juniors = "Scouting", squad = "Squad Size")
 
-BASE_PAY <- 10
+BASE_PAY <- 7
 GOAL_PAY <- 2
 SPOT_PAY <- 2
 MAX_MEDAL_PAY <- 3
@@ -48,8 +47,8 @@ federation_pay <- function(nations, nation) {
 
 # What a nation earned, by source. `goal_pay`: for goals it reached; `moved_up`: World Cup
 # spots won for a new team.
-season_income <- function(nations, nation, goal_pay = 0, medals = 0, globes = 0, moved_up = 0, juniors = 0) {
-  lines <- c(Federation = federation_pay(nations, nation), Goals = goal_pay, Medals = min(MAX_MEDAL_PAY, medals),
+season_income <- function(nations, nation, goal_pay = 0, challenges = 0, medals = 0, globes = 0, moved_up = 0, juniors = 0) {
+  lines <- c(Federation = federation_pay(nations, nation), Goals = goal_pay, Challenges = challenges, Medals = min(MAX_MEDAL_PAY, medals),
              Globes = min(MAX_GLOBE_PAY, globes), "Junior medals" = min(MAX_JUNIOR_PAY, juniors), "World Cup spot" = SPOT_PAY * moved_up)
   lines[lines > 0]
 }
@@ -121,9 +120,14 @@ first_budgets <- function(state) {
   state
 }
 
-# After a season. `goal_pay`: what the player's goals earned. Other nations' goals
+# Challenges of their own athletes that another nation's team met
+rival_challenges <- function(state, nation) {
+  rbinom(1, sum(athlete_pool(state)$nation == nation), 0.07)
+}
+
+# After a season. `goal_pay`, `challenge_pay`: what the player's goals and athletes earned. Other nations' goals
 # aren't followed, so they reach about a third of theirs.
-season_budgets <- function(state, goal_pay, old_nations, new_nations) {
+season_budgets <- function(state, goal_pay, challenge_pay, old_nations, new_nations) {
   medals <- medal_table(season_medals(state))
   globes <- season_globes(state)
   young  <- junior_medals(state)
@@ -131,12 +135,15 @@ season_budgets <- function(state, goal_pay, old_nations, new_nations) {
     season_income(
       new_nations, n,
       goal_pay = if (n == norm_code(state$roster$nation)) goal_pay else GOAL_PAY * rbinom(1, 4, 1 / 3),
+      challenges = if (n == norm_code(state$roster$nation)) challenge_pay else rival_challenges(state, n),
       medals   = sum(medals$total[medals$nation == n]),
       globes   = sum(globes$nation == n),
       juniors  = sum(young == n),
       moved_up = sum(new_nations$wc_spots > 0 & old_nations$wc_spots == 0 & new_nations$nat == n)
     )
   })
+  nation <- norm_code(state$roster$nation)
+  if ((state$job$extra %||% 0) > 0) income[[nation]] <- c(income[[nation]], Contract = state$job$extra)
   settle_budgets(state, income)
 }
 
@@ -148,5 +155,13 @@ ensure_squad_budget <- function(state) {
     price <- budget_cost(average_team(norm_code(state$roster$nation))["squad"])
     state$money$income[["Federation"]] <- sum(state$money$income["Federation"], na.rm = TRUE) + price
   }
+  state
+}
+
+# There used to be a ski service. What the player spent on it is theirs again.
+drop_ski_service <- function(state) {
+  if (!any(map_lgl(state$budgets, \(levels) "skis" %in% names(levels)))) return(state)
+  state$budgets <- map(state$budgets, \(levels) levels[names(levels) != "skis"])
+  if (is.null(state$offseason) && !is.null(state$money)) state$money$saved <- budget_left(state)
   state
 }

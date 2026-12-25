@@ -31,7 +31,7 @@ function showClicks(box) {
   box.querySelector('.target__shots').setAttribute('transform', 'translate(' + d.x * d.step + ',' + -d.y * d.step + ')');
 }
 $(document).on('shiny:value', function(e) {
-  if (e.name === 'coach_call' || e.name === 'ski_room') setTimeout(function() { document.querySelectorAll('.sights').forEach(showClicks); }, 0);
+  if (e.name === 'coach_call' || e.name === 'zero_room') setTimeout(function() { document.querySelectorAll('.sights').forEach(showClicks); }, 0);
 });
 
 // The server says where everyone is about twice a second; in between, the flags
@@ -59,16 +59,21 @@ $(document).on('shiny:value', function(e) {
 
   function draw() {
     var box = document.getElementById('course_map');
-    if (!box || !box.offsetWidth) return;
+    if (!box || !box.offsetWidth || box.dataset.ready !== '1') return;
     var path = box.querySelector('path.course-line'), length = path.getTotalLength();
     var sx = box.offsetWidth / 700, sy = box.offsetHeight / 230;
 
     // The range is the last stretch of the lap, a straight one
-    var from = path.getPointAtLength(box.dataset.range * length).x, to = path.getPointAtLength(length).x;
+    var line = path.getPointAtLength(length), from = path.getPointAtLength(box.dataset.range * length).x, to = line.x;
     var range = box.querySelector('.course-range'), sign = box.querySelector('.course__range');
     range.setAttribute('x1', from); range.setAttribute('x2', to);
-    sign.style.left = (from * sx - 24) + 'px';
-    var taken = [{ x: from * sx - 24, y: sign.offsetTop + 8, w: 20, h: 8 }];
+    range.setAttribute('y1', line.y); range.setAttribute('y2', line.y);
+    var finish = box.querySelector('.course-finish');
+    finish.setAttribute('x1', to); finish.setAttribute('x2', to);
+    finish.setAttribute('y1', line.y - 8); finish.setAttribute('y2', line.y + 8);
+    var middle = (from + to) / 2 * sx;
+    sign.style.left = middle + 'px'; sign.style.top = (line.y * sy + 9) + 'px';
+    var taken = [{ x: middle, y: sign.offsetTop + 8, w: 20, h: 8 }];
     var list = Object.values(markers).sort(function(a, b) { return (b.own - a.own) || (a.minor - b.minor) || (a.name < b.name ? -1 : 1); });
 
     list.forEach(function(m) {
@@ -120,9 +125,11 @@ $(document).on('shiny:value', function(e) {
     frame = moving ? requestAnimationFrame(step) : null;
   }
 
-  Shiny.addCustomMessageHandler('course', function(list) {
-    var box = document.getElementById('course_map');
+  Shiny.addCustomMessageHandler('course', function(now) {
+    var box = document.getElementById('course_map'), list = now.flags;
     if (!box) return;
+    var path = box.querySelector('path.course-line');
+    if (path.getAttribute('d') !== now.path) path.setAttribute('d', now.path);
     // The screen was built anew
     if (box.dataset.ready !== '1') { markers = {}; box.dataset.ready = '1'; }
 

@@ -112,9 +112,10 @@ steady_level <- function(athletes) {
   shift_ratings(athletes, tibble(ski = change, prone = change, stand = change))
 }
 
-# Everything that happens between two seasons. `goal_pay`: what the player's goals earned.
+# Everything that happens between two seasons. `goal_pay`, `challenge_pay`: what the
+# player's goals and the challenges of the athletes earned.
 # The news for the off-season screen is stored in state$offseason.
-start_new_season <- function(state, goal_pay = 0) {
+start_new_season <- function(state, goal_pay = 0, challenge_pay = 0) {
   nation   <- norm_code(state$roster$nation)
   athletes <- athlete_pool(state)
   athletes_before <- athletes[c("fullName", "nation", "gender")]
@@ -177,13 +178,13 @@ start_new_season <- function(state, goal_pay = 0) {
       select(fullName, nation, age, overall_rating)
   )
 
-  state <- season_budgets(state, goal_pay, old_nations, nations)
+  state <- season_budgets(state, goal_pay, challenge_pay, old_nations, nations)
   state$previous_standings <- state$standings
   state$standings <- NULL
   state$history   <- list(races = tibble(), results = list())
   state$calendar  <- list(seed = (state$calendar$seed %||% 1) + 1)
   state$goals     <- NULL
-  state$ambitions <- NULL
+  state$objectives <- NULL
   state$team_life <- NULL
   state           <- open_team_day(state, undecided)
   state$ui        <- NULL

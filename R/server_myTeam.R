@@ -1,6 +1,4 @@
-# Career "My Team" tab: the four squads (R/squads.R) and everyone's ratings.
-
-TIER_COLORS <- c("#6B7A8D", "#C07030", "#B8C0C8", "#D4AA3A", "#B8E6FF")
+# Career "My Team" tab: the four squads (R/squads.R).
 
 server_myTeam <- function(input, output, session, career_state) {
 
@@ -58,46 +56,6 @@ server_myTeam <- function(input, output, session, career_state) {
     }
   })
 
-  # --- Helper: build the draggable "card" label
-  athlete_card <- function(row) {
-    ski <- as.integer(round(as.numeric(row$ski_rating %||% 0)))
-    acc <- as.integer(round(as.numeric(row$shoot_accuracy_rating %||% 0)))
-
-    ski_pct <- paste0(min(100L, max(0L, ski)), "%")
-    acc_pct <- paste0(min(100L, max(0L, acc)), "%")
-
-    tags$div(
-      class = "mt-card",
-      tags$div(
-        class = "mt-card__top",
-        ovr_badge(row$overall_rating),
-        tags$div(class = "mt-card__name", row$fullName, setback_chip(row$setback[[1]])),
-        mood_face(row$mood)
-      ),
-      tags$div(
-        class = "mt-card__stats",
-        tags$div(
-          class = "mt-card__stat",
-          tags$span(class = "mt-card__stat-lbl", "SKI"),
-          tags$div(class = "mt-card__bar",
-            tags$div(class = "mt-card__bar-fill mt-card__bar-fill--ski",
-                     style = paste0("width:", ski_pct))
-          ),
-          tags$span(class = "mt-card__stat-val", as.character(ski))
-        ),
-        tags$div(
-          class = "mt-card__stat",
-          tags$span(class = "mt-card__stat-lbl", "ACC"),
-          tags$div(class = "mt-card__bar",
-            tags$div(class = "mt-card__bar-fill mt-card__bar-fill--acc",
-                     style = paste0("width:", acc_pct))
-          ),
-          tags$span(class = "mt-card__stat-val", as.character(acc))
-        )
-      )
-    )
-  }
-
   squad_column <- function(g, title) {
     df     <- my_team(g)
     cards  <- setNames(lapply(seq_len(nrow(df)), function(i) athlete_card(df[i, ])), df$fullName)
@@ -138,8 +96,6 @@ server_myTeam <- function(input, output, session, career_state) {
     isolate(drawing(drawing() + 1L))
     tags$div(
       class = "mt-assign",
-      tags$div(class = "mt-assign__info", tags$span(class = "mt-assign__tip",
-        "Drag athletes between squads.")),
       tags$div(class = "mt-assign__grid", squad_column("M", "Men"), squad_column("W", "Women"))
     )
   })
@@ -163,110 +119,13 @@ server_myTeam <- function(input, output, session, career_state) {
     }, ignoreInit = TRUE)
   })
 
-  # Shared DT renderer for a gender
-  render_squad_dt <- function(g) {
-    DT::renderDT({
-      squads <- roster()$assignments[[g]]
-
-      df <- my_team_df() |>
-        filter(gender == g) |>
-        arrange(desc(overall_rating)) |>
-        transmute(
-          Squad  = case_when(fullName %in% squads$wc ~ "WC", fullName %in% squads$junior ~ "JUN", fullName %in% squads$practice ~ "PRAC", TRUE ~ "IBU"),
-          Name   = fullName,
-          Ski    = ski_rating,
-          Acc    = shoot_accuracy_rating,
-          Prone  = round(prone_rating),
-          Stand  = round(stand_rating),
-          Speed  = shoot_speed_rating,
-          OVR    = overall_rating
-        )
-
-      DT::datatable(
-        df,
-        rownames  = FALSE,
-        escape    = TRUE,
-        selection = list(mode = "single", target = "row"),
-        options   = list(
-          dom       = "t",
-          paging    = FALSE,
-          ordering  = TRUE,
-          autoWidth = FALSE,
-          scrollX   = TRUE,
-          order     = list(list(7L, "desc")),
-          columnDefs = list(
-            list(targets = 0L, className = "dt-center", width = "48px"),
-            list(targets = 1L, className = "dt-left",   width = "200px"),
-            list(targets = 2:7, className = "dt-right", width = "54px")
-          )
-        ),
-        class = "bm-dt bm-dt--myteam bm-dt--squad"
-      ) |>
-        DT::formatStyle(
-          "Squad",
-          backgroundColor = DT::styleEqual(
-            c("WC", "IBU", "JUN", "PRAC"),
-            c("rgba(212,170,58,0.15)", "rgba(56,189,248,0.10)", "rgba(74,222,128,0.10)", "rgba(148,163,184,0.12)")
-          ),
-          color = DT::styleEqual(
-            c("WC", "IBU", "JUN", "PRAC"),
-            c("#D4AA3A", "#38bdf8", "#4ade80", "#94a3b8")
-          ),
-          fontWeight   = "700",
-          fontSize     = "11px",
-          borderRadius = "4px"
-        ) |>
-        DT::formatStyle(
-          "OVR",
-          backgroundColor = DT::styleInterval(
-            c(60, 70, 80, 90),
-            c("rgba(74,85,104,0.22)",
-              "rgba(192,112,48,0.20)",
-              "rgba(184,192,200,0.16)",
-              "rgba(212,170,58,0.18)",
-              "rgba(104,197,234,0.18)")
-          ),
-          color = DT::styleInterval(c(60, 70, 80, 90), TIER_COLORS),
-          fontWeight = "800",
-          textAlign  = "center"
-        ) |>
-        DT::formatStyle(
-          c("Ski", "Acc", "Prone", "Stand", "Speed"),
-          color = DT::styleInterval(c(60, 70, 80, 90), TIER_COLORS)
-        )
-    }, server = FALSE)
-  }
-
-  output$myteam_men   <- render_squad_dt("M")
-  output$myteam_women <- render_squad_dt("W")
-
-  # Click a row to open the athlete's profile
-  iwalk(c(M = "myteam_men", W = "myteam_women"), function(id, g) {
-    observeEvent(input[[paste0(id, "_rows_selected")]], {
-      session$userData$go_biathlete(my_team(g)$fullName[input[[paste0(id, "_rows_selected")]]])
-    })
+  # A click opens the athlete's page, the "i" a quick look
+  observeEvent(input$mt_athlete, session$userData$go_biathlete(input$mt_athlete))
+  output$mt_peek <- renderUI({
+    st   <- req(career_state())
+    name <- req(input$mt_peek_name)
+    a    <- filter(req(athletes()), fullName == name)
+    if (nrow(a) == 1) athlete_peek(st, a)
   })
-
-  output$myteam_team_header <- renderUI({
-    nat <- roster()$nation %||% ""
-    req(nzchar(nat))
-
-    flag_src <- paste0("CountryFlags/", nat, ".png")
-
-    tags$div(
-      class = "bm-myteam__header",
-      tags$div(
-        class = "bm-myteam__left",
-        tags$div(
-          class = "bm-myteam__flagwrap",
-          tags$img(src = flag_src, class = "bm-flag", alt = nat)
-        ),
-        tags$div(
-          tags$div(class = "bm-myteam__label", "My Team"),
-          tags$div(class = "bm-myteam__code", nat)
-        )
-      )
-    )
-  })
-
+  outputOptions(output, "mt_peek", suspendWhenHidden = FALSE)
 }

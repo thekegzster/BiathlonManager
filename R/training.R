@@ -26,8 +26,8 @@ HIT_PER_POINT   <- 0.005   # hit probability
 OVR_WEIGHTS     <- c(ski = 0.77, prone = 0.17, stand = 0.17)
 
 # Chance per athlete per week, before tiredness
-P_ILLNESS <- 0.040
-P_INJURY  <- 0.013
+P_ILLNESS <- 0.030
+P_INJURY  <- 0.010
 
 # level: 1 = barely noticeable, 2 = clearly slower, 3 = can't race.
 # `cost` is in rating points on race day.

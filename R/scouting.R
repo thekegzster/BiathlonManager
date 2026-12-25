@@ -1,6 +1,6 @@
 # Scouting: the young biathletes of the player's country. Every region of the map has its
-# own, and most weeks its own race. A scout sent there brings home the results; nobody
-# ever sees a prospect's ratings. After a season prospects can be signed (R/team_day.R).
+# own, and most weeks its own race. Only a few of them start each time, so there is more to
+# see on a second visit. A scout sent there brings home the results; nobody ever sees a prospect's ratings. After a season prospects can be signed (R/team_day.R).
 # Those who aren't race on until they are too old.
 #   state$scouting  prospects  like athletes, plus region and talent
 #                   week, events (region = wind), trips and tryouts left
@@ -54,10 +54,21 @@ name_prospects <- function(prospects, taken, team) {
   prospects
 }
 
-# Prospects per region and gender
+# How big the sport is in a country (0-1), going by its real athletes of 2026. The bigger,
+# the more young people race there, and the more races there are.
+NATION_SIZE <- combined_df |>
+  summarise(total = sum(overall_rating), .by = nation) |>
+  mutate(size = percent_rank(total)) |>
+  select(nation, size) |>
+  deframe()
+REGION_STARTERS <- c(3, 10)  # men, and as many women, in a local race: smallest and biggest nation
+region_starters <- function(nation) as.integer(round(REGION_STARTERS[1] + diff(REGION_STARTERS) * coalesce(NATION_SIZE[nation], 0)^1.3))
+region_races    <- function(nation, regions) as.integer(clamp(round(regions * (0.2 + 0.5 * coalesce(NATION_SIZE[nation], 0))), 1, regions))
+
+# Prospects per region and gender, clearly more than start in a race
 region_crowd <- function(nation, g, weight) {
   if (real_size(nation, g) == 0) return(rep(0L, length(weight)))
-  as.integer(pmax(3, round((junior_level(nation, g) - 36) / 6 + 1.5 + weight / 2)))
+  as.integer(ceiling(1.7 * region_starters(nation)) + pmax(0, round(weight) - 1))
 }
 
 # Fill every region up to its usual number: `ages` = NULL for a new country of all ages,
@@ -75,6 +86,7 @@ fill_regions <- function(state, ages = NULL) {
     age <- sample(ages %||% PROSPECT_AGES, length(where), replace = TRUE)
     new[[g]] <- make_prospects(nation, g, age, boost + 2 * (map$weight[where] - 2)) |> mutate(region = map$region[where])
   }
+  if (length(new) == 0) return(state)
   pool <- athlete_pool(state)
   new  <- name_prospects(bind_rows(new), unique(c(pool$fullName, combined_df$fullName, now$fullName)),
                          c(pool$fullName[pool$nation == nation], now$fullName))
@@ -101,6 +113,7 @@ ensure_scouting <- function(state) {
   if (nrow(region_map(nation)) == 0) return(state)
   if (is.null(state$scouting$prospects)) state <- fill_regions(state)
   if (!is.null(state$offseason)) return(state)
+  state <- fill_regions(state)  # regions of older saves are smaller
 
   s      <- state$scouting
   level  <- team_levels(state)[["juniors"]]
@@ -116,10 +129,19 @@ ensure_scouting <- function(state) {
   s$week   <- week
   s$trips  <- scout_trips(level)
   regions  <- region_map(nation)$region
-  racing   <- sample(regions, max(min(length(regions), s$trips + 1), round(0.6 * length(regions))))
+  racing   <- sample(regions, region_races(nation, length(regions)))
   s$events <- setNames(sample(c("Calm", "Breezy", "Windy"), length(racing), replace = TRUE, prob = c(0.45, 0.35, 0.2)), racing)
   state$scouting <- s
   state
+}
+
+# Something to do on the Scouting tab: trips are for this week, tryouts for the season,
+# so those only call for attention when it is nearly over.
+scouting_waits <- function(state) {
+  s <- state$scouting
+  if (is.null(s$trips) || !is.null(state$offseason)) return(FALSE)
+  open <- any(map_lgl(names(s$events), \(r) is.null(race_seen(s, r))))
+  (s$trips > 0 && open) || (s$tryouts > 0 && state$time$week >= season_weeks(state) - 2)
 }
 
 # ---- Local races -------------------------------------------------------------
@@ -144,11 +166,20 @@ local_race <- function(prospects, wind) {
     mutate(rank = row_number(), starters = n(), behind = time - min(time), ski_behind = ski - min(ski), .by = gender)
 }
 
+# Who starts in a region this week, by chance. Those who raced when a scout was there last
+# are more likely to sit this one out.
+race_starters <- function(s, region) {
+  here <- s$prospects[s$prospects$region == region, ]
+  if (nrow(here) == 0) return(here)
+  last <- detect(rev(s$races), \(r) r$region == region)$results$fullName
+  slice_sample(here, n = region_starters(here$nation[1]), by = gender, weight_by = if_else(fullName %in% last, 0.3, 1))
+}
+
 watch_race <- function(state, region) {
   s <- state$scouting
   if (!region %in% names(s$events) || s$trips < 1 || !is.null(race_seen(s, region))) return(state)
   s$trips <- s$trips - 1L
-  race    <- local_race(s$prospects[s$prospects$region == region, ], s$events[[region]])
+  race    <- local_race(race_starters(s, region), s$events[[region]])
   s$races <- c(s$races, list(list(season = s$season, week = s$week, region = region, wind = s$events[[region]], results = race)))
   state$scouting <- s
   state

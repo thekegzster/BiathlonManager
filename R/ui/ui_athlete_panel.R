@@ -46,11 +46,13 @@ rank_text    <- function(x) if (is.na(x)) "\u2013" else ordinal(x)
 
 misses_text <- function(n) if (n == 1) "1 miss" else paste(n, "misses")
 
-# Place and gap at every checkpoint the athlete has passed by time `t`, latest first
+# Place and gap after every shooting and at the finish, by time `t` and latest first. Before
+# that comes where they are now: the last checkpoint they passed.
 checkpoint_places <- function(events, name, t) {
   done <- events[events$t_end <= t & !events$lapped, ]
   mine <- done[done$fullName == name, ]
   mine <- mine[order(-mine$checkpoint_index), ]
+  mine <- mine[mine$checkpoint_type == "SHOOT" | mine$is_finish | seq_len(nrow(mine)) == 1, ]
   map(seq_len(nrow(mine)), function(i) {
     times <- done$race_time[done$checkpoint_index == mine$checkpoint_index[i]]
     list(name = checkpoint_name(events, mine$checkpoint_index[i]), place = sum(times < mine$race_time[i]) + 1L,
@@ -83,7 +85,8 @@ athlete_panel <- function(athlete, st, events, t) {
             tags$img(src = paste0("CountryFlags/", athlete$nation, ".png"), height = 20, class = "bio-flag", alt = athlete$nation),
             div(class = "bio-name", athlete$fullName)),
         div(class = "bio-sub", paste(athlete$nation, "\u2022", if (athlete$gender == "M") "Men" else "Women"))
-      )
+      ),
+      rating_badge(athlete$overall_rating)
     ),
     if (length(passed)) div(
       class = "ath-part", tags$h4("This race"),
@@ -101,6 +104,6 @@ athlete_panel <- function(athlete, st, events, t) {
           tile(percent_text(stats$prone), "Prone"),
           tile(percent_text(stats$stand), "Standing"))
     ),
-    div(class = "ath-part", tags$h4("Ratings"), rating_medals(athlete))
+    div(class = "ath-part", tags$h4("Ratings"), skill_ratings(athlete))
   )
 }

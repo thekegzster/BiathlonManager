@@ -22,9 +22,9 @@ GLOBE_TYPES <- list(Sprint = "SP", Pursuit = "PU", Individual = c("IN", "SI"), `
 # discipline), NA as long as there is none. Before the first race the yellow one is for
 # last season's winner. World Championships and Olympics follow the World Cup.
 leader_bibs <- function(state, info) {
-  if (info$series == JUNIOR) return(list(yellow = NA_character_, red = NA_character_))
-  if (info$series == CHAMPS) info$series <- "World Cup"
   first <- function(s) if (NROW(s) > 0 && s$points[1] > 0) s$fullName[1] else NA_character_
+  if (info$series == JUNIOR) return(list(yellow = first(junior_standings(state, info$gender)), red = NA_character_))
+  if (info$series == CHAMPS) info$series <- "World Cup"
   yellow <- first(state$standings[[standings_key(info)]])
   if (is.na(yellow)) yellow <- first(state$previous_standings[[standings_key(info)]])
 
@@ -72,13 +72,27 @@ season_globes <- function(state) {
   bind_rows(none, overall, discipline, relay)
 }
 
-# Close the season: keep its globes and goals, then move to the off-season.
+# Close the season: keep its globes and goals. Then the off-season follows, unless the
+# player's job has to be talked about first (R/job.R).
 finish_season <- function(state) {
+  state  <- ensure_job(state)
   season <- as.character(state$progress$season %||% SEASON_YEAR)
-  goals  <- map(state$goals, goal_status, state = state)
+  state  <- settle_objectives(state, final = TRUE)
+  goals  <- goals_status(state)
   state$past_seasons[[season]] <- list(globes = season_globes(state), goals = goals, history = state$history)
+  state$careers <- bind_rows(state$careers, played_season(state))
   state$last_topics <- unlist(map(state$goals, "topic"))
-  start_new_season(state, goal_pay = sum(map_dbl(goals, \(g) if (g$done) g$pay else 0)))
+  state$record <- c(state$record, list(season_record(state)))
+  state <- open_talks(state)
+  state$job$goal_pay      <- sum(map_dbl(goals, \(g) if (g$done) g$pay else 0))
+  state$job$challenge_pay <- challenge_pay(state)
+  if (is.null(state$job$talks)) next_season(state) else state
+}
+next_season <- function(state) {
+  pay <- state$job$goal_pay
+  more <- state$job$challenge_pay %||% 0
+  state$job$goal_pay <- state$job$challenge_pay <- state$job$hoped <- NULL
+  start_new_season(state, goal_pay = pay, challenge_pay = more)
 }
 
 # Globes an athlete won in earlier seasons, e.g. "2026 Overall"

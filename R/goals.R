@@ -1,7 +1,8 @@
 # Season goals. Different people want something from the player: the federation, the fans
-# at a home race, coaches, a rival nation, and one athlete with an ambition of their own.
+# at a home race, coaches and a rival nation. What the athletes want is in R/objectives.R.
 # Every goal is picked at a level the team would reach in about a quarter of all seasons
 # without any help, going by season_outlook(). So it takes a good season to get them all.
+# The federation wants more of a team that has grown since the start of the career.
 #
 # A goal is a list with
 #   kind     "finishes": at least `target` finishes that fit series, round, race_type,
@@ -9,20 +10,24 @@
 #                        `athletes`: count athletes instead. relay: "only" or "too"
 #            "overall":  the best (or `nth` best) place in the overall of a series
 #            "rival":    more World Cup points than nation `rival`
+#            "nations":  a place in the Nations Cup; there is always one of these
+#            "shooting": percentage of targets hit in a series
 #   label, from (who wants it), flag or face (their picture), pay, topic
 
 GOAL_AIM   <- 0.27          # chance to reach a goal without any help
 GOAL_RANGE <- c(0.15, 0.42)
 YOUNG_AGE  <- 22
-AMBITIONS  <- tibble(aim = c(0.45, 0.27, 0.12), pay = 1:3)
+GROWTH_AIM <- 0.015         # less chance for every point the team has grown...
+LOWEST_AIM <- 0.12          # ...but never below this
 
 # ---- Measuring ---------------------------------------------------------------
 
 # The season so far in the shape of season_outlook(), as a single run
-season_so_far <- function(state) {
+season_so_far <- function(state, juniors = FALSE) {
   nation  <- norm_code(state$roster$nation)
   results <- state$history$results
-  results  <- results[!startsWith(names(results) %||% character(), JUNIOR)]  # no goals there
+  # The team has no goals in the junior races, only the juniors themselves
+  if (!juniors) results <- results[!startsWith(names(results) %||% character(), JUNIOR)]
   finishes <- imap(results, function(r, key) {
     part <- strsplit(key, "|", fixed = TRUE)[[1]]
     own  <- which(r$nation == nation)
@@ -40,7 +45,9 @@ season_so_far <- function(state) {
   }) |> bind_rows()
   points <- bind_rows(state$standings[c("world_cup_m", "world_cup_w")])
   points <- if (nrow(points)) tapply(points$points, points$nation, sum) else numeric()
-  list(finishes = finishes, overall = overall, nations = matrix(points, 1, dimnames = list(NULL, names(points))))
+  table <- nations_cup(state)
+  list(finishes = finishes, overall = overall, nations = matrix(points, 1, dimnames = list(NULL, names(points))),
+       cup = c(table$rank[table$nation == nation], Inf)[1])
 }
 
 # How far a goal is in every run: a number of finishes, a place or a lead in points
@@ -56,6 +63,19 @@ goal_values <- function(goal, season, runs = 1, nation) {
   if (goal$kind == "rival") {
     points <- function(n) if (n %in% colnames(season$nations)) season$nations[, n] else rep(0, runs)
     return(unname(points(nation) - points(goal$rival)))
+  }
+  if (goal$kind == "nations") return(as.numeric(season$cup))
+  if (goal$kind == "shooting") {
+    df <- season$finishes
+    df <- df[fits(df, c("series", "fullName")) & !is.na(df[["misses"]]), ]
+    if (NROW(df) == 0) return(rep(0, runs))
+    shots <- 5 * lengths(map(RACES_OF[df$race_type], "shoots"))
+    sums  <- rowsum(cbind(df$misses, shots), factor(df$run, seq_len(runs)))
+    out   <- rep(0, runs)
+    # Not after one lucky race
+    known <- sums[, 2] >= SHOTS_NEEDED
+    out[as.integer(rownames(sums))[known]] <- (100 * (1 - sums[, 1] / sums[, 2]))[known]
+    return(out)
   }
   if (goal$kind == "overall") {
     df <- season$overall
@@ -75,8 +95,24 @@ goal_values <- function(goal, season, runs = 1, nation) {
   tabulate(df$run, runs)
 }
 
+SHOTS_NEEDED <- 60
+RACES_OF     <- map(set_names(c("SP", "PU", "IN", "SI", "MS", "M6")), getRaceDetails)
+
 goal_reached <- function(goal, values) {
-  switch(goal$kind, rival = values > 0, overall = values <= goal$target, values >= goal$target)
+  switch(goal$kind, rival = values > 0, overall = , nations = values <= goal$target, values >= goal$target)
+}
+
+# ---- Expectations ------------------------------------------------------------
+
+# Rating of the best four men and women
+team_strength <- function(state) {
+  own <- own_athletes(state)
+  mean(slice_max(own, overall_rating, n = 4, by = gender, with_ties = FALSE)$overall_rating)
+}
+
+federation_aim <- function(state) {
+  grown <- team_strength(state) - (state$first_strength %||% team_strength(state))
+  clamp(GOAL_AIM - GROWTH_AIM * coalesce(grown, 0), LOWEST_AIM, GOAL_AIM)
 }
 
 # ---- Choosing ----------------------------------------------------------------
@@ -98,7 +134,7 @@ PLACE_LADDER <- c(1, 2, 3, 5, 8, 10, 12, 15, 20, 25, 30, 40, 50, 60, 80, 100)
 COUNT_LADDER <- c(1:12, 14, 16, 18, 20, 25, 30, 35, 40, 50, 60)
 
 # A few goals of each part of the season, all of about the same difficulty
-goal_ideas <- function(state, outlook, range = GOAL_RANGE) {
+goal_ideas <- function(state, outlook, range = GOAL_RANGE, aim = NULL) {
   nation   <- norm_code(state$roster$nation)
   calendar <- state$calendar$race_calendar
   athletes <- own_athletes(state)
@@ -108,8 +144,14 @@ goal_ideas <- function(state, outlook, range = GOAL_RANGE) {
   venue    <- function(id) sub("\u2013.*", "", venue_info(id)$name)
   genders  <- unique(outlook$finishes$gender[outlook$finishes$series == main & !is.na(outlook$finishes$fullName)])
   sex      <- c(M = "men's", W = "women's")
+  strict   <- federation_aim(state)
   goal     <- function(topic, from, idea, targets, label, ...) {
-    g <- fit_goal(c(list(topic = topic, from = from, pay = GOAL_PAY), list(...), idea), targets, label, outlook, nation, range = range)
+    if (!is.null(aim)) {
+      g <- fit_goal(c(list(topic = topic, from = from, pay = GOAL_PAY), list(...), idea), targets, label, outlook, nation, aim, range)
+      return(if (is.null(g)) list() else list(g))
+    }
+    aim <- if (from == "Federation") strict else GOAL_AIM
+    g <- fit_goal(c(list(topic = topic, from = from, pay = GOAL_PAY), list(...), idea), targets, label, outlook, nation, aim, range * aim / GOAL_AIM)
     if (is.null(g)) list() else list(g)
   }
   finishes <- function(finish, ...) list(kind = "finishes", finish = finish, ...)
@@ -173,7 +215,7 @@ goal_ideas <- function(state, outlook, range = GOAL_RANGE) {
     unlist(map(c(1, 3, 5), \(f) goal("relays", "Relay team", finishes(f, series = main, relay = "only"), 1:8,
          add(results(f), paste("in", main, "relays")), flag = nation)), FALSE),
     unlist(map(c(3, 10, 20), \(f) goal("many", "Federation", finishes(f, series = main, athletes = TRUE), 2:10,
-         \(n) paste(n, "different athletes", if (f == 3) "on a" else "in a", main, if (f == 3) "podium" else paste("top", f)), flag = nation)), FALSE),
+         \(n) paste(n, "different athletes", if (f == 3) "on" else "in", if (in_wc) "a" else "an", main, if (f == 3) "podium" else paste("top", f)), flag = nation)), FALSE),
     if (length(young)) unlist(map(c(3, 10, 20, 30, 40), \(f) goal("young", "Junior coach", finishes(f, names = young), 1:6,
          add(results(f), paste("by an athlete under", YOUNG_AGE + 1)), flag = nation)), FALSE),
     unlist(map(rivals, \(r) goal("rival", "Rivalry", list(kind = "rival", rival = r), 0,
@@ -184,18 +226,31 @@ goal_ideas <- function(state, outlook, range = GOAL_RANGE) {
   list(team = team, champs = big, home = at_home, other = c(classic, special))
 }
 
+# The federation always wants a place in the Nations Cup, whatever the chance comes to
+nations_goal <- function(state, outlook) {
+  targets <- sort(unique(outlook$cup))
+  chances <- map_dbl(targets, \(t) mean(outlook$cup <= t))
+  best    <- which.min(abs(chances - federation_aim(state)))
+  if (chances[best] > 0.5 && targets[best] > 1) return(within_nations(state, targets[best] - 1, mean(outlook$cup <= targets[best] - 1)))
+  within_nations(state, targets[best], chances[best])
+}
+within_nations <- function(state, place, chance) {
+  list(topic = "nations_cup", from = "Federation", flag = norm_code(state$roster$nation), pay = GOAL_PAY, kind = "nations", target = place,
+       label = if (place == 1) "Win the Nations Cup" else if (place <= 3) paste("Top", place, "in the Nations Cup") else paste(ordinal(place), "or better in the Nations Cup"), chance = chance)
+}
+
 # Whatever good finish is within reach of the very smallest teams, by kind of race.
 # Real fields are smaller than in the outlook at that end, hence the 0.8.
-best_places <- function(state, outlook) {
+best_places <- function(state, outlook, aim = GOAL_AIM) {
   words <- c(SP = "sprint", PU = "pursuit", IN = "individual", MS = "mass start", M6 = "mass start")
   best  <- outlook$finishes |>
     filter(!is.na(fullName)) |>
     summarise(rank = min(rank), .by = c(series, race_type, run)) |>
-    summarise(finish = 5 * ceiling(0.8 * quantile(rank, GOAL_AIM) / 5), .by = c(series, race_type))
+    summarise(finish = 5 * ceiling(0.8 * quantile(rank, aim) / 5), .by = c(series, race_type))
   pmap(best, function(series, race_type, finish) {
     where <- if (series == CHAMPS) paste(words[[race_type]], "at the", champs_name(current_season(state))) else paste(series, words[[race_type]])
     list(topic = paste0("best_", series, race_type), from = "Federation", flag = norm_code(state$roster$nation), pay = GOAL_PAY, kind = "finishes",
-         series = series, race_type = race_type, finish = finish, target = 1, label = paste("Top", finish, "in", if (grepl("^[Ii]", where)) "an" else "a", where), chance = GOAL_AIM)
+         series = series, race_type = race_type, finish = finish, target = 1, label = paste("Top", finish, "in", if (grepl("^[Ii]", where)) "an" else "a", where), chance = aim)
   })
 }
 
@@ -211,51 +266,14 @@ pick_goal <- function(ideas, avoid = character()) {
   pick_one(ideas[topics == pick_one(open)])
 }
 
-# Three athletes who each want something: one modest, one bold and one dreaming
-make_ambitions <- function(state, outlook) {
-  nation <- norm_code(state$roster$nation)
-  champs <- champs_name(current_season(state))
-  home   <- distinct(filter(state$calendar$race_calendar, country == nation, series != CHAMPS), series, round, venue)
-  wishes <- function(name, aim, pay) {
-    wish <- function(idea, targets, label) {
-      idea <- c(list(topic = "ambition", from = name, face = name, pay = pay, names = name), idea)
-      fit_goal(idea, targets, label, outlook, nation, aim, aim + c(-0.4, 0.4) * aim)
-    }
-    results <- function(f) if (f == 1) "Win" else if (f == 3) "Podium" else paste("Top", f)
-    compact(c(
-      unlist(map(c("World Cup", "IBU Cup"), \(s) c(
-        map(c(1, 3, 10, 20), \(f) wish(list(kind = "finishes", finish = f, series = s), 1:6,
-            \(n) if (n > 1) paste(n, paste0(finish_word(f), "s"), "in the", s) else paste(results(f), if (f > 1) "in", if (s == "IBU Cup") "an" else "a", s, "race"))),
-        list(wish(list(kind = "overall", series = s), c(1, 3, 5, 10, 15, 20, 30, 40), \(n) if (n == 1) paste("Win the", s, "overall") else paste0("Top ", n, " in the ", s, " overall")))
-      )), FALSE),
-      list(wish(list(kind = "finishes", finish = 3, series = CHAMPS), 1:3, \(n) paste(counted(n, "Medal", "medals"), "at the", champs))),
-      unlist(map(seq_len(nrow(home)), \(i) map(c(1, 3, 10), \(f) wish(list(kind = "finishes", finish = f, series = home$series[i], round = home$round[i]), 1,
-          \(n) paste(results(f), "at home in", sub("\u2013.*", "", home$venue[i]))))), FALSE)
-    ))
-  }
-  # The best of the team are asked first, but not always in the same order
-  team   <- own_athletes(state) |> filter(fullName %in% outlook$finishes$fullName)
-  team   <- team$fullName[order(rank(-team$overall_rating) + rnorm(nrow(team), 0, 3))]
-  chosen <- list()
-  for (i in seq_len(nrow(AMBITIONS))) {
-    for (name in setdiff(team, map_chr(chosen, "from"))) {
-      options <- wishes(name, AMBITIONS$aim[i], AMBITIONS$pay[i])
-      if (length(options)) {
-        chosen <- c(chosen, pick_one(options))
-        break
-      }
-    }
-  }
-  chosen
-}
-
 make_goals <- function(state) {
   outlook <- season_outlook(state)
   ideas   <- goal_ideas(state, outlook)
   # Hardly anything fits the smallest teams, so theirs may be easier or harder
   if (length(unlist(ideas, FALSE)) < 3) ideas <- goal_ideas(state, outlook, range = c(0.02, 0.95))
   last    <- state$last_topics
-  goals   <- c(pick_goal(ideas$team, last), pick_goal(ideas$champs, last))
+  goals   <- c(list(nations_goal(state, outlook)), pick_goal(ideas$champs, last))
+  ideas$other <- c(ideas$other, ideas$team)
   # The home race always counts for something. Without one, somebody else has a wish
   goals   <- c(goals, pick_goal(if (length(ideas$home)) ideas$home else ideas$other, last))
   # Small teams may have too few ideas of the right difficulty in one part
@@ -267,33 +285,38 @@ make_goals <- function(state) {
   }
   # Now and then a fourth goal comes on top
   if (length(ideas$home) && length(ideas$other)) goals <- c(goals, pick_goal(ideas$other, c(last, map_chr(goals, "topic"))))
+  if (on_warning(state)) goals <- c(warning_goal(state, outlook), goals)
   state$goals     <- unname(goals)
-  state$ambitions <- unname(make_ambitions(state, outlook))
-  state$backed    <- 1L
-  if (is.null(state$offseason)) state <- back_athlete(state)
-  state
-}
-
-# The chosen ambition becomes a goal once the season starts
-back_athlete <- function(state) {
-  if (length(state$ambitions)) {
-    chosen <- state$backed %||% 1L
-    state$goals <- c(state$goals, state$ambitions[chosen])
-    state <- change_mood(state, map_chr(state$ambitions, "from"), -4)
-    state <- change_mood(state, state$ambitions[[chosen]]$from, 14)
-  }
-  state$ambitions <- NULL
-  state$backed    <- NULL
-  state
+  state$job$hoped  <- hoped_medals(outlook)
+  state$job$strict <- isTRUE(standing_of(state, norm_code(state$roster$nation)) >= 90)
+  make_objectives(state, outlook)
 }
 
 ensure_goals <- function(state) {
   if (!nzchar(norm_code(state$roster$nation))) return(state)
+  state$first_strength <- state$first_strength %||% team_strength(state)
+  state <- ensure_careers(ensure_job(state))
   if (!is.null(state$offseason$team)) return(state)  # the team isn't complete yet
   # Goals from before they came from different people: new ones if nothing is raced yet
   old <- length(state$goals) > 0 && !any(map_lgl(state$goals, \(g) "from" %in% names(g)))
   if (is.null(state$goals) || (old && NROW(state$history$races) == 0)) return(make_goals(state))
   if (old) state$goals <- map(state$goals, old_goal, state = state)
+  if (is.null(state$objectives)) state <- join_objectives(state)
+  state
+}
+
+# A season that began before the Nations Cup and the athletes' objectives. What was reached
+# already doesn't count.
+join_objectives <- function(state) {
+  outlook     <- season_outlook(state)
+  state$goals <- c(list(nations_goal(state, outlook)), discard(state$goals, \(g) identical(g$topic, "ambition")))
+  state$ambitions <- state$backed <- NULL
+  state  <- make_objectives(state, outlook)
+  season <- season_so_far(state, juniors = TRUE)
+  state$objectives <- imap(state$objectives, function(goals, name) {
+    status <- objectives_status(state, name, season)
+    goals[!map_lgl(status, \(g) g$done && g$kind == "finishes")]
+  })
   state
 }
 
@@ -325,7 +348,8 @@ goal_status <- function(goal, state, season = season_so_far(state)) {
   done  <- goal_reached(goal, value)
   now   <- switch(goal$kind,
     rival   = if (value == 0) "\u2013" else paste0(if (value > 0) "+" else "\u2212", abs(value)),
-    overall = if (is.finite(value)) ordinal(value) else "\u2013",
+    overall = , nations = if (is.finite(value)) ordinal(value) else "\u2013",
+    shooting = if (value > 0) paste0(floor(value), "%") else "\u2013",
     if (goal$target == 1) "" else paste(min(value, goal$target), "/", goal$target)
   )
   c(goal, list(now = now, done = done, missed = !done && goal_over(goal, state)))

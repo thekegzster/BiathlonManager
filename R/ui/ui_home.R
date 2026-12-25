@@ -66,13 +66,6 @@ home_screen_ui <- function() {
             div(class = "menu-item-label", "Career Mode"),
             div(class = "menu-item-arrow", "\u203a")
           )
-        ),
-
-        # Footer
-        div(
-          class = "home-footer",
-          div(class = "home-footer-season", "2025 / 2026 Season"),
-          div("IBU World Cup  \u2022  Biathlon Manager v2026.1")
         )
       ),
 

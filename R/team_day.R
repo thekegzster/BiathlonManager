@@ -91,9 +91,14 @@ next_team <- function(state) {
   )
 }
 
+# The World Cup team stays, with the best of the others in its free places. Everyone else
+# is placed anew, by how good they are now.
 next_squads <- function(state, g) {
-  team <- next_team(state)
-  arrange_squads(state$roster$assignments[[g]], team[team$gender == g, ], own_places_in(state, g))
+  team   <- next_team(state) |> filter(gender == g) |> arrange(desc(overall_rating))
+  places <- own_places_in(state, g)
+  wc     <- intersect(state$roster$assignments[[g]]$wc, team$fullName)
+  up     <- head(setdiff(team$fullName, wc), max(0, places[["wc"]] - length(wc)))
+  arrange_squads(list(wc = c(wc, up)), team, places)
 }
 team_ready <- function(state) all(map_lgl(c("M", "W"), \(g) team_fits(next_squads(state, g), own_places_in(state, g))))
 
@@ -121,6 +126,7 @@ close_team_day <- function(state) {
   own      <- own_athletes(state)
   gone     <- setdiff(own$fullName, keep)
   stopped  <- setdiff(gone, team$released)
+  squads   <- map(set_names(c("M", "W")), next_squads, state = state)
 
   state$world$athletes <- athlete_pool(state) |> filter(!fullName %in% gone) |> bind_rows(select(signed, -region))
   state$athlete_development[gone] <- NULL
@@ -129,6 +135,7 @@ close_team_day <- function(state) {
   state$offseason$retired <- bind_rows(state$offseason$retired, filter(own, fullName %in% stopped) |>
                                          select(any_of(c("fullName", "nation", "age", "overall_rating", "gender"))))
   state$offseason$team    <- NULL
+  state$found <- bind_rows(state$found, transmute(signed, fullName, nation, gender, season = as.integer(current_season(state))))
 
   s <- state$scouting
   s$prospects <- filter(s$prospects, !fullName %in% signed$fullName, age <= max(PROSPECT_AGES))
@@ -136,14 +143,7 @@ close_team_day <- function(state) {
   s$tests     <- s$tests[intersect(names(s$tests), s$prospects$fullName)]
   state$scouting <- s
   state <- fill_regions(state, ages = c(17, 17, 17, 18))
-  # Free World Cup places go to the best of the others
-  own <- own_athletes(state) |> arrange(desc(overall_rating))
-  for (g in names(state$roster$assignments)) {
-    wc   <- intersect(state$roster$assignments[[g]]$wc, own$fullName)
-    free <- own_places_in(state, g)[["wc"]] - length(wc)
-    up   <- head(setdiff(own$fullName[own$gender == g], wc), max(0, free))
-    state$roster$assignments[[g]] <- c(list(wc = c(wc, up)), map(state$roster$assignments[[g]][names(SQUADS)[-1]], setdiff, up))
-  }
+  state$roster$assignments <- squads
   settle_squads(state)
 }
 
@@ -210,7 +210,7 @@ first_juniors <- function(state) {
 # Everything a career needs for squads and scouting. Older saves get what they lack.
 ensure_team <- function(state) {
   if (!nzchar(norm_code(state$roster$nation))) return(state)
-  state <- ensure_squad_budget(state)
+  state <- drop_ski_service(ensure_squad_budget(state))
   if (!isTRUE(state$world$juniors)) {
     state <- first_juniors(state)
     state$world$juniors <- TRUE
@@ -228,6 +228,11 @@ ensure_team <- function(state) {
     state$offseason$camp <- NULL
     state$scouting$season <- as.integer(current_season(state) - 1)
     state <- open_team_day(state, character())
+  }
+  # Saves from before good juniors went to the IBU Cup: sort those two squads once
+  if (!isTRUE(state$roster$juniors_sorted)) {
+    state$roster$assignments <- map(state$roster$assignments, \(s) if (length(unlist(s))) s[c("wc", "practice")] else s)
+    state$roster$juniors_sorted <- TRUE
   }
   if (is.null(state$offseason$team)) state <- settle_squads(state)
   state

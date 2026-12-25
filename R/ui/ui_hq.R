@@ -14,14 +14,14 @@ hq_ui <- function(st) {
     class = "hq",
     hq_moment(st),
     hq_week(st, nation),
-    hq_workshop(st),
     div(
       class = "hq__below",
       hq_section("Squad", class = "hq-squad", hq_squad(st)),
       div(
         class = "hq__side",
+        hq_job(st, nation),
         hq_standings(st, nation),
-        hq_section("Goals", lapply(goals_status(st), goal_line), hq_record(st)),
+        hq_section("Goals", lapply(c(comeback_status(st), goals_status(st)), goal_line), hq_record(st)),
         hq_latest(st, nation)
       )
     )
@@ -60,7 +60,6 @@ hq_week <- function(st, nation) {
 
 hq_event <- function(st, event, nation, main, coming) {
   info  <- event[1, ]
-  snow  <- snow_for(st, info$series, info$week)
   title <- event_name(info, current_season(st)) %||% paste(info$series, info$round)
   if (coming) title <- paste0(title, ", next week")
   div(
@@ -68,7 +67,7 @@ hq_event <- function(st, event, nation, main, coming) {
     div(
       class = "hq-event__place",
       div(class = "hq-event__venue", info$venue),
-      div(class = "hq-event__name", span(HTML(flag_img(info$country, height = if (is.null(main)) 12 else 15)), title), if (!is.null(snow)) snow_name(snow), if (!is.null(main)) hq_countdown(st, info$series)),
+      div(class = "hq-event__name", span(HTML(flag_img(info$country, height = if (is.null(main)) 12 else 15)), title), if (!is.null(main)) hq_countdown(st, info$series)),
       main,
       # What is at stake here
       lapply(event_goals(st, info$series, info$round), goal_line)
@@ -86,8 +85,7 @@ hq_countdown <- function(st, series) {
     return(span(class = "hq-event__medals", lapply(1:3, \(r) span(medal_dot(r), mine[[c("gold", "silver", "bronze")[r]]]))))
   }
   if (is.na(weeks) || weeks < 1) return(NULL)
-  span(class = "hq-event__until", paste(champs_name(current_season(st)), "in", weeks, if (weeks == 1) "week" else "weeks"),
-       if (!is.null(snow_for(st, CHAMPS, st$time$week + weeks))) snow_name(snow_for(st, CHAMPS, st$time$week + weeks)))
+  span(class = "hq-event__until", paste(champs_name(current_season(st)), "in", weeks, if (weeks == 1) "week" else "weeks"))
 }
 
 # The races of an event, one column per kind of race: how the player's team did,
@@ -155,7 +153,6 @@ hq_squad <- function(st) {
         hq_button("hq_athlete", fullName, paste("hq-athlete", tired),
                   mood_face(mood), span(class = "hq-athlete__name", fullName), form_arrow(form), setback_chip(setback),
                   if (fullName %in% away_now(st)) span(class = "setback setback--1", "Away"),
-                  span(class = "hq-athlete__bar", span(style = paste0("width:", round(energy), "%"))),
                   span(class = "hq-athlete__energy", round(energy)))
       })
     )

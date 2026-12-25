@@ -7,11 +7,6 @@ coins <- function(n, sign = FALSE) span(class = "coins", if (sign) paste0("+", n
 level_effect <- function(department, level) {
   d       <- level - AVERAGE_LEVEL
   percent <- function(share) paste0(round(100 * abs(d) * share), "%")
-  if (department == "skis") {
-    secs <- round(abs(d) * SERVICE_GLIDE / 100 * 1500, 1)
-    return(paste0(workshop_cards(level), if (level == 0) " workshop card a week" else " workshop cards a week",
-                  if (d != 0) paste0(", ", secs, " sec ", if (d > 0) "faster" else "slower", " over 10 km")))
-  }
   if (department == "juniors") {
     trips <- scout_trips(level)
     return(paste(trips, if (trips == 1) "scout trip" else "scout trips", "a week,", scout_tryouts(level), "tryouts a season"))

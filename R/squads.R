@@ -9,6 +9,7 @@
 
 SQUADS     <- c(wc = "World Cup", ibu = "IBU Cup", junior = "Juniors", practice = "Practice")
 JUNIOR_AGE <- 22
+IBU_READY  <- 60   # a rating that beats a good part of an IBU Cup field
 
 SQUAD_PLACES <- tibble(
   level    = 0:4,
@@ -40,21 +41,38 @@ SQUAD_LEVELS <- map_int(set_names(unique(combined_df$nation)), function(n) {
 is_junior <- function(age) coalesce(age, 27) <= JUNIOR_AGE
 
 # Put a team into its squads. `wanted`: names by squad, best claim first; whoever doesn't
-# fit there, or isn't named, gets the first free place. `team`: fullName, age, overall_rating.
+# fit there, or isn't named, gets a free place, the best athletes first. The IBU Cup is the
+# better series: juniors who can keep up there go there. `team`: fullName, age, overall_rating.
 # With too many athletes, practice ends up over its places.
 arrange_squads <- function(wanted, team, places) {
   team   <- team[order(-team$overall_rating), ]
   young  <- team$fullName[is_junior(team$age)]
+  ready  <- team$fullName[!is_junior(team$age) | team$overall_rating >= IBU_READY]
   squads <- map(set_names(names(SQUADS)), function(key) {
     names <- intersect(as.character(wanted[[key]]), if (key == "junior") young else team$fullName)
     head(names, places[[key]])
   })
   for (i in seq_along(squads)[-1]) squads[[i]] <- setdiff(squads[[i]], unlist(squads[seq_len(i - 1)]))
   for (name in setdiff(team$fullName, unlist(squads))) {
-    order <- c(if (name %in% young) "junior", "ibu", "practice", "wc")
+    order <- unique(c(if (name %in% ready) "ibu", if (name %in% young) "junior", "ibu", "practice", "wc"))
     free  <- order[lengths(squads)[order] < places[order]]
     key   <- if (length(free)) free[1] else "practice"
     squads[[key]] <- c(squads[[key]], name)
+  }
+
+  # Only juniors can use the junior places. If some are free while practice is too full,
+  # a junior moves there, and makes room for someone else
+  while (length(squads$practice) > places[["practice"]] && length(squads$junior) < places[["junior"]]) {
+    from <- detect(c("practice", "ibu"), \(k) any(squads[[k]] %in% young))
+    if (is.null(from)) break
+    down <- tail(intersect(team$fullName, intersect(squads[[from]], young)), 1)
+    squads[[from]] <- setdiff(squads[[from]], down)
+    squads$junior  <- c(squads$junior, down)
+    if (from == "ibu") {
+      up <- intersect(team$fullName, squads$practice)[1]
+      squads$practice <- setdiff(squads$practice, up)
+      squads$ibu      <- c(squads$ibu, up)
+    }
   }
   squads
 }

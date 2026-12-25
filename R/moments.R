@@ -5,7 +5,7 @@
 # A moment is a list with id, who (the athlete), other (a second one, or NULL), text and
 # two options: list(label, reply, effects). It is plain data, so it can wait in the save.
 # An effect is list(do, ...):
-#   mood, form, energy, base  name, by (form and base: for `skills`)
+#   mood, form, energy, base  name, by (form and base: for `skills`; mood: `why`)
 #   swap      name goes to the World Cup squad, `other` to the IBU Cup
 #   away      name misses this week's races
 #   heal      name is ill `weeks` longer or shorter; injure: a sore back
@@ -16,7 +16,7 @@
 MOMENT_CHANCE <- 0.65
 IGNORED       <- -4  # mood of an athlete who gets no answer
 
-mood_by   <- function(name, by) list(do = "mood", name = name, by = by)
+mood_by   <- function(name, by, why = NULL) list(do = "mood", name = name, by = by, why = why)
 form_by   <- function(name, by, skills = SKILLS) list(do = "form", name = name, by = by, skills = skills)
 energy_by <- function(name, by) list(do = "energy", name = name, by = by)
 base_by   <- function(name, by, skills = SKILLS) list(do = "base", name = name, by = by, skills = skills)
@@ -94,7 +94,7 @@ MOMENTS <- list(
     two  <- filter(ctx$team, gender == race$gender, squad == "wc", !out) |> slice_max(overall_rating, n = 2, with_ties = FALSE)
     if (nrow(two) < 2) return(NULL)
     pick <- function(yes, no) {
-      option(yes, "I'll bring it home.", mood_by(yes, 8), mood_by(no, -6), form_by(yes, 0.6),
+      option(yes, "I'll bring it home.", mood_by(yes, 8), mood_by(no, -6, "The last leg of the relay was mine."), form_by(yes, 0.6),
              list(do = "promise", kind = "anchor", name = yes, series = race$series, round = race$round, gender = race$gender, until = ctx$week))
     }
     moment(two$fullName[1], paste0("The last leg of the relay is mine. ", first_name(two$fullName[2]), " says it's theirs."), other = two$fullName[2],
@@ -151,8 +151,8 @@ MOMENTS <- list(
     if (nrow(two) < 3) return(NULL)
     two <- slice_sample(two, n = 2)
     moment(two$fullName[1], paste0("I can't share a room with ", first_name(two$fullName[2]), " any longer."), other = two$fullName[2],
-           option("Move rooms", "Finally, some sleep.", mood_by(two$fullName[1], 7), energy_by(two$fullName[1], 5), mood_by(two$fullName[2], -8)),
-           option("Sort it out", "", perhaps(0.5, list(mood_by(two$fullName, 6)), list(mood_by(two$fullName, -7)),
+           option("Move rooms", "Finally, some sleep.", mood_by(two$fullName[1], 7), energy_by(two$fullName[1], 5), mood_by(two$fullName[2], -8, paste0("You took ", first_name(two$fullName[1]), "'s side."))),
+           option("Sort it out", "", perhaps(0.5, list(mood_by(two$fullName, 6)), list(mood_by(two$fullName, -7, "We can't stand each other in this team.")),
                                              "We talked. It's fine now.", "We're not talking at all now.")))
   },
   only_a_cold = function(ctx) {
@@ -195,15 +195,6 @@ MOMENTS <- list(
                                         "It fits like a glove.", "I can't find my position.")),
            option("Not mid-season", "Next summer, then.", mood_by(a$fullName, -3)))
   },
-  bad_skis = function(ctx) {
-    bad <- filter(ctx$raced, share > 0.6)
-    a   <- any_of_them(filter(ctx$team, fullName %in% bad$fullName, overall_rating >= 70, !out))
-    if (is.null(a)) return(NULL)
-    moment(a$fullName, "I had no chance last week. The skis were slow.",
-           option("They were", "At least somebody saw it.", mood_by(a$fullName, 6)),
-           option("It wasn't the skis", "", perhaps(0.6, list(form_by(a$fullName, 1.8, "ski"), mood_by(a$fullName, -2)), list(mood_by(a$fullName, -10)),
-                                                    "Okay. I'll work on it.", "Thanks for nothing.")))
-  },
   party = function(ctx) {
     a <- any_of_them(filter(ctx$team, fullName %in% ctx$raced$fullName[ctx$raced$rank <= 3 & ctx$raced$series != "IBU Cup"]))
     if (is.null(a)) return(NULL)
@@ -218,7 +209,7 @@ MOMENTS <- list(
     if (is.null(young)) return(NULL)
     moment(old$fullName, paste0("I could take ", first_name(young$fullName), " under my wing for a few weeks."), other = young$fullName,
            option("Good idea", paste0(first_name(young$fullName), " asks a lot of questions."), base_by(young$fullName, 0.6), mood_by(young$fullName, 8), energy_by(old$fullName, -14)),
-           option("Look after yourself", "You're the boss.", energy_by(old$fullName, 5), mood_by(young$fullName, -4)))
+           option("Look after yourself", "You're the boss.", energy_by(old$fullName, 5), mood_by(young$fullName, -4, paste0("I could have learned from ", first_name(old$fullName), "."))))
   }
 )
 
@@ -227,7 +218,7 @@ MOMENTS <- list(
 # Maybe a moment for the week that starts now. An unanswered one from last week is over.
 next_moment <- function(st, chance = MOMENT_CHANCE) {
   old <- st$team_life$moment
-  if (!is.null(old) && is.null(old$reply)) st <- change_mood(st, old$who, IGNORED)
+  if (!is.null(old) && is.null(old$reply)) st <- change_mood(st, old$who, IGNORED, paste0(old$text, "\u201d You never answered."))
   st$team_life$moment <- NULL
   if (runif(1) > chance || nrow(filter(st$calendar$race_calendar, week == st$time$week)) == 0) return(st)
   ctx <- moment_context(st)
@@ -257,6 +248,8 @@ answer_moment <- function(st, choice) {
       todo  <- c(todo, if (lucky) e$yes else e$no)
       reply <- if (lucky) e$reply_yes else e$reply_no
     } else {
+      # What they asked for and what they were told
+      if (e$do == "mood" && is.null(e$why)) e$why <- paste0(m$text, "\u201d You said \u201c", chosen$label)
       st <- apply_effect(st, e)
     }
   }
@@ -272,7 +265,7 @@ apply_effect <- function(st, e) {
   }
   life <- st$team_life
   switch(e$do,
-    mood   = change_mood(st, e$name, e$by),
+    mood   = change_mood(st, e$name, e$by, e$why),
     energy = change_dev(\(d) { d$energy <- clamp(d$energy + e$by, 0, 100); d }),
     form   = change_dev(\(d) { d$form[e$skills] <- limit_form(d$form[e$skills] + e$by); d }),
     base   = change_dev(\(d) { d$base[e$skills] <- d$base[e$skills] + e$by; d }),

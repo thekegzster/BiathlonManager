@@ -9,7 +9,7 @@ leaving_card <- function(st, a) {
     class = paste("hq-moment leaving", if (answered) "is-answered"),
     goal_picture(list(face = a$fullName)),
     div(class = "hq-moment__talk",
-        div(class = "hq-moment__who", span(class = "hq-moment__name", a$fullName), span(class = "leaving__age", person$age), ovr_badge(round(person$overall_rating)), mood_face(get_mood(st, a$fullName))),
+        div(class = "hq-moment__who", span(class = "hq-moment__name", a$fullName), span(class = "leaving__age", person$age), rating_badge(person$overall_rating), mood_face(get_mood(st, a$fullName))),
         div(class = "hq-moment__text", paste0("\u201c", text, "\u201d"))),
     if (answered) div(class = "hq-moment__answer", if (stays) "Stays" else "Stops")
     else div(class = "hq-moment__options", imap(OFFERS, \(offer, key) {
@@ -42,7 +42,7 @@ team_day_body <- function(st, g, open) {
   own_row <- function(a) {
     gone <- a$fullName %in% team$released
     div(class = paste("day-row", if (gone || a$fullName %in% stops) "is-gone"),
-        ovr_badge(round(a$overall_rating)), span(class = "day-row__name", a$fullName, span(class = "scout-age", a$age)),
+        rating_badge(a$overall_rating), span(class = "day-row__name", a$fullName, span(class = "scout-age", a$age)),
         if (a$fullName %in% stops) span(class = "day-row__note", "Stops")
         else if (a$fullName %in% undecided) span(class = "day-row__note", "Undecided")
         else hq_button("team_release", a$fullName, "day-btn", `aria-pressed` = if (gone) "true" else "false", if (gone) "Keep" else "Let go"))

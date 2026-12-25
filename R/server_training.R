@@ -24,18 +24,16 @@ training_table <- function(st, g, projected) {
     energy <- round(a$energy)
     after  <- round(projected[[a$fullName]])
     skill  <- function(key) {
-      div(class = "tr-num", round(a[[paste0(key, "_rating")]]), form_arrow(a[[paste0(key, "_form")]]))
+      div(class = "tr-num tr-skill", rating_badge(a[[paste0(key, "_rating")]]), form_arrow(a[[paste0(key, "_form")]]))
     }
     div(
       class = paste("tr-row", if (a$out) "is-out"),
       div(class = "tr-name", mood_face(a$mood), tags$span(a$fullName), setback_chip(a$setback[[1]])),
       div(class = "tr-num tr-num--dim", if (is.na(a$age)) "\u2013" else a$age),
-      div(class = "tr-num tr-num--ovr", round(a$overall_rating)),
+      div(class = "tr-num", rating_badge(a$overall_rating)),
       lapply(SKILLS, skill),
       div(
         class = "tr-energy",
-        div(class = "form-bar", div(class = "form-bar-fill", style = sprintf(
-          "width:%d%%; background:%s;", energy, energy_color(energy)))),
         span(class = "tr-energy__now", style = paste0("color:", energy_color(energy)), energy),
         span(class = "tr-energy__after", style = paste0("color:", energy_color(after)), paste("\u2192", after))
       ),
