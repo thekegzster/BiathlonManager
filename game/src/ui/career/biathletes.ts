@@ -1,0 +1,110 @@
+// Biathletes: the teams of all countries, and the page of one athlete.
+import { seriesTitle } from "../../career/calendar.ts";
+import { countryTeams } from "../../career/career_race.ts";
+import { careerHistory } from "../../career/history.ts";
+import { UNHAPPY } from "../../career/mood.ts";
+import { objectivesStatus } from "../../career/objectives.ts";
+import { isUnseen } from "../../career/potential.ts";
+import { GENDERS, squadKeyOf, SQUADS } from "../../career/squads.ts";
+import { pastGlobes, racesOf } from "../../career/standings.ts";
+import { currentAthletes, getPlan, TIRED_BELOW, TRAINING_PLANS } from "../../career/training.ts";
+import type { Career, Current, SeasonLine } from "../../career/types.ts";
+import type { SoloResult } from "../../race/results.ts";
+import { ordinal, round } from "../../core/util.ts";
+import { raceLabel } from "../../race/formats.ts";
+import { percentText, seasonStats } from "../athlete.ts";
+import { on } from "../app.ts";
+import { cls, type Html, html } from "../html.ts";
+import { flag, headshot, medalClass, moodFace, nationButtons, overallBadge, potentialBadge, ratingBadge, searchBox, setbackChip, skillRatings } from "../parts.ts";
+import { medalDot, medalLines, nav, numberOf, objectiveLine, unhappy } from "./shared.ts";
+
+const view = { career: null as Career | null, country: "", typed: "" };
+export function biathletes(st: Career): Html {
+  if (view.career !== st) Object.assign(view, { career: st, country: st.nation, typed: "" });
+  const a = nav.athlete && st.world.athletes.find((x) => x.fullName === nav.athlete);
+  return html`<div class="bm-biathletes"><div>${a && html`<button type="button" class="btn bm-btn bm-btn--sm" id="biathlete_back" data-do="athlete_back">\u2190 ${nav.back ?? "Teams"}</button>`}</div>
+    <div class="bm-biathletes__search">${searchBox("find_athlete", "Search any athlete by name...", view.typed, view.typed ? st.world.athletes.map((x) => ({ name: x.fullName, label: `${x.nation} ${x.fullName}` })) : [])}</div>
+    ${a ? html`<div data-key="${a.fullName}">${profile(st, currentAthletes(st, [a])[0])}</div>` : html`<div class="countries"><span class="no-profile" hidden></span><div class="bm-nation-list" id="country_list">${nationButtons(racing(st), "country_pick", view.country)}</div><div data-key="${view.country}">${country(st)}</div></div>`}</div>`;
+}
+on({
+  athlete_back() {
+    if (nav.back) nav.tab = nav.back;
+    nav.athlete = nav.back = null;
+  },
+  find_athlete_type(_, el) { view.typed = (el as HTMLInputElement).value; },
+  find_athlete({ name }) {
+    view.typed = "";
+    nav.athlete = name;
+  },
+  country_pick({ nation }) { view.country = nation; },
+  // The flag on a profile leads to the team
+  country_open({ nation }) {
+    view.country = nation;
+    nav.athlete = nav.back = null;
+    setTimeout(() => document.querySelector("#country_list .is-selected")?.scrollIntoView({ block: "nearest" }));
+  },
+});
+/** Countries with a place somewhere. */
+function racing(st: Career): string[] {
+  const open = new Set(st.world.nations.filter((n) => n.wc_spots > 0 || n.spots > 0).map((n) => n.nat));
+  return [...new Set(st.world.athletes.map((a) => a.nation))].filter((n) => open.has(n));
+}
+/** The teams of one country: men and women next to each other. */
+function country(st: Career): Html {
+  const teams = countryTeams(st, view.country);
+  return html`<div class="country-head">${flag(view.country, 30)}<h2>${view.country}</h2></div><div class="country-grid">${["Men", "Women"].map((x) => html`<div class="country-gender">${x}</div>`)}
+    ${(["wc", "ibu"] as const).map((key) => GENDERS.map((g) => {
+      const rows = teams.filter((a) => a.gender === g && a.squad === key);
+      return html`<div class="country-squad"><h3>${SQUADS[key]}</h3>${!rows.length && html`<div class="country-squad__none">No team</div>`}${rows.map((a) => html`<button type="button" class="country-row" data-do="athlete" data-name="${a.fullName}">${overallBadge(st, a.fullName, a.overall_rating)}
+        <span class="country-row__name">${a.fullName}</span>${setbackChip(a.setback)}${a.age !== null && html`<span class="country-row__age">${a.age}</span>`}<span class="country-row__place" title="${SQUADS[key]} standings">${a.place !== null && ordinal(a.place)}</span></button>`)}</div>`;
+    }))}</div>`;
+}
+
+// ---- One athlete -------------------------------------------------------------
+
+function profile(st: Career, a: Current): Html {
+  const name = a.fullName, own = a.nation === st.nation, g = a.gender.toLowerCase(), photo = headshot(name), stats = seasonStats(st, a), medals = st.medals.filter((m) => m.fullName === name);
+  // The player's team: their squad; others: where they race
+  const squad = own ? squadKeyOf(st, name) : countryTeams(st, a.nation).find((x) => x.fullName === name)?.squad, energy = round(a.energy), goals = own ? objectivesStatus(st, name) : [];
+  const status = (label: string, value: Html | string | number, style = "") => html`<div class="bm-ath-status__item"><span class="bm-ath-status__label">${label}</span><span class="bm-ath-status__val ${style}">${value}</span></div>`;
+  const tile = (value: string, label: string) => html`<div class="sp-medal"><div class="sp-medal__n">${value}</div><div class="sp-medal__lbl">${label}</div></div>`;
+  const cups = [["World Cup", "world_cup"], ["IBU Cup", "ibu_cup"]].flatMap(([label, key]) => {
+    const s = st.standings[`${key}_${g}`]?.find((s) => s.fullName === name);
+    return s ? [html`<div class="ath-cup"><span class="ath-cup__name">${label}</span><span class="ath-cup__note">${numberOf(s.starts, "start")} \u00b7 ${numberOf(s.wins, "win")}</span><span class="ath-cup__note">${s.points} pts</span><b>${ordinal(s.rank)}</b></div>`] : [];
+  });
+  return html`<div class="bm-ath-profile"><div class="bm-ath-header">${photo && html`<div class="bm-ath-header__headshot"><img src="${photo}" class="bm-ath-headshot" alt="${name}"></div>`}
+      <button type="button" class="bm-ath-header__flag" aria-label="Teams of ${a.nation}" data-do="country_open" data-nation="${a.nation}">${flag(a.nation, 52)}</button>
+      <div class="bm-ath-header__info"><div class="bm-ath-header__name">${name}</div><div class="bm-ath-header__sub"><span class="bm-ath-header__nat">${a.nation}</span>${flag(st.roots[name], 14)}${a.age !== null && html`<span>Age ${a.age}</span>`}
+        <span class="${cls("bm-ath-header__level", own && `bm-ath-header__level--${squad === "wc" || squad === "ibu" ? squad : "none"}`)}">${squad ? SQUADS[squad] : own && "\u2014"}</span>${setbackChip(a.setback)}${pastGlobes(st, name).map((x) => html`<span class="globe-chip">${x}</span>`)}</div></div>
+      <div class="bm-ath-header__status">${own && html`<div class="bm-ath-status">${status("Training", TRAINING_PLANS[getPlan(st, name)].label)}${status("Energy", energy, `bm-ath-status__val--${energy >= TIRED_BELOW ? "good" : energy >= TIRED_BELOW / 2 ? "warn" : "bad"}`)}${status("Mood", moodFace(a.mood))}</div>
+        <div class="bm-ath-header__potential"><span>Potential</span>${potentialBadge(st, a)}</div>`}<div class="bm-ath-header__ovr">${overallBadge(st, name, a.overall_rating)}</div></div></div>
+    ${own && a.mood < UNHAPPY && unhappy(st, name)}${goals.length > 0 && html`<div class="ath-objectives"><div class="bm-ath-season__title">Objectives</div>${goals.map((o) => objectiveLine(o))}</div>`}
+    <div class="bm-ath-body"><div class="bm-ath-attrs"><div class="bm-ath-attrs__title">Ratings</div>${skillRatings(a, true, !isUnseen(st, name))}
+        <div class="sp-medals ath-stats">${tile(stats.ski === null ? "\u2013" : ordinal(stats.ski), "Ski Percentile")}${tile(percentText(stats.prone), "Prone Shooting")}${tile(percentText(stats.stand), "Standing Shooting")}</div></div>
+      <div class="bm-ath-season"><div class="bm-ath-season__title">This Season</div>${cups.length ? cups : html`<div class="bm-ath-season__none">No races yet</div>`}${medals.length > 0 && html`<div class="bm-ath-season__title">Medals</div>${medalLines(medals, false)}`}</div></div>
+    ${pastSeasons(st, name)}${raceList(st, name)}</div>`;
+}
+function raceList(st: Career, name: string): Html {
+  const weeks = new Map(st.history.races.map((r) => [r.key, r.week])), rows = racesOf(st.history).flatMap((r) => { const me = (r.results as SoloResult[]).find((x) => x.fullName === name); return me ? [{ ...r, me }] : []; });
+  const cells = (style: string, week: string | number, series: string, type: string, place: string, misses: string | number, gap: string, medal = "") => html`<div class="${style}"><div class="bm-ath-result__week">${week}</div><div class="bm-ath-result__series">${series}</div><div class="bm-ath-result__type">${type}</div>
+    <div class="${cls("bm-ath-result__pos", medal && `bm-ath-result__pos--${medal}`)}">${place}</div><div class="bm-ath-result__miss">${misses}</div><div class="bm-ath-result__gap">${gap}</div></div>`;
+  return html`<div class="bm-ath-results"><div class="bm-ath-results__header"><div class="bm-ath-results__title">Races This Season</div></div>${rows.length ? html`<div class="bm-ath-result__table">${cells("bm-ath-result__head", "Week", "Series", "Race", "Place", "Misses", "Gap")}
+    ${rows.map(({ key, series, race_type, me }) => cells("bm-ath-result__row", weeks.get(key)!, seriesTitle(series, st.season), raceLabel(race_type), ordinal(me.rank), me.total_misses, me.gap, medalClass(me.rank)))}</div>` : html`<div class="bm-ath-results__none">No races yet</div>`}</div>`;
+}
+function pastSeasons(st: Career, name: string): Html | false {
+  const rows = careerHistory(st, name);
+  if (!rows.length) return false;
+  const cell = (x: Html | string | number | false | null, style = "") => html`<td class="${style}">${x}</td>`, ibu = rows.some((r) => r.ibu_starts > 0), wc = !ibu || rows.some((r) => r.wc_starts > 0), badge = (x: number | null | undefined) => cell(x != null && ratingBadge(x));
+  // A series without a start stays empty
+  const series = (r: SeasonLine, key: string) => {
+    if (!r[`${key}_starts`]) return html`${cell("", "is-first")}${[1, 2, 3, 4, 5].map(() => cell(""))}`;
+    const place = r[`${key}_place`], points = r[`${key}_points`];
+    return html`${cell(place == null ? "\u2013" : ordinal(place), cls("is-first is-place", place >= 1 && place <= 10 && "is-top"))}${cell(points ?? (place == null ? 0 : ""), points ? "" : "is-zero")}${cell(r[`${key}_starts`])}
+      ${["wins", "podiums", "top10"].map((x) => cell(r[`${key}_${x}`], r[`${key}_${x}`] ? "" : "is-zero"))}`;
+  };
+  const columns = html`<th class="is-first">Overall</th>${["Points", "Starts", "Wins", "Podiums", "Top 10"].map((x) => html`<th>${x}</th>`)}`, share = (x: number | null | undefined) => x == null ? "" : percentText(x);
+  return html`<div class="ath-history"><div class="bm-ath-season__title">Past Seasons</div><div class="ath-history__wrap"><table><thead><tr><th></th><th colspan="3">Ratings</th>${wc && html`<th class="is-first" colspan="6">World Cup</th>`}${ibu && html`<th class="is-first" colspan="6">IBU Cup</th>`}
+      <th class="is-first" colspan="2">Shooting</th><th class="is-first">Medals</th></tr><tr><th>Season</th><th></th><th>Ski</th><th>Shoot</th>${wc && columns}${ibu && columns}<th class="is-first">Prone</th><th>Standing</th><th class="is-first"></th></tr></thead>
+    <tbody>${rows.map((r) => html`<tr>${cell(r.season, "is-year")}${badge(r.overall)}${badge(r.ski)}${badge(r.shooting)}${wc && series(r, "wc")}${ibu && series(r, "ibu")}${cell(share(r.prone), "is-first")}${cell(share(r.stand))}
+      <td class="is-first">${[r.gold, r.silver, r.bronze].map((n, i) => n > 0 && html`<span class="ath-history__medal">${medalDot(i + 1)}${n > 1 && n}</span>`)}</td></tr>`)}</tbody></table></div></div>`;
+}

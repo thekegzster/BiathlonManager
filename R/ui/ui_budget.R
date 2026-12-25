@@ -7,10 +7,6 @@ coins <- function(n, sign = FALSE) span(class = "coins", if (sign) paste0("+", n
 level_effect <- function(department, level) {
   d       <- level - AVERAGE_LEVEL
   percent <- function(share) paste0(round(100 * abs(d) * share), "%")
-  if (department == "juniors") {
-    trips <- scout_trips(level)
-    return(paste(trips, if (trips == 1) "scout trip" else "scout trips", "a week,", scout_tryouts(level), "tryouts a season"))
-  }
   if (d == 0) return("Average")
   switch(department,
     medical = paste(percent(MEDICAL_RISK), if (d > 0) "less illness" else "more illness"),

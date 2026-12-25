@@ -1,4 +1,4 @@
-# End of season: the review (globes, your season), then the off-season news.
+# End of season: the review (globes, your season). Then the news and decisions of the preseason.
 
 season_screen_ui <- function() {
   div(
@@ -74,7 +74,7 @@ season_review_body <- function(st) {
   before   <- own_athletes(st)
   improved <- current_athletes(before, st) |>
     mutate(old = round(before$overall_rating), new = round(overall_rating)) |>
-    filter(new > old) |>
+    filter(new > old, !is_unseen(st, fullName)) |>
     arrange(desc(overall_rating - before$overall_rating[match(fullName, before$fullName)])) |>
     head(4)
 
@@ -98,7 +98,8 @@ season_review_body <- function(st) {
   )
 }
 
-offseason_body <- function(st) {
+# The decisions and news before a season, below the first event at HQ
+preseason_ui <- function(st) {
   news  <- st$offseason
   goals <- tagList(
     season_panel("Goals", lapply(st$goals, \(g) goal_line(c(g, list(now = "", done = FALSE, missed = FALSE))))),
@@ -107,7 +108,7 @@ offseason_body <- function(st) {
   # Saves from before budgets can already be in their off-season
   budget <- if (!is.null(st$money)) budget_panel(st)
   # A new career only has its budget to settle
-  if (isTRUE(news$first)) return(div(class = "season-grid", div(budget, peaks_panel(st)), div(goals)))
+  if (isTRUE(news$first)) return(div(class = "preseason", peaks_panel(st), div(class = "season-grid", div(budget), div(goals))))
 
   # Whose career will be remembered
   famed <- hall_of_fame(st)$fullName
@@ -119,7 +120,7 @@ offseason_body <- function(st) {
   }
   juniors <- pmap(news$juniors, function(fullName, nation, age, overall_rating, ski_rating, prone_rating, stand_rating) {
     div(class = "junior", div(class = "junior__name", fullName, if (!is.na(age)) span(class = "junior__age", age)),
-        skill_chips(Ski = ski_rating, Prone = prone_rating, Stand = stand_rating), rating_badge(overall_rating))
+        if (!is_unseen(st, fullName)) skill_chips(Ski = ski_rating, Prone = prone_rating, Stand = stand_rating), overall_badge(st, fullName, overall_rating))
   })
 
   moves <- pmap(news$moves %||% tibble(), function(nation, gender, up) {
@@ -129,13 +130,14 @@ offseason_body <- function(st) {
   })
 
   div(
+    class = "preseason", coach_news(st), peaks_panel(st), div(
     class = "season-grid",
-    div(coach_news(st), budget, peaks_panel(st), season_panel("New Athletes", if (length(juniors)) juniors else div(class = "sp-no-results", "Nobody this year"))),
+    div(budget, season_panel("New Athletes", if (length(juniors)) juniors else div(class = "sp-no-results", "Nobody this year"))),
     div(
       goals,
       if (length(moves)) season_panel("World Cup Spots", moves),
       season_panel("Retired From Your Team", aged(select(news$retired, -any_of("gender")))),
       season_panel("Retired Stars", aged(head(news$stars, 8)))
     )
-  )
+  ))
 }

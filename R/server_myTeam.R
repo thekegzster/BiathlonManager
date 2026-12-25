@@ -31,11 +31,13 @@ server_myTeam <- function(input, output, session, career_state) {
     req(athletes()) |>
       mutate(across(c(overall_rating, ski_rating, shoot_accuracy_rating), round))
   })
-  my_team <- function(g) my_team_df() |> filter(gender == g) |> arrange(desc(overall_rating))
+  # Sorted by what the player knows
+  known   <- function(a) known_rating(isolate(career_state()), a$fullName, a$overall_rating)
+  my_team <- function(g) my_team_df() |> filter(gender == g) |> arrange(desc(known(pick(fullName, overall_rating))))
 
   save_squads <- function(g, wanted) {
     st      <- career_state()
-    squads  <- arrange_squads(wanted, my_team(g), own_places_in(st, g))
+    squads  <- arrange_squads(wanted, mutate(my_team(g), overall_rating = known(pick(fullName, overall_rating))), own_places_in(st, g))
     changed <- !identical(squads, st$roster$assignments[[g]])
     if (changed) {
       st$roster$assignments[[g]] <- squads
@@ -58,7 +60,7 @@ server_myTeam <- function(input, output, session, career_state) {
 
   squad_column <- function(g, title) {
     df     <- my_team(g)
-    cards  <- setNames(lapply(seq_len(nrow(df)), function(i) athlete_card(df[i, ])), df$fullName)
+    cards  <- setNames(lapply(seq_len(nrow(df)), function(i) athlete_card(isolate(career_state()), df[i, ])), df$fullName)
     squads <- isolate(roster())$assignments[[g]]
     shown[[g]] <<- squads
     prefix <- paste0("myteam_", tolower(g))

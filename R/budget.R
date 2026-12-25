@@ -12,7 +12,7 @@ MEDICAL_RISK  <- 0.25 # share of illness and injury per level
 JUNIOR_POINTS <- 1    # rating points of prospects per level
 
 DEPARTMENTS <- c(ski_coach = "Ski Coach", shooting_coach = "Shooting Coach",
-                 medical = "Medical", juniors = "Scouting", squad = "Squad Size")
+                 medical = "Medical", juniors = "Scout", squad = "Squad Size")
 
 BASE_PAY <- 7
 GOAL_PAY <- 2

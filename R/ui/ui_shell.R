@@ -60,7 +60,8 @@ build_ui <- function() {
       includeScript("www/js/race.js"),
       includeScript("www/js/range.js"),
       includeScript("www/js/finish.js"),
-      includeScript("www/js/peek.js")
+      includeScript("www/js/peek.js"),
+      includeScript("www/js/globe.js")
     ),
     uiOutput("app_shell")
   )

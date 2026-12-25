@@ -1,0 +1,127 @@
+// Small pieces that many screens use.
+import type { Career, Person, Setback } from "../career/types.ts";
+import { isUnseen, potentialRange, unseenRange } from "../career/potential.ts";
+import { TIRED_BELOW } from "../career/training.ts";
+import { moodWord } from "../career/mood.ts";
+import { clamp, level, mean, range, round, sortBy, unique } from "../core/util.ts";
+import type { TargetState } from "../race/live.ts";
+import { windLevel } from "../race/wind.ts";
+import { cls, type Html, html } from "./html.ts";
+
+export const flag = (nation: string | null | undefined, height = 16): Html | null =>
+  nation ? html`<img src="CountryFlags/${nation}.png" height="${height}" title="${nation}" alt="${nation}" class="flag">` : null;
+
+declare global {
+  // Names of the portraits there are, from the page
+  var HEADSHOTS: string[];
+}
+let portraits: Set<string> | null = null;
+export function headshot(name: string): string | null {
+  portraits ??= new Set(globalThis.HEADSHOTS ?? []);
+  const file = `${name.toLowerCase().replaceAll(" ", "_")}.png`;
+  return portraits.has(file) ? `Headshots/${file}` : null;
+}
+export const button = (label: string | Html, action: string, style = "", more = html``): Html => html`<button type="button" class="${cls("bm-btn", style)}" data-do="${action}" ${more}>${label}</button>`;
+
+// ---- Ratings -----------------------------------------------------------------
+
+const TIERS = ["gray", "bronze", "silver", "gold", "plat"];
+const badge = (value: number, text: string | number, more = "") => html`<span class="${cls(`rating rating--${TIERS[level(value, [60, 70, 80, 90])]}`, more)}">${text}</span>`;
+/** A rating on a background that says how good it is. */
+export const ratingBadge = (value: number | null | undefined): Html => value == null ? badge(0, "\u2013") : badge(value, round(value));
+export const unknownBadge = (): Html => html`<span class="rating rating--unknown" aria-label="Not known yet">?</span>`;
+/** Two ratings somebody is between; the colour of the middle. */
+export const rangeBadge = (r: [number, number], more = ""): Html => badge(mean(r), `${r[0]}\u2013${r[1]}`, cls("rating--range", more));
+/** The overall rating as far as the player knows it: "?" for a junior who hasn't raced yet. */
+export function overallBadge(st: Career | null, name: string, value: number): Html {
+  if (!st || !isUnseen(st, name)) return ratingBadge(value);
+  const races = st.unseen[name];
+  return races === 0 ? unknownBadge() : rangeBadge(unseenRange(name, value, races), "is-rough");
+}
+export function potentialBadge(st: Career, a: Person): Html {
+  const r = potentialRange(st, a);
+  return r ? rangeBadge(r) : unknownBadge();
+}
+
+interface Rated {
+  ski_rating: number;
+  prone_rating: number;
+  stand_rating: number;
+  shoot_speed_rating: number;
+  ski_form?: number;
+  prone_form?: number;
+  stand_form?: number;
+}
+/** The four skills of one athlete side by side. `known`: false for a junior who has to race first. */
+export function skillRatings(a: Rated, arrows = false, known = true): Html {
+  const skill = (label: string, value: number, form?: number) => html`<div class="skill">${known ? ratingBadge(value) : unknownBadge()}<div class="skill__name">${label}${arrows && formArrow(form ?? 0)}</div></div>`;
+  return html`<div class="skills">${skill("Skiing", a.ski_rating, a.ski_form)}${skill("Prone", a.prone_rating, a.prone_form)}${skill("Standing", a.stand_rating, a.stand_form)}${skill("Speed", a.shoot_speed_rating)}</div>`;
+}
+/** The same in a list row: names and small numbers. */
+export const skillChips = (values: Record<string, number>): Html =>
+  html`<span class="skill-chips">${Object.entries(values).map(([label, value]) => html`<span class="skill-chip">${label}${ratingBadge(value)}</span>`)}</span>`;
+
+// ---- How athletes are --------------------------------------------------------
+
+export const energyColor = (energy: number): string => energy >= TIRED_BELOW ? "var(--green)" : energy >= TIRED_BELOW / 2 ? "var(--yellow)" : "var(--red)";
+/** Current form; nothing when it's normal. */
+export function formArrow(form: number): Html | null {
+  if (Math.abs(form) < 1.2) return null;
+  const arrow = form > 0 ? "\u25b2" : "\u25bc";
+  return html`<span class="form-arrow form-arrow--${form > 0 ? "up" : "down"}">${Math.abs(form) >= 3.5 ? arrow + arrow : arrow}</span>`;
+}
+/** "Flu 2w" */
+export const setbackChip = (s: Setback | null | undefined): Html | null => s ? html`<span class="setback setback--${s.level}">${s.name} ${s.weeks}w</span>` : null;
+export function moodFace(mood: number): Html {
+  const bend = round(3.2 * clamp((mood - 56) / 28, -1, 1), 1), word = moodWord(mood), kind = { Happy: "good", Content: "fine", Unhappy: "low" }[word] ?? "bad", n = (x: number) => x.toFixed(1);
+  return html`<svg class="mood mood--${kind}" viewBox="0 0 20 20" role="img" aria-label="${word}"><circle cx="10" cy="10" r="8.4"/><circle class="mood__eye" cx="7.1" cy="8" r="1.1"/><circle class="mood__eye" cx="12.9" cy="8" r="1.1"/>
+    <path d="M6.4 ${n(12.8 - bend / 3)} Q10 ${n(12.8 + bend)} 13.6 ${n(12.8 - bend / 3)}"/></svg>`;
+}
+
+// ---- Shooting and weather ----------------------------------------------------
+
+/** The 45 mm that count lying down, as a share of the 115 mm that count standing up. */
+export const PRONE_RING = 45 / 115;
+export const DOTS: Record<TargetState, string> = { pending: "dot", spare: "dot open", hit: "dot hit", miss: "dot miss" };
+export const sparesLeft = (fired: number): number => 3 - Math.max(0, fired - 5);
+export const spareRounds = (left: number): Html =>
+  html`<span class="spares" role="img" aria-label="${left} spare rounds left">${range(3).map((i) => html`<i class="${cls("spare", i < left && "is-left")}"></i>`)}</span>`;
+export const missesText = (n: number): string => n === 1 ? "1 miss" : `${n} misses`;
+
+/** Shows where the wind blows and how hard. */
+export function windFlag(w: number): Html {
+  const word = windLevel(w), long = (w < 0 ? -1 : 1) * (8 + 20 * Math.abs(w)), drop = 8 + 12 * (1 - Math.abs(w)) ** 2;
+  return html`<span class="wind wind--${word.toLowerCase()}"><svg viewBox="0 0 64 26"><line x1="32" x2="32" y1="2" y2="25"/><path d="M32 3 L${(32 + long).toFixed(1)} ${drop.toFixed(1)} L32 13 Z"/></svg>${word}</span>`;
+}
+
+// ---- Choosing ----------------------------------------------------------------
+
+/** Clickable list of nations. */
+export const nationButtons = (nations: string[], action: string, selected: string | null): Html[] =>
+  sortBy(unique(nations), (n) => n).map((n) => html`<button type="button" class="${cls("bm-nation", n === selected && "is-selected")}" data-do="${action}" data-nation="${n}">
+    <div class="bm-nation__flagwrap"><img src="CountryFlags/${n}.png" class="bm-flag" alt=""></div><div class="bm-nation__meta"><div class="bm-nation__code">${n}</div></div></button>`);
+/** Text tabs. */
+export const textTabs = (options: readonly string[], chosen: string, action: string, style = "", labels: Record<string, string> = {}): Html =>
+  html`<div class="series-tabs ${style}"><div class="shiny-options-group">${options.map((o) => html`<label class="radio-inline"><input type="radio" name="${action}" value="${o}" ${o === chosen && html`checked`} data-change="${action}"><span>${labels[o] ?? o}</span></label>`)}</div></div>`;
+export const tabs = (options: readonly string[], chosen: string, action: string): Html =>
+  html`<ul class="nav nav-tabs">${options.map((o) => html`<li class="${o === chosen && "active"}"><a role="button" tabindex="0" data-do="${action}" data-tab="${o}">${o}</a></li>`)}</ul>`;
+
+/** Where to look for a name: a text box with a list of what fits. What is typed belongs to the caller. */
+export function searchBox(action: string, placeholder: string, typed: string, choices: { name: string; label?: Html | string }[], open = typed !== ""): Html {
+  const words = typed.toLowerCase().split(/\s+/).filter(Boolean), found = open ? choices.filter((c) => { const name = c.name.toLowerCase(); return words.every((w) => name.includes(w)); }).slice(0, 12) : [];
+  return html`<div class="search"><input type="text" class="form-control" placeholder="${placeholder}" value="${typed}" data-input="${action}_type" autocomplete="off" spellcheck="false">
+    ${found.length > 0 && html`<div class="selectize-dropdown">${found.map((c) => html`<div class="option" role="button" tabindex="0" data-do="${action}" data-name="${c.name}">${c.label ?? c.name}</div>`)}</div>`}</div>`;
+}
+
+/** A plain table. `rows`: cells, with what belongs to the row. */
+export interface Row {
+  cells: (Html | string | number | null)[];
+  highlight?: boolean;
+  more?: Html;
+  style?: string;
+}
+export const table = (columns: string[], rows: Row[], style = ""): Html =>
+  html`<div class="dataTables_wrapper"><table class="display dataTable ${style}"><thead><tr>${columns.map((c) => html`<th>${c}</th>`)}</tr></thead>
+    <tbody>${rows.map((r) => html`<tr class="${cls(r.highlight && "highlight-row", r.style)}" ${r.more}>${r.cells.map((c) => html`<td>${c}</td>`)}</tr>`)}</tbody></table></div>`;
+/** CSS name for a podium place. */
+export const medalClass = (rank: number): string => ["", "gold", "silver", "bronze"][rank] ?? "";

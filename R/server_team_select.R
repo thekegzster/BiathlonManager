@@ -83,6 +83,7 @@ server_team_select <- function(input, output, session, career_state, race) {
   })
 
   athlete_pick_html <- function(a) {
+    st   <- isolate(career_state())
     html <- function(tags) map_chr(tags, \(x) if (is.null(x)) "" else as.character(x))
     energy <- sprintf("<span class='skill-chip'>Energy <b style='color:%s;'>%d</b></span>",
                       map_chr(a$energy, energy_color), round(a$energy))
@@ -94,8 +95,8 @@ server_team_select <- function(input, output, session, career_state, race) {
       "</div>",
       "<div class='bm-athpick__right'>",
       energy,
-      html(pmap(select(a, Ski = ski_rating, Shoot = shoot_accuracy_rating, Speed = shoot_speed_rating), skill_chips)),
-      html(map(a$overall_rating, rating_badge)),
+      if_else(is_unseen(st, a$fullName), "", html(pmap(select(a, Ski = ski_rating, Shoot = shoot_accuracy_rating, Speed = shoot_speed_rating), skill_chips))),
+      html(map2(a$fullName, a$overall_rating, overall_badge, st = st)),
       "</div></div>"
     )
   }

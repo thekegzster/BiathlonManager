@@ -1,0 +1,142 @@
+// Staff & Budget: who works for the team, what it all costs, and who pays for it. In the preseason
+// the player hires and picks a sponsor; during the season the coaches take on athletes in person.
+import { budgetLeft, budgetTotal, COACH_JOBS, DEPARTMENTS, levelPrice, MAX_LEVEL, setSquadLevel, staffCost, teamLevels } from "../../career/budget.ts";
+import { goalStatus } from "../../career/goals.ts";
+import { getMood } from "../../career/mood.ts";
+import { inPreseason } from "../../career/season.ts";
+import { BRANDS, canChoose, chooseSponsor } from "../../career/sponsors.ts";
+import { teamLimit } from "../../career/squads.ts";
+import { answerCoachOffer, bond, buyOut, coachTrait, hireCoach, JOB_SKILLS, letGo, openJobs, PUPILS, setPupil, termPay } from "../../career/staff.ts";
+import { ownTeam } from "../../career/squads.ts";
+import type { Career, Coach, CoachJob, PupilJob, Sponsor } from "../../career/types.ts";
+import { ordinal, range, sortBy } from "../../core/util.ts";
+import { app, career, dialog, notify, on } from "../app.ts";
+import { portrait } from "../face.ts";
+import { cls, type Html, html } from "../html.ts";
+import { flag, moodFace, ratingBadge } from "../parts.ts";
+import { cabin } from "./shack.ts";
+import { change, coins, goalLine, panel, picture, press } from "./shared.ts";
+
+/** Something here waits for the player. */
+export const staffWaits = (st: Career): boolean => inPreseason(st) && (!!st.offseason!.coach_offer || openJobs(st).length > 0);
+
+export function staff(st: Career): Html {
+  const summer = inPreseason(st);
+  return html`<div class="staff">${summer && news(st)}${summer && sponsors(st)}<div class="staff__cols"><div>${COACH_JOBS.map((job) => post(st, job, summer))}</div>
+    <div>${money(st)}${summer ? html`<div class="season-panel">${squadRow(st)}</div>` : sponsorNow(st)}${waxCabin(st)}</div></div></div>`;
+}
+
+// ---- Money -------------------------------------------------------------------
+
+const line = (label: string, n: number) => html`<div class="money__line"><span>${label}</span><span>${n < 0 ? `\u2212${-n}` : n}</span></div>`;
+function money(st: Career): Html {
+  const income = Object.entries(st.money.income).filter(([, n]) => n > 0), extra = Object.entries(st.money.income).filter(([, n]) => n < 0);
+  return html`<div class="season-panel money"><div class="money__left"><span>Left to spend</span>${coins(budgetLeft(st))}</div>
+    <div class="money__cols"><div><h3>In</h3>${income.map(([from, n]) => line(from, n))}<div class="money__sum">${line("Total", budgetTotal(st) - extra.reduce((s, [, n]) => s + n, 0))}</div></div>
+      <div><h3>Out</h3>${line("Staff", staffCost(st))}${line("Team places", levelPrice(teamLevels(st).squad))}${extra.map(([what, n]) => line(what, -n))}<div class="money__sum">${line("Total", staffCost(st) + levelPrice(teamLevels(st).squad) - extra.reduce((s, [, n]) => s + n, 0))}</div></div></div></div>`;
+}
+/** How many athletes the team has room for. */
+export function squadRow(st: Career): Html {
+  const level = teamLevels(st).squad, left = budgetLeft(st);
+  return html`<div class="budget__row"><div class="budget__name">${DEPARTMENTS.squad}<div class="budget__effect">Up to ${teamLimit(st, "M", level)} men and ${teamLimit(st, "W", level)} women</div></div><div class="budget__levels">${range(MAX_LEVEL, 1).map((i) => html`<button type="button"
+    class="${cls("level", i <= level && "is-bought")}" ${i > level && levelPrice(i) - levelPrice(level) > left && html`disabled`} aria-label="${DEPARTMENTS.squad} level ${i} for ${i}" aria-pressed="${String(i <= level)}"
+    data-do="budget_level" data-value="${i === level ? i - 1 : i}">${i}</button>`)}</div></div>`;
+}
+
+// ---- Sponsors ----------------------------------------------------------------
+
+export function logo(brand: string): Html {
+  const b = BRANDS[brand];
+  return html`<span class="logo" style="background:${b.color};color:${b.ink ?? "#fff"}"><b>${brand}</b>${!brand.endsWith(b.what) && html`<i>${b.what}</i>`}</span>`;
+}
+const DEAL = { safe: "Safe", target: "Fair", bold: "Bold" };
+function sponsors(st: Career): Html {
+  const card = (s: Sponsor) => {
+    const picked = s.brand === st.sponsor?.brand;
+    return press("sponsor_pick", s.brand, cls("sponsor", picked && "is-picked"), [logo(s.brand), html`<span class="sponsor__kind">${DEAL[s.kind]}</span>`, html`<span class="sponsor__now">${coins(s.pay)}<span>now</span></span>`,
+      s.goal ? html`<span class="sponsor__bonus">${coins(s.bonus, true)}<span>${s.goal.label}</span></span>` : html`<span class="sponsor__bonus"><span>No conditions</span></span>`], html`aria-pressed="${String(picked)}" ${!picked && !canChoose(st, s) && html`disabled`}`);
+  };
+  return html`<section class="staff__block"><h2>Sponsor</h2><div class="sponsors">${st.offseason!.sponsors.map(card)}</div></section>`;
+}
+/** During the season: who it is, and how far the target is. */
+function sponsorNow(st: Career): Html | false {
+  const s = st.sponsor;
+  return !!s && panel("Sponsor", html`<div class="sponsor-now">${logo(s.brand)}</div>`, s.goal ? goalLine(goalStatus(s.goal, st)) : html``);
+}
+
+// ---- People ------------------------------------------------------------------
+
+const skills = (c: Coach, job: CoachJob) => html`<div class="staff-skills">${Object.entries(JOB_SKILLS[job]).map(([key, label]) => html`<div class="skill">${ratingBadge(c.skills[key])}<div class="skill__name">${label}</div></div>`)}</div>`;
+function person(c: Coach, job: CoachJob, right: Html, style = ""): Html {
+  return html`<div class="${cls("staff-person", style)}" data-key="${c.name}">${portrait(c, job === "wax")}<div class="staff-person__who"><div class="staff-person__name">${flag(c.nation, 13)}<b>${c.name}</b><span>${c.age}</span></div>
+    <div class="staff-person__trait">${coachTrait(c, job)}</div></div>${skills(c, job)}<div class="staff-person__deal">${right}</div></div>`;
+}
+/** One job: who has it, or who could. */
+function post(st: Career, job: CoachJob, summer: boolean): Html {
+  const c = st.staff[job], title = html`<h2>${DEPARTMENTS[job]}</h2>`;
+  if (c) {
+    const deal = html`${coins(c.pay)}<span class="staff-person__until">to ${c.until}</span>${summer && html`<button type="button" class="day-btn" data-do="staff_go" data-job="${job}">Let go</button>`}`;
+    return html`<section class="staff__block" data-key="${job}">${title}<div class="season-panel">${person(c, job, deal)}${(job === "ski_coach" || job === "shooting_coach") && pupils(st, job)}</div></section>`;
+  }
+  if (!summer) return html`<section class="staff__block" data-key="${job}">${title}<div class="season-panel staff__nobody">Nobody</div></section>`;
+  const offer = (x: Coach) => html`<div class="terms" role="group" aria-label="Seasons">${[1, 2, 3].map((years) => html`<button type="button" class="term" ${termPay(x, years) > budgetLeft(st) && html`disabled`} data-do="staff_hire" data-job="${job}" data-value="${x.name}" data-years="${years}">
+    <span>${years} ${years === 1 ? "season" : "seasons"}</span>${coins(termPay(x, years))}</button>`)}</div>`;
+  return html`<section class="staff__block is-open" data-key="${job}">${title}<div class="season-panel">${(st.offseason!.coaches[job] ?? []).map((x) => person(x, job, offer(x), cls("is-candidate", x.own && "is-own")))}</div></section>`;
+}
+
+/** Whom the coach works with in person. */
+function pupils(st: Career, job: PupilJob): Html {
+  const names = (st.pupils[job] ?? []).filter((n) => ownTeam(st).some((a) => a.fullName === n));
+  return html`<div class="pupils"><span class="pupils__label">Works closely with</span>${names.map((n) => html`<button type="button" class="pupil" data-do="pupil_set" data-job="${job}" data-value="${n}" title="Stop">${picture({ face: n })}<span>${n}</span>${moodFace(bond(st, job, n))}</button>`)}
+    ${names.length < PUPILS && html`<button type="button" class="pupil is-empty" data-do="pupil_pick" data-job="${job}">+ Athlete</button>`}</div>`;
+}
+function pickPupil(job: PupilJob): void {
+  app.modal = () => {
+    const st = career(), taken = st.pupils[job] ?? [], team = sortBy(ownTeam(st).filter((a) => !taken.includes(a.fullName) && !(a.fullName in st.unseen)), (a) => a.gender, (a) => -a.overall_rating);
+    return dialog(DEPARTMENTS[job], html`<div class="pupil-list">${team.map((a) => html`<button type="button" class="pupil-choice" data-do="pupil_set" data-job="${job}" data-value="${a.fullName}">${picture({ face: a.fullName })}<span>${a.fullName}</span><i>${a.age}</i>
+      ${job === "ski_coach" ? ratingBadge(a.ski_rating) : html`${ratingBadge(a.prone_rating)}${ratingBadge(a.stand_rating)}`}${moodFace(getMood(st, a.fullName))}</button>`)}</div>`, html`<button type="button" class="btn btn-default" data-do="modal_close">Cancel</button>`, "menu-modal pupil-modal")();
+  };
+}
+
+/** Who has left, who is wanted elsewhere, and who would like to stay on after their last race. */
+function news(st: Career): Html | false {
+  const off = st.offseason!, { coach_offer: offer, coach_left: left } = off, wanted = offer && st.staff[offer.job], stay = COACH_JOBS.flatMap((job) => (off.coaches[job] ?? []).filter((c) => c.own === "athlete").map((c) => ({ c, job })));
+  if (!wanted && !left.length && !stay.length) return false;
+  const says = (name: string, note: string | null, text: string) => html`<div class="hq-moment__talk"><div class="hq-moment__who"><span class="hq-moment__name">${name}</span>${note && html`<span class="leaving__age">${note}</span>`}</div><div class="hq-moment__text">\u201c${text}\u201d</div></div>`;
+  return html`<div class="team-day coach-news">${offer && wanted && html`<section class="hq-moment">${flag(offer.nation, 34)}${says(wanted.name, DEPARTMENTS[offer.job], `${offer.nation} called. They want me to start in May.`)}
+      <div class="hq-moment__options"><button type="button" class="hq-moment__option" ${budgetLeft(st) < offer.pay && html`disabled`} data-do="coach_offer" data-value="keep">Pay more${coins(offer.pay, true)}</button>
+        <button type="button" class="hq-moment__option" data-do="coach_offer" data-value="go">Let them go</button></div></section>`}
+    ${stay.map(({ c, job }) => html`<section class="hq-moment">${picture({ face: c.name })}${says(c.name, "Your former athlete", job === "juniors" ? "I'm done racing, not done with the team. Let me find the next ones." : `I'm done racing, not done with the team. Do you need a ${DEPARTMENTS[job].toLowerCase()}?`)}</section>`)}
+    ${left.map((x) => html`<section class="hq-moment is-answered">${flag(x.nation, 26)}${says(x.name, null, x.why)}<div class="hq-moment__answer">Left the team</div></section>`)}</div>`;
+}
+
+// ---- The wax cabin -----------------------------------------------------------
+
+function waxCabin(st: Career): Html | false {
+  const [last] = st.skis.past;
+  return !!st.staff.wax && html`<button type="button" class="season-panel cabin-card" data-do="shack_enter">${cabin()}<span class="cabin-card__text"><b>Wax cabin</b>${last && html`<span>Last race: ${ordinal(last.place)} best skis</span>`}<i>Enter \u2192</i></span></button>`;
+}
+
+on({
+  budget_level: change((st, level) => { if (st.offseason) setSquadLevel(st, +level); }),
+  sponsor_pick: change((st, brand) => { if (inPreseason(st)) chooseSponsor(st, brand); }),
+  staff_hire: change((st, name, { job, years }) => { if (inPreseason(st)) hireCoach(st, job as CoachJob, name, +years); }),
+  staff_go({ job }) {
+    const st = career(), c = st.staff[job as CoachJob];
+    if (!c || !inPreseason(st)) return;
+    const cost = buyOut(st, c);
+    if (!cost) return letThemGo({ job });
+    app.modal = dialog(`Let ${c.name} go?`, html`<p>The contract runs to ${c.until}. Ending it now costs ${coins(cost)}</p>`, html`<button type="button" class="btn bm-btn bm-btn--ghost" data-do="modal_close">Cancel</button><button type="button" class="btn bm-btn bm-btn--danger" data-do="staff_go_now" data-job="${job}">Let go</button>`);
+  },
+  staff_go_now({ job }) {
+    app.modal = null;
+    letThemGo({ job });
+  },
+  coach_offer: change((st, answer) => { if (inPreseason(st)) answerCoachOffer(st, answer === "keep"); }),
+  pupil_pick({ job }) { pickPupil(job as PupilJob); },
+  pupil_set: change((st, name, { job }) => {
+    setPupil(st, job as PupilJob, name);
+    app.modal = null;
+  }),
+});
+const letThemGo = change((st, _, { job }) => { if (!letGo(st, job as CoachJob)) notify("Your scout has already been out this week.", "warning"); });

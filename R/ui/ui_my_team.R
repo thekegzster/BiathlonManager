@@ -15,13 +15,13 @@ card_name <- function(name) {
 }
 
 # Someone ill or injured has that across the card
-athlete_card <- function(row) {
+athlete_card <- function(st, row) {
   setback <- row$setback[[1]]
   open    <- "Shiny.setInputValue('mt_athlete', this.dataset.name, {priority: 'event'})"
   div(class = "mt-card", `data-name` = row$fullName, tabindex = 0, role = "link", `aria-label` = row$fullName, onclick = open,
       onkeydown = "if (event.key === 'Enter' && event.target === this) this.onclick()",
       div(class = "mt-card__top",
-          rating_badge(row$overall_rating),
+          overall_badge(st, row$fullName, row$overall_rating),
           div(class = "mt-card__name", card_name(row$fullName)),
           span(class = "peek-btn", `data-name` = row$fullName, tabindex = 0, role = "button", `aria-label` = paste("Quick look at", row$fullName),
                onclick = "event.stopPropagation()", "i"),
@@ -46,9 +46,10 @@ athlete_peek <- function(st, a) {
           div(div(class = "peek__name", a$fullName),
               div(class = "peek__from", HTML(flag_img(a$nation, height = 14)), a$nation, if (!is.na(a$age)) span(paste("Age", a$age))),
               setback_chip(a$setback[[1]])),
-          rating_badge(a$overall_rating)),
+          overall_badge(st, a$fullName, a$overall_rating)),
       div(class = "peek__ranks", if (length(ranks)) unname(ranks) else div(class = "peek__rank", span("Ranking"), tags$b("\u2013"))),
-      skill_ratings(a),
+      skill_ratings(a, known = !is_unseen(st, a$fullName)),
+      div(class = "peek__rank peek__potential", span("Potential"), potential_badge(st, a)),
       div(class = "peek__facts", fact("Prone hits", percent_text(season$prone)), fact("Standing hits", percent_text(season$stand)), fact("Energy", round(a$energy))),
       div(class = "peek__goal", lapply(keep(objectives_status(st, a$fullName), \(g) g$level == "challenge"), objective_line)))
 }

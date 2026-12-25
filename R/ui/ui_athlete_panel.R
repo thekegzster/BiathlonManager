@@ -86,7 +86,7 @@ athlete_panel <- function(athlete, st, events, t) {
             div(class = "bio-name", athlete$fullName)),
         div(class = "bio-sub", paste(athlete$nation, "\u2022", if (athlete$gender == "M") "Men" else "Women"))
       ),
-      rating_badge(athlete$overall_rating)
+      overall_badge(st, athlete$fullName, athlete$overall_rating)
     ),
     if (length(passed)) div(
       class = "ath-part", tags$h4("This race"),
@@ -104,6 +104,6 @@ athlete_panel <- function(athlete, st, events, t) {
           tile(percent_text(stats$prone), "Prone"),
           tile(percent_text(stats$stand), "Standing"))
     ),
-    div(class = "ath-part", tags$h4("Ratings"), skill_ratings(athlete))
+    div(class = "ath-part", tags$h4("Ratings"), skill_ratings(athlete, known = !is_unseen(st, athlete$fullName)))
   )
 }

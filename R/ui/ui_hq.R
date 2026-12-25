@@ -10,6 +10,7 @@ hq_section <- function(title, ..., class = "") div(class = paste("hq-section", c
 
 hq_ui <- function(st) {
   nation <- norm_code(st$roster$nation)
+  if (in_preseason(st)) return(tagList(div(class = "hq", hq_week(st, nation)), preseason_ui(st)))
   div(
     class = "hq",
     hq_moment(st),
@@ -42,11 +43,11 @@ hq_week <- function(st, nation) {
   main <- if (!is.null(pending)) {
     hq_button("upcoming_race_go", pending$series, "hq-go", paste("Start", race_title(pending$race_type, pending$gender)), span(class = "hq-go__arrow", "\u2192"))
   } else {
-    tags$button(type = "button", class = "hq-go", onclick = "document.getElementById('career_advance_week_btn').click()",
-                if (week >= season_weeks(st)) "End of season" else if (runs_job(st, "training")) "Continue" else paste("Go to week", week + 1), span(class = "hq-go__arrow", "\u2192"))
+    tags$button(type = "button", class = "hq-go", onclick = "Shiny.setInputValue('career_advance_week_btn', Date.now(), {priority: 'event'})",
+                if (in_preseason(st)) "Start season" else if (week >= season_weeks(st)) "End of season" else if (runs_job(st, "training")) "Continue" else paste("Go to week", week + 1), span(class = "hq-go__arrow", "\u2192"))
   }
 
-  if (can_skip(st) && !(is.null(pending) && week >= season_weeks(st))) {
+  if (can_skip(st) && !in_preseason(st) && !(is.null(pending) && week >= season_weeks(st))) {
     main <- div(class = "hq-go-row", main, hq_button("hq_skip", "go", "hq-skip", "Skip ahead", span(`aria-hidden` = "true", "\u00bb")))
   }
 
@@ -65,13 +66,14 @@ hq_week <- function(st, nation) {
 hq_event <- function(st, event, nation, main, coming) {
   info  <- event[1, ]
   title <- event_name(info, current_season(st)) %||% paste(info$series, info$round)
-  if (coming) title <- paste0(title, ", next week")
+  if (coming && !in_preseason(st)) title <- paste0(title, ", next week")
   div(
     class = paste("hq-event", if (is.null(main)) "hq-event--second"),
     div(
       class = "hq-event__place",
       div(class = "hq-event__venue", info$venue),
-      div(class = "hq-event__name", span(HTML(flag_img(info$country, height = if (is.null(main)) 12 else 15)), title), if (!is.null(main)) hq_countdown(st, info$series)),
+      div(class = "hq-event__name", span(HTML(flag_img(info$country, height = if (is.null(main)) 12 else 15)), title), if (!is.null(main)) hq_countdown(st, info$series),
+          if (!is.null(main) && !coming && info$series != CHAMPS && identical(own_peak(st), as.integer(info$round))) span(class = "hq-event__peak", "Peak")),
       main,
       # What is at stake here
       lapply(event_goals(st, info$series, info$round), goal_line)

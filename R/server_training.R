@@ -5,7 +5,7 @@ training_table <- function(st, g, projected) {
   athletes <- own_athletes(st) |>
     filter(fullName %in% squad_names(st, g)) |>
     current_athletes(st) |>
-    arrange(desc(overall_rating))
+    arrange(desc(known_rating(st, fullName, overall_rating)))
   if (nrow(athletes) == 0) return(div(class = "bm-empty", "No athletes in this squad."))
 
   plan_buttons <- function(target, selected = "", prefix = "", disabled = FALSE) {
@@ -24,13 +24,13 @@ training_table <- function(st, g, projected) {
     energy <- round(a$energy)
     after  <- round(projected[[a$fullName]])
     skill  <- function(key) {
-      div(class = "tr-num tr-skill", rating_badge(a[[paste0(key, "_rating")]]), form_arrow(a[[paste0(key, "_form")]]))
+      div(class = "tr-num tr-skill", if (is_unseen(st, a$fullName)) unknown_badge() else rating_badge(a[[paste0(key, "_rating")]]), form_arrow(a[[paste0(key, "_form")]]))
     }
     div(
       class = paste("tr-row", if (a$out) "is-out"),
       div(class = "tr-name", mood_face(a$mood), tags$span(a$fullName), setback_chip(a$setback[[1]])),
       div(class = "tr-num tr-num--dim", if (is.na(a$age)) "\u2013" else a$age),
-      div(class = "tr-num", rating_badge(a$overall_rating)),
+      div(class = "tr-num", overall_badge(st, a$fullName, a$overall_rating)),
       lapply(SKILLS, skill),
       div(
         class = "tr-energy",

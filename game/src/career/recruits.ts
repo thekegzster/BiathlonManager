@@ -1,0 +1,120 @@
+// Two rare ways to a new athlete besides the prospects. Cross-country skiers who wonder about
+// biathlon turn up on the Scouting tab for a few weeks, not every season: they ski well, shoot
+// badly, and may say no when asked. And some athletes have a second nationality: if their team
+// drops them, or they never get to race the World Cup, they may ask for a place on team day.
+import type { Gender } from "../core/types.ts";
+import { athletes as real, nationSpots } from "../core/data.ts";
+import { chance, normal, pickOne, pickSome, uniform } from "../core/rng.ts";
+import { clamp, count, sortBy, unique, without } from "../core/util.ts";
+import { addNews, changeMood } from "./mood.ts";
+import { juniorName } from "./names.ts";
+import { growAge, growthLeft, markUnseen } from "./potential.ts";
+import { nationSize, shiftRatings } from "./scouting.ts";
+import { ownAthletes, realSize, settleSquads } from "./squads.ts";
+import type { Career, Guest, Person } from "./types.ts";
+
+// ---- Cross-country skiers ----------------------------------------------------
+
+const SKIER_CHANCE = 0.055; // a week: about every second season
+const SKIER_WEEKS = 3; // how long they think about it
+const SKIER_JOINS = [0.45, 0.6]; // chance of a yes: without a tryout, and after one
+const SKIER_QUOTES = [
+  "I've skied all my life. What is it like with a rifle?", "Five years of ski races. I need something new.",
+  "I watched your last race. I could do that. Well, the skiing.", "My ski team has no place for me next winter. Do you?",
+];
+const SKIER_YES = ["Fine. Teach me to shoot.", "I'm in. Which end do I hold?"];
+const SKIER_NO = ["I'll stay with skiing. It was nice to be asked.", "I thought about it. The rifle isn't for me."];
+
+/** A strong skier for this nation who has hardly ever shot. */
+function makeSkier(st: Career): Person {
+  const { nation } = st, g = pickOne((["M", "W"] as Gender[]).filter((g) => realSize(nation, g) > 0)), ski = clamp(normal(76 + 16 * nationSize(nation), 4), 68, 97);
+  // Built from a slow shooter who skis like that
+  const close = sortBy(real.filter((a) => a.gender === g), (a) => Math.abs(a.ski_rating - ski)).slice(0, 12), born = sortBy(close, (a) => a.shoot_speed_rating)[0];
+  const aim = () => clamp(normal(33, 4), 22, 42), age = pickOne([19, 20, 21, 22, 23, 24, 25]), late = uniform(2.5, 5);
+  const taken = new Set([...st.world.athletes, ...real, ...st.scouting.prospects].map((a) => a.fullName)), team = ownAthletes(st).map((a) => a.fullName);
+  const base: Person = { ...born, fullName: juniorName(nation, g, taken, team), nation, age, late, guess: normal(), potential: 0 };
+  const a = shiftRatings(base, { ski: ski - born.ski_rating, prone: aim() - born.prone_rating, stand: aim() - born.stand_rating });
+  return { ...a, prone: Math.min(a.prone, 0.68), stand: Math.min(a.stand, 0.6), potential: Math.min(94, a.overall_rating + growthLeft(growAge(a)) * uniform(0.2, 0.9) + 1) };
+}
+
+/** Every week: one who waited too long goes back to skiing, and now and then a new one asks. */
+export function updateSkier(st: Career): void {
+  const s = st.scouting;
+  if (s.skier && (s.skier.answer || s.skier.until < st.week || s.skier.season !== st.season)) s.skier = null;
+  if (st.week < 1 || s.skier_season === st.season || !chance(SKIER_CHANCE)) return;
+  s.skier_season = st.season;
+  s.skier = { season: st.season, week: st.week, until: st.week + SKIER_WEEKS - 1, athlete: makeSkier(st), quote: pickOne(SKIER_QUOTES), tried: false, answer: null };
+  addNews(st, s.skier.athlete.fullName, s.skier.quote);
+}
+export const skierWaits = (st: Career): boolean => !!st.scouting.skier && !st.scouting.skier.answer;
+
+/** They answer once. With a yes they train with the team from today. */
+export function askSkier(st: Career): void {
+  const s = st.scouting.skier;
+  if (!s || s.answer) return;
+  const joins = chance(SKIER_JOINS[s.tried ? 1 : 0]);
+  s.answer = joins ? "yes" : "no";
+  s.reply = pickOne(joins ? SKIER_YES : SKIER_NO);
+  if (!joins) return;
+  st.world.athletes = [...st.world.athletes.filter((a) => a.fullName !== s.athlete.fullName), s.athlete];
+  delete st.devs[s.athlete.fullName];
+  markUnseen(st, [s.athlete.fullName]);
+  changeMood(st, s.athlete.fullName, 14);
+  settleSquads(st);
+}
+
+// ---- A second nationality ----------------------------------------------------
+
+const ROOTS_SHARE = 0.03; // of all athletes
+const ROOTS_HERE = 5; // athletes abroad who could race for the player's nation
+const GUEST_WAITS = 0.05; // chance that one who never races the World Cup asks, a year
+const GUEST_QUOTES = {
+  dropped: ["They sent me an email. After all those years. Is there room for me with you?", "They don't need me any more. I'd like to show them they're wrong."],
+  unhappy: ["I'm fast enough, and I still watch the World Cup on television. Let me race for you.", "I've waited long enough over there. My other passport is yours."],
+};
+
+// Countries people move between
+const RELATED = [
+  "NOR SWE DEN FIN GRL", "EST FIN LAT LTU", "GER AUT SUI ITA", "FRA BEL SUI ITA CAN MAR", "CZE SVK POL", "SLO CRO SRB BIH MKD AUT", "UKR POL MDA ROU LTU",
+  "KAZ UZB MGL UKR GER", "USA CAN GBR AUS NOR", "USA MEX GER", "ARG CHI ESP ITA BRA MEX", "NED BEL GER", "KOR JPN CHN USA THA MGL", "ROU MDA BUL GRE MKD GER", "GBR FRA GRE THA SWE",
+].map((x) => x.split(" "));
+function relatedTo(nation: string): string[] {
+  const near = without(unique(RELATED.filter((r) => r.includes(nation)).flat()), nation);
+  return near.length ? near : without(["GER", "NOR", "USA"], nation);
+}
+
+/** Who has a second nationality. Kept for the whole career, with a few for the player's nation. */
+export function ensureRoots(st: Career): void {
+  const pool = st.world.athletes, { nation } = st;
+  if (!Object.keys(st.roots).length) st.roots = Object.fromEntries(pickSome(pool, Math.floor(pool.length * ROOTS_SHARE)).map((a) => [a.fullName, pickOne(relatedTo(a.nation))]));
+  st.roots = Object.fromEntries(pool.filter((a) => a.fullName in st.roots).map((a) => [a.fullName, st.roots[a.fullName]]));
+  const here = count(pool, (a) => st.roots[a.fullName] === nation && a.nation !== nation), near = relatedTo(nation);
+  for (const a of pickSome(pool.filter((a) => near.includes(a.nation) && !(a.fullName in st.roots)), Math.max(0, ROOTS_HERE - here))) st.roots[a.fullName] = nation;
+}
+
+/**
+ * After the other nations' team days: who of them asks the player for a place, if anyone.
+ * `before`, `after`: the athletes of the other nations. Nobody asks who would be the weakest of the
+ * team.
+ */
+export function findGuest(st: Career, before: Person[], after: Person[]): Guest | null {
+  const team = ownAthletes(st), stayed = new Set(after.map((a) => a.fullName));
+  const asks = before.flatMap((a) => {
+    if (st.roots[a.fullName] !== st.nation || (a.age ?? 27) > 33 || a.overall_rating < 45) return [];
+    const weakest = Math.min(...team.filter((m) => m.gender === a.gender).map((m) => m.overall_rating));
+    if (a.overall_rating <= (Number.isFinite(weakest) ? weakest : 0)) return [];
+    const dropped = !stayed.has(a.fullName), spots = nationSpots(a.nation, a.gender, st.world.nations);
+    const place = 1 + count(before, (b) => b.nation === a.nation && b.gender === a.gender && b.overall_rating > a.overall_rating);
+    return dropped || (spots > 0 && place > spots && a.overall_rating >= 62 && chance(GUEST_WAITS)) ? [{ athlete: a, dropped }] : [];
+  });
+  return asks.length ? pickOne(asks.map(({ athlete, dropped }) => ({ athlete, dropped, quote: pickOne(GUEST_QUOTES[dropped ? "dropped" : "unhappy"]), answer: null }))) : null;
+}
+export function answerGuest(st: Career, welcome: boolean): void {
+  const guest = st.offseason?.team?.guest;
+  if (guest && !guest.answer) guest.answer = welcome ? "yes" : "no";
+}
+/** The guest as an athlete of the player's nation, if there is one who was welcomed. */
+export function welcomed(st: Career): Person | null {
+  const guest = st.offseason?.team?.guest;
+  return guest?.answer === "yes" ? { ...guest.athlete, nation: st.nation } : null;
+}

@@ -1,7 +1,7 @@
 # The four squads of a team and how many athletes fit in each, for men and women:
 #   wc        as many as the nation has World Cup places
 #   ibu       the IBU Cup team
-#   junior    up to 22 years old; three races a year (R/junior_races.R)
+#   junior    up to 23 years old; three races a year (R/junior_races.R)
 #   practice  trains and doesn't race: juniors to develop, the tired, the long-term injured.
 #             Everyone fits in there
 # The places come with the "squad" department of the budget. Together they limit the size of
@@ -10,7 +10,7 @@
 # state$roster$assignments has the names, by gender and squad.
 
 SQUADS     <- c(wc = "World Cup", ibu = "IBU Cup", junior = "Juniors", practice = "Practice")
-JUNIOR_AGE <- 22
+JUNIOR_AGE <- 23
 IBU_READY  <- 60   # a rating that beats a good part of an IBU Cup field
 
 EXTRA_JUNIORS <- 3L  # junior places of the player on top of these
@@ -81,7 +81,7 @@ first_squads <- function(team, places) {
 
 # Everyone on the player's team has a place in a squad, and nobody else does
 settle_squads <- function(state) {
-  team <- current_athletes(own_athletes(state), state)
+  team <- current_athletes(own_athletes(state), state) |> mutate(overall_rating = known_rating(state, fullName, overall_rating))
   for (g in c("M", "W")) {
     now <- state$roster$assignments[[g]]
     fit <- if (length(unlist(now)) == 0) first_squads else \(team, places) arrange_squads(now, team, places)

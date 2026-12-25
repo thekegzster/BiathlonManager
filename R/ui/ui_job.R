@@ -66,7 +66,7 @@ offer_card <- function(st, offer, picked) {
     div(class = "offer__top", HTML(flag_img(offer$nation, height = 40)), span(class = "offer__nation", offer$nation)),
     div(class = "offer__text", paste0("\u201c", offer$text, "\u201d")),
     div(class = "offer__team", pmap(select(best, fullName, overall_rating), function(fullName, overall_rating) {
-      div(class = "offer__athlete", goal_picture(list(face = fullName)), span(class = "offer__name", fullName), rating_badge(overall_rating))
+      div(class = "offer__athlete", goal_picture(list(face = fullName)), span(class = "offer__name", fullName), overall_badge(st, fullName, overall_rating))
     })),
     div(class = "offer__terms",
         span(if (sum(spots) == 0) "IBU Cup" else "World Cup"),
@@ -168,6 +168,6 @@ found_juniors <- function(st) {
     arrange(desc(coalesce(overall, 0))) |> head(10)
   hq_section("Discovered", pmap(select(rows, fullName, nation, season, overall), function(fullName, nation, season, overall) {
     div(class = "legend", HTML(flag_img(nation, height = 13)), span(class = "legend__name", fullName), span(class = "legend__n", season),
-        if (is.na(overall)) span(class = "legend__n", "Stopped") else rating_badge(overall))
+        if (is.na(overall)) span(class = "legend__n", "Stopped") else overall_badge(st, fullName, overall))
   }))
 }

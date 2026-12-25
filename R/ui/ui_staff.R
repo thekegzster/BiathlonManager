@@ -1,4 +1,4 @@
-# The two coaches on the off-season screen and on the Training tab.
+# The coaches and the scout on the off-season screen and on the Training tab.
 
 coach_card <- function(st, job, coach) {
   hired <- identical(st$staff[[job]]$name, coach$name)
@@ -9,7 +9,7 @@ coach_card <- function(st, job, coach) {
     disabled = if (!hired && price - now * (now + 1) / 2 > budget_left(st)) NA, `data-name` = coach$name,
     onclick = sprintf("Shiny.setInputValue('coach_hire', {job: '%s', name: this.dataset.name}, {priority: 'event'})", job),
     span(class = "coach__top", HTML(flag_img(coach$nation, height = 13)), span(class = "coach__name", coach$name), coins(price)),
-    span(class = "coach__trait", COACH_TRAITS[[coach$trait]]),
+    span(class = "coach__trait", coach_trait(coach)),
     coach_level(coach$level)
   )
 }
@@ -44,13 +44,14 @@ coach_news <- function(st) {
       div(class = "hq-moment__answer", "Left the team"))))
 }
 
-# During the season: the coaches, and the jobs each of them can take over
-coach_strip <- function(st) {
-  if (length(st$staff) == 0) return(NULL)
-  div(class = "coach-strip", unname(imap(st$staff, \(x, job) div(
+# During the season: who does these `jobs`, and what each of them can take over
+coach_strip <- function(st, jobs = setdiff(COACH_JOBS, "juniors")) {
+  staff <- st$staff[intersect(jobs, names(st$staff))]
+  if (length(staff) == 0) return(NULL)
+  div(class = "coach-strip", unname(imap(staff, \(x, job) div(
     class = "coach-strip__coach",
     div(class = "coach-strip__who", HTML(flag_img(x$nation, height = 15)), span(class = "coach__name", x$name), coach_level(x$level),
-        span(class = "coach__trait", COACH_TRAITS[[x$trait]])),
+        span(class = "coach__trait", coach_trait(x))),
     lapply(names(keep(COACH_DUTIES, \(d) d$coach == job)), \(duty) job_switch(st, duty))))))
 }
 

@@ -7,7 +7,8 @@ COACH_DUTIES <- list(
   training = list(label = "Training",     coach = "ski_coach"),
   squads   = list(label = "Squads",       coach = "ski_coach"),
   groups   = list(label = "Start groups", coach = "shooting_coach"),
-  sights   = list(label = "Zeroing",      coach = "shooting_coach")
+  sights   = list(label = "Zeroing",      coach = "shooting_coach"),
+  scouting = list(label = "Scouting",     coach = "juniors")
 )
 
 # How far off they are, by level
@@ -17,6 +18,7 @@ KNOWS_WORK   <- c(0.3, 0.8, 1.3, 2)     # training what helps most: 0 is a guess
 TRAINS_ILL   <- c(0.4, 0.2, 0.05, 0)    # chance to send someone ill to training
 READS_SKY    <- c(0.65, 0.8, 0.92, 1)   # chance to read the forecast well
 CLICKS_OFF   <- c(1.6, 1, 0.6, 0.25)    # sights, in clicks
+PLANS_TRIPS  <- c(3, 1.6, 0.8, 0.3)     # choosing where to go: 0 is always the best place
 
 runs_job  <- function(state, duty) isTRUE(state$jobs[[duty]]) && !is.null(state$staff[[COACH_DUTIES[[duty]]$coach]])
 job_coach <- function(state, duty) state$staff[[COACH_DUTIES[[duty]]$coach]]
@@ -25,7 +27,7 @@ job_coach <- function(state, duty) state$staff[[COACH_DUTIES[[duty]]$coach]]
 set_job <- function(state, duty, on) {
   state$jobs[[duty]] <- on
   if (!runs_job(state, duty)) return(state)
-  switch(duty, training = coach_training(state), squads = coach_squads(state), state)
+  switch(duty, training = coach_training(state), squads = coach_squads(state), scouting = scout_week(state), state)
 }
 
 # At the start of a week
@@ -155,6 +157,55 @@ coach_clicks <- function(state, engine, name) {
   i    <- match(name, draw$athletes$fullName)
   off  <- rnorm(2, 0, CLICKS_OFF[job_coach(state, "sights")$level])
   list(click_x = round(-draw$sight_x[i, 1] / CLICK + off[1]), click_y = round(-draw$sight_y[i, 1] / CLICK + off[2]))
+}
+
+# ---- Scouting ----------------------------------------------------------------
+
+# What the scout thinks of the prospects seen so far: where they could end up, and a little
+# less for those who hardly have a sure place in that guess yet
+scout_opinion <- function(state) {
+  p <- state$scouting$prospects
+  p <- p[p$fullName %in% names(state$looks), ]
+  if (NROW(p) == 0) return(tibble(fullName = character(), gender = character(), region = character(), worth = numeric(), looks = numeric()))
+  tibble(fullName = p$fullName, gender = p$gender, region = p$region, looks = unname(state$looks[p$fullName]),
+         worth = map_dbl(seq_len(nrow(p)), \(i) mean(potential_range(state, p[i, ]) %||% 0)) - 4 / (1 + looks))
+}
+
+# A week of the scout: races in regions that promise most or that nobody has seen for long,
+# the best names on the shortlist, and now and then a tryout for one of them
+scout_week <- function(state) {
+  s <- state$scouting
+  # In the preseason the player may still hire another scout
+  if (is.null(s$trips) || !is.null(state$offseason)) return(state)
+  coach <- job_coach(state, "scouting")
+  weight <- region_map(norm_code(state$roster$nation)) |> select(region, weight) |> deframe()
+  while (state$scouting$trips > 0) {
+    s    <- state$scouting
+    open <- keep(names(s$events), \(r) is.null(race_seen(s, r)))
+    if (length(open) == 0) break
+    good   <- scout_opinion(state) |> slice_max(worth, n = 8, by = gender, with_ties = FALSE)
+    visits <- map_int(open, \(r) sum(map_lgl(s$races, \(x) x$region == r && x$season == s$season)))
+    value  <- weight[open] + map_dbl(open, \(r) sum(good$region == r)) - 1.2 * visits + rnorm(length(open), 0, PLANS_TRIPS[coach$level])
+    state  <- watch_race(state, open[which.max(value)])
+  }
+  # A few names for the player to look at. What the player takes off the list stays off; the
+  # scout only drops own tips that others have overtaken
+  liked <- scout_opinion(state) |> filter(looks >= 1)
+  top   <- \(n) slice_max(liked, worth, n = n, by = gender, with_ties = FALSE)$fullName
+  s     <- state$scouting
+  over  <- setdiff(intersect(s$starred, s$tips), c(top(6), names(s$tests)))
+  new   <- setdiff(top(4), s$tips)
+  state$scouting$starred <- union(setdiff(s$starred, over), new)
+  state$scouting$tips    <- c(setdiff(s$tips, over), new)
+  # Tryouts are for the second half of the season, when it's clear who is worth one
+  weeks <- season_weeks(state) - state$time$week + 1
+  while (state$scouting$tryouts > 0 && state$scouting$tryouts >= weeks) {
+    best <- scout_opinion(state) |> mutate(worth = worth - 5 * map_int(fullName, \(n) length(state$scouting$tests[[n]]))) |>
+      filter(looks >= 1)
+    if (nrow(best) == 0) break
+    state <- hold_tryout(state, best$fullName[which.max(best$worth)])
+  }
+  state
 }
 
 # ---- Questions ---------------------------------------------------------------

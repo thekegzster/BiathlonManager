@@ -85,14 +85,15 @@ can_pay <- function(state) !is.null(state$money) && budget_total(state) - OFFER_
 
 # ---- Team day ----------------------------------------------------------------
 
-# The team as it would be for the new season: current athletes plus signed prospects
+# The team as it would be for the new season: current athletes plus signed prospects, whose
+# rating nobody knows yet
 next_team <- function(state) {
   team <- state$offseason$team
   gone <- c(team$released, team$leaving$fullName[!team$leaving$answer %in% names(OFFERS)])
   columns <- c("fullName", "gender", "age", "overall_rating")
   bind_rows(
-    filter(own_athletes(state), !fullName %in% gone)[columns],
-    filter(state$scouting$prospects, fullName %in% team$signed)[columns],
+    filter(own_athletes(state), !fullName %in% gone)[columns] |> mutate(overall_rating = known_rating(state, fullName, overall_rating)),
+    filter(state$scouting$prospects, fullName %in% team$signed)[columns] |> mutate(overall_rating = 0),
     welcomed(state)[columns]
   )
 }
@@ -127,7 +128,7 @@ sign_prospect <- function(state, name) {
 close_team_day <- function(state) {
   team <- state$offseason$team
   if (is.null(team) || !team_ready(state)) return(state)
-  signed   <- filter(state$scouting$prospects, fullName %in% team$signed) |> arrange(desc(overall_rating))
+  signed   <- filter(state$scouting$prospects, fullName %in% team$signed) |> arrange(gender, fullName)
   keep     <- next_team(state)$fullName
   own      <- own_athletes(state)
   gone     <- setdiff(own$fullName, keep)
@@ -143,6 +144,7 @@ close_team_day <- function(state) {
     state$athlete_development[[guest$fullName]] <- NULL
     state <- change_mood(state, guest$fullName, 18)
   }
+  state <- mark_unseen(state, signed$fullName)
   state$offseason$juniors <- select(bind_rows(signed, guest), fullName, nation, age, overall_rating, ski_rating, prone_rating, stand_rating)
   state$offseason$retired <- bind_rows(state$offseason$retired, filter(own, fullName %in% stopped) |>
                                          select(any_of(c("fullName", "nation", "age", "overall_rating", "gender"))))
@@ -150,21 +152,23 @@ close_team_day <- function(state) {
   state$found <- bind_rows(state$found, transmute(signed, fullName, nation, gender, season = as.integer(current_season(state))))
 
   s <- state$scouting
-  s$prospects <- filter(s$prospects, !fullName %in% signed$fullName, age <= max(PROSPECT_AGES))
+  s$prospects <- filter(s$prospects, !fullName %in% signed$fullName)
   s$starred   <- intersect(s$starred, s$prospects$fullName)
+  s$tips      <- intersect(s$tips, s$prospects$fullName)
   s$tests     <- s$tests[intersect(names(s$tests), s$prospects$fullName)]
   state$scouting <- s
-  state <- fill_regions(state, ages = c(17, 17, 17, 18))
+  state <- fill_regions(state, ages = AGE_NEW)
   state$roster$assignments <- squads
   settle_squads(state)
 }
 
 # ---- Other nations -----------------------------------------------------------
 
-# What a coach sees in an athlete: how good they are, and could still become
-FUTURE_POINTS <- list(age = c(18, 20, 22, 24, 27, 30, 33, 36), points = c(15, 11, 7, 4, 1, 0, -3, -8))
+# What a coach sees in an athlete: how good they are, and could still become. The old are
+# on their way down.
 future_value  <- function(athletes) {
-  athletes$overall_rating + approx(FUTURE_POINTS$age, FUTURE_POINTS$points, coalesce(athletes$age, 27), rule = 2)$y
+  left <- pmin(athletes$potential - athletes$overall_rating, 1.4 * growth_left(grow_age(athletes$age, athletes$late)))
+  athletes$overall_rating + 0.65 * left - approx(c(30, 33, 36), c(0, 3, 8), coalesce(athletes$age, 27), rule = 2)$y
 }
 
 # How many athletes a nation wants in its team. The smallest ones stay small.
@@ -176,7 +180,7 @@ wanted_size <- function(nation, g, wc_spots) {
 # Another nation's team day. It judges a year of prospects, takes the best for its free
 # places, and a very good one instead of its weakest athlete.
 rival_team_day <- function(team, nation, g, wc_spots, scouting = 0) {
-  class <- make_prospects(nation, g, sample(18:20, max(2L, as.integer(round((junior_level(nation, g) - 36) / 4 + 2))), replace = TRUE),
+  class <- make_prospects(nation, g, sample_ages(max(2L, as.integer(round((junior_level(nation, g) - 36) / 4 + 2)))),
                           JUNIOR_POINTS * scouting)
   class$judged <- future_value(class) + rnorm(nrow(class), 0, 5 - scouting)
   class  <- arrange(class, desc(judged))
@@ -201,8 +205,6 @@ rival_team_day <- function(team, nation, g, wc_spots, scouting = 0) {
 # Juniors for nations with free places in their junior team
 first_juniors <- function(state) {
   athletes <- athlete_pool(state)
-  if (!"talent" %in% names(athletes)) athletes$talent <- NA_real_
-  athletes$talent <- coalesce(athletes$talent, exp(rnorm(nrow(athletes), 0, 0.25)))
   nations <- nation_pool(state)
   own     <- norm_code(state$roster$nation)
   new     <- pmap(distinct(athletes, nation, gender), function(nation, gender) {
@@ -211,12 +213,12 @@ first_juniors <- function(state) {
     places <- squad_places(team_levels(state, nation)[["squad"]], nation_spots(nation, gender, nations))
     n      <- min(places[["junior"]] - sum(is_junior(team$age)), sum(places) - nrow(team))
     if (n < 1) return(NULL)
-    make_prospects(nation, gender, sample(18:20, 4 * n, replace = TRUE)) |> slice_max(overall_rating + rnorm(4 * n, 0, 5), n = n, with_ties = FALSE)
+    make_prospects(nation, gender, sample_ages(4 * n)) |> slice_max(overall_rating + rnorm(4 * n, 0, 5), n = n, with_ties = FALSE)
   })
   taken <- unique(c(athletes$fullName, combined_df$fullName))
   new   <- name_prospects(bind_rows(new), taken, character())
   state$world <- list(athletes = bind_rows(athletes, new), nations = nations)
-  state
+  mark_unseen(state, new$fullName)
 }
 
 # Everything a career needs for squads and scouting. Older saves get what they lack.
@@ -233,7 +235,8 @@ ensure_team <- function(state) {
     squads$rest     <- NULL
     state$roster$assignments[[g]] <- squads
   }
-  state <- ensure_staff(ensure_roots(ensure_scouting(state)))
+  state <- ensure_staff(ensure_potential(state))
+  state <- ensure_roots(ensure_scouting(state))
   # The trial camp of an older save becomes a team day with the same juniors
   if (!is.null(state$offseason$camp)) {
     state$scouting$prospects <- bind_rows(state$scouting$prospects, mutate(state$offseason$camp$juniors, region = region_map(nation[1])$region[1]))

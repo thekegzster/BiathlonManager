@@ -92,10 +92,31 @@ rating_badge <- function(value) {
   tags$span(class = paste0("rating rating--", tier), if (is.na(value)) "\u2013" else round(value))
 }
 
-# The four skills of one athlete side by side. `arrows`: with their form.
-skill_ratings <- function(a, arrows = FALSE) {
+# The overall rating as far as the player knows it: "?" for a junior who hasn't raced yet
+overall_badge <- function(st, name, value) {
+  if (!is_unseen(st, name)) return(rating_badge(value))
+  races <- st$unseen[[name]]
+  if (races == 0) return(unknown_badge())
+  range_badge(unseen_range(name, value, races), "is-rough")
+}
+unknown_badge <- function() tags$span(class = "rating rating--unknown", `aria-label` = "Not known yet", "?")
+
+# Two ratings somebody is between; the colour of the middle
+range_badge <- function(range, class = NULL) {
+  badge <- rating_badge(mean(range))
+  badge$children <- list(paste0(range[1], "\u2013", range[2]))
+  tagAppendAttributes(badge, class = paste("rating--range", class))
+}
+potential_badge <- function(st, a) {
+  range <- potential_range(st, a)
+  if (is.null(range)) unknown_badge() else range_badge(range)
+}
+
+# The four skills of one athlete side by side. `arrows`: with their form. `known`: FALSE
+# for a junior who has to race first.
+skill_ratings <- function(a, arrows = FALSE, known = TRUE) {
   skill <- function(label, value, form = 0) {
-    div(class = "skill", rating_badge(value), div(class = "skill__name", label, if (arrows) form_arrow(form %||% 0)))
+    div(class = "skill", if (known) rating_badge(value) else unknown_badge(), div(class = "skill__name", label, if (arrows) form_arrow(form %||% 0)))
   }
   div(class = "skills",
       skill("Skiing", a$ski_rating, a[["ski_form"]]), skill("Prone", a$prone_rating, a[["prone_form"]]),

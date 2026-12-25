@@ -20,7 +20,6 @@ clock <- function(seconds, plus = TRUE) {
 
 scout_map_ui <- function(st, selected) {
   s       <- st$scouting
-  level   <- team_levels(st)[["juniors"]]
   regions <- region_map(norm_code(st$roster$nation))
   visits  <- table(factor(map_chr(keep(s$races, \(r) r$season == s$season), "region"), regions$region))
   click   <- "Shiny.setInputValue('scout_region', this.dataset.region, {priority: 'event'})"
@@ -31,7 +30,8 @@ scout_map_ui <- function(st, selected) {
     clamp(regions$x[i], half, regions$width[1] - half)
   }
   tagList(
-    div(class = "scout__top", pips(s$trips, scout_trips(level), "Scouts"), pips(s$tryouts, scout_tryouts(level), "Tryouts", "For the whole season")),
+    coach_strip(st, "juniors"),
+    div(class = "scout__top", pips(s$trips, scout_trips(st), "Trips"), pips(s$tryouts, scout_tryouts(st), "Tryouts", "For the whole season")),
     tags$svg(
       class = "scout-map", viewBox = sprintf("-16 -16 %.0f %.0f", regions$width[1] + 32, regions$height[1] + 32), role = "group", `aria-label` = "Regions",
       lapply(order(regions$region %in% selected), \(i) tags$path(
@@ -85,7 +85,7 @@ region_panel <- function(st, region, shown) {
     div(class = "scout-panel__top",
         tags$h2(region),
         if (here && is.null(now)) span(class = "scout-wind", s$events[[region]]),
-        if (here && is.null(now)) hq_button("scout_go", region, "scout-go", disabled = if (s$trips < 1) NA, if (s$trips < 1) "No scouts left this week" else "Send a scout")
+        if (here && is.null(now)) hq_button("scout_go", region, "scout-go", disabled = if (s$trips < 1) NA, if (s$trips < 1) "No trips left this week" else "Watch this race")
         else if (is.null(now)) span(class = "scout-wind", "No race this week")),
     if (length(races) > 1) div(class = "scout-weeks", lapply(seq_along(races), \(i) {
       r <- races[[i]]
@@ -121,6 +121,7 @@ prospect_panel <- function(st, name, back = TRUE) {
   tagList(
     if (back) div(class = "scout-panel__top", hq_button("scout_back", "1", "scout-back", `aria-label` = "Back", "\u2190"),
         tags$h2(name, span(class = "scout-age", a$age)), star_button(s, name)),
+    div(class = "scout-potential", span("Potential"), potential_badge(st, a)),
     div(class = "scout-panel__sub", if (back) hq_button("scout_region", a$region, "scout-link", a$region),
         hq_button("scout_tryout", name, "scout-go", disabled = if (s$tryouts < 1) NA, if (s$tryouts < 1) "No tryouts left" else "Invite to a tryout")),
     lapply(rev(s$tests[[name]]), tryout_card, name = name),
@@ -146,6 +147,7 @@ skier_ui <- function(st) {
           hq_button("scout_tryout", name, "day-btn", disabled = if (s$tryouts < 1) NA, "Tryout"),
           hq_button("skier_ask", "1", "day-btn", "Ask to join"))
         else span(class = "scout-short__region", if (k$answer == "yes") "Joined your team" else "Said no")),
+    if (is.null(k$answer) && k$tried) div(class = "scout-potential", span("Potential"), potential_badge(st, k$athlete)),
     div(class = "xc__quote", paste0("\u201c", k$reply %||% k$quote, "\u201d")),
     lapply(rev(s$tests[[name]]), tryout_card, name = name))
 }
@@ -157,6 +159,7 @@ shortlist_ui <- function(st) {
   rows    <- s$prospects[match(s$starred, s$prospects$fullName), ] |> filter(!is.na(fullName)) |> arrange(gender)
   hq_section("Shortlist", pmap(select(rows, fullName, age, region), function(fullName, age, region) {
     div(class = "scout-short", star_button(s, fullName), hq_button("scout_prospect", fullName, "sheet__name", fullName, span(age)),
-        span(class = "scout-short__region", region), places_seen(results, fullName))
+        span(class = "scout-short__region", region), places_seen(results, fullName),
+        potential_badge(st, s$prospects[s$prospects$fullName == fullName, ]))
   }))
 }

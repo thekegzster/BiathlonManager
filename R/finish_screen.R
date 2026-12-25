@@ -79,6 +79,8 @@ finish_board_ui <- function(board) {
 finish_screen_ui <- function() {
   div(
     class = "finish-screen", id = "finish_screen",
+    # A new race starts with both screens closed, whatever was open in the last one
+    tags$script("['range_open', 'finish_open'].forEach(function(id) { Shiny.setInputValue(id, false); });"),
     div(class = "range-screen__top", span(class = "range-screen__title", textOutput("finish_title", inline = TRUE)),
         tags$button(type = "button", class = "bm-btn bm-btn--sm range-screen__close", onclick = "raceScreen('finish', false)", "Close")),
     div(

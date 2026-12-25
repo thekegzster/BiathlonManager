@@ -1,0 +1,496 @@
+// What a career consists of. A save is this object as JSON.
+import type { Athlete, Gender, Nation } from "../core/types.ts";
+import type { Weather } from "../race/weather.ts";
+import type { Result } from "../race/results.ts";
+
+export type Skill = "ski" | "prone" | "stand";
+export type Skills = Record<Skill, number>;
+export type Plan = Skill | "rest";
+export type Squad = "wc" | "ibu" | "junior" | "practice";
+export type Squads = Record<Squad, string[]>;
+export type Series = "World Cup" | "IBU Cup" | "Championships" | "Junior Cup";
+export type Department = "ski_coach" | "shooting_coach" | "medical" | "wax" | "juniors" | "squad";
+/** Everyone who is hired by name. */
+export type CoachJob = Exclude<Department, "squad">;
+export type PupilJob = "ski_coach" | "shooting_coach";
+export type Duty = "training" | "squads" | "groups" | "sights" | "scouting";
+export type Levels = Record<Department, number>;
+
+/**
+ * An athlete in a career. `potential`: about the best overall rating they can reach. `late`: years
+ * they are behind because they came to the sport late. `guess`: how wrong scouts are about them.
+ */
+export interface Person extends Athlete {
+  potential: number;
+  late: number;
+  guess: number;
+}
+export interface Prospect extends Person {
+  region: string;
+}
+
+export interface Setback {
+  name: string;
+  /** 1 = barely noticeable, 2 = clearly slower, 3 = can't race. */
+  level: number;
+  /** Rating points on race day. */
+  cost: number;
+  weeks: number;
+}
+/** How an athlete has changed this season. */
+export interface Dev {
+  base: Skills;
+  form: Skills;
+  energy: number;
+  setback: Setback | null;
+  mood?: number;
+  /** Mood lost, by reason. */
+  mood_why?: Record<string, number>;
+  /** Races, and how much better than expected they went in total. */
+  luck?: [number, number];
+}
+/** An athlete with everything as it is today. */
+export interface Current extends Person {
+  ski_form: number;
+  prone_form: number;
+  stand_form: number;
+  form: number;
+  energy: number;
+  setback: Setback | null;
+  mood: number;
+  out: boolean;
+}
+
+export interface CalendarRace {
+  series: Series;
+  round: number;
+  week: number;
+  venue_id: string;
+  venue: string;
+  country: string;
+  level: string;
+  race_no: number;
+  race_type: string;
+  gender: Gender | "X";
+}
+export interface Stop {
+  series: Series;
+  round: number;
+  venue_id: string;
+  name: string;
+  country: string;
+  level: string;
+}
+export interface RaceInfo {
+  series: Series;
+  round: number;
+  venue_id: string;
+  race_type: string;
+  gender: Gender | "X";
+}
+export interface Calendar {
+  races: CalendarRace[];
+  world_cup_stops: Stop[];
+  ibu_cup_stops: Stop[];
+  junior_stops: Stop[];
+  championships: Stop | null;
+  /** The next race of a round, by series and round; null when it is over. */
+  progress: Record<string, Record<string, number | null>>;
+  weather: Record<string, Weather>;
+}
+
+export interface Standing {
+  rank: number;
+  /** Not in relays. */
+  fullName: string;
+  nation: string;
+  points: number;
+  wins: number;
+  starts: number;
+}
+export type Standings = Record<string, Standing[]>;
+export interface RacedLine extends RaceInfo {
+  week: number;
+  key: string;
+}
+export interface History {
+  races: RacedLine[];
+  results: Record<string, Result[]>;
+}
+
+export interface Medal {
+  season: number;
+  race_type: string;
+  gender: string;
+  rank: number;
+  nation: string;
+  fullName: string;
+}
+export interface Globe {
+  globe: string;
+  gender: string;
+  fullName: string | null;
+  nation: string;
+  points: number;
+}
+
+export interface Goal {
+  kind: "finishes" | "overall" | "rival" | "nations" | "shooting";
+  topic: string;
+  from: string;
+  label: string;
+  pay: number;
+  target: number;
+  chance: number;
+  flag?: string;
+  face?: string;
+  series?: string;
+  round?: number;
+  race_type?: string;
+  gender?: string;
+  names?: string[];
+  /** This place or better; null for any. */
+  finish?: number | null;
+  clean?: boolean;
+  athletes?: boolean;
+  relay?: "only" | "too";
+  nth?: number;
+  rival?: string;
+  /** The goal of a final warning. */
+  must?: boolean;
+}
+export type ObjectiveLevel = "steady" | "good" | "challenge";
+export interface Objective extends Goal {
+  level: ObjectiveLevel;
+  given: boolean;
+}
+/** Where a goal stands. */
+export interface Status {
+  now: string;
+  done: boolean;
+  missed: boolean;
+}
+
+export interface Comeback {
+  kind: "place" | "shots" | "start" | "rest";
+  label: string;
+  series?: string;
+  race_type?: string;
+  target?: number;
+  done: boolean;
+}
+
+/** What an answer brings; see moments.ts. */
+export type Consequence =
+  | { do: "mood"; name: string[]; by: number; why?: string }
+  | { do: "form" | "base"; name: string[]; by: number; skills: Skill[] }
+  | { do: "energy"; name: string[]; by: number }
+  | { do: "swap"; name: string; other: string }
+  | { do: "join"; name: string; squad: Squad }
+  | { do: "away"; name: string; weeks: number }
+  | { do: "later"; weeks: number; who: string; text: string; effects: Consequence[] }
+  | ({ do: "promise" } & Promised)
+  | { do: "farewell" | "staying"; name: string }
+  | { do: "money"; by: number }
+  | { do: "chance"; p: number; yes: Consequence[]; no: Consequence[]; reply_yes: string; reply_no: string };
+export interface Promised {
+  kind: "chance" | "anchor" | "no_relay";
+  name: string;
+  until: number;
+  series?: string;
+  round?: number;
+  gender?: string;
+}
+export interface Choice {
+  label: string;
+  reply: string;
+  effects: Consequence[];
+}
+export interface Moment {
+  id: string;
+  who: string;
+  other: string | null;
+  text: string;
+  options?: Choice[];
+  /** The job of the coach who asks, if it isn't the athlete. */
+  coach?: CoachJob;
+  /** Once it is answered. */
+  answer?: string;
+  reply?: string;
+}
+export interface TeamLife {
+  squads?: Record<Gender, Squads>;
+  moment?: Moment | null;
+  seen: string[];
+  asked: string[];
+  coach_asked: string[];
+  promises: Promised[];
+  away: Record<string, number>;
+  later: { week: number; who: string; text: string; effects: Consequence[] }[];
+  farewell: string[];
+  staying: string[];
+  comebacks: Record<string, Comeback>;
+  cheered: CheerLine[];
+  news: { name: string; text: string }[];
+}
+export interface CheerLine extends Status {
+  from: string;
+  face: string;
+  label: string;
+}
+
+/** Someone who works for the team. */
+export interface Coach {
+  name: string;
+  nation: string;
+  gender: Gender;
+  age: number;
+  /** 1 to 4 and anything between; follows from the skills. */
+  level: number;
+  trait: string;
+  skills: Record<string, number>;
+  /** What they ask for a season, and what they get. */
+  asks: number;
+  pay: number;
+  /** First and last season of the contract. */
+  since: number;
+  until: number;
+  /** What a former athlete is known for. */
+  former?: string;
+  /** They were in the player's team, and want to stay, or their contract has just ended. */
+  own?: "athlete" | "staff";
+  /** Who helps in the wax cabin. */
+  crew?: string[];
+}
+/** An athlete who has stopped, and may come back as a coach. */
+export interface Alumnus {
+  fullName: string;
+  nation: string;
+  gender: Gender;
+  age: number;
+  ski: number;
+  shooting: number;
+  season: number;
+}
+export interface Sponsor {
+  brand: string;
+  kind: "safe" | "target" | "bold";
+  /** Now, and with the next budget if the goal is reached. */
+  pay: number;
+  bonus: number;
+  goal: Goal | null;
+  done?: boolean;
+}
+/** How a nation's skis ran in a race. */
+export interface SkiDay {
+  key: string;
+  place: number;
+  of: number;
+}
+
+export interface LocalResult {
+  gender: Gender;
+  fullName: string;
+  age: number;
+  region: string;
+  time: number;
+  ski: number;
+  misses_p: number;
+  misses_s: number;
+  range: number;
+  rank: number;
+  starters: number;
+  behind: number;
+  ski_behind: number;
+}
+export interface LocalRace {
+  season: number;
+  week: number | null;
+  region: string;
+  wind: string;
+  results: LocalResult[];
+}
+export interface Tryout {
+  season: number;
+  result: { fullName: string; mine: boolean; ski: number; prone: number; stand: number }[];
+}
+export interface Skier {
+  season: number;
+  week: number;
+  until: number;
+  athlete: Person;
+  quote: string;
+  tried: boolean;
+  answer: "yes" | "no" | null;
+  reply?: string;
+}
+export interface Scouting {
+  prospects: Prospect[];
+  season: number | null;
+  week: number | null;
+  /** Wind by region with a race this week. */
+  events: Record<string, string>;
+  trips: number;
+  tryouts: number;
+  races: LocalRace[];
+  tests: Record<string, Tryout[]>;
+  starred: string[];
+  tips: string[];
+  skier: Skier | null;
+  skier_season: number | null;
+}
+
+export interface Leaving {
+  fullName: string;
+  reason: string;
+  quote: string;
+  answer: string | null;
+}
+export interface Guest {
+  athlete: Person;
+  dropped: boolean;
+  quote: string;
+  answer: "yes" | "no" | null;
+}
+export interface TeamDay {
+  leaving: Leaving[];
+  released: string[];
+  signed: string[];
+  guest: Guest | null;
+}
+export type NewsAthlete = Pick<Person, "fullName" | "nation" | "age" | "overall_rating">;
+export interface OffSeason {
+  first?: boolean;
+  moves: { nation: string; gender: Gender; up: boolean }[];
+  retired: NewsAthlete[];
+  stars: NewsAthlete[];
+  juniors: NewsAthlete[];
+  team: TeamDay | null;
+  coaches: Partial<Record<CoachJob, Coach[]>>;
+  coach_offer: { job: CoachJob; nation: string; pay: number } | null;
+  coach_left: { name: string; nation: string; why: string }[];
+  sponsors: Sponsor[];
+}
+
+export interface JobOffer {
+  nation: string;
+  kind: "up" | "level" | "project";
+  years: number;
+  extra: number;
+  text: string;
+}
+export interface Talks {
+  verdict: "fired" | "warning" | "fine";
+  ends: boolean;
+  offers: JobOffer[];
+  asked: "yes" | "no" | null;
+}
+export interface Job {
+  trust: number;
+  until: number;
+  extra: number;
+  name: number;
+  hoped?: number;
+  strict?: boolean;
+  warned?: number | null;
+  fired_by?: { nation: string; season: number } | null;
+  talks?: Talks | null;
+  goal_pay?: number;
+  challenge_pay?: number;
+}
+export interface SeasonRecord {
+  season: number;
+  nation: string;
+  wins: number;
+  podiums: number;
+  medals: [number, number, number];
+  globes: Globe[];
+  goals: [number, number];
+  athletes: { fullName: string; gender: string; wins: number; podiums: number; place: number | null }[];
+  running?: boolean;
+}
+
+/** One season of one athlete, real or played. */
+export interface SeasonLine {
+  fullName: string;
+  season: number;
+  nation: string;
+  // deno-lint-ignore no-explicit-any
+  [column: string]: any;
+}
+export interface BookLine {
+  fullName: string;
+  gender: string;
+  nation: string;
+  first: number;
+  last: number;
+  wins: number;
+  podiums: number;
+  gold: number;
+  silver: number;
+  bronze: number;
+  points: number;
+}
+export interface NewRecord {
+  name: string;
+  nation: string;
+  gender: string;
+  what: "wins" | "podiums" | "medals" | "points";
+  value: number;
+  world: boolean;
+  old: string | null;
+  season: number;
+  week: number;
+}
+
+export interface Career {
+  meta: { save_name: string; player_name: string; created_at: string; last_saved_at: string; version: number };
+  nation: string;
+  season: number;
+  /** 0 in the preseason. */
+  week: number;
+  squads: Record<Gender, Squads>;
+  devs: Record<string, Dev>;
+  plans: Record<string, Plan>;
+  world: { athletes: Person[]; nations: Nation[] };
+  calendar: Calendar;
+  history: History;
+  standings: Standings;
+  previous_standings: Standings;
+  medals: Medal[];
+  goals: Goal[] | null;
+  objectives: Record<string, Objective[]>;
+  last_topics: string[];
+  /** Strength of the team when the player took over. */
+  first_strength: number | null;
+  budgets: Record<string, Levels>;
+  money: { income: Record<string, number>; saved: number };
+  staff: Partial<Record<CoachJob, Coach>>;
+  /** Athletes a coach works with in person, and how well the two get along (0-100). */
+  pupils: Partial<Record<PupilJob, string[]>>;
+  bonds: Record<string, number>;
+  alumni: Alumnus[];
+  sponsor: Sponsor | null;
+  skis: { today: SkiDay | null; past: SkiDay[] };
+  /** What the coaches do. */
+  jobs: Partial<Record<Duty, boolean>>;
+  scouting: Scouting;
+  /** How closely the scouts have looked, by athlete. */
+  looks: Record<string, number>;
+  /** Athletes who joined as juniors, with the races they have started since. */
+  unseen: Record<string, number>;
+  /** Second nationality, by athlete. */
+  roots: Record<string, string>;
+  /** Round of the venue where a nation wants to be at its best. */
+  peaks: Record<string, number>;
+  team_life: TeamLife;
+  moments_seen: Record<string, number>;
+  offseason: OffSeason | null;
+  job: Job;
+  record: SeasonRecord[];
+  found: { fullName: string; nation: string; gender: string; season: number }[];
+  stayed: Record<string, { season: number; years: number }>;
+  past_seasons: Record<string, { globes: Globe[]; goals: (Goal & Partial<Status>)[]; history: History }>;
+  careers: SeasonLine[];
+  records: NewRecord[];
+}

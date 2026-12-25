@@ -1,4 +1,4 @@
-# The player's ski coach and shooting coach. How good they are is the level of their
+# The player's ski coach, shooting coach and scout. How good they are is the level of their
 # department in the budget (a coach of level 3 costs as much as three levels), and each has
 # a character of their own. Other nations only have levels.
 #   state$staff                    the coaches by job: list(name, nation, level, trait)
@@ -6,7 +6,7 @@
 #   state$offseason$coach_offer    another nation wants one: list(job, nation, pay)
 #   state$offseason$coach_left     who is gone: list(name, nation, why)
 
-COACH_JOBS <- c("ski_coach", "shooting_coach")
+COACH_JOBS <- c("ski_coach", "shooting_coach", "juniors")
 coach_of   <- function(skill) if (skill == "ski") "ski_coach" else "shooting_coach"
 
 COACH_TRAITS <- c(
@@ -16,6 +16,15 @@ COACH_TRAITS <- c(
   big     = "Big-race specialist",
   careful = "Keeps everyone healthy"
 )
+SCOUT_TRAITS <- c(
+  eye      = "Sharp eye for talent",
+  roads    = "Always on the road",
+  tester   = "Swears by tryouts",
+  hopeful  = "Sees a champion in everyone",
+  doubtful = "Hard to impress"
+)
+traits_for  <- function(job) if (job == "juniors") SCOUT_TRAITS else COACH_TRAITS
+coach_trait <- function(coach) c(COACH_TRAITS, SCOUT_TRAITS)[[coach$trait]]
 COACH_NATIONS <- c(NOR = 5, GER = 5, FRA = 4, SWE = 3, ITA = 3, AUT = 3, SLO = 2, CZE = 2, FIN = 2, UKR = 2, CAN = 1, SUI = 1, POL = 1, USA = 1)
 COACH_WANTED  <- c(0, 0, 0.2, 0.3)  # chance that another nation asks for a coach, by level
 COACH_QUITS   <- 0.35               # after a season without a single goal
@@ -60,10 +69,10 @@ ensure_staff <- function(state) {
     if (levels[[job]] == 0) {
       state$staff[[job]] <- NULL
     } else if (is.null(state$staff[[job]]) || state$staff[[job]]$level != levels[[job]]) {
-      state$staff[[job]] <- new_coach(state, levels[[job]], sample(names(COACH_TRAITS), 1), coach_names(state))
+      state$staff[[job]] <- new_coach(state, levels[[job]], sample(names(traits_for(job)), 1), coach_names(state))
     }
   }
-  if (!is.null(state$offseason) && !is.null(state$money) && is.null(state$offseason$coaches)) state <- open_market(state)
+  if (!is.null(state$offseason) && !is.null(state$money) && !all(COACH_JOBS %in% names(state$offseason$coaches))) state <- open_market(state)
   state
 }
 
@@ -71,14 +80,14 @@ coach_names <- function(state) {
   c(athlete_pool(state)$fullName, combined_df$fullName, map_chr(state$staff, "name"), map_chr(list_flatten(unname(state$offseason$coaches %||% list())), "name"))
 }
 
-# Three to choose from for each job, one of them cheap and one of them good
+# Three to choose from for each job that isn't on the market yet, one of them cheap and one
+# of them good
 open_market <- function(state) {
-  state$offseason$coaches <- NULL
-  market <- list()
-  for (job in COACH_JOBS) {
+  market <- state$offseason$coaches %||% list()
+  for (job in setdiff(COACH_JOBS, names(market))) {
     now    <- state$staff[[job]]
     levels <- c(sample(1:2, 1), sample(2:3, 1), sample(3:4, 1))
-    traits <- sample(setdiff(names(COACH_TRAITS), now$trait), 3)
+    traits <- sample(setdiff(names(traits_for(job)), now$trait), 3)
     found  <- list()
     for (i in 1:3) found[[i]] <- new_coach(state, levels[i], traits[i], c(coach_names(state), map_chr(found, "name"), map_chr(list_flatten(unname(market)), "name")))
     market[[job]] <- c(if (!is.null(now)) list(now), found)
@@ -92,18 +101,24 @@ hire_coach <- function(state, job, name) {
   coach <- detect(state$offseason$coaches[[job]], \(x) x$name == name)
   if (is.null(coach)) return(NULL)
   if (identical(state$staff[[job]]$name, name)) return(lose_coach(state, job))
-  state <- set_level(state, job, coach$level)
+  before <- state
+  state  <- set_level(state, job, coach$level)
   if (is.null(state)) return(NULL)
   state$staff[[job]] <- coach
+  if (job == "juniors") state <- change_scout(state, before)
+  if (is.null(state)) return(NULL)
   # The one another nation wanted doesn't work here any more
   if (identical(state$offseason$coach_offer$job, job)) state$offseason$coach_offer <- NULL
   state
 }
 
-lose_coach <- function(state, job) {
+# `gone`: it isn't the player's choice, so it always works
+lose_coach <- function(state, job, gone = FALSE) {
+  before <- state
   state$staff[[job]] <- NULL
   if (identical(state$offseason$coach_offer$job, job)) state$offseason$coach_offer <- NULL
-  set_level(state, job, 0)
+  state <- set_level(state, job, 0)
+  if (job == "juniors") change_scout(state, before, gone) else state
 }
 
 # ---- Summer ------------------------------------------------------------------
@@ -114,7 +129,7 @@ staff_summer <- function(state) {
   gone   <- function(state, job, why) {
     coach <- state$staff[[job]]
     state$offseason$coach_left <- c(state$offseason$coach_left, list(list(name = coach$name, nation = coach$nation, why = why)))
-    lose_coach(state, job)
+    lose_coach(state, job, gone = TRUE)
   }
   goals <- state$past_seasons[[as.character(current_season(state))]]$goals
   bad   <- length(goals) > 0 && !any(map_lgl(goals, \(g) isTRUE(g$done)))
@@ -130,6 +145,7 @@ staff_summer <- function(state) {
       state$offseason$coach_offer <- list(job = job, nation = sample(others, 1, prob = COACH_NATIONS[others]), pay = coach$level - 2L)
     }
   }
+  state$offseason$coaches <- NULL
   open_market(ensure_staff(state))
 }
 
@@ -142,7 +158,7 @@ answer_coach_offer <- function(state, keep) {
     return(state)
   }
   name  <- state$staff[[offer$job]]$name
-  state <- lose_coach(state, offer$job)
+  state <- lose_coach(state, offer$job, gone = TRUE)
   state$offseason$coaches[[offer$job]] <- discard(state$offseason$coaches[[offer$job]], \(x) x$name == name)
   state
 }

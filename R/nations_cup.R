@@ -14,11 +14,11 @@ nations_cup <- function(state, results = state$history$results) {
   imap(races, function(r, key) {
     solo <- "fullName" %in% names(r)
     part <- if (!solo) "relay" else if (endsWith(key, "|M")) "men" else "women"
-    r    <- r[!is.na(r$rank), ]
-    r    <- r[order(r$rank), ]
-    if (solo) r <- r[ave(seq_len(nrow(r)), r$nation, FUN = seq_along) <= NATION_BEST, ]
+    best <- order(r$rank, na.last = NA)
+    if (solo) best <- best[ave(seq_along(best), r$nation[best], FUN = seq_along) <= NATION_BEST]
+    rank   <- r$rank[best]
     points <- if (solo) NATION_POINTS else RELAY_POINTS
-    tibble(nation = r$nation, part = part, points = coalesce(points[r$rank], 0), win = r$rank == 1)
+    new_tibble(list(nation = r$nation[best], part = rep(part, length(best)), points = coalesce(points[rank], 0), win = rank == 1), nrow = length(best))
   }) |>
     bind_rows() |>
     summarise(

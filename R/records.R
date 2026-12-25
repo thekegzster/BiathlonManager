@@ -39,10 +39,17 @@ past_book <- function(state) {
   add_books(REAL_BOOK, mine)
 }
 
-# `more` is the later one
+# `more` is the later one, with one row per athlete like `book`
 add_books <- function(book, more) {
-  bind_rows(book, more) |>
-    summarise(nation = last(nation), first = min(first), last = max(last), across(wins:points, sum), .by = c(fullName, gender))
+  row   <- match(paste(more$fullName, more$gender), paste(book$fullName, book$gender))
+  known <- !is.na(row)
+  old   <- row[known]
+  now   <- more[known, ]
+  book$nation[old] <- now$nation
+  book$first[old]  <- pmin(book$first[old], now$first)
+  book$last[old]   <- pmax(book$last[old], now$last)
+  for (column in c("wins", "podiums", "points", "gold", "silver", "bronze")) book[[column]][old] <- book[[column]][old] + now[[column]]
+  bind_rows(book, more[!known, ])
 }
 
 # The running season so far

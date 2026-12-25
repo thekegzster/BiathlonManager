@@ -14,6 +14,27 @@ own_finishes <- function(state, series) {
   )
 }
 
+# ---- Preseason ---------------------------------------------------------------
+
+# The preseason is week 0: the budget, the coaches and the team's peaks are settled at HQ,
+# next to training, squads and scouting. state$offseason holds the news of the summer
+# until the season starts.
+in_preseason <- function(st) !is.null(st$offseason) && is.null(st$offseason$team) && is.null(st$job$talks)
+
+start_season <- function(st) {
+  st$offseason <- NULL
+  if (!is.null(st$money)) st$money$saved <- budget_left(st)
+  st <- ensure_scouting(run_coaches(settle_squads(st)))
+  if (runs_job(st, "scouting")) scout_week(st) else st
+}
+
+# Saves that waited in week 0 after their decisions
+reopen_preseason <- function(st) {
+  waits <- is.null(st$offseason) && is.null(st$job$talks) && (st$time$week %||% 0L) == 0 && NROW(st$history$races) == 0
+  if (waits) st$offseason <- list(first = TRUE)
+  st
+}
+
 # ---- Globes ------------------------------------------------------------------
 
 GLOBE_TYPES <- list(Sprint = "SP", Pursuit = "PU", Individual = c("IN", "SI"), `Mass Start` = "MS")

@@ -33,8 +33,9 @@ make_skier <- function(state) {
     shift_ratings(tibble(ski = ski - born$ski_rating, prone = aim[1] - born$prone_rating, stand = aim[2] - born$stand_rating)) |>
     mutate(
       prone = pmin(prone, 0.68), stand = pmin(stand, 0.6),
-      nation = !!nation, age = sample(19:25, 1), talent = exp(rnorm(1, 0.1, 0.25)),
-      fullName = junior_name(nation, g, unique(c(pool$fullName, combined_df$fullName, state$scouting$prospects$fullName)), pool$fullName[pool$nation == nation])
+      nation = !!nation, age = sample(19:25, 1), late = runif(1, 2.5, 5), guess = rnorm(1),
+      fullName = junior_name(nation, g, unique(c(pool$fullName, combined_df$fullName, state$scouting$prospects$fullName)), pool$fullName[pool$nation == nation]),
+      potential = pmin(94, overall_rating + growth_left(grow_age(age, late)) * runif(1, 0.2, 0.9) + 1)
     )
 }
 
@@ -42,7 +43,7 @@ make_skier <- function(state) {
 update_skier <- function(state) {
   s <- state$scouting$skier
   if (!is.null(s) && (!is.null(s$answer) || s$until < state$time$week || s$season != current_season(state))) state$scouting["skier"] <- list(NULL)
-  if (state$time$week < 1 || identical(state$scouting$skier_season, current_season(state)) || runif(1) > SKIER_CHANCE) return(state)
+  if ((state$time$week %||% 0L) < 1 || identical(state$scouting$skier_season, current_season(state)) || runif(1) > SKIER_CHANCE) return(state)
   state$scouting$skier_season <- current_season(state)
   state$scouting$skier <- list(season = current_season(state), week = state$time$week, until = state$time$week + SKIER_WEEKS - 1L,
                                athlete = make_skier(state), quote = pick_one(SKIER_QUOTES), tried = FALSE, answer = NULL)
@@ -65,7 +66,7 @@ join_team <- function(state, athlete) {
   if (is.null(state$world)) state$world <- list(athletes = athlete_pool(state), nations = nation_pool(state))
   state$world$athletes <- athlete_pool(state) |> filter(fullName != athlete$fullName) |> bind_rows(athlete)
   state$athlete_development[[athlete$fullName]] <- NULL
-  settle_squads(change_mood(state, athlete$fullName, 14))
+  settle_squads(change_mood(mark_unseen(state, athlete$fullName), athlete$fullName, 14))
 }
 
 # ---- A second nationality ----------------------------------------------------

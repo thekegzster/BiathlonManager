@@ -108,8 +108,23 @@ steady_level <- function(athletes) {
   row  <- match(athletes$gender, now$gender)
   ref  <- match(athletes$gender, goal$gender)
   stretch <- (goal$top[ref] - goal$all[ref]) / (now$top[row] - now$all[row])
-  change  <- (goal$all[ref] + (athletes$overall_rating - now$all[row]) * stretch - athletes$overall_rating) / sum(OVR_WEIGHTS)
-  shift_ratings(athletes, tibble(ski = change, prone = change, stand = change))
+  change  <- goal$all[ref] + (athletes$overall_rating - now$all[row]) * stretch - athletes$overall_rating
+  change  <- change / sum(OVR_WEIGHTS)
+  # What somebody can become stays the same
+  shift_ratings(athletes, tibble(ski = change, prone = change, stand = change)) |> mutate(potential = pmax(potential, overall_rating))
+}
+
+# Rating points from a summer of training, or lost to age
+summer_points <- function(athletes, skill) {
+  age    <- grow_age(athletes$age, athletes$late)
+  share  <- growth_share(athletes$overall_rating, athletes$potential, age)
+  points <- approx(c(18, 22, 26, 30, 34, 38), c(1.5, 1, 0.2, -0.6, -1.4, -2.4), age - if (skill == "ski") 0 else SHOOTING_YEARS, rule = 2)$y
+  points <- if_else(points > 0, points * share, points)
+  if (skill != "ski") return(points)
+  # Now and then someone finds another gear after 30
+  left  <- athletes$potential - athletes$overall_rating
+  bloom <- age >= 30 & age < 36 & left > 2 & runif(length(age)) < LATE_BLOOM
+  points + if_else(bloom, pmin(left, runif(length(age), 1.5, 4)), 0)
 }
 
 # Everything that happens between two seasons. `goal_pay`, `challenge_pay`: what the
@@ -123,8 +138,8 @@ start_new_season <- function(state, goal_pay = 0, challenge_pay = 0) {
   devs     <- lapply(athletes$fullName, get_dev, state = state)
 
   # The season's changes become permanent, plus a summer of training and ageing
-  summer <- approx(c(18, 22, 26, 30, 34, 38), c(1.5, 1, 0.2, -0.6, -1.4, -2.4), coalesce(athletes$age, 27), rule = 2)$y
-  points <- map(set_names(SKILLS), \(s) map_dbl(devs, \(d) d$base[[s]]) + summer + rnorm(nrow(athletes), 0, 0.9))
+  athletes$potential <- raise_potential(state, athletes, devs)
+  points <- map(set_names(SKILLS), \(s) map_dbl(devs, \(d) d$base[[s]]) + summer_points(athletes, s) + rnorm(nrow(athletes), 0, 0.9))
   athletes <- shift_ratings(athletes, as_tibble(points)) |> mutate(age = age + 1)
 
   # Who stops. The player can still talk their own athletes round on team day, except
@@ -152,18 +167,24 @@ start_new_season <- function(state, goal_pay = 0, challenge_pay = 0) {
                    nation_spots(nation, gender, old_nations), support(state, nation, "juniors")[[1]])
   })
   guest     <- find_guest(state, filter(athletes, nation != !!nation), bind_rows(map(days, "team")))
-  prospects <- state$scouting$prospects
+  prospects <- leave_sport(state$scouting)
   taken    <- unique(c(athletes_before$fullName, combined_df$fullName, prospects$fullName))
   signed   <- name_prospects(bind_rows(map(days, "signed")), taken, character())
   athletes <- bind_rows(athletes[athletes$nation == nation, ], map(days, "team"), signed)
 
   # The player's prospects had their summer, too
-  if (NROW(prospects) > 0) prospects <- grow_prospects(prospects, 1) |> mutate(age = age + 1)
+  if (NROW(prospects) > 0) prospects <- grow_prospects(prospects, 1.2) |> mutate(age = age + 1)
   everyone <- steady_level(bind_rows(mutate(athletes, prospect = FALSE), if (NROW(prospects) > 0) mutate(prospects, prospect = TRUE),
                                     if (isTRUE(guest$dropped)) mutate(guest$athlete, prospect = TRUE)))
   if (!is.null(guest)) guest$athlete <- filter(everyone, fullName == guest$athlete$fullName) |> select(-prospect, -any_of("region"))
   athletes <- filter(everyone, !prospect) |> select(-prospect, -any_of("region"))
   state$scouting$prospects <- filter(everyone, prospect, !fullName %in% guest$athlete$fullName) |> select(-prospect)
+
+  # The team is known a little better every year, and the new ones not at all
+  state        <- look_at(state, athletes$fullName[athletes$nation == nation], 2)
+  state$looks  <- state$looks[names(state$looks) %in% c(athletes$fullName, state$scouting$prospects$fullName, guest$athlete$fullName)]
+  state$unseen <- state$unseen[names(state$unseen) %in% athletes$fullName]
+  state        <- mark_unseen(state, signed$fullName)
 
   # Everyone is rested; a little of last season's form carries over
   state$athlete_development <- setNames(devs, athlete_pool(state)$fullName)[intersect(athletes$fullName, athlete_pool(state)$fullName)] |>

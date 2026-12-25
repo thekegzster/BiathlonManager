@@ -58,7 +58,8 @@ played_season <- function(state, season = current_season(state), rated = TRUE) {
     left_join(shots, by = "fullName")
   if (rated) {
     now <- current_athletes(athlete_pool(state), state) |>
-      transmute(fullName, overall = round(overall_rating), ski = round(ski_rating), shooting = round(shoot_accuracy_rating))
+      transmute(fullName, overall = round(overall_rating), ski = round(ski_rating), shooting = round(shoot_accuracy_rating)) |>
+      filter(!is_unseen(state, fullName))
     out <- left_join(out, now, by = "fullName")
   }
   out

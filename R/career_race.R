@@ -188,8 +188,8 @@ country_teams <- function(st, nation) {
   nations   <- filter(nation_pool(st), nat == !!nation)
   team      <- current_athletes(filter(athlete_pool(st), nation == !!nation), st)
   standings <- if (NROW(st$standings$world_cup_m) + NROW(st$standings$world_cup_w) > 0) st$standings else st$previous_standings
-  races     <- st$history$races[st$history$races$week == st$time$week, ]
-  started   <- function(series) unlist(map(st$history$results[races$key[races$series == series]], "fullName"), use.names = FALSE)
+  races     <- if (NROW(st$history$races) > 0) filter(st$history$races, week == st$time$week)
+  started   <- function(series) as.character(unlist(map(st$history$results[races$key[races$series == series]], "fullName"), use.names = FALSE))
 
   map(c("M", "W"), function(g) {
     pool <- filter(team, gender == g)
@@ -211,7 +211,7 @@ country_teams <- function(st, nation) {
       filter(pool, fullName %in% names) |>
         mutate(squad = key, place = if (NROW(table) > 0) table$rank[match(fullName, table$fullName)] else NA_real_)
     })
-  }) |> list_flatten() |> bind_rows() |> arrange(desc(overall_rating))
+  }) |> list_flatten() |> bind_rows() |> arrange(desc(known_rating(st, fullName, overall_rating)))
 }
 
 # Startlist for a career race: the player's picks plus the other nations' teams. `groups`:

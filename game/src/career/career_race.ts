@@ -1,0 +1,331 @@
+// Running career races: who can start, the startlist, and storing the result.
+import { noteSkis } from "./wax.ts";
+import type { Athlete, Gender, Starter } from "../core/types.ts";
+import type { RaceType } from "../core/types.ts";
+import { nationSpots } from "../core/data.ts";
+import { round, sortBy, sum, without } from "../core/util.ts";
+import { fieldCap, isMassStart, isTeamRace, relayLegs } from "../race/formats.ts";
+import { computeResults, type Result, type SoloResult, sprintTop60 } from "../race/results.ts";
+import { type Race, runRace, type SeedLine } from "../race/simulate.ts";
+import {
+  buildField, buildRelayStartlist, IBU_SPOTS, massStartField, type PastResults, pursuitRoster, seedStartlist, selectionScore, setRelayTeam, worldCupAthletes,
+} from "../race/startlists.ts";
+import { applyVenue } from "../race/venues.ts";
+import { settleGroups, useStartGroups } from "../race/weather.ts";
+import { CHAMPS, ensureWeather, JUNIOR, juniorWeek, nextPendingRace, pendingRaces, raceInfo, raceKey, raceWeather, seasonWeeks, SERIES } from "./calendar.ts";
+import { coachGroups, runsJob } from "./coach_jobs.ts";
+import { raceComebacks } from "./comebacks.ts";
+import { awayNow, raceMoods, relayPromise } from "./mood.ts";
+import { settleObjectives } from "./objectives.ts";
+import { knownRating } from "./potential.ts";
+import { noteRecords, recordBook } from "./records.ts";
+import { CHAMPS_SPOTS, champsSpots, GENDERS, isJunior, JUNIOR_SPOTS, juniorTeams, ownAthletes, ownSpots, ownTeam, skipsForChamps, squadFor, squadNames, squadOf } from "./squads.ts";
+import { addToStandings, eventPoints, raceMedals, soloOf, standingsKey } from "./standings.ts";
+import { addEnergy, availableAthletes, currentAthletes, getDev, getPlan, raceEffects, raceField, RACE_ENERGY, tiredness, TRAINING_PLANS } from "./training.ts";
+import type { Career, Current, Dev, Plan, RaceInfo, Standing } from "./types.ts";
+
+export interface Pool {
+  athletes: Current[];
+  cap: number;
+  default: string[];
+}
+export interface Pools {
+  pools: Partial<Record<Gender, Pool>>;
+  seed: SeedLine[] | null;
+}
+const sprintOf = (st: Career, info: RaceInfo) => st.history.results[raceKey(info, "SP")] as SoloResult[] | undefined;
+const bestFirst = <T extends Athlete>(from: T[]) => sortBy(from, (a) => -a.overall_rating, (a) => a.fullName);
+export const teamSize = (info: RaceInfo): number => sum(relayLegs(info.race_type).map(([, n]) => n));
+
+/**
+ * Who the player can pick for a race, with one pool per gender. Null if a pursuit's sprint hasn't
+ * been run. `open`: treat a mass start as if everyone could enter it. `team`: the player's
+ * athletes today.
+ */
+export function careerPools(st: Career, info: RaceInfo, open = false, team = ownTeam(st)): Pools | null {
+  let seed: SeedLine[] | null = null;
+  if (info.race_type === "PU") {
+    const sprint = sprintOf(st, info);
+    if (!sprint) return null;
+    seed = sprintTop60(sprint);
+  }
+  const relay = isTeamRace(info.race_type), legs = relay ? relayLegs(info.race_type, info.gender === "X" ? "M" : info.gender) : null;
+  const genders = info.gender === "X" ? legs!.map(([g]) => g) : [info.gender], resting = squadOf(st, "practice"), gone = awayNow(st), key = squadFor(info.series);
+  const qualified = isMassStart(info.race_type) && !open ? new Set(massStartQualifiers(st, info).map((a) => a.fullName)) : null, best = bestFirst(team);
+
+  const pools: Pools["pools"] = {};
+  for (const g of genders) {
+    let athletes = best.filter((a) => a.gender === g && !a.out && !gone.includes(a.fullName) && (info.series !== JUNIOR || isJunior(a)));
+    if (seed) {
+      athletes = athletes.filter((a) => seed!.some((s) => s.fullName === a.fullName));
+      pools[g] = { athletes, cap: athletes.length, default: without(athletes.map((a) => a.fullName), ...resting) };
+      continue;
+    }
+    const names = athletes.map((a) => a.fullName);
+    // Everyone who isn't in the practice squad can be picked for the championships, best first
+    const squad = key ? st.squads[g][key] : without(names, ...resting);
+    // Places in a mass start belong to athletes, not nations
+    if (qualified) {
+      athletes = athletes.filter((a) => qualified.has(a.fullName));
+      pools[g] = { athletes, cap: athletes.length, default: athletes.map((a) => a.fullName).filter((n) => squad.includes(n)) };
+      continue;
+    }
+    let spots = !key ? champsSpots(ownSpots(st, g)) : key === "wc" ? ownSpots(st, g) : key === "junior" ? JUNIOR_SPOTS : IBU_SPOTS;
+    // A single World Cup place is for one athlete, not a relay team
+    if (key === "wc" && relay && spots === 1) spots = 0;
+    let cap = spots === 0 ? 0 : legs?.find(([x]) => x === g)![1] ?? spots;
+    // A relay needs a full team; otherwise enter as many as are available
+    if (relay && athletes.length < cap) cap = 0;
+    pools[g] = { athletes, cap: Math.min(cap, athletes.length), default: info.gender === "X" ? [] : squad.filter((n) => names.includes(n)).slice(0, cap) };
+  }
+  // A relay team is all or nothing
+  if (relay && Object.values(pools).some((p) => p.cap === 0)) for (const p of Object.values(pools)) p.cap = 0;
+  return { pools, seed };
+}
+
+/** Everyone who already raced in the other series this week. */
+export function busyAthletes(st: Career, info: RaceInfo): string[] {
+  return st.history.races.filter((r) => r.week === st.week && r.series !== info.series && r.gender === info.gender)
+    .flatMap((r) => soloOf(st.history.results[r.key]).map((x) => x.fullName));
+}
+
+/**
+ * The team when the player lets the week run by itself: the best of the squad for this series,
+ * topped up with others if a relay needs them. Tired and ill athletes count for less and the
+ * practice squad never races. Form is left out on purpose: the choice can then be predicted,
+ * which is what makes projectedEnergy() right.
+ */
+export function autoPicks(st: Career, info: RaceInfo, pools: Pools["pools"]): Current[] {
+  const busy = new Set(busyAthletes(st, info)), relay = isTeamRace(info.race_type), key = squadFor(info.series);
+  const spared = relay ? relayPromise(st, info, "no_relay") : undefined, anchor = relay ? relayPromise(st, info, "anchor") : undefined;
+  return (Object.entries(pools) as [Gender, Pool][]).flatMap(([g, pool]) => {
+    const inSquad = (a: Current) => key === null || st.squads[g][key].includes(a.fullName);
+    const entry = pool.athletes.filter((a) => !st.squads[g].practice.includes(a.fullName) && (info.race_type === "PU" || (!busy.has(a.fullName) && (relay || inSquad(a)))));
+    const shape = (a: Current) => round(a.overall_rating) - 8 * tiredness(a.energy) - 1.5 * (a.setback?.cost ?? 0), is = (yes: boolean) => yes ? 0 : 1;
+    const team = sortBy(entry, (a) => is(a.fullName !== spared), (a) => is(a.fullName === anchor), (a) => is(inSquad(a)), (a) => -shape(a), (a) => a.fullName).slice(0, pool.cap);
+    return sortBy(team, (a) => a.fullName === anchor ? 1 : 0);
+  });
+}
+
+// ---- Looking ahead -----------------------------------------------------------
+
+/**
+ * Energy of the player's athletes after the races left this week, this week's training and all of
+ * next week's races. It plays the weeks through on a copy, without running any race.
+ */
+export function projectedEnergy(st: Career, plan: (name: string) => Plan = (n) => getPlan(st, n)): Record<string, number> {
+  const mine = squadNames(st), own = ownAthletes(st);
+  const devs: Record<string, Dev> = Object.fromEntries([...new Set([...mine, ...own.map((a) => a.fullName)])].map((n) => [n, structuredClone(getDev(st, n))]));
+  const copy: Career = { ...st, world: { ...st.world, athletes: own }, devs, history: { races: [...st.history.races], results: { ...st.history.results } } };
+  raceThrough(copy);
+  if (copy.week < seasonWeeks(copy)) {
+    for (const n of mine) {
+      const d = devs[n];
+      addEnergy(copy, n, TRAINING_PLANS[plan(n)].energy);
+      if (d.setback && --d.setback.weeks <= 0) d.setback = null;
+    }
+    copy.week++;
+    raceThrough(copy);
+  }
+  return Object.fromEntries(mine.map((n) => [n, devs[n].energy]));
+}
+/** Takes the energy of every race left this week from the athletes expected to start. */
+function raceThrough(st: Career): void {
+  for (const row of SERIES.flatMap((s) => pendingRaces(st, s, st.week))) {
+    const info = raceInfo(row), race = careerPools(st, info, true);
+    if (!race) continue;
+    const picks = autoPicks(st, info, race.pools), relay = isTeamRace(info.race_type);
+    if (relay && picks.length < teamSize(info)) continue;
+    for (const n of [...picks.map((a) => a.fullName), ...(info.race_type === "PU" ? missedPursuit(st, info) : [])]) addEnergy(st, n, RACE_ENERGY);
+    if (relay) continue;
+    // Later races look at who started. That everyone makes the pursuit and the mass start is fine
+    // here: missing them costs the same energy.
+    const key = raceKey(info);
+    st.history.results[key] = picks.map((a, i): SoloResult => (
+      { rank: i + 1, fullName: a.fullName, nation: a.nation, shooting: "", total_misses: 0, gap: "", race_seconds: 0, ski_seconds: 0 }
+    ));
+    st.history.races.push({ ...info, week: st.week, key });
+  }
+}
+
+/** Athletes who raced the sprint but didn't make its pursuit. They train that day instead, which costs them as much energy as the race. */
+const missedPursuit = (st: Career, info: RaceInfo): string[] => without((sprintOf(st, info) ?? []).filter((r) => r.rank > 60).map((r) => r.fullName), ...squadOf(st, "practice"));
+/** The same for a mass start: who would have started if everyone could. */
+function missedMassStart(st: Career, info: RaceInfo): string[] {
+  const open = autoPicks(st, info, careerPools(st, info, true)!.pools);
+  return without(open.map((a) => a.fullName), ...massStartQualifiers(st, info).map((a) => a.fullName));
+}
+
+// ---- Fields ------------------------------------------------------------------
+
+/**
+ * The field of a mass start, best first: the top of the overall standings, then the best of this
+ * week's event. The same rules for every nation, the player's too. `athletes`: everyone who could
+ * start.
+ */
+export function massStartQualifiers(st: Career, info: RaceInfo, athletes = availableAthletes(st)): Current[] {
+  const key = standingsKey(info), overall = (st.standings[key]?.length ? st.standings[key] : st.previous_standings[key] ?? []).filter((s) => s.points > 0);
+  const points = eventPoints(st, info), busy = new Set(busyAthletes(st, info)), place = new Map(overall.map((s) => [s.fullName, s.rank]));
+  // Without points or a race this week, only athletes from the right series can fill up the field
+  const able = athletes.filter((a) => a.gender === info.gender && !busy.has(a.fullName) &&
+    (place.has(a.fullName) || points?.has(a.fullName) || info.series === "IBU Cup" || nationSpots(a.nation, a.gender, st.world.nations) > 0));
+  const ranked = sortBy(able, (a) => place.get(a.fullName), (a) => points?.has(a.fullName) ? 0 : 1, (a) => -a.overall_rating);
+  return massStartField(ranked, fieldCap(info.race_type), ranked.map((a) => points?.get(a.fullName) ?? 0), info.series === CHAMPS ? CHAMPS_SPOTS : Infinity);
+}
+
+/** This season's races so far, for choosing teams. */
+const pastResults = (st: Career): PastResults => sortBy(st.history.races, (r) => r.week, (r) => r.round).map((r) => soloOf(st.history.results[r.key])).filter((r) => r.length);
+const bothTables = (standings: Record<string, Standing[]>, g: Gender) => [...standings[`world_cup_${g.toLowerCase()}`] ?? [], ...standings[`ibu_cup_${g.toLowerCase()}`] ?? []];
+
+export type CountryAthlete = Current & { squad: "wc" | "ibu"; place: number | null };
+/**
+ * The World Cup and IBU Cup teams of a country. For rivals: who started there this week, then
+ * those with the best claim to the places left. The ill and injured who would be in it come on top.
+ */
+export function countryTeams(st: Career, nation: string): CountryAthlete[] {
+  const team = currentAthletes(st, st.world.athletes.filter((a) => a.nation === nation)), standings = st.standings.world_cup_m || st.standings.world_cup_w ? st.standings : st.previous_standings;
+  const started = (series: string) => st.history.races.filter((r) => r.week === st.week && r.series === series).flatMap((r) => soloOf(st.history.results[r.key]).map((x) => x.fullName));
+  const races = pastResults(st);
+  const rows = GENDERS.flatMap((g) => {
+    const pool = team.filter((a) => a.gender === g);
+    // Best claims first, up to the number of places among the healthy
+    const choose = (series: string, n: number, taken: string[]) => {
+      const free = pool.filter((a) => !taken.includes(a.fullName)), scores = selectionScore(free, bothTables(standings, g), races, series === "IBU Cup"), there = started(series);
+      const order = sortBy(free.map((a, i) => ({ a, score: scores[i] })), (x) => there.includes(x.a.fullName) ? 0 : 1, (x) => -x.score).map((x) => x.a), out: string[] = [];
+      let healthy = 0;
+      for (const a of order) {
+        if (healthy >= n) break;
+        out.push(a.fullName);
+        if (!a.out) healthy++;
+      }
+      return out;
+    };
+    let { wc, ibu } = st.squads[g];
+    if (nation !== st.nation) {
+      const own = st.world.nations.find((n) => n.nat === nation && n.gender === g);
+      wc = choose("World Cup", own?.wc_spots ?? 0, started("IBU Cup"));
+      ibu = choose("IBU Cup", Math.min(IBU_SPOTS, own?.spots ?? 0), [...wc, ...started("World Cup")]);
+    }
+    return ([["wc", wc], ["ibu", ibu]] as const).flatMap(([squad, names]) => {
+      const table = standings[`${squad === "wc" ? "world_cup" : "ibu_cup"}_${g.toLowerCase()}`] ?? [];
+      return pool.filter((a) => names.includes(a.fullName)).map((a) => ({ ...a, squad, place: table.find((s) => s.fullName === a.fullName)?.rank ?? null }));
+    });
+  });
+  return sortBy(rows, (a) => -knownRating(st, a));
+}
+
+type Pick = { fullName: string; nation: string; gender: Gender };
+/** Startlist for a career race: the player's picks plus the other nations' teams. `groups`: when the picks start. */
+export function careerStartlist(st: Career, info: RaceInfo, picks: Pick[], seed: SeedLine[] | null = null, groups = settleGroups(picks.map((p) => p.fullName))): Starter[] {
+  const { nation } = st, type = info.race_type as RaceType, g = info.gender as Gender, { nations } = st.world, chosen = new Set(picks.map((p) => p.fullName));
+  let athletes = availableAthletes(st);
+  if (info.series === "World Cup" && type !== "PU") {
+    const skip = skipsForChamps(st, athletes);
+    athletes = athletes.filter((a) => !skip.has(a.fullName));
+  }
+  // In round 1 last season's standings still count
+  const all = info.round !== 1 ? st.standings : st.previous_standings, standings = all[standingsKey(info)] ?? [];
+
+  if (isTeamRace(type)) {
+    const roster = buildRelayStartlist(info.series === "IBU Cup" ? athletes : worldCupAthletes(athletes, nations.filter((n) => n.wc_spots > 1)), type, g, standings);
+    return picks.length === teamSize(info) ? setRelayTeam(roster, nation, picks) : roster.filter((s) => s.nation !== nation);
+  }
+  if (type === "PU") {
+    const fit = new Set(athletes.map((a) => a.fullName));
+    return pursuitRoster(seed!, st.world.athletes).filter((s) => fit.has(s.fullName) && (s.nation !== nation || chosen.has(s.fullName)));
+  }
+  if (isMassStart(type)) {
+    return massStartQualifiers(st, info, athletes.filter((a) => a.nation !== nation || chosen.has(a.fullName)))
+      .map(({ fullName, nation, gender }, i) => ({ fullName, nation, gender, order: i + 1 }));
+  }
+  const inGroups = (roster: Starter[]) => useStartGroups(roster, groups, raceWeather(st, info), nation), busy = busyAthletes(st, info);
+  if (info.series === JUNIOR) {
+    const team = new Set(without(juniorTeams(st, athletes, g), ...busy));
+    return inGroups(seedStartlist([...athletes.filter((a) => team.has(a.fullName)), ...picks], type, { athletes: st.world.athletes }));
+  }
+  const isIbu = info.series === "IBU Cup";
+  if (isIbu && juniorWeek(st)) {
+    const away = new Set(juniorTeams(st, athletes, g));
+    athletes = athletes.filter((a) => !away.has(a.fullName));
+  }
+  const field = buildField(athletes, nations, g, {
+    standings: bothTables(all, g), races: pastResults(st), cap: info.series === "World Cup" ? Infinity : isIbu ? IBU_SPOTS : CHAMPS_SPOTS,
+    isIbu, playerNation: nation, playerWorldCup: st.squads[g].wc, busy,
+  }).filter((p) => p.nation !== nation);
+  return inGroups(seedStartlist([...field, ...picks], type, { standings, athletes: st.world.athletes }));
+}
+
+// ---- Racing ------------------------------------------------------------------
+
+/** Simulates a race in one go. `coached`: the player will give orders. */
+export function simulateCareerRace(st: Career, info: RaceInfo, picks: Pick[], seed: SeedLine[] | null = null, groups?: Map<string, number>, coached = ""): { race: Race; results: Result[] } {
+  ensureWeather(st, info);
+  const roster = careerStartlist(st, info, picks, seed, groups);
+  const race = runRace(applyVenue(raceField(st, info), info.venue_id), info.race_type as RaceType, roster, { seed, weather: raceWeather(st, info), coached });
+  return { race, results: computeResults(race, info.race_type, !!seed) };
+}
+
+/** Stores a finished race: standings, calendar progress, history, and its effect on the athletes who started. */
+export function recordRace(st: Career, results: Result[], info: RaceInfo, starters: string[]): void {
+  const book = info.series === "World Cup" || info.series === CHAMPS ? recordBook(st) : null;
+  const missed = info.race_type === "PU" ? missedPursuit(st, info) : isMassStart(info.race_type) ? missedMassStart(st, info) : [];
+  raceEffects(st, results, starters);
+  raceMoods(st, results, info, starters);
+  raceComebacks(st, results, info, starters);
+  for (const n of without(missed, ...starters)) addEnergy(st, n, RACE_ENERGY);
+  if (info.series === CHAMPS) st.medals.push(...raceMedals(st, results, info));
+  else if (info.series !== JUNIOR) {
+    const key = standingsKey(info);
+    st.standings[key] = addToStandings(st.standings[key], results);
+  }
+
+  const same = st.calendar.races.filter((r) => r.series === info.series && r.round === info.round), now = same.find((r) => r.race_type === info.race_type && r.gender === info.gender)!;
+  const left = same.map((r) => r.race_no).filter((n) => n > now.race_no);
+  (st.calendar.progress[info.series] ??= {})[info.round] = left.length ? Math.min(...left) : null;
+
+  const key = raceKey(info);
+  st.history.races.push({ ...raceInfo(info), week: st.week, key });
+  st.history.results[key] = results;
+  if (book) noteRecords(st, book);
+  settleObjectives(st, starters);
+  noteSkis(st, info, results.some((r) => r.nation === st.nation));
+}
+
+/** Does the player have anyone for this race? */
+export function canEnter(st: Career, info: RaceInfo, team?: Current[]): boolean {
+  const genders = info.gender === "X" ? GENDERS : [info.gender];
+  if (info.series === "World Cup" && genders.every((g) => ownSpots(st, g) === 0)) return false;
+  if ((info.series === "IBU Cup" || info.series === JUNIOR) && !isTeamRace(info.race_type) && !st.squads[info.gender as Gender][squadFor(info.series)!].length) return false;
+  return Object.values(careerPools(st, info, false, team)?.pools ?? {}).some((p) => p.cap > 0);
+}
+/** The next race this week with the player's athletes in it, or null. */
+export function nextOwnRace(st: Career, series = SERIES): RaceInfo | null {
+  const team = ownTeam(st);
+  for (const row of series.flatMap((s) => pendingRaces(st, s, st.week))) if (canEnter(st, raceInfo(row), team)) return raceInfo(row);
+  return null;
+}
+
+/** The race the week continues with: any of them, or those of the same series before `until`. */
+function comingRace(st: Career, until: RaceInfo | null): RaceInfo | null {
+  if (!until) return nextPendingRace(st);
+  const next = pendingRaces(st, until.series, st.week)[0];
+  return next && raceKey(raceInfo(next)) !== raceKey(until) ? raceInfo(next) : null;
+}
+/**
+ * Runs races left this week with automatic teams: all of them, or only those of the same series
+ * before `until`. After every race it gives the control back, so that a screen can show how far it
+ * is: `for (const step of simulateWeek(...))`.
+ */
+export function* simulateWeek(st: Career, until: RaceInfo | null = null): Generator<{ share: number; info: RaceInfo }> {
+  const total = sum((until ? [until.series] : SERIES).map((s) => pendingRaces(st, s, st.week).length));
+  let done = 0;
+  for (let info = comingRace(st, until); info; info = comingRace(st, until)) {
+    yield { share: done / total, info };
+    const pools = careerPools(st, info), picks = pools ? autoPicks(st, info, pools.pools) : [];
+    ensureWeather(st, info);
+    const wish = runsJob(st, "groups") ? coachGroups(st, info, picks) : new Map<string, number>();
+    const { race, results } = simulateCareerRace(st, info, picks, pools?.seed, settleGroups(picks.map((p) => p.fullName), wish));
+    recordRace(st, results, info, [...new Set(race.events.map((e) => e.fullName))]);
+    done++;
+  }
+}

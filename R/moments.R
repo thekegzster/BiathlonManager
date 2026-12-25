@@ -11,7 +11,6 @@
 #   join      name goes to `squad`; if that is full its weakest athlete goes to practice
 #   away      name misses the races of this many `weeks`, this one included
 #   later     `effects` in this many `weeks`, with what they (`who`) say then
-#   peak      name builds up for these weeks of the season (R/peaks.R)
 #   promise   see R/mood.R;  farewell / staying: this is, or isn't, their last season
 #   money     coins more or less for the next budget
 #   chance    p, yes, no: effects of either outcome, with their own reply
@@ -325,14 +324,6 @@ MOMENTS <- list(
            option("Yes, you can", "", perhaps(0.6, list(mood_by(a$fullName, 10), form_by(a$fullName, 1.8)), list(mood_by(a$fullName, 3), form_by(a$fullName, -1.5)), "Then I will.", "Now I think about nothing else.")),
            option("Not yet", "", perhaps(0.5, list(base_by(a$fullName, 0.7), mood_by(a$fullName, 2)), list(mood_by(a$fullName, -9)), "Thanks. What do I have to work on?", "I shouldn't have asked.")))
   },
-  the_goal = function(ctx) {
-    if (ctx$week > 3 || !isTRUE(ctx$to_champs >= 2)) return(NULL)
-    a <- any_of_them(slice_max(filter(ctx$fit, squad == "wc"), overall_rating, n = 6, with_ties = FALSE) |> filter(map_lgl(fullName, \(n) is.null(ctx$st$peaks[[n]]))))
-    if (is.null(a)) return(NULL)
-    moment(a$fullName, paste0("I can't be at my best all winter. Do I build up for the ", ctx$champs, ", or for the end of the season?"),
-           option(paste("The", ctx$champs), "Circled in my calendar.", list(do = "peak", name = a$fullName, plan = "champs")),
-           option("The final weeks", "When the others are tired, I'll come.", list(do = "peak", name = a$fullName, plan = "finish")))
-  },
   big_nerves = function(ctx) {
     if (!ctx$to_champs %in% 0:1) return(NULL)
     a <- any_of_them(slice_max(filter(ctx$fit, squad == "wc"), overall_rating, n = 5, with_ties = FALSE))
@@ -498,10 +489,6 @@ apply_effect <- function(st, e) {
     },
     later = {
       st$team_life$later <- c(life$later, list(list(week = st$time$week + e$weeks, who = e$who, text = e$text, effects = e$effects)))
-      st
-    },
-    peak = {
-      st$peaks[[e$name]] <- e$plan
       st
     },
     promise = {

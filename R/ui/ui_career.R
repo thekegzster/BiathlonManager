@@ -89,7 +89,6 @@ career_ui <- function() {
         div(class = "career-sidebar__season", uiOutput("sidebar_season_label")),
         div(
           class = "career-sidebar__week",
-          div(class = "career-sidebar__week-label", "Week"),
           div(class = "career-sidebar__week-val", uiOutput("sidebar_week_val"))
         )
       ),
@@ -109,8 +108,7 @@ career_ui <- function() {
       div(
         class = "career-sidebar__actions",
         actionButton("back_to_home_from_career", "← Home", class = "bm-btn bm-btn--ghost bm-btn--sm", style = "width:100%;"),
-        actionButton("career_advance_week_btn",  "Advance →", class = "bm-btn bm-btn--primary bm-btn--sm", style = "width:100%;"),
-        actionButton("career_simulate_week_btn", "Simulate Week", class = "bm-btn bm-btn--sm", style = "width:100%;"),
+        uiOutput("sidebar_play"),
         actionButton("career_save_btn", "Save", class = "bm-btn bm-btn--sm", style = "width:100%;")
       )
     ),
@@ -148,23 +146,15 @@ career_training_ui <- function() {
   )
 }
 
-career_calendar_ui <- function() {
+# The season on a globe (www/js/globe.js), and the races of the chosen stop
+career_calendar_ui <- function(series = NULL) {
+  zoom <- function(by, sign, label) tags$button(type = "button", `data-globe-zoom` = by, `aria-label` = label, sign)
   div(
-    class = "calendar-layout",
-    div(
-      class = "calendar-left",
-      tabsetPanel(
-        id = "calendar_series",
-        tabPanel("World Cup", uiOutput("calendar_venue_list_wc")),
-        tabPanel("IBU Cup",   uiOutput("calendar_venue_list_ibu")),
-        tabPanel("Juniors",   uiOutput("calendar_venue_list_junior"))
-      )
-    ),
-    div(
-      class = "calendar-right",
-      uiOutput("calendar_venue_header"),
-      div(class = "calendar-schedule-wrap", uiOutput("calendar_venue_schedule"))
-    )
+    class = "globe-page",
+    tags$canvas(id = "globe", class = "globe", role = "img", `aria-label` = "Globe with the stops of the season"),
+    div(class = "series-tabs globe-tabs", radioButtons("calendar_series", NULL, c("World Cup", "IBU Cup", JUNIOR), selected = series, inline = TRUE)),
+    div(class = "globe-zoom", zoom(1.5, "+", "Zoom in"), zoom(0.667, "\u2212", "Zoom out")),
+    div(class = "globe-panel", uiOutput("calendar_stops"), uiOutput("calendar_venue_header"), uiOutput("calendar_venue_schedule"))
   )
 }
 
@@ -246,7 +236,7 @@ career_biathletes_ui <- function() {
 }
 
 # The teams of one country (country_teams()): men and women next to each other
-country_teams_ui <- function(teams, nation) {
+country_teams_ui <- function(st, teams, nation) {
   squad <- function(g, key) {
     a <- filter(teams, gender == g, squad == key)
     div(class = "country-squad", h3(SQUADS[[key]]),
@@ -254,7 +244,7 @@ country_teams_ui <- function(teams, nation) {
         pmap(a, function(fullName, overall_rating, age, setback, place, ...) {
           tags$button(type = "button", class = "country-row", `data-name` = fullName,
                       onclick = "Shiny.setInputValue('country_athlete', this.dataset.name, {priority: 'event'})",
-                      rating_badge(overall_rating), span(class = "country-row__name", fullName), setback_chip(setback),
+                      overall_badge(st, fullName, overall_rating), span(class = "country-row__name", fullName), setback_chip(setback),
                       if (!is.na(age)) span(class = "country-row__age", age),
                       span(class = "country-row__place", title = paste(SQUADS[[key]], "standings"), if (!is.na(place)) ordinal(place)))
         }))

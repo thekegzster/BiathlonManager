@@ -1,0 +1,4 @@
+{
+  "compilerOptions": { "strict": true, "lib": ["dom", "dom.iterable", "esnext", "deno.ns"] },
+  "fmt": { "lineWidth": 140 }
+}

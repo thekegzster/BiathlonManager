@@ -222,7 +222,7 @@ move_to <- function(state, nation) {
   state$job$challenge_pay <- rival_challenges(state, nation)
   state <- settle_squads(fill_regions(state))
   state$scouting$season  <- as.integer(current_season(state))
-  state$scouting$tryouts <- scout_tryouts(team_levels(state)[["juniors"]])
+  state$scouting$tryouts <- scout_tryouts(state)
   state
 }
 

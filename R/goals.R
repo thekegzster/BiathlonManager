@@ -32,9 +32,10 @@ season_so_far <- function(state, juniors = FALSE) {
     part <- strsplit(key, "|", fixed = TRUE)[[1]]
     own  <- which(r$nation == nation)
     solo <- "fullName" %in% names(r)
-    tibble(run = 1L, series = part[1], round = as.integer(part[2]), race_type = part[3], gender = part[4],
-           fullName = if (solo) r$fullName[own] else rep(NA_character_, length(own)), rank = r$rank[own],
-           misses = if (solo) as.numeric(r$total_misses[own]) else rep(NA_real_, length(own)))
+    n    <- length(own)
+    new_tibble(list(run = rep(1L, n), series = rep(part[1], n), round = rep(as.integer(part[2]), n), race_type = rep(part[3], n), gender = rep(part[4], n),
+                    fullName = if (solo) r$fullName[own] else rep(NA_character_, n), rank = r$rank[own],
+                    misses = if (solo) as.numeric(r$total_misses[own]) else rep(NA_real_, n)), nrow = n)
   }) |> bind_rows()
   tables  <- expand_grid(series = c("World Cup", "IBU Cup"), gender = c("M", "W")) |>
     mutate(key = paste0(if_else(series == "World Cup", "world_cup_", "ibu_cup_"), tolower(gender)))
@@ -190,7 +191,7 @@ goal_ideas <- function(state, outlook, range = GOAL_RANGE, aim = NULL) {
   events <- semi_join(events, distinct(outlook$finishes, series, round), by = c("series", "round"))
   at     <- function(event, topic, from, flag) {
     place <- list(series = event$series, round = event$round)
-    where <- paste("in", venue(event$venue_id))
+    where <- paste("at the", event$series, "in", venue(event$venue_id))
     c(
       unlist(map(c(1, 3, 5, 10, 15, 20, 30), \(f) goal(topic, from, c(finishes(f), place), 1:3, add(results(f), where), flag = flag)), FALSE),
       unlist(map(c(1, 3, 5), \(f) goal(topic, from, c(finishes(f, relay = "only"), place), 1,

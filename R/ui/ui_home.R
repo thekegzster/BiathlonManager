@@ -15,61 +15,30 @@ flag_wall <- function() {
   div(class = "home-flag-wall", columns)
 }
 
+home_menu_item <- function(input, label, class = NULL) {
+  tags$button(type = "button", class = paste("home-menu__item", class), label,
+              onclick = sprintf("Shiny.setInputValue('%s', Date.now(), {priority: 'event'})", input))
+}
+
 home_screen_ui <- function() {
   div(
     class = "home-screen",
 
-    # Layered atmospheric background
-    div(class = "home-bg"),
-
-    # Full-screen layout
     div(
       class = "home-layout",
 
-      # LEFT PANEL — Navigation
+      # Left: the logo and the menu
       div(
         class = "home-panel",
-
-        # Logo
-        div(
-          class = "home-logo-wrap",
-          tags$img(
-            src   = "BiathlonManagerLogo.png",
-            class = "home-logo",
-            alt   = "Biathlon Manager"
-          )
-        ),
-
-        # Title
-        div(
-          class = "home-title-block",
-          tags$h1(class = "home-title", "Biathlon Manager"),
-          div(class = "home-edition", "2026 Edition  \u2022  World Cup Season")
-        ),
-
-        # Main menu — custom buttons fire Shiny inputs via JS
-        div(
+        tags$h1(class = "home-logo", tags$img(src = "BiathlonManagerLogoDark.png", alt = "Biathlon Manager 2026")),
+        tags$nav(
           class = "home-menu",
-
-          tags$button(
-            class   = "home-menu-item home-menu-item--primary",
-            onclick = "Shiny.setInputValue('home_new_game', Date.now(), {priority:'event'})",
-            div(class = "menu-item-pip"),
-            div(class = "menu-item-label", "Quick Race"),
-            div(class = "menu-item-arrow", "\u203a")
-          ),
-
-          tags$button(
-            class   = "home-menu-item",
-            onclick = "Shiny.setInputValue('home_career', Date.now(), {priority:'event'})",
-            div(class = "menu-item-pip"),
-            div(class = "menu-item-label", "Career Mode"),
-            div(class = "menu-item-arrow", "\u203a")
-          )
+          home_menu_item("home_career", "Career Mode", "is-primary"),
+          home_menu_item("home_new_game", "Quick Race")
         )
       ),
 
-      # RIGHT AREA — Scrolling flags
+      # Right: scrolling flags
       div(
         class = "home-visual",
         flag_wall()

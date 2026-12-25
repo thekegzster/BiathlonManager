@@ -1,0 +1,43 @@
+// The settings menu. They belong to this browser, not to a career.
+import { type Level, LEVEL_KEYS, LEVELS } from "../race/aiming.ts";
+import { app, dialog, on } from "./app.ts";
+import { cls, type Html, html } from "./html.ts";
+import { play, setVolume } from "./sound.ts";
+
+const KEY = "biathlon-settings";
+export const settings = {
+  level: "amateur" as Level,
+  /** The player may take over at the range, and before the line. */
+  shoot: true,
+  sprint: true,
+  sound: 2,
+};
+try { Object.assign(settings, JSON.parse(localStorage.getItem(KEY) ?? "{}")); } catch { /* the usual ones, then */ }
+if (!(settings.level in LEVELS)) settings.level = "amateur";
+setVolume(settings.sound / 3);
+
+function choice<K extends keyof typeof settings>(label: string, what: K, options: [typeof settings[K], string][]): Html {
+  return html`<div class="setting" role="group" aria-label="${label}"><span class="setting__label">${label}</span><div class="setting__options">${options.map(([value, text]) => html`<button type="button" class="${cls("setting__option", settings[what] === value && "is-picked")}"
+    aria-pressed="${String(settings[what] === value)}" data-do="setting" data-what="${what}" data-value="${JSON.stringify(value)}">${text}</button>`)}</div></div>`;
+}
+const WHO: [boolean, string][] = [[true, "I can take over"], [false, "Athletes only"]];
+const body = () => html`<div class="settings">${choice("Difficulty", "level", LEVEL_KEYS.map((l) => [l, LEVELS[l].label]))}${choice("Shooting", "shoot", WHO)}${choice("Final sprint", "sprint", WHO)}
+  ${choice("Sound", "sound", [[0, "Off"], [1, "Low"], [2, "Medium"], [3, "High"]])}
+  <div class="setting"><span class="setting__label">Full screen</span><div class="setting__options"><button type="button" class="${cls("setting__option", !!document.fullscreenElement && "is-picked")}" data-do="full_screen">${document.fullscreenElement ? "On" : "Off"}</button></div></div></div>`;
+export const settingsButton = (): Html => html`<button type="button" class="settings-button" data-do="settings" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2.4"/><circle cx="8" cy="17" r="2.4"/></svg></button>`;
+
+on({
+  settings() { app.modal = () => dialog("Settings", body(), html`<button type="button" class="btn btn-default" data-do="modal_close">Done</button>`, "menu-modal settings-modal")(); },
+  setting({ what, value }) {
+    Object.assign(settings, { [what]: JSON.parse(value) });
+    localStorage.setItem(KEY, JSON.stringify(settings));
+    if (what === "sound") {
+      setVolume(settings.sound / 3);
+      play("hit");
+    }
+  },
+  full_screen() {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void document.documentElement.requestFullscreen().catch(() => {});
+  },
+});

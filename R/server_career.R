@@ -73,7 +73,7 @@ server_career <- function(input, output, session, career_state, race) {
     nation_buttons(intersect(unique(athlete_pool(career_state())$nation), nations), "country_pick", isolate(country()))
   })
   observeEvent(input$country_pick, country(input$country_pick))
-  output$country_teams <- renderUI(country_teams_ui(country_teams(req(career_state()), req(country())), country()))
+  output$country_teams <- renderUI(country_teams_ui(career_state(), country_teams(req(career_state()), req(country())), country()))
   observeEvent(input$country_athlete, {
     req(input$country_athlete %in% athlete_pool(career_state())$fullName)
     show_biathlete(input$country_athlete)
@@ -86,6 +86,9 @@ server_career <- function(input, output, session, career_state, race) {
     session$sendCustomMessage("country_selected", input$country_open)
   })
 
+  preseason <- reactiveVal(FALSE)
+  observe(preseason(in_preseason(career_state())), priority = 10)
+
   # Main tab content switcher
   output$career_tab_content <- renderUI({
     switch(career_nav_tab(),
@@ -96,7 +99,7 @@ server_career <- function(input, output, session, career_state, race) {
       },
       "Training"   = career_training_ui(),
       "Scouting"   = career_scouting_ui(),
-      "Calendar"   = career_calendar_ui(),
+      "Calendar"   = career_calendar_ui(isolate(input$calendar_series)),
       "Standings"  = isolate(career_standings_ui(input$standings_series, input$standings_gender_wc, input$standings_gender_ibu, input$standings_gender_junior)),
       "Results"    = isolate(career_results_ui(session$userData$opened_series() %||% input$results_series)),
       "Biathletes" = career_biathletes_ui(),
@@ -107,7 +110,7 @@ server_career <- function(input, output, session, career_state, race) {
 
   output$career_content_title <- renderUI({
     titles <- list(
-      "HQ"         = "Headquarters",
+      "HQ"         = if (preseason()) "Preseason" else "Headquarters",
       "My Team"    = "My Team",
       "Training"   = "Training",
       "Scouting"   = "Scouting",
@@ -137,7 +140,16 @@ server_career <- function(input, output, session, career_state, race) {
   output$sidebar_week_val <- renderUI({
     st <- career_state()
     st <- ensure_time_in_state(st)
-    tags$span(paste0(st$time$week, " / ", st$time$max_week))
+    if (preseason()) return("Preseason")
+    tagList(div(class = "career-sidebar__week-label", "Week"), st$time$week, " / ", st$time$max_week)
+  })
+
+  output$sidebar_play <- renderUI({
+    side_button <- \(...) actionButton(..., width = "100%")
+    if (preseason()) return(side_button("career_advance_week_btn", "Start Season \u2192", class = "bm-btn bm-btn--primary bm-btn--sm"))
+    # HQ has a big button of its own for this
+    tagList(if (career_nav_tab() != "HQ") side_button("career_advance_week_btn", "Advance \u2192", class = "bm-btn bm-btn--primary bm-btn--sm"),
+            side_button("career_simulate_week_btn", "Simulate Week", class = "bm-btn bm-btn--sm"))
   })
 
   # ---------------------------------------------------------------
@@ -186,6 +198,13 @@ server_career <- function(input, output, session, career_state, race) {
     st <- career_state()
     req(st)
     st <- ensure_time_in_state(st)
+    if (in_preseason(st)) {
+      if (!is.null(st$offseason$coach_offer)) {
+        go_career_tab("HQ")
+        return(showNotification("Your coach is waiting for an answer.", type = "warning", duration = 4))
+      }
+      st <- start_season(st)
+    }
 
     # Races still to run this week come first
     next_race <- next_own_race(st)
@@ -208,7 +227,7 @@ server_career <- function(input, output, session, career_state, race) {
   # With the coaches in charge: race and train until something needs the player
   observeEvent(input$hq_skip, {
     st <- run_races(req(career_state()))
-    req(can_skip(st))
+    req(can_skip(st), !in_preseason(st))
     career_state(st)
     if (st$time$week >= season_weeks(st)) {
       request_save()
@@ -237,8 +256,6 @@ server_career <- function(input, output, session, career_state, race) {
 
     career_state(st)
     request_save()
-    showNotification(paste0("Advanced to Week ", st$time$week, "."),
-                     type = "message", duration = 2)
     for (goal in keep(rested, \(g) !g$from %in% cheered())) showNotification(goal_line(goal, "goal--news"), duration = 10, type = "message")
     cheered(character())
     for (n in news) showNotification(tagList(tags$b(n$name), paste0(" \u201c", n$text, "\u201d")), type = "warning", duration = 10)
@@ -377,7 +394,7 @@ server_career <- function(input, output, session, career_state, race) {
   observeEvent(input$coach_job, {
     st   <- req(career_state())
     duty <- input$coach_job$duty
-    req(duty %in% names(COACH_DUTIES), is.null(st$offseason))
+    req(duty %in% names(COACH_DUTIES), is.null(st$offseason$team))
     career_state(set_job(st, duty, isTRUE(input$coach_job$on)))
     request_save()
   })
@@ -554,10 +571,6 @@ server_career <- function(input, output, session, career_state, race) {
                 span(class = "bm-ath-status__label", "Training"),
                 span(class = "bm-ath-status__val",   training_label)
               ),
-              if (!is.null(st$peaks[[name]])) div(class = "bm-ath-status__item",
-                span(class = "bm-ath-status__label", "Peak"),
-                span(class = "bm-ath-status__val",   peak_label(st, st$peaks[[name]]))
-              ),
               div(class = "bm-ath-status__item",
                 span(class = "bm-ath-status__label", "Energy"),
                 span(class = paste0("bm-ath-status__val bm-ath-status__val--", energy_cls), energy)
@@ -568,7 +581,8 @@ server_career <- function(input, output, session, career_state, race) {
               )
             )
           },
-          div(class = "bm-ath-header__ovr", rating_badge(ath$overall_rating))
+          if (is_my_team) div(class = "bm-ath-header__potential", span("Potential"), potential_badge(st, ath)),
+          div(class = "bm-ath-header__ovr", overall_badge(st, name, ath$overall_rating))
         )
       ),
 
@@ -579,7 +593,7 @@ server_career <- function(input, output, session, career_state, race) {
       div(class = "bm-ath-body",
         div(class = "bm-ath-attrs",
           div(class = "bm-ath-attrs__title", "Ratings"),
-          skill_ratings(ath, arrows = TRUE),
+          skill_ratings(ath, arrows = TRUE, known = !is_unseen(st, name)),
           div(class = "sp-medals ath-stats",
             stat_tile(rank_text(season$ski_percentile), "Ski Percentile"),
             stat_tile(percent_text(season$prone), "Prone Shooting"),

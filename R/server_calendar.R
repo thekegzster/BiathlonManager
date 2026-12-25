@@ -48,136 +48,58 @@ server_calendar <- function(input, output, session, career_state) {
     stops <- rbind(stops, calendar$championships[names(stops)])
     stops[order(ifelse(stops$round == CHAMPS_ROUND, champs_after(calendar) + 0.5, stops$round)), ]
   }
-  wc_stops  <- reactive(with_champs(career_state()$calendar, career_state()$calendar$world_cup_stops))
-  ibu_stops <- reactive(with_champs(career_state()$calendar, career_state()$calendar$ibu_cup_stops))
-  junior_stops <- reactive(career_state()$calendar$junior_stops)
-  season    <- reactive(current_season(career_state()))
-
-  # Selected round per series; remembered in the save
-  selected_round <- function(key) reactive(as.integer(career_state()$ui[[key]] %||% 1L))
-  selected_wc_round  <- selected_round("calendar_wc_round")
-  selected_ibu_round <- selected_round("calendar_ibu_round")
-  selected_junior_round <- selected_round("calendar_junior_round")
-
-  select_round <- function(key, value) {
-    st <- career_state()
-    req(st)
-    st$ui[[key]] <- as.integer(value)
-    career_state(st)
-  }
-  observeEvent(input$calendar_pick_wc_round,  select_round("calendar_wc_round",  input$calendar_pick_wc_round))
-  observeEvent(input$calendar_pick_ibu_round, select_round("calendar_ibu_round", input$calendar_pick_ibu_round))
-  observeEvent(input$calendar_pick_junior_round, select_round("calendar_junior_round", input$calendar_pick_junior_round))
-
-  # ---- Venue list UI builders (left side) ----
-  build_venue_list_ui <- function(stops_df, selected_round, click_input_id) {
-    if (is.null(stops_df) || !is.data.frame(stops_df) || nrow(stops_df) == 0) {
-      return(div(
-        style = "padding: 12px 6px;",
-        div(style = "color:var(--text-dim); font-size:13px;", "No races")
-      ))
-    }
-
-    div(
-      class = "bm-nation-list",
-      lapply(seq_len(nrow(stops_df)), function(i) {
-        rr <- stops_df[i, , drop = FALSE]
-        is_sel <- identical(as.integer(selected_round), as.integer(rr$round))
-
-        champs <- rr$series == CHAMPS
-        cls <- paste("bm-nation", if (is_sel) "is-selected" else "", if (champs) "bm-nation--champs")
-
-        # Use venue country for flags (your app already uses CountryFlags/<CODE>.png)
-        ctry <- rr$country %||% ""
-        vnm  <- rr$name %||% ""
-        rid  <- rr$round %||% i
-
-        tags$button(
-          type = "button",
-          class = cls,
-          onclick = sprintf(
-            "Shiny.setInputValue('%s', %d, {priority: 'event'})",
-            click_input_id, as.integer(rid)
-          ),
-          tags$div(
-            class = "bm-nation__flagwrap",
-            tags$img(
-              src = paste0("CountryFlags/", ctry, ".png"),
-              class = "bm-flag",
-              onerror = "this.style.display='none';"
-            )
-          ),
-          tags$div(
-            class = "bm-nation__meta",
-            tags$div(class = "bm-nation__code", event_name(rr, season()) %||% paste0("R", rid, "  •  ", ctry)),
-            tags$div(class = "bm-nation__hint", vnm)
-          )
-        )
-      })
-    )
-  }
-
-  output$calendar_venue_list_wc <- renderUI({
-    build_venue_list_ui(
-      stops_df = wc_stops(),
-      selected_round = selected_wc_round(),
-      click_input_id = "calendar_pick_wc_round"
-    )
-  })
-
-  output$calendar_venue_list_ibu <- renderUI({
-    build_venue_list_ui(
-      stops_df = ibu_stops(),
-      selected_round = selected_ibu_round(),
-      click_input_id = "calendar_pick_ibu_round"
-    )
-  })
-
-  output$calendar_venue_list_junior <- renderUI({
-    build_venue_list_ui(
-      stops_df = junior_stops(),
-      selected_round = selected_junior_round(),
-      click_input_id = "calendar_pick_junior_round"
-    )
-  })
-
-  # Keep venue lists alive even when the calendar tab isn't the active career tab
-  outputOptions(output, "calendar_venue_list_wc",  suspendWhenHidden = FALSE)
-  outputOptions(output, "calendar_venue_list_ibu", suspendWhenHidden = FALSE)
-
   active_series <- reactive(input$calendar_series %||% "World Cup")
+  stops <- reactive({
+    calendar <- req(career_state())$calendar
+    switch(active_series(), "World Cup" = with_champs(calendar, calendar$world_cup_stops), "IBU Cup" = with_champs(calendar, calendar$ibu_cup_stops), calendar$junior_stops)
+  })
+  season <- reactive(current_season(career_state()))
 
+  # The chosen round of a series; remembered in the save
+  round_key <- function() c("World Cup" = "calendar_wc_round", "IBU Cup" = "calendar_ibu_round", "Junior Cup" = "calendar_junior_round")[[active_series()]]
+  round     <- reactive(as.integer(career_state()$ui[[round_key()]] %||% 1L))
+  observeEvent(input$calendar_pick, {
+    st <- req(career_state())
+    req(input$calendar_pick %in% stops()$round)
+    st$ui[[round_key()]] <- as.integer(input$calendar_pick)
+    career_state(st)
+  })
   active_stop <- reactive({
-    stops <- req(switch(active_series(), "World Cup" = wc_stops(), "IBU Cup" = ibu_stops(), junior_stops()))
-    round <- switch(active_series(), "World Cup" = selected_wc_round(), "IBU Cup" = selected_ibu_round(), selected_junior_round())
-    stops[stops$round == round, , drop = FALSE]
+    stops <- req(stops())
+    stops[stops$round == round(), , drop = FALSE]
   })
 
-  # ---- Right-side header ----
+  # The stops of the season in order. The globe is drawn from these buttons.
+  output$calendar_stops <- renderUI({
+    stops <- req(stops())
+    st    <- career_state()
+    races <- st$calendar$race_calendar
+    week  <- st$time$week %||% 0L
+    place <- venue_details[match(stops$venue_id, venue_details$venue_id), ]
+    champs <- stops$series == CHAMPS
+    names  <- if_else(champs, paste0(champs_name(season()), ", ", stops$name), stops$name)
+    label  <- if_else(champs, "\u2605", as.character(cumsum(!champs)))
+    div(class = "globe-stops", `data-series` = paste(active_series(), season()), lapply(seq_len(nrow(stops)), function(i) {
+      weeks <- races$week[races$series == stops$series[i] & races$round == stops$round[i]]
+      here  <- stops$round[i] == round()
+      tags$button(
+        type = "button", title = names[i], `aria-label` = names[i], `aria-pressed` = if (here) "true" else "false",
+        class = paste(c("globe-stop", if (here) "is-picked", if (champs[i]) "is-champs", if (all(weeks < week)) "is-done" else if (any(weeks == week)) "is-now"), collapse = " "),
+        `data-round` = stops$round[i], `data-lon` = place$lon[i], `data-lat` = place$lat[i], `data-country` = stops$country[i], `data-name` = names[i],
+        onclick = "Shiny.setInputValue('calendar_pick', +this.dataset.round, {priority: 'event'})", label[i]
+      )
+    }))
+  })
+
+  # ---- The panel ----
   output$calendar_venue_header <- renderUI({
     rr <- active_stop()
     req(nrow(rr) == 1)
 
-    vnm    <- rr$name %||% ""
-    ctry   <- rr$country %||% ""
-
-    div(
-      class = "calendar-venue-header",
-      div(
-        class = "calendar-venue-header__flag",
-        tags$img(
-          src = paste0("CountryFlags/", ctry, ".png"),
-          class = "bm-flag",
-          style = "width:28px; height:auto; border-radius:2px;",
-          onerror = "this.style.display='none';"
-        )
-      ),
-      div(
-        class = "calendar-venue-header__meta",
-        div(class = "calendar-venue-header__series", event_title(rr, season())),
-        div(class = "calendar-venue-header__name", paste0(vnm, ", ", ctry))
-      )
-    )
+    weeks <- with(career_state()$calendar$race_calendar, week[series == rr$series & round == as.integer(rr$round)])
+    div(class = "globe-panel__head",
+        HTML(flag_img(rr$country, height = 34)),
+        div(tags$h2(rr$name), div(class = "globe-panel__sub", event_title(rr, season()), span(paste(if (n_distinct(weeks) > 1) "Weeks" else "Week", paste(unique(range(weeks)), collapse = "\u2013"))))))
   })
 
   # ---- Races of the round: who won and the player's best, once they're run ----

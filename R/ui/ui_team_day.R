@@ -9,7 +9,7 @@ leaving_card <- function(st, a) {
     class = paste("hq-moment leaving", if (answered) "is-answered"),
     goal_picture(list(face = a$fullName)),
     div(class = "hq-moment__talk",
-        div(class = "hq-moment__who", span(class = "hq-moment__name", a$fullName), span(class = "leaving__age", person$age), rating_badge(person$overall_rating), mood_face(get_mood(st, a$fullName))),
+        div(class = "hq-moment__who", span(class = "hq-moment__name", a$fullName), span(class = "leaving__age", person$age), overall_badge(st, a$fullName, person$overall_rating), mood_face(get_mood(st, a$fullName))),
         div(class = "hq-moment__text", paste0("\u201c", text, "\u201d"))),
     if (answered) div(class = "hq-moment__answer", if (stays) "Stays" else "Stops")
     else div(class = "hq-moment__options", imap(OFFERS, \(offer, key) {
@@ -50,7 +50,7 @@ places_ui <- function(squads, places, limit) {
 team_day_body <- function(st, g, open) {
   team    <- st$offseason$team
   s       <- st$scouting
-  own     <- filter(own_athletes(st), gender == g) |> arrange(desc(overall_rating))
+  own     <- filter(own_athletes(st), gender == g) |> arrange(desc(known_rating(st, fullName, overall_rating)))
   undecided <- filter(team$leaving, is.na(answer))$fullName
   stops   <- filter(team$leaving, answer %in% c("no", "go"))$fullName
   results <- seen_results(s)
@@ -62,7 +62,7 @@ team_day_body <- function(st, g, open) {
   own_row <- function(a) {
     gone <- a$fullName %in% team$released
     div(class = paste("day-row", if (gone || a$fullName %in% stops) "is-gone"),
-        rating_badge(a$overall_rating), span(class = "day-row__name", a$fullName, span(class = "scout-age", a$age)),
+        overall_badge(st, a$fullName, a$overall_rating), span(class = "day-row__name", a$fullName, span(class = "scout-age", a$age)), potential_badge(st, a),
         if (a$fullName %in% stops) span(class = "day-row__note", "Stops")
         else if (a$fullName %in% undecided) span(class = "day-row__note", "Undecided")
         else hq_button("team_release", a$fullName, "day-btn", `aria-pressed` = if (gone) "true" else "false", if (gone) "Keep" else "Let go"))
@@ -73,7 +73,7 @@ team_day_body <- function(st, g, open) {
       div(class = paste("day-row", if (signed) "is-signed"),
           star_button(s, a$fullName),
           hq_button("team_prospect", a$fullName, "sheet__name day-row__name", `aria-expanded` = if (a$fullName %in% open) "true" else "false", a$fullName, span(a$age)),
-          places_seen(results, a$fullName),
+          places_seen(results, a$fullName), potential_badge(st, a),
           hq_button("team_sign", a$fullName, "day-btn", `aria-pressed` = if (signed) "true" else "false", if (signed) "\u2713 Signed" else "Sign")),
       if (a$fullName %in% open) div(class = "day-more", prospect_panel(st, a$fullName, back = FALSE))
     )
@@ -91,9 +91,12 @@ team_day_body <- function(st, g, open) {
         places_ui(next_squads(st, g), own_places_in(st, g), team_limit(st, g)),
         if (!is.null(st$money)) div(class = "team-day__money", budget_row(st, "squad"), span(class = "budget__left", coins(budget_left(st)), "left"))),
     div(class = "team-day__cols",
-        season_panel("Your Team", lapply(seq_len(nrow(own)), \(i) own_row(own[i, ]))),
         div(class = "season-panel",
-            div(class = "team-day__head", span(class = "season-panel__title", "Prospects"), pips(s$tryouts, scout_tryouts(team_levels(st)[["juniors"]]), "Tryouts")),
+            div(class = "team-day__head", span(class = "season-panel__title", "Your Team"), span(class = "day-head", "Potential")),
+            lapply(seq_len(nrow(own)), \(i) own_row(own[i, ]))),
+        div(class = "season-panel",
+            div(class = "team-day__head", span(class = "season-panel__title", "Prospects"), pips(s$tryouts, scout_tryouts(st), "Tryouts")),
+            if (nrow(known)) div(class = "day-row day-row--head", span(class = "day-row__name"), span("Potential"), span(class = "day-btn")),
             lapply(seq_len(nrow(known)), \(i) prospect_row(known[i, ]))))
   )
 }

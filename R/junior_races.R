@@ -1,5 +1,5 @@
 # The junior season: two races and the Junior World Championships (three races), for
-# athletes of up to 22. They are one more series in the calendar, and all count for the overall.
+# athletes of up to 23. They are one more series in the calendar, and all count for the overall.
 
 JUNIOR        <- "Junior Cup"
 JUNIOR_SPOTS  <- 4L

@@ -215,9 +215,11 @@ build_field <- function(draw, offsets, engine, legs = rep(1, nrow(draw$athletes)
   no_shots   <- vector("list", n)
   lap <- part <- 1L
   checkpoint <- function(type, label, sec, misses = NA_integer_, effort = NA_real_, aim = NA_real_, times = no_shots, hits = no_shots, x = no_shots, y = no_shots) {
-    tibble(athlete = seq_len(n), checkpoint_type = type, checkpoint_label = label,
-           segment_seconds = sec, misses = misses, shot_times = times, shot_hits = hits, shot_x = x, shot_y = y, legs_from = before, legs = legs,
-           lap = lap, laps = n_laps, part = part, effort = effort, aim = aim, lapped = FALSE)
+    # A plain list made into a table: tibble() itself is slow, and a race has many checkpoints
+    columns <- list(athlete = seq_len(n), checkpoint_type = type, checkpoint_label = label,
+                    segment_seconds = sec, misses = misses, shot_times = times, shot_hits = hits, shot_x = x, shot_y = y, legs_from = before, legs = legs,
+                    lap = lap, laps = n_laps, part = part, effort = effort, aim = aim, lapped = FALSE)
+    new_tibble(lapply(columns, rep_len, n), nrow = n)
   }
 
   shoot <- function(k, aim) {

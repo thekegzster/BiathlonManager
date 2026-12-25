@@ -45,11 +45,6 @@ event_title <- function(info, season) {
   event_name(info, season) %||% paste0(info$series, "  \u2022  Round ", info$round)
 }
 
-# The same, short: "World Cup R3"
-event_short <- function(info, season) {
-  event_name(info, season) %||% paste0(info$series, " R", info$round)
-}
-
 # ---- Calendar ----------------------------------------------------------------
 
 # Give every race its week and put the championships between two rounds. A season
