@@ -42,9 +42,9 @@ export function eventPoints(st: Career, info: RaceInfo): Map<string, number> | n
   return out;
 }
 
-/** This season's overall of the juniors. */
-export const juniorStandings = (st: Career, g: string): Standing[] =>
-  racesOf(st.history).filter((r) => r.series === JUNIOR && r.gender === g).reduce<Standing[]>((table, r) => addToStandings(table, r.results), []);
+/** The overall of the juniors in a season. */
+export const juniorStandings = (st: Career, g: string, history = st.history): Standing[] =>
+  racesOf(history).filter((r) => r.series === JUNIOR && r.gender === g).reduce<Standing[]>((table, r) => addToStandings(table, r.results), []);
 /** Nations with a medal at the Junior World Championships, one entry per medal. */
 export const juniorMedals = (st: Career): string[] =>
   racesOf(st.history).filter((r) => r.series === JUNIOR && r.round === JUNIOR_WORLDS).flatMap((r) => r.results.filter((x) => x.rank <= 3).map((x) => x.nation));
@@ -141,9 +141,9 @@ export interface NationLine {
   relay: number;
   wins: number;
 }
-export function nationsCup(st: Career): NationLine[] {
+export function nationsCup(history: History): NationLine[] {
   const lines = new Map<string, NationLine>();
-  for (const race of racesOf(st.history).filter((r) => countsForNations(r.series))) {
+  for (const race of racesOf(history).filter((r) => countsForNations(r.series))) {
     const team = isTeamRace(race.race_type), part = team ? "relay" : race.gender === "M" ? "men" : "women", used = new Map<string, number>();
     for (const r of sortBy(race.results, (r) => r.rank)) {
       const n = (used.get(r.nation) ?? 0) + 1;

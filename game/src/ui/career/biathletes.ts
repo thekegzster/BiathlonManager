@@ -13,6 +13,7 @@ import type { SoloResult } from "../../race/results.ts";
 import { ordinal, round } from "../../core/util.ts";
 import { raceLabel } from "../../race/formats.ts";
 import { percentText, seasonStats } from "../athlete.ts";
+import { duel } from "../rivals.ts";
 import { byHandLine } from "../record.ts";
 import { on } from "../app.ts";
 import { cls, type Html, html } from "../html.ts";
@@ -82,7 +83,7 @@ function profile(st: Career, a: Current): Html {
     ${own && a.mood < UNHAPPY && unhappy(st, name)}${goals.length > 0 && html`<div class="ath-objectives"><div class="bm-ath-season__title">Objectives</div>${goals.map((o) => objectiveLine(o))}</div>`}
     <div class="bm-ath-body"><div class="bm-ath-attrs"><div class="bm-ath-attrs__title">Ratings</div>${skillRatings(a, true, !isUnseen(st, name))}
         <div class="sp-medals ath-stats">${tile(stats.ski === null ? "\u2013" : ordinal(stats.ski), "Ski Percentile")}${tile(percentText(stats.prone), "Prone Shooting")}${tile(percentText(stats.stand), "Standing Shooting")}</div>${byHandLine(st, name)}</div>
-      <div class="bm-ath-season"><div class="bm-ath-season__title">This Season</div>${cups.length ? cups : html`<div class="bm-ath-season__none">No races yet</div>`}${medals.length > 0 && html`<div class="bm-ath-season__title">Medals</div>${medalLines(medals, false)}`}</div></div>
+      <div class="bm-ath-season"><div class="bm-ath-season__title">This Season</div>${cups.length ? cups : html`<div class="bm-ath-season__none">No races yet</div>`}${own && st.rivals[name] && html`<div class="bm-ath-season__title">Rival</div>${duel(st, name, st.rivals[name])}`}${medals.length > 0 && html`<div class="bm-ath-season__title">Medals</div>${medalLines(medals, false)}`}</div></div>
     ${pastSeasons(st, name)}${raceList(st, name)}</div>`;
 }
 function raceList(st: Career, name: string): Html {

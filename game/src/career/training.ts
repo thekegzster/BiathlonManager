@@ -161,9 +161,9 @@ export const availableAthletes = (st: Career): Current[] =>
   currentAthletes(st, st.world.athletes).filter((a) => !a.out)
     .map((a) => ({ ...a, overall_rating: a.overall_rating + a.form - 8 * tiredness(a.energy) - 1.5 * (a.setback?.cost ?? 0) }));
 
-/** Race field with every athlete at their current level, on the skis their nation has prepared. */
-export function raceField(st: Career, info: RaceInfo): Athlete[] {
-  const peak = dayForm(st), skis = prepareSkis(st, info);
+/** Race field with every athlete at their current level, on the skis their nation has prepared. `info`: null on roller skis. */
+export function raceField(st: Career, info: RaceInfo | null): Athlete[] {
+  const peak = dayForm(st), skis = info ? prepareSkis(st, info) : new Map<string, number>();
   return st.world.athletes.map((a) => {
     const d = st.devs[a.fullName] ?? newDev(), extra = peak(a.nation);
     // Racing while ill usually costs something, but now and then it doesn't

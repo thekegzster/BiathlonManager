@@ -8,6 +8,7 @@ import { eventGoals, goalsStatus, goalStatus } from "../../career/goals.ts";
 import { onWarning, TRUST_STAR, TRUST_WARN, trustNow } from "../../career/job.ts";
 import { answerMoment } from "../../career/moments.ts";
 import { awayNow, getMood } from "../../career/mood.ts";
+import { inSummer } from "../../career/summer.ts";
 import { inPreseason } from "../../career/season.ts";
 import { GENDERS, ownSpots, ownTeam, SQUAD_KEYS, squadNames, SQUADS } from "../../career/squads.ts";
 import { medalTable, racesOf, seasonMedals } from "../../career/standings.ts";
@@ -21,13 +22,16 @@ import { venue } from "../../race/venues.ts";
 import { on } from "../app.ts";
 import { cls, type Html, html } from "../html.ts";
 import { flag, formArrow, medalClass, moodFace, setbackChip } from "../parts.ts";
+import { duel } from "../rivals.ts";
 import { preseason } from "./preseason.ts";
+import { summer } from "./summer.ts";
 import { change, goalLine, medalDot, medalTableView, numberOf, picture, press, section, shortName } from "./shared.ts";
 
 export function hq(st: Career): Html {
+  if (inSummer(st)) return summer(st);
   if (inPreseason(st)) return html`<div class="hq">${week(st)}</div>${preseason(st)}`;
   return html`<div class="hq">${moment(st)}${week(st)}<div class="hq__below">${section("Squad", squad(st), "hq-squad")}
-    <div class="hq__side">${federation(st)}${standings(st)}${section("Goals", html`${[...comebackStatus(st), ...goalsStatus(st), ...st.sponsor?.goal ? [goalStatus(st.sponsor.goal, st)] : []].map((g) => goalLine(g))}${record(st)}`)}${latest(st)}</div></div></div>`;
+    <div class="hq__side">${federation(st)}${rivals(st)}${standings(st)}${section("Goals", html`${[...comebackStatus(st), ...goalsStatus(st), ...st.sponsor?.goal ? [goalStatus(st.sponsor.goal, st)] : []].map((g) => goalLine(g))}${record(st)}`)}${latest(st)}</div></div></div>`;
 }
 const athlete = (name: string, style: string, content: (Html | string | false | null)[]) => html`<button type="button" class="${style}" data-do="athlete" data-name="${name}">${content}</button>`;
 
@@ -107,6 +111,11 @@ function squad(st: Career): Html {
 
 // ---- Season ------------------------------------------------------------------
 
+/** Whom the player's athletes want to beat, the hottest fight first. */
+function rivals(st: Career): Html | false {
+  const all = sortBy(Object.entries(st.rivals).filter(([, r]) => !r.respect), ([, r]) => -r.heat);
+  return all.length > 0 && section("Rivals", html`${all.map(([name, r]) => duel(st, name, r))}`);
+}
 /** How the federation feels, and until when the contract runs. */
 function federation(st: Career): Html {
   const trust = trustNow(st);

@@ -4,9 +4,12 @@ import { athletes } from "../core/data.ts";
 import { pickOne, shuffle } from "../core/rng.ts";
 import { mean, sortBy, top } from "../core/util.ts";
 import { SPRINT_SEC } from "../race/aiming.ts";
+import { CLIMB_PART, climbTime } from "../race/climb.ts";
 import { FORMATS } from "../race/formats.ts";
 import { CLICK, LAP_PARTS, legsAt, orderAthlete, type Race, runRace, shotPlan, zeroShots } from "../race/simulate.ts";
+import { venues } from "../race/venues.ts";
 import { snowAt } from "../race/weather.ts";
+import { climbYourself, hillOf } from "./climb_scene.ts";
 import { shootYourself } from "./range_scene.ts";
 import { type Finish, sprintYourself } from "./sprint_scene.ts";
 
@@ -21,7 +24,7 @@ export function finishOf({ events, engine }: Race, name: string, time: number, w
   };
 }
 
-export type Drill = "prone" | "stand" | "sprint";
+export type Drill = "prone" | "stand" | "sprint" | "climb";
 export function practise(drill: Drill, done: () => void): void {
   const gender = pickOne(["W", "M"] as const), field = shuffle(top(athletes.filter((a) => a.gender === gender), 30, (a) => a.overall_rating));
   const roster = field.map((a, i) => ({ fullName: a.fullName, nation: a.nation, gender: a.gender, order: i + 1 })), one = field[0];
@@ -30,6 +33,11 @@ export function practise(drill: Drill, done: () => void): void {
     // Somebody with others around them
     const e = sortBy(race.events.filter((e) => e.isFinish && !e.lapped), (e) => e.tEnd)[pickOne([2, 3, 4, 5, 6])];
     sprintYourself({ ...finishOf(race, e.fullName, e.tEnd - SPRINT_SEC, true, false), venue: "Practice", board: "" }, done);
+    return;
+  }
+  if (drill === "climb") {
+    const e = sortBy(race.events.filter((e) => e.lap === 3 && e.part === CLIMB_PART && e.checkpointType === "SPLIT" && !e.lapped), (e) => e.tEnd)[pickOne([3, 5, 7])];
+    climbYourself(hillOf(race, e.fullName, climbTime(e).at, true, pickOne(venues).venue_id), done);
     return;
   }
   const { x, y } = zeroShots(race.engine, one.fullName);

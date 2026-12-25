@@ -6,25 +6,30 @@ import { aimedAt } from "../race/live.ts";
 import { MIN_SHOT_SEC, type OwnShots, RELOAD_SEC, type ShotPlan } from "../race/simulate.ts";
 import { html } from "./html.ts";
 import { DOTS, flag, PRONE_RING, spareRounds, sparesLeft, windFlag } from "./parts.ts";
+import { drawReload, lowered, RELOAD_SOUNDS, ROUND_TAKEN } from "./reload.ts";
 import { settings } from "./settings.ts";
 import { loop, play } from "./sound.ts";
 import { forest, hint, hintSeen, openStage, sky, snowfall, type Stage } from "./stage.ts";
 
 const LIE_DOWN = 2.2; // seconds on the screen; on the race clock it takes as long as it takes the athlete
-const NEXT_AFTER = 0.38, RELOAD_SHOWN = 1.1, SHOW_RESULT = 1.7;
+const NEXT_AFTER = 0.38, SHOW_RESULT = 1.7;
 
-export function shootYourself(plan: ShotPlan, about: { nation: string; snow: number; board: string }, done: (shots: OwnShots, byHand: boolean[]) => void): void {
+export function shootYourself(plan: ShotPlan, about: { nation: string; snow: number; board: string; home?: boolean }, done: (shots: OwnShots, byHand: boolean[]) => void): void {
   let mine = 0; // shots by the player; the athlete may take over
   const { event, prone } = plan, rifle = takeRifle(plan, LEVELS[settings.level]), shots: OwnShots = { times: [], x: [], y: [] }, hits: boolean[] = [];
   const arrive = Math.max(MIN_SHOT_SEC, plan.times[0] - rifle.rhythm);
   let live = -LIE_DOWN, since = -LIE_DOWN, kick = 0, flash = 0, finished = 0, wait = 0, beats = 0, target = 0, slide = 0, hold: Point = { x: 0.5, y: -1.6 }, origin: Point | null = null, at: Point = { x: 9, y: 9 };
-  const wind = loop(430, 0.03 + 0.16 * Math.abs(plan.wind)), murmur = loop(620, 0.035);
+  const wind = loop(430, 0.03 + 0.16 * Math.abs(plan.wind)), murmur = loop(620, about.home ? 0.07 : 0.035);
   hintSeen("shoot");
   play("bolt");
 
   const over = () => hits.length >= 5 + plan.spares || (hits.length >= 5 && hits.filter(Boolean).length === 5);
   /** The target the next shot is for. */
   const nextTarget = () => aimedAt([...hits, false])[hits.length];
+  /** How far the reload is, 0-1; it takes as long as on the race clock. */
+  const reload = () => wait > 0 ? 1 - wait / RELOAD_SEC : 1;
+  /** Seconds since the last shot, with the reload. */
+  const passed = () => since + (hits.length === 0 ? arrive : hits.length >= 5 ? RELOAD_SEC - wait : 0);
   function land(p: Point, seconds: number): void {
     const hit = isHit(p);
     shots.times.push(seconds);
@@ -35,26 +40,27 @@ export function shootYourself(plan: ShotPlan, about: { nation: string; snow: num
   }
   function fire(): void {
     if (finished || live < 0 || since < MIN_SHOT_SEC || wait > 0) return;
-    const p = bullet(rifle, hits.length, at), spare = hits.length >= 5;
-    land(p, since + (hits.length === 0 ? arrive : spare ? RELOAD_SEC : 0));
+    const p = bullet(rifle, hits.length, at);
+    land(p, passed());
     mine++;
     play("shot");
     play(isHit(p) ? "hit" : "miss");
+    if (about.home && isHit(p)) play("roar");
     kick = 1;
     flash = 1;
     since = 0;
     if (finished) {
       const clean = hits.length === 5 && hits.every(Boolean);
       if (clean) play("cheer"); else if (hits.filter(Boolean).length < 4) play("groan");
-    } else if (hits.length >= 5) {
-      wait = RELOAD_SHOWN;
-      play("bolt");
-    }
+    } else if (hits.length >= 5) wait = RELOAD_SEC;
   }
   /** The athlete takes the shots that are left. */
   function hand(): void {
     if (finished) return;
-    while (!over()) land(aloneShot(plan, hits.length), plan.times[hits.length]);
+    // What has passed since the last shot stays on the clock
+    const gone = hits.length ? passed() + wait + MIN_SHOT_SEC : 0;
+    for (let first = true; !over(); first = false) land(aloneShot(plan, hits.length), Math.max(plan.times[hits.length], first ? gone : 0));
+    wait = 0;
     finished = SHOW_RESULT - 0.7;
   }
   const move = (e: Event, s: Stage) => {
@@ -72,7 +78,9 @@ export function shootYourself(plan: ShotPlan, about: { nation: string; snow: num
     kick *= Math.exp(-dt * 6.5);
     flash *= Math.exp(-dt * 18);
     if (wait > 0) {
-      wait -= dt;
+      const was = reload();
+      wait = Math.max(0, wait - dt);
+      for (const [when, sound] of RELOAD_SOUNDS) if (was < when && reload() >= when) play(sound);
       since = 0;
     }
     const beat = Math.floor(s.time * rifle.pulse / 60);
@@ -81,7 +89,7 @@ export function shootYourself(plan: ShotPlan, about: { nation: string; snow: num
       play("heart");
     }
     // On to the next target
-    if (!finished && hits.length && since > NEXT_AFTER && target !== nextTarget()) {
+    if (!finished && hits.length && (since > NEXT_AFTER || (wait > 0 && reload() > 0.2)) && target !== nextTarget()) {
       slide += nextTarget() - target;
       target = nextTarget();
     }
@@ -118,20 +126,21 @@ export function shootYourself(plan: ShotPlan, about: { nation: string; snow: num
     at = { x: (sx - tx - lag) / size, y: (ty - sy) / size };
     range(c, w, h, tx + lag, ty, size, gap, s.time);
     snowfall(c, w, h, s.time, about.snow, plan.wind);
-    sight(c, w, h, sx, sy, size);
+    sight(c, w, h, sx, sy + (wait > 0 ? lowered(reload()) * h * 1.3 : 0), size);
+    if (wait > 0) drawReload(c, w, h, reload(), sparesLeft(hits.length), plan.spares, about.nation);
     if (flash > 0.02) {
       c.fillStyle = `rgba(255,248,230,${0.28 * flash})`;
       c.fillRect(0, 0, w, h);
     }
     void dt;
-    const total = sum(shots.times), clock = event.tStart + total + (finished ? 0 : live < 0 ? arrive * (1 + live / LIE_DOWN) : since + (hits.length ? 0 : arrive));
+    const total = sum(shots.times), clock = event.tStart + total + (finished ? 0 : live < 0 ? arrive * (1 + live / LIE_DOWN) : passed());
     const pulse = Math.round(rifle.pulse - Math.min(14, Math.max(0, live) * 0.7)), missed = 5 - hits.filter(Boolean).length;
     s.hud(html`<div class="stage__who">${flag(about.nation, 20)}<b>${event.fullName}</b><span>${prone ? "Prone" : "Standing"}</span></div><div class="stage__clock">${formatHMS(clock)}</div>
       <div class="stage__pulse" style="--beat:${(60 / rifle.pulse).toFixed(2)}s"><svg viewBox="0 0 24 22" aria-hidden="true"><path d="M12 21C5 15 1 11 1 6.6 1 3.4 3.4 1 6.4 1 8.700 1 10.800 2.300 12 4.300 13.200 2.300 15.300 1 17.600 1 20.600 1 23 3.400 23 6.600 23 11 19 15 12 21Z"/></svg><b>${pulse}</b></div>
       <div class="stage__shots">${[0, 1, 2, 3, 4].map((i) => {
         const mine = aimedAt(hits).flatMap((t, k) => t === i ? [hits[k]] : []);
         return html`<span class="${mine.includes(true) ? DOTS.hit : mine.length ? DOTS.miss : DOTS.pending}"></span>`;
-      })}${plan.spares > 0 && spareRounds(sparesLeft(hits.length))}</div><div class="stage__wind">${windFlag(plan.wind)}</div>
+      })}${plan.spares > 0 && spareRounds(sparesLeft(hits.length) - (!finished && hits.length >= 5 && reload() >= ROUND_TAKEN ? 1 : 0))}</div><div class="stage__wind">${windFlag(plan.wind)}</div>
       ${live < 0.6 && !hits.length && hint("shoot", "Move the mouse to aim, click to shoot")}${finished > 0 && html`<div class="stage__result"><b>${missed === 0 ? "Clean" : `${5 - missed} / 5`}</b><span>${total.toFixed(1)} s</span></div>`}
       ${!finished && html`<button type="button" class="stage__leave">Let them ${hits.length ? "finish" : "shoot"}</button>`}`);
   }

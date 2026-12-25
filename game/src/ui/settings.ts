@@ -9,26 +9,29 @@ import { play, setVolume } from "./sound.ts";
 const KEY = "biathlon-settings";
 export const settings = {
   level: "amateur" as Level,
-  /** The player may take over at the range, and before the line. */
+  /** The player may take over at the range, before the line and on the climb. */
   shoot: true,
   sprint: true,
+  climb: true,
   sound: 2,
+  music: 2,
 };
 try { Object.assign(settings, JSON.parse(localStorage.getItem(KEY) ?? "{}")); } catch { /* the usual ones, then */ }
 if (!(settings.level in LEVELS)) settings.level = "amateur";
-setVolume(settings.sound / 3);
+setVolume(settings.sound / 3, settings.music / 3);
 
 function choice<K extends keyof typeof settings>(label: string, what: K, options: [typeof settings[K], string][]): Html {
   return html`<div class="setting" role="group" aria-label="${label}"><span class="setting__label">${label}</span><div class="setting__options">${options.map(([value, text]) => html`<button type="button" class="${cls("setting__option", settings[what] === value && "is-picked")}"
     aria-pressed="${String(settings[what] === value)}" data-do="setting" data-what="${what}" data-value="${JSON.stringify(value)}">${text}</button>`)}</div></div>`;
 }
+const LOUD: [number, string][] = [[0, "Off"], [1, "Low"], [2, "Medium"], [3, "High"]];
 const WHO: [boolean, string][] = [[true, "I can take over"], [false, "Athletes only"]];
-const DRILLS: [Drill, string][] = [["prone", "Prone"], ["stand", "Standing"], ["sprint", "Sprint"]];
+const DRILLS: [Drill, string][] = [["prone", "Prone"], ["stand", "Standing"], ["sprint", "Sprint"], ["climb", "Climb"]];
 const practice = () => html`<div class="setting" role="group" aria-label="Practice"><span class="setting__label">Practice</span><div class="setting__options">${DRILLS.map(([value, text]) => html`<button type="button" class="setting__option" data-do="practice" data-value="${value}">${text}</button>`)}</div></div>`;
 /** Hits in races at this level. */
 const record = () => { const text = recordAt(settings.level); return !!text && html`<div class="setting__record"><span>Your hits in races</span><b>${text}</b></div>`; };
-const body = () => html`<div class="settings">${choice("Difficulty", "level", LEVEL_KEYS.map((l) => [l, LEVELS[l].label]))}${record()}${practice()}${choice("Shooting", "shoot", WHO)}${choice("Final sprint", "sprint", WHO)}
-  ${choice("Sound", "sound", [[0, "Off"], [1, "Low"], [2, "Medium"], [3, "High"]])}
+const body = () => html`<div class="settings">${choice("Difficulty", "level", LEVEL_KEYS.map((l) => [l, LEVELS[l].label]))}${record()}${practice()}${choice("Shooting", "shoot", WHO)}${choice("Big climb", "climb", WHO)}${choice("Final sprint", "sprint", WHO)}
+  ${choice("Sound", "sound", LOUD)}${choice("Music", "music", LOUD)}
   <div class="setting"><span class="setting__label">Full screen</span><div class="setting__options"><button type="button" class="${cls("setting__option", !!document.fullscreenElement && "is-picked")}" data-do="full_screen">${document.fullscreenElement ? "On" : "Off"}</button></div></div></div>`;
 export const settingsButton = (): Html => html`<button type="button" class="settings-button" data-do="settings" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2.4"/><circle cx="8" cy="17" r="2.4"/></svg></button>`;
 
@@ -37,10 +40,8 @@ on({
   setting({ what, value }) {
     Object.assign(settings, { [what]: JSON.parse(value) });
     localStorage.setItem(KEY, JSON.stringify(settings));
-    if (what === "sound") {
-      setVolume(settings.sound / 3);
-      play("hit");
-    }
+    setVolume(settings.sound / 3, settings.music / 3);
+    if (what === "sound") play("hit");
   },
   practice({ value }) {
     const again = app.modal;

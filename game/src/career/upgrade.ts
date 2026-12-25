@@ -4,11 +4,15 @@ import { COACH_JOBS, levelPrice, SPONSOR_PAY } from "./budget.ts";
 import { makeSponsors } from "./goals.ts";
 import { SAVE_VERSION } from "./season.ts";
 import { BRANDS } from "./sponsors.ts";
-import { ensureStaff, newCoach, openMarket } from "./staff.ts";
+import { ensureStaff, fillMarket, newCoach, openMarket } from "./staff.ts";
 import type { Career, Coach } from "./types.ts";
 
 export function upgrade(st: Career): Career {
-  if (st.meta.version >= SAVE_VERSION) return st;
+  st.rivals ??= {};
+  if (st.meta.version >= SAVE_VERSION) {
+    fillMarket(st);
+    return st;
+  }
   // Version 4: people with skills and contracts, a physio, a wax tech and a sponsor
   for (const levels of Object.values(st.budgets)) levels.wax ??= pickOne([1, 2, 3]);
   Object.assign(st, { pupils: {}, bonds: {}, alumni: [], skis: { today: null, past: [] } });

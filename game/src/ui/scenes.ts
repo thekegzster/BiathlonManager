@@ -1,5 +1,6 @@
 // The parts of the race screen that move by themselves: the map, the whole range and the finish
 // line. The game says about twice a second where everyone is; in between they ski on.
+import { flagColors } from "./theme.ts";
 import { clamp } from "../core/util.ts";
 import { MATS, type FinishRun } from "../race/live.ts";
 import { cls, type Html, html } from "./html.ts";
@@ -21,6 +22,8 @@ export interface MapFlag {
   side: number;
   small: boolean;
   /** Its label can be left out when there is no room. */
+  /** The rival of one of the player's athletes. */
+  foe: boolean;
   minor: boolean;
   label: string;
 }
@@ -33,9 +36,9 @@ interface Marker extends MapFlag {
   px: number;
   py: number;
 }
-export const courseMap = (lap: string, wind: Html, rangeAt: number, key: string): Html => html`<div class="course" id="course_map" data-range="${rangeAt}" data-key="${key}"><div class="course__lap">${lap}</div>
-  <svg viewBox="0 0 700 230" preserveAspectRatio="none"><path class="course-line" data-own></path><line class="course-range" data-own></line><line class="course-finish" data-own></line></svg>
-  <div class="course__range" data-own>Range</div><div class="course__wind">${wind}</div><div class="course__flags" data-own></div></div>`;
+export const courseMap = (lap: string, wind: Html, rangeAt: number, [climbFrom, climbTo]: number[], key: string): Html => html`<div class="course" id="course_map" data-range="${rangeAt}" data-from="${climbFrom}" data-to="${climbTo}" data-key="${key}"><div class="course__lap">${lap}</div>
+  <svg viewBox="0 0 700 230" preserveAspectRatio="none"><path class="course-line" data-own></path><polyline class="course-climb" data-own></polyline><line class="course-range" data-own></line><line class="course-finish" data-own></line></svg>
+  <div class="course__range" data-own>Range</div><div class="course__climb" data-own>\u25b2</div><div class="course__wind">${wind}</div><div class="course__flags" data-own></div></div>`;
 
 // Where a name tag may sit around its flag, nearest first
 const SPOTS = [0, 1, -1, 2, -2].flatMap((col) => [1, 2, 3, 4, 5].flatMap((row): [number, number][] => [[col * 58, -21 * row], [col * 58, 21 * row]])).sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
@@ -53,6 +56,11 @@ function drawMap(): void {
   const sign = box.querySelector<HTMLElement>(".course__range")!, middle = (from + to) / 2 * sx;
   sign.style.left = `${middle}px`;
   sign.style.top = `${line.y * sy + 9}px`;
+  // The big climb
+  const hill = Array.from({ length: 9 }, (_, i) => path.getPointAtLength((+box.dataset.from! + (+box.dataset.to! - +box.dataset.from!) * i / 8) * length)), peak = box.querySelector<HTMLElement>(".course__climb")!;
+  box.querySelector(".course-climb")!.setAttribute("points", hill.map((p) => `${p.x},${p.y}`).join(" "));
+  peak.style.left = `${hill[4].x * sx}px`;
+  peak.style.top = `${hill[4].y * sy + 7}px`;
   const taken = [{ x: middle, y: sign.offsetTop + 8, w: 20, h: 8 }];
   for (const el of box.querySelectorAll<HTMLElement>(".course__lap, .course__wind")) taken.push({ x: el.offsetLeft + el.offsetWidth / 2, y: el.offsetTop + el.offsetHeight / 2, w: el.offsetWidth / 2, h: el.offsetHeight / 2 });
   const list = [...markers.values()].sort((a, b) => Number(b.own) - Number(a.own) || Number(a.minor) - Number(b.minor) || (a.id < b.id ? -1 : 1));
@@ -124,7 +132,7 @@ export function updateMap(path: string, flags: MapFlag[]): void {
     }
     const { x } = m;
     Object.assign(m, f, { x });
-    m.el.className = cls("map-marker", f.own && "is-own", f.small && "is-small");
+    m.el.className = cls("map-marker", f.own && "is-own", f.small && "is-small", f.foe && "is-foe");
     m.el.dataset.do = "view_athlete";
     m.el.dataset.name = f.who;
     m.tag.textContent = f.label;
@@ -191,9 +199,9 @@ const SKIER = `<svg class="skier" viewBox="0 0 100 84" aria-hidden="true"><path 
   <circle class="skier__head" cx="64" cy="15" r="7"/><path class="skier__hat" d="M56.5 14 Q58 6 65 7 Q71 8 71 13 Z"/><g class="skier__arm"><path class="skier__pole" d="M72 38 L50 80"/><path d="M55 26 L62 38 L72 37"/></g></g></svg>`;
 const any = <T>(list: T[]) => list[Math.floor(Math.random() * list.length)];
 
-/** Rows of people, and flags of the country the race is in. */
-export function crowd(country: string): Html {
-  const coats = ["#33415a", "#4a3b4d", "#2f4a4c", "#5a4a3c", "#3d4663", "#59404a", "#6a7384", "#27344a"], skin = ["#e3c1a4", "#cfa685", "#a97c5b", "#ecd0b8", "#7d5a42"], hats = ["#c9d2dd", "#7e8ca3", "#a34b4b", "#3f5f86", "#d8c27a", "#39465c"];
+/** Rows of people, and flags of the country the race is in. `home`: the player's; more flags, and coats in its colours. */
+export function crowd(country: string, home: boolean): Html {
+  const coats = ["#33415a", "#4a3b4d", "#2f4a4c", "#5a4a3c", "#3d4663", "#59404a", "#6a7384", "#27344a", ...home ? [...flagColors(country), ...flagColors(country)].map((c) => `color-mix(in srgb, ${c} 72%, #1c2636)`) : []], skin = ["#e3c1a4", "#cfa685", "#a97c5b", "#ecd0b8", "#7d5a42"], hats = ["#c9d2dd", "#7e8ca3", "#a34b4b", "#3f5f86", "#d8c27a", "#39465c"];
   const rows = range(4).map((row) => {
     const groups: Html[][] = [[], [], [], []];
     for (let i = 0; i < 46; i++) {
@@ -202,7 +210,7 @@ export function crowd(country: string): Html {
     }
     return groups.map((g, k) => html`<g class="fans fans--${k}">${g}</g>`);
   });
-  const flags = range(15).map((f) => html`<div class="crowd-flag" style="left:${2 + f * 6.5 + Math.random() * 3}%;bottom:${18 + Math.random() * 50}%;--beat:${-Math.random() * 2}s;--size:${26 + Math.random() * 14}px"><img alt="" src="CountryFlags/${country}.png"></div>`);
+  const many = home ? 34 : 15, flags = range(many).map((f) => html`<div class="crowd-flag" style="left:${2 + f * 97 / many + Math.random() * 3}%;bottom:${18 + Math.random() * 50}%;--beat:${-Math.random() * 2}s;--size:${26 + Math.random() * 14}px"><img alt="" src="CountryFlags/${country}.png"></div>`);
   return html`<svg viewBox="0 0 1000 150" preserveAspectRatio="xMidYMax slice">${rows}</svg>${flags}`;
 }
 export const finishScreen = (title: string, people: Html, board: Html): Html => html`<div class="finish-screen" id="finish_screen">

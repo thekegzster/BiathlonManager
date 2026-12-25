@@ -6,7 +6,8 @@
 //   relays, relay_podiums            World Cup and championships
 //   gold, silver, bronze             at championships, relays included
 //   prone, stand                     hit rates
-import type { RaceType } from "../core/types.ts";
+import { athlete } from "../core/data.ts";
+import type { Gender, RaceType } from "../core/types.ts";
 import { count, groupBy, round, sortBy, sum, unique } from "../core/util.ts";
 import { FORMATS } from "../race/formats.ts";
 import type { SoloResult } from "../race/results.ts";
@@ -14,11 +15,17 @@ import realSeasons from "../../data/seasons.json" with { type: "json" };
 import { isUnseen } from "./potential.ts";
 import { countsForNations, pointsFor, racesOf, seasonMedals, soloOf, teamsOf } from "./standings.ts";
 import { currentAthletes } from "./training.ts";
-import type { Career, SeasonLine } from "./types.ts";
+import type { Career, SeasonLine, Standing } from "./types.ts";
 
 export const REAL_SEASONS = realSeasons as unknown as SeasonLine[];
 const realByName = groupBy(REAL_SEASONS, (s) => s.fullName);
 
+/** A real overall, for the first season of a career. */
+export function realStandings(season: number, series: string, g: Gender): Standing[] {
+  const key = series === "IBU Cup" ? "ibu_" : "wc_", of = (s: SeasonLine, what: string) => (s[key + what] as number | undefined) ?? 0;
+  const own = REAL_SEASONS.filter((s) => s.season === season && of(s, "place") && athlete(s.fullName)?.gender === g);
+  return sortBy(own, (s) => of(s, "place")).map((s) => ({ rank: of(s, "place"), fullName: s.fullName, nation: s.nation, points: of(s, "points"), starts: of(s, "starts"), wins: of(s, "wins") }));
+}
 /** Latest season first. */
 export const careerHistory = (st: Career, name: string): SeasonLine[] =>
   sortBy([...st.careers.filter((s) => s.fullName === name), ...realByName.get(name) ?? []], (s) => -s.season);

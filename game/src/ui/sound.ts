@@ -1,23 +1,54 @@
 // Every sound is made here, out of noise and tones; there are no sound files.
-let ctx: AudioContext | null = null, out: GainNode | null = null, volume = 0.6, noise: AudioBuffer | null = null;
+let ctx: AudioContext | null = null, out: GainNode | null = null, song: GainNode | null = null, volume = 0.6, songVolume = 0.6, noise: AudioBuffer | null = null;
+/** Where the sound that is being made goes: straight out, or through something that makes it quieter. */
+let target: AudioNode;
 
-function start(): boolean {
-  if (volume <= 0) return false;
-  if (!ctx) {
-    ctx = new AudioContext();
-    out = ctx.createGain();
-    out.connect(ctx.destination);
-    noise = ctx.createBuffer(1, 2 * ctx.sampleRate, ctx.sampleRate);
-    const data = noise.getChannelData(0);
-    for (let i = 0; i < data.length; i++) data[i] = 2 * Math.random() - 1;
-  }
-  if (ctx.state === "suspended") void ctx.resume();
-  out!.gain.value = volume;
-  return true;
+export interface Audio {
+  ctx: AudioContext;
+  music: GainNode;
+  /** How bright the music is. */
+  tone: BiquadFilterNode;
 }
-export function setVolume(v: number): void {
-  volume = v;
-  if (out) out.gain.value = v;
+let all: Audio | null = null;
+function open(): Audio {
+  ctx = new AudioContext();
+  out = ctx.createGain();
+  out.connect(ctx.destination);
+  noise = ctx.createBuffer(1, 2 * ctx.sampleRate, ctx.sampleRate);
+  const data = noise.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = 2 * Math.random() - 1;
+  // The music goes through a big, soft room
+  const music = ctx.createGain(), tone = ctx.createBiquadFilter(), room = ctx.createConvolver(), echo = ctx.createBuffer(2, 3.5 * ctx.sampleRate, ctx.sampleRate), wet = ctx.createGain();
+  for (const side of [0, 1]) {
+    const x = echo.getChannelData(side);
+    for (let i = 0; i < x.length; i++) x[i] = (2 * Math.random() - 1) * (1 - i / x.length) ** 3;
+  }
+  room.buffer = echo;
+  wet.gain.value = 0.7;
+  tone.type = "lowpass";
+  tone.frequency.value = 1900;
+  music.gain.value = 0;
+  song = ctx.createGain();
+  music.connect(tone).connect(song).connect(ctx.destination);
+  tone.connect(room).connect(wet).connect(song);
+  return { ctx, music, tone };
+}
+/** Everything that plays; null when it is all turned off. */
+export function audio(): Audio | null {
+  if (volume <= 0 && songVolume <= 0) {
+    if (ctx?.state === "running") void ctx.suspend();
+    return null;
+  }
+  all ??= open();
+  if (ctx!.state === "suspended" && !document.hidden) void ctx!.resume();
+  out!.gain.value = volume;
+  song!.gain.value = 1.4 * songVolume;
+  return all;
+}
+export function setVolume(sounds: number, music: number): void {
+  volume = sounds;
+  songVolume = music;
+  if (all) audio();
 }
 
 /** A burst of filtered noise that fades out. */
@@ -29,7 +60,7 @@ function burst(type: BiquadFilterType, frequency: number, loud: number, seconds:
   gain.gain.setValueAtTime(0.0001, at);
   gain.gain.linearRampToValueAtTime(loud, at + attack);
   gain.gain.exponentialRampToValueAtTime(0.0001, at + attack + seconds);
-  from.connect(filter).connect(gain).connect(out!);
+  from.connect(filter).connect(gain).connect(target);
   from.start(at, Math.random());
   from.stop(at + attack + seconds + 0.05);
 }
@@ -40,7 +71,7 @@ function tone(frequency: number, loud: number, seconds: number, wait = 0, to = f
   from.frequency.exponentialRampToValueAtTime(to, at + seconds);
   gain.gain.setValueAtTime(loud, at);
   gain.gain.exponentialRampToValueAtTime(0.0001, at + seconds);
-  from.connect(gain).connect(out!);
+  from.connect(gain).connect(target);
   from.start(at);
   from.stop(at + seconds + 0.05);
 }
@@ -50,6 +81,10 @@ const SOUNDS = {
   hit() { tone(1850, 0.14, 0.35, 0.09); tone(2790, 0.07, 0.22, 0.09); },
   miss() { burst("lowpass", 260, 0.35, 0.14, 0.09); },
   bolt() { burst("bandpass", 2600, 0.12, 0.03); burst("bandpass", 1900, 0.14, 0.04, 0.12); },
+  boltOpen() { burst("bandpass", 2400, 0.13, 0.03); burst("bandpass", 1500, 0.1, 0.12, 0.03, 0.03); burst("bandpass", 2000, 0.16, 0.04, 0.14); },
+  boltShut() { burst("bandpass", 1300, 0.1, 0.1, 0, 0.03); burst("bandpass", 2300, 0.2, 0.04, 0.09); burst("lowpass", 500, 0.16, 0.06, 0.1); },
+  /** A round against metal. */
+  round() { tone(2300, 0.03, 0.09); burst("highpass", 3000, 0.05, 0.03); },
   heart() { tone(62, 0.4, 0.13, 0, 44); tone(54, 0.24, 0.12, 0.16, 40); },
   breathIn() { burst("bandpass", 900, 0.035, 0.7, 0, 0.5); },
   breathOut() { burst("bandpass", 560, 0.05, 0.8, 0, 0.3); },
@@ -57,17 +92,39 @@ const SOUNDS = {
   power() { burst("bandpass", 2300, 0.22, 0.3, 0, 0.05); tone(90, 0.16, 0.1, 0, 60); },
   slip() { burst("bandpass", 700, 0.28, 0.2, 0, 0.02); },
   cheer() { burst("bandpass", 1050, 0.4, 2.6, 0, 0.35); burst("bandpass", 1900, 0.16, 2.1, 0.1, 0.4); },
+  /** What a home crowd does at every hit. */
+  roar() { burst("bandpass", 820, 0.22, 0.7, 0.15, 0.12); },
   groan() { burst("bandpass", 420, 0.22, 0.9, 0.12, 0.15); },
   purr() { for (let i = 0; i < 16; i++) tone(48 + 6 * (i % 2), 0.16, 0.05, i * 0.075); },
+  tap() { tone(520, 0.035, 0.05, 0, 400); },
+  /** Somebody waits for the coach. */
+  call() { tone(587, 0.07, 0.9); tone(880, 0.05, 1.2, 0.14); },
+  bells() { for (let i = 0; i < 5; i++) tone(640 + 90 * (i % 3), 0.03, 0.22, i * 0.17 + 0.05 * Math.random(), 620, "triangle"); },
   iron() { burst("highpass", 3200, 0.05, 1.1, 0, 0.3); },
 };
 export type Sound = keyof typeof SOUNDS;
-export function play(name: Sound): void {
-  if (start()) SOUNDS[name]();
+/** `loud`: against the usual, for things further away. */
+export function play(name: Sound, loud = 1): void {
+  if (volume <= 0 || !audio()) return;
+  target = out!;
+  if (loud !== 1) {
+    const far = ctx!.createGain();
+    far.gain.value = loud;
+    far.connect(out!);
+    target = far;
+  }
+  SOUNDS[name]();
+}
+/** Half a second of a wood fire. */
+export function crackle(): void {
+  if (volume <= 0 || !audio()) return;
+  target = out!;
+  burst("lowpass", 180, 0.05, 0.6, 0, 0.3);
+  for (let i = Math.floor(Math.random() * 4); i > 0; i--) burst("bandpass", 900 + 2200 * Math.random(), 0.03 + 0.05 * Math.random(), 0.02, 0.5 * Math.random());
 }
 /** A sound that goes on; the answer changes how loud it is, or stops it (null). */
 export function loop(frequency: number, loud: number): (level: number | null) => void {
-  if (!start()) return () => {};
+  if (volume <= 0 || !audio()) return () => {};
   const from = ctx!.createBufferSource(), filter = ctx!.createBiquadFilter(), gain = ctx!.createGain();
   from.buffer = noise;
   from.loop = true;

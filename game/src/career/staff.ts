@@ -2,7 +2,7 @@
 // is good at some things and not at others, has a character and a contract. They get better or
 // worse over the years. Other nations only have levels (budget.ts).
 import type { Gender } from "../core/types.ts";
-import { chance, normal, pickOne, pickSome, shuffle, uniform } from "../core/rng.ts";
+import { chance, normal, pickOne, shuffle, uniform } from "../core/rng.ts";
 import { clamp, count, interpolate, mapValues, mean, range, round, sortBy, toggle, without } from "../core/util.ts";
 import { athletes as real } from "../core/data.ts";
 import { AVERAGE_LEVEL, budgetLeft, COACH_GAIN, COACH_JOBS, levelPrice, MEDICAL_RISK, setSquadLevel, teamLevels } from "./budget.ts";
@@ -212,18 +212,33 @@ export function staysOn(st: Career, gone: Person[]): void {
 
 // ---- Hiring ------------------------------------------------------------------
 
-/** Three to choose from for each job, one of them cheap and one of them good. `ended`: whose contract is over; they come first. */
+const MARKET = [[1, 1.8], [1.9, 2.9], [2.9, 3.9]]; // cheap, decent and good
+/** `each` new people of every level for a job. `not`: a character that isn't wanted. */
+function candidates(st: Career, job: CoachJob, each: number, not = "", taken: string[] = []): Coach[] {
+  const traits = shuffle(without(Object.keys(TRAITS[job]), not)), found: Coach[] = [];
+  for (const [low, high] of MARKET) {
+    for (let i = 0; i < each; i++) found.push(newCoach(st, job, uniform(low, high), { trait: traits[found.length % traits.length] }, [...taken, ...found.map((c) => c.name)]));
+  }
+  return found;
+}
+/** Six to choose from for each job, two of every level. `ended`: whose contract is over; they come first. */
 export function openMarket(st: Career, ended: Partial<Record<CoachJob, Coach>> = {}): void {
   if (!st.offseason) return;
   st.offseason.coaches = {};
+  const leaving = Object.values(ended).map((c) => c.name);
   for (const job of COACH_JOBS) {
-    const now = ended[job] ?? st.staff[job], traits = pickSome(without(Object.keys(TRAITS[job]), now?.trait ?? ""), 3), found: Coach[] = [];
-    for (const [i, levels] of [[1, 1.8], [1.9, 2.9], [2.9, 3.9]].entries()) found.push(newCoach(st, job, uniform(levels[0], levels[1]), { trait: traits[i] }, found.map((c) => c.name)));
+    const found = candidates(st, job, 2, (ended[job] ?? st.staff[job])?.trait, leaving);
     if (!["medical", "wax"].includes(job) && chance(FORMER)) {
-      const former = someFormer(st, job, peopleNames(st).concat(Object.values(ended).map((c) => c.name)));
-      if (former) found[pickOne([0, 1])] = former;
+      const former = someFormer(st, job, peopleNames(st).concat(leaving));
+      if (former) found[found.indexOf(sortBy(found, (c) => Math.abs(c.level - former.level))[0])] = former; // still two of every level
     }
     st.offseason.coaches[job] = [...ended[job] ? [ended[job]!] : [], ...sortBy(found, (c) => c.level)];
+  }
+}
+/** Careers from when there were only three to choose from. */
+export function fillMarket(st: Career): void {
+  for (const [job, found] of Object.entries(st.offseason?.coaches ?? {}) as [CoachJob, Coach[]][]) {
+    if (count(found, (c) => !c.own) <= 3) st.offseason!.coaches[job] = sortBy([...found, ...candidates(st, job, 1)], (c) => c.own ? 0 : 1, (c) => c.level);
   }
 }
 

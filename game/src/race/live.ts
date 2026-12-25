@@ -1,6 +1,7 @@
 // What the live race screen shows at a moment in time: who is where on the course, the
 // coaching calls, how fast the clock runs, the standings that matter and the live feed.
 import { SPRINT_SEC } from "./aiming.ts";
+import { CLIMB_PART, climbTime } from "./climb.ts";
 import { clamp, count, formatMS, groupBy, interpolate, median, ordinal, round, sortBy, sum, surname, unique } from "../core/util.ts";
 import type { Starter } from "../core/types.ts";
 import { FOLLOW } from "./follow.ts";
@@ -141,7 +142,7 @@ export function leaderboardAt(events: Events, k: number, t: number): BoardLine[]
 export const CALL_LEAD = 25; // seconds before the range that its call is made
 const CALL_WAIT = 3; // seconds after the range before the next one, to look at the targets
 /** Athletes this close together (seconds) are handled in one stop. */
-const CALL_GROUP = { sprint: SPRINT_SEC, shoot: 20, pace: 15, moment: 5, strain: 3, chase: 3, caught: 3 };
+const CALL_GROUP = { sprint: SPRINT_SEC, climb: 0, shoot: 20, pace: 15, moment: 5, strain: 3, chase: 3, caught: 3 };
 
 /**
  * The player decides how each athlete skis every lap and shoots every stage, what to do with
@@ -160,6 +161,8 @@ export interface Call {
   /** Who it is about (athlete, or nation in relays). */
   target: string;
   lap: number;
+  /** Climbs: only one of the team is asked for each of these. */
+  slot?: string;
 }
 const call = (e: RaceEvent, kind: Call["kind"], at: number, title: string, note = "", target = ""): Call => (
   { key: [e.fullName, kind, e.lap, round(e.startOffset)].join("|"), name: e.fullName, kind, at, title, note, target, lap: e.lap }
@@ -181,6 +184,25 @@ export function coachCalls({ events, engine }: Race, nation: string): Call[] {
 export function sprintCalls({ events }: Race, nation: string): Call[] {
   const end = highest(events.map((e) => e.checkpointIndex));
   return events.filter((e) => e.nation === nation && e.isFinish && e.checkpointIndex === end && e.segmentSeconds > SPRINT_SEC).map((e) => call(e, "sprint", e.tEnd - SPRINT_SEC, "The final sprint"));
+}
+
+/**
+ * The big climb, where it matters: twice in a race, in the middle and on the last lap, for the one
+ * of the player's athletes who has the most to win there.
+ */
+export function climbCalls({ events }: Race, nation: string, firstWins: boolean): Call[] {
+  const at = events.filter((e) => e.checkpointType !== "SHOOT" && e.part === CLIMB_PART && !e.lapped), before = groupBy(events, (e) => e.checkpointIndex);
+  const laps = sortBy([...groupBy(at, (e) => `${e.leg ?? 1}|${e.lap}`)], ([, here]) => here[0].checkpointIndex);
+  return unique([Math.floor(0.55 * laps.length), laps.length - 1]).flatMap((i) => {
+    if (!laps[i]) return [];
+    const [slot, here] = laps[i], ranked = here.filter((e) => e.nation === nation).flatMap((e) => {
+      const then = before.get(e.checkpointIndex - 1)!, me = then.find((x) => x.id === e.id), place = me ? count(then, (x) => x.raceTime < me.raceTime) + 1 : Infinity;
+      const company = !!me && then.some((x) => x !== me && Math.abs(x.tEnd - me.tEnd) <= 8);
+      return place <= (firstWins ? 30 : 20) && (company || !firstWins) ? [{ e, place }] : [];
+    });
+    const [best] = sortBy(ranked, (x) => x.place);
+    return best ? [{ ...call(best.e, "climb", climbTime(best.e).at, "The big climb"), slot }] : [];
+  });
 }
 
 /** Halfway round the last lap of every athlete; in a close fight for a medal it says so. */
@@ -343,7 +365,7 @@ export function aimedAt(hits: boolean[]): number[] {
 // ---- Clock -------------------------------------------------------------------
 
 /** How fast the clock runs while something goes on; the first one that does counts. */
-const AUTO_SPEED = { shooting: 1, leaders: 2, approach: 4, finish: 4, last_lap: 10, line: 2, trickle: 20, course: 14, away: 40, over: 60 };
+const AUTO_SPEED = { shooting: 1, approach: 4, finish: 4, leaders: 5, line: 5, last_lap: 10, trickle: 20, course: 14, away: 40, over: 60 };
 export interface Span {
   what: keyof typeof AUTO_SPEED;
   from: number;
@@ -542,14 +564,16 @@ export function raceStory(all: Events, nation: string, favourites: string[], fir
         (shot && misses >= 2 && place > 3 && ((firstWins && was !== undefined && was <= 3) || favourites.includes(e.id))) ||
         (home && (firstWins ? place <= 3 : place <= 10 && nth >= TELLS.topTen));
       if (!tell) return;
-      const result = misses > 0 ? `${misses} ${misses === 1 ? "miss" : "misses"}` : extra > 0 ? `${extra} ${extra === 1 ? "spare" : "spares"}` : "Clean";
+      const result = misses > 0 ? e.leg === undefined ? `${misses} ${misses === 1 ? "miss" : "misses"}` : `${misses} ${misses === 1 ? "penalty" : "penalties"}` : extra > 0 ? `${extra} ${extra === 1 ? "spare" : "spares"}` : "Clean";
       const at = place === 1 ? "in the lead" : `in ${ordinal(place)}`;
+      const spot = e.isFinish ? "at the handover" : shot ? checkpointName(all, e.checkpointIndex).replace(/^.*After/, "after") : "halfway round the last lap";
+      const where = `${spot}${e.leg === undefined ? "" : `, leg ${e.leg}`}`; // where somebody goes in front
       const behind = place === 1 ? "" : ` \u00b7 +${formatMS(Math.max(0, e.raceTime - lowest(passed.map((p) => p.raceTime))))}`;
       const text = shot
-        ? own ? `${result}, ${e.isFinish ? "hands over" : "leaves"} ${at}${behind}` : place === 1 ? `${result}, takes the lead` : high && (place <= 3 || misses < 2) ? `${result}, goes ${ordinal(place)}${behind}` : `${result}, drops to ${ordinal(place)}`
+        ? own ? `${result}, ${e.isFinish ? "hands over" : "leaves"} ${at}${place > 1 ? behind : e.isFinish ? `, leg ${e.leg}` : ` ${where}`}` : place === 1 ? `${result}, takes the lead ${where}` : high && (place <= 3 || misses < 2) ? `${result}, goes ${ordinal(place)}${behind}` : `${result}, drops to ${ordinal(place)}`
         : home ? place > 1 ? `Finishes ${ordinal(place)}${behind}` : firstWins ? "Wins the race" : "Best time at the finish"
-        : e.isFinish ? `Hands over ${at}${behind}`
-        : place === 1 && was !== undefined && was > 1 ? "Takes the lead on the last lap"
+        : e.isFinish ? `Hands over ${at}${place === 1 && e.leg !== undefined ? `, leg ${e.leg}` : behind}`
+        : place === 1 && was !== undefined && was > 1 ? `Takes the lead ${where}`
         : was !== undefined && place !== was ? `${place < was ? "Up" : "Down"} to ${ordinal(place)} on the last lap`
         : `Halfway round the last lap ${at}`;
       out.push({ t: e.tEnd, id: e.id, nation: e.nation, name: e.fullName, text, own, tone: home && place <= 3 ? "gold" : shot && misses === 0 ? "good" : shot && misses >= 2 ? "bad" : "" });
