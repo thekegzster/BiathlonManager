@@ -18,6 +18,7 @@ import { raceComebacks } from "./comebacks.ts";
 import { awayNow, raceMoods, relayPromise } from "./mood.ts";
 import { settleObjectives } from "./objectives.ts";
 import { knownRating } from "./potential.ts";
+import { raceRivals, type Wish } from "./rivals.ts";
 import { noteRecords, recordBook } from "./records.ts";
 import { CHAMPS_SPOTS, champsSpots, GENDERS, isJunior, JUNIOR_SPOTS, juniorTeams, ownAthletes, ownSpots, ownTeam, skipsForChamps, squadFor, squadNames, squadOf } from "./squads.ts";
 import { addToStandings, eventPoints, raceMedals, soloOf, standingsKey } from "./standings.ts";
@@ -266,11 +267,12 @@ export function simulateCareerRace(st: Career, info: RaceInfo, picks: Pick[], se
 }
 
 /** Stores a finished race: standings, calendar progress, history, and its effect on the athletes who started. */
-export function recordRace(st: Career, results: Result[], info: RaceInfo, starters: string[]): void {
+export function recordRace(st: Career, results: Result[], info: RaceInfo, starters: string[], wishes: ReadonlyMap<string, Wish> = new Map()): void {
   const book = info.series === "World Cup" || info.series === CHAMPS ? recordBook(st) : null;
   const missed = info.race_type === "PU" ? missedPursuit(st, info) : isMassStart(info.race_type) ? missedMassStart(st, info) : [];
   raceEffects(st, results, starters);
   raceMoods(st, results, info, starters);
+  raceRivals(st, results, info, wishes);
   raceComebacks(st, results, info, starters);
   for (const n of without(missed, ...starters)) addEnergy(st, n, RACE_ENERGY);
   if (info.series === CHAMPS) st.medals.push(...raceMedals(st, results, info));

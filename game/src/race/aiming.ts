@@ -1,7 +1,7 @@
 // Shooting and sprinting by hand, without the pictures: how the rifle moves, where a bullet goes,
 // and what a stroke does. Everything starts from what the athlete can do. The sight sways more for
 // a weak shooter, after hard skiing and right after a shot, and the four levels are set so that a
-// player of that level hits about as often as the athlete would alone (tools/check_shooting.ts).
+// player of that level hits a little less often than the athlete would alone (tools/check_shooting.ts).
 import { clamp } from "../core/util.ts";
 import { type ShotPlan, spread } from "./simulate.ts";
 
@@ -17,10 +17,10 @@ export interface LevelRules {
   beat: number;
 }
 export const LEVELS: Record<Level, LevelRules> = {
-  beginner: { label: "Beginner", sway: 1.08, speed: 0.7, wind: 0.4, beat: 0.24 },
-  amateur: { label: "Amateur", sway: 0.91, speed: 0.85, wind: 0.7, beat: 0.18 },
-  advanced: { label: "Advanced", sway: 0.86, speed: 1, wind: 1, beat: 0.13 },
-  professional: { label: "Professional", sway: 1.11, speed: 1.15, wind: 1, beat: 0.09 },
+  beginner: { label: "Beginner", sway: 1.24, speed: 0.7, wind: 0.4, beat: 0.24 },
+  amateur: { label: "Amateur", sway: 1.05, speed: 0.85, wind: 0.7, beat: 0.18 },
+  advanced: { label: "Advanced", sway: 0.99, speed: 1, wind: 1, beat: 0.13 },
+  professional: { label: "Professional", sway: 1.28, speed: 1.15, wind: 1, beat: 0.09 },
 };
 export const LEVEL_KEYS = Object.keys(LEVELS) as Level[];
 
@@ -28,9 +28,11 @@ export const LEVEL_KEYS = Object.keys(LEVELS) as Level[];
 
 /** Share of an athlete's misses that would also happen with a perfect aim. */
 const RIFLE_MISSES = 0.5;
-const STRAIN_SWAY = 0.25;
 const AFTER_SHOT = 1.5; // extra sway right after a shot
-const LONG_HOLD = 0.09; // extra sway for every second of waiting too long
+// The sight calms down for those who take their time, less so when they came in out of breath
+const RESTLESS = 1.3, CALM = 0.7, CALM_STRAIN = 0.16, CALM_SEC = 3.2;
+const LONG_HOLD = 0.05; // extra sway for every second of waiting too long...
+const LONG_AFTER = 9; // ...after this many
 
 /** Deviation at which the share `p` of all shots is outside the target. */
 const sigma = (p: number) => 1 / Math.sqrt(-2 * Math.log(p));
@@ -52,13 +54,14 @@ export interface Rifle {
 export function takeRifle(plan: ShotPlan, rules: LevelRules, random = Math.random): Rifle {
   const scatter = sigma(plan.pMiss * RIFLE_MISSES), all = sigma(plan.pMiss), between = plan.times.slice(1, 5);
   return {
-    plan, rules, size: rules.sway * Math.sqrt(all ** 2 - scatter ** 2) * (1 + STRAIN_SWAY * plan.strain), pulse: 158 + 13 * plan.strain + (plan.prone ? 0 : 5),
+    plan, rules, size: rules.sway * Math.sqrt(all ** 2 - scatter ** 2), pulse: 158 + 13 * plan.strain + (plan.prone ? 0 : 5),
     rhythm: clamp(between.reduce((a, b) => a + b, 0) / between.length, 1.4, 4), phase: Array.from({ length: 6 }, () => 2 * Math.PI * random()),
   };
 }
 /** Where the sight has wandered to, on top of where the player holds it. `t`: seconds on the mat, `since`: since the last shot. */
 export function swayAt({ size, rules, pulse, rhythm, phase: p, plan }: Rifle, t: number, since: number): Point {
-  const grow = size * (1 + AFTER_SHOT * Math.exp(-since / (0.42 * rhythm)) + LONG_HOLD * clamp(since - 3 * rhythm, 0, 10)), w = 2 * Math.PI * rules.speed;
+  const calm = Math.min(RESTLESS, CALM + CALM_STRAIN * Math.max(0, plan.strain));
+  const grow = size * (calm + (RESTLESS - calm) * Math.exp(-since / CALM_SEC) + AFTER_SHOT * Math.exp(-since / (0.42 * rhythm)) + LONG_HOLD * clamp(since - LONG_AFTER, 0, 10)), w = 2 * Math.PI * rules.speed;
   // Slow drift, breathing up and down, and a nudge with every heartbeat
   const beat = (t * pulse / 60) % 1, nudge = Math.exp(-beat / 0.09) * (1 - Math.exp(-beat / 0.02));
   const wide = plan.prone ? 1 : 1.3;

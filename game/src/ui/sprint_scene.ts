@@ -1,10 +1,11 @@
 // The player skis the last metres: the finish straight through the athlete's eyes, with rivals,
 // crowd and the beat to keep. aiming.ts knows what a stroke is worth.
-import { clamp, formatTenths, ordinal, sortBy } from "../core/util.ts";
+import { clamp, formatTenths, ordinal } from "../core/util.ts";
 import { gained, glide, LEVELS, newSprint, type Sprint, stroke, strokeAt, strokeZones } from "../race/aiming.ts";
 import { html, type Html, cls } from "./html.ts";
 import { flag } from "./parts.ts";
 import { settings } from "./settings.ts";
+import { ownSkis, skier } from "./skier.ts";
 import { loop, play } from "./sound.ts";
 import { forest, hint, hintSeen, openStage, scatter, sky, snowfall, type Stage } from "./stage.ts";
 import { flagColors } from "./theme.ts";
@@ -35,8 +36,6 @@ export interface Finish {
   /** In their own country. */
   home?: boolean;
 }
-/** Nobody races in white. */
-const suitOf = (nation: string): string[] => sortBy(flagColors(nation), (c) => c === "#ffffff" ? 1 : 0);
 const SHOW_RESULT = 1.6, READY = 1.3, EYES = 1.55, SPAN = 1.35;
 
 export function sprintYourself(f: Finish, done: (gain: number) => void): void {
@@ -147,7 +146,7 @@ export function sprintYourself(f: Finish, done: (gain: number) => void): void {
         .forEach(({ r, i, z }) => skier(c, see(i % 2 ? 1.5 : -1.5, 0, z), r, stage.time, images.get(r.nation)));
     }
     snowfall(c, w, h, stage.time, f.snow, 0.1);
-    own(c, w, h, bob);
+    ownSkis(c, w, h, bob, f.nation, s.side, clamp(strokeAt(s), 0, 1.3), plant);
     hudOf(stage, Math.max(0, left));
   }
 
@@ -163,91 +162,6 @@ export function sprintYourself(f: Finish, done: (gain: number) => void): void {
     c.textBaseline = "middle";
     c.font = `800 ${l.k * 0.72}px Inter, "Segoe UI", sans-serif`;
     if (l.k > 9) c.fillText((f.board || f.venue).toUpperCase(), (l.x + r.x) / 2, (top.y + low.y) / 2, (r.x - l.x) * 0.92);
-  }
-  function skier(c: CanvasRenderingContext2D, p: { x: number; y: number; k: number }, r: Rival, t: number, image?: HTMLImageElement): void {
-    const k = p.k, [suit, trim] = suitOf(r.nation), swing = Math.sin(t * 5.2 + r.name.length), x = p.x + swing * k * 0.12, y = p.y;
-    c.lineCap = "round";
-    const line = (color: string, wide: number, ...at: [number, number][]) => {
-      c.strokeStyle = color;
-      c.lineWidth = Math.max(1, k * wide);
-      c.beginPath();
-      for (const [a, b] of at) c.lineTo(x + a * k, y - b * k);
-      c.stroke();
-    };
-    c.fillStyle = "rgba(40,60,80,0.18)";
-    c.beginPath();
-    c.ellipse(x, y, k * 0.6, k * 0.09, 0, 0, 7);
-    c.fill();
-    line("#1c222a", 0.05, [-0.12, 0.02], [-0.5 - 0.2 * swing, 0.12]);
-    line("#1c222a", 0.05, [0.12, 0.02], [0.5 - 0.2 * swing, 0.12]);
-    line(suit, 0.17, [-0.12, 0.06], [-0.15 - 0.05 * swing, 0.45], [-0.07, 0.86]);
-    line(suit, 0.17, [0.12, 0.06], [0.15 - 0.05 * swing, 0.45], [0.07, 0.86]);
-    line(suit, 0.36, [0, 0.92], [0, 1.32]);
-    line(trim ?? "#fff", 0.09, [-0.12, 1.04], [0.12, 1.04]);
-    // The rifle on the back
-    line("#20262d", 0.07, [-0.13, 0.95], [0.14, 1.55]);
-    for (const side of [-1, 1]) {
-      line(suit, 0.1, [side * 0.18, 1.35], [side * (0.36 + 0.08 * swing), 1.08 + 0.12 * swing]);
-      line("#39424d", 0.025, [side * (0.36 + 0.08 * swing), 1.12 + 0.12 * swing], [side * 0.52, 0.02]);
-    }
-    c.fillStyle = suit;
-    c.beginPath();
-    c.arc(x, y - k * 1.62, k * 0.135, 0, 7);
-    c.fill();
-    if (k < 15) return;
-    const high = Math.min(22, Math.max(11, k * 0.2)), top = y - k * 1.9 - high;
-    if (image?.complete && image.naturalWidth) c.drawImage(image, x - high * 0.75, top - high * 0.4, high * 1.5, high);
-    c.fillStyle = "#fff";
-    c.strokeStyle = "rgba(8,12,18,0.85)";
-    c.lineWidth = high * 0.24;
-    c.lineJoin = "round";
-    c.font = `700 ${high * 0.82}px Inter, "Segoe UI", sans-serif`;
-    c.textAlign = "center";
-    c.textBaseline = "alphabetic";
-    c.strokeText(r.name, x, top - high * 0.6);
-    c.fillText(r.name, x, top - high * 0.6);
-  }
-  /** The athlete's own skis and poles. */
-  function own(c: CanvasRenderingContext2D, w: number, h: number, bob: number): void {
-    const at = clamp(strokeAt(s), 0, 1.3), cx = w / 2;
-    for (const side of [-1, 1]) {
-      const working = (s.side === "left") === (side < 0) && s.side !== null, out = working ? 0.05 + 0.1 * at : 0.15 - 0.06 * at, x = cx + side * w * 0.055;
-      c.save();
-      c.translate(x, h * 1.03 + bob * 90);
-      c.rotate(side * (0.1 + out));
-      const g = c.createLinearGradient(0, -h * 0.3, 0, 0);
-      g.addColorStop(0, "#1d2733");
-      g.addColorStop(1, "#0f1720");
-      c.fillStyle = g;
-      c.beginPath();
-      c.moveTo(-w * 0.0085, 0);
-      c.lineTo(-w * 0.0055, -h * 0.27);
-      c.quadraticCurveTo(0, -h * 0.315, w * 0.0055, -h * 0.27);
-      c.lineTo(w * 0.0085, 0);
-      c.fill();
-      c.fillStyle = suitOf(f.nation)[0];
-      c.fillRect(-w * 0.0045, -h * 0.2, w * 0.009, h * 0.08);
-      c.restore();
-      // Poles swing forward and are planted with every stroke
-      const reach = plant, hx = cx + side * w * (0.2 - 0.02 * reach), hy = h * (0.86 - 0.13 * reach), px = cx + side * w * 0.17, py = h * (0.98 - 0.26 * (1 - reach) * (at < 1 ? 1 - at : 0) - 0.06);
-      c.strokeStyle = "#2a333e";
-      c.lineWidth = 5;
-      c.lineCap = "round";
-      c.beginPath();
-      c.moveTo(hx, hy);
-      c.lineTo(px - side * w * 0.012, Math.min(py, h * 0.97) + h * 0.03);
-      c.stroke();
-      c.strokeStyle = suitOf(f.nation)[0];
-      c.lineWidth = h * 0.075;
-      c.beginPath();
-      c.moveTo(cx + side * w * 0.33, h * 1.1);
-      c.lineTo(hx, hy);
-      c.stroke();
-      c.fillStyle = "#161c24";
-      c.beginPath();
-      c.arc(hx, hy, h * 0.043, 0, 7);
-      c.fill();
-    }
   }
   function hudOf(stage: Stage, left: number): void {
     const gain = over ? gained(s) : ahead(), me = mine(gain), place = placeWith(gain), z = strokeZones(s), next = s.side === "left" ? "right" : "left", share = (x: number) => `${(100 * clamp(x / SPAN, 0, 1)).toFixed(1)}%`;

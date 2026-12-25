@@ -81,6 +81,10 @@ const SOUNDS = {
   hit() { tone(1850, 0.14, 0.35, 0.09); tone(2790, 0.07, 0.22, 0.09); },
   miss() { burst("lowpass", 260, 0.35, 0.14, 0.09); },
   bolt() { burst("bandpass", 2600, 0.12, 0.03); burst("bandpass", 1900, 0.14, 0.04, 0.12); },
+  boltOpen() { burst("bandpass", 2400, 0.13, 0.03); burst("bandpass", 1500, 0.1, 0.12, 0.03, 0.03); burst("bandpass", 2000, 0.16, 0.04, 0.14); },
+  boltShut() { burst("bandpass", 1300, 0.1, 0.1, 0, 0.03); burst("bandpass", 2300, 0.2, 0.04, 0.09); burst("lowpass", 500, 0.16, 0.06, 0.1); },
+  /** A round against metal. */
+  round() { tone(2300, 0.03, 0.09); burst("highpass", 3000, 0.05, 0.03); },
   heart() { tone(62, 0.4, 0.13, 0, 44); tone(54, 0.24, 0.12, 0.16, 40); },
   breathIn() { burst("bandpass", 900, 0.035, 0.7, 0, 0.5); },
   breathOut() { burst("bandpass", 560, 0.05, 0.8, 0, 0.3); },

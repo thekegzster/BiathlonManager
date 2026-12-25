@@ -22,6 +22,8 @@ export interface MapFlag {
   side: number;
   small: boolean;
   /** Its label can be left out when there is no room. */
+  /** The rival of one of the player's athletes. */
+  foe: boolean;
   minor: boolean;
   label: string;
 }
@@ -34,9 +36,9 @@ interface Marker extends MapFlag {
   px: number;
   py: number;
 }
-export const courseMap = (lap: string, wind: Html, rangeAt: number, key: string): Html => html`<div class="course" id="course_map" data-range="${rangeAt}" data-key="${key}"><div class="course__lap">${lap}</div>
-  <svg viewBox="0 0 700 230" preserveAspectRatio="none"><path class="course-line" data-own></path><line class="course-range" data-own></line><line class="course-finish" data-own></line></svg>
-  <div class="course__range" data-own>Range</div><div class="course__wind">${wind}</div><div class="course__flags" data-own></div></div>`;
+export const courseMap = (lap: string, wind: Html, rangeAt: number, [climbFrom, climbTo]: number[], key: string): Html => html`<div class="course" id="course_map" data-range="${rangeAt}" data-from="${climbFrom}" data-to="${climbTo}" data-key="${key}"><div class="course__lap">${lap}</div>
+  <svg viewBox="0 0 700 230" preserveAspectRatio="none"><path class="course-line" data-own></path><polyline class="course-climb" data-own></polyline><line class="course-range" data-own></line><line class="course-finish" data-own></line></svg>
+  <div class="course__range" data-own>Range</div><div class="course__climb" data-own>\u25b2</div><div class="course__wind">${wind}</div><div class="course__flags" data-own></div></div>`;
 
 // Where a name tag may sit around its flag, nearest first
 const SPOTS = [0, 1, -1, 2, -2].flatMap((col) => [1, 2, 3, 4, 5].flatMap((row): [number, number][] => [[col * 58, -21 * row], [col * 58, 21 * row]])).sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
@@ -54,6 +56,11 @@ function drawMap(): void {
   const sign = box.querySelector<HTMLElement>(".course__range")!, middle = (from + to) / 2 * sx;
   sign.style.left = `${middle}px`;
   sign.style.top = `${line.y * sy + 9}px`;
+  // The big climb
+  const hill = Array.from({ length: 9 }, (_, i) => path.getPointAtLength((+box.dataset.from! + (+box.dataset.to! - +box.dataset.from!) * i / 8) * length)), peak = box.querySelector<HTMLElement>(".course__climb")!;
+  box.querySelector(".course-climb")!.setAttribute("points", hill.map((p) => `${p.x},${p.y}`).join(" "));
+  peak.style.left = `${hill[4].x * sx}px`;
+  peak.style.top = `${hill[4].y * sy + 7}px`;
   const taken = [{ x: middle, y: sign.offsetTop + 8, w: 20, h: 8 }];
   for (const el of box.querySelectorAll<HTMLElement>(".course__lap, .course__wind")) taken.push({ x: el.offsetLeft + el.offsetWidth / 2, y: el.offsetTop + el.offsetHeight / 2, w: el.offsetWidth / 2, h: el.offsetHeight / 2 });
   const list = [...markers.values()].sort((a, b) => Number(b.own) - Number(a.own) || Number(a.minor) - Number(b.minor) || (a.id < b.id ? -1 : 1));
@@ -125,7 +132,7 @@ export function updateMap(path: string, flags: MapFlag[]): void {
     }
     const { x } = m;
     Object.assign(m, f, { x });
-    m.el.className = cls("map-marker", f.own && "is-own", f.small && "is-small");
+    m.el.className = cls("map-marker", f.own && "is-own", f.small && "is-small", f.foe && "is-foe");
     m.el.dataset.do = "view_athlete";
     m.el.dataset.name = f.who;
     m.tag.textContent = f.label;

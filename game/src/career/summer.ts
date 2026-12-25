@@ -1,0 +1,175 @@
+// The summer before a season: one stop a month, each with two camps that have room for a few. The
+// player says who goes where, everyone else trains at home. Camps make athletes better and most of
+// them tired; who is worn out learns little and gets hurt. It ends with a roller-ski race against
+// guests from other countries, the first look at who is in shape before the teams are picked.
+import type { Gender, Starter } from "../core/types.ts";
+import { chance, exponential, pickOne, pickSome, shuffle, uniform } from "../core/rng.ts";
+import { clamp, interpolate, range, round, sortBy, top, without } from "../core/util.ts";
+import { computeResults, type SoloResult } from "../race/results.ts";
+import { runRace } from "../race/simulate.ts";
+import { changeMood } from "./mood.ts";
+import { growAge, growthLeft, growthShare } from "./potential.ts";
+import { GENDERS, ownAthletes } from "./squads.ts";
+import { addEnergy, currentAthletes, expectedRanks, getDev, limitForm, raceField, SHOOTING_YEARS, tiredness } from "./training.ts";
+import type { Career, Person, Skill, Skills, Summer, SummerNote } from "./types.ts";
+
+export interface Camp {
+  label: string;
+  /** What it looks like on screen. */
+  scene: "peaks" | "range" | "hill" | "sea" | "team" | "road";
+  venues: string[];
+  places: [number, number];
+  /** Rating points for somebody young with room to grow. */
+  gain: Partial<Skills>;
+  energy: number;
+  mood?: number;
+  /** Chance to get hurt. */
+  risk?: number;
+  /** Only up to this age. */
+  young?: number;
+}
+export const CAMPS: Record<string, Camp> = {
+  altitude: { label: "Altitude camp", scene: "peaks", venues: ["Livigno", "Font-Romeu", "Sierra Nevada", "Bormio"], places: [4, 6], gain: { ski: 1.1 }, energy: -30 },
+  hills: { label: "Mountain runs", scene: "hill", venues: ["Obertilliach", "Ramsau", "Le Grand-Bornand", "Sjusj\u00f8en"], places: [3, 5], gain: { ski: 1.5 }, energy: -42, risk: 0.12 },
+  rollers: { label: "Roller-ski camp", scene: "road", venues: ["Oberhof", "Ruhpolding", "Nov\u00e9 M\u011bsto", "Ot\u00e4p\u00e4\u00e4"], places: [5, 7], gain: { ski: 0.7, stand: 0.3 }, energy: -20 },
+  bikes: { label: "Cycling week", scene: "road", venues: ["Mallorca", "Girona", "Lake Garda"], places: [4, 6], gain: { ski: 0.7 }, energy: -24, mood: 4 },
+  talents: { label: "Talent camp", scene: "hill", venues: ["Lenzerheide", "Pokljuka", "Osrblie"], places: [4, 6], gain: { ski: 0.8, prone: 0.5, stand: 0.5 }, energy: -24, young: 23 },
+  shooting: { label: "Shooting camp", scene: "range", venues: ["Hochfilzen", "Antholz", "Kontiolahti"], places: [5, 7], gain: { prone: 0.7, stand: 0.7 }, energy: -12 },
+  standing: { label: "Standing only", scene: "range", venues: ["Ruhpolding", "\u00d6stersund", "Arber"], places: [4, 5], gain: { stand: 1.4 }, energy: -10 },
+  prone: { label: "Prone clinic", scene: "range", venues: ["Oberhof", "Hochfilzen", "Pokljuka"], places: [4, 5], gain: { prone: 1.4 }, energy: -8 },
+  trip: { label: "Team trip", scene: "team", venues: ["Lofoten", "the Dolomites", "Iceland", "the Tatras"], places: [6, 9], gain: {}, energy: 18, mood: 11 },
+  sea: { label: "Week by the sea", scene: "sea", venues: ["Crete", "Sardinia", "Croatia", "the Algarve"], places: [4, 6], gain: {}, energy: 45, mood: 6 },
+};
+const HARD = ["altitude", "hills", "rollers", "bikes", "talents"], EASY = ["shooting", "standing", "prone", "trip", "sea"];
+export const MONTHS = ["June", "July", "August", "September"];
+const HOME_ENERGY = 24, LAST_REST = 8;
+const HOME_GAIN = 0.12;
+const ELSEWHERE = 0.5; // what a summer of camps brings the athletes of other countries, in rating points
+const STEP_UP = 0.13; // chance that somebody young makes a step over the summer
+const GUESTS = 16, OWN_STARTERS = 14;
+const SKILLS: Skill[] = ["ski", "prone", "stand"];
+
+/** A new summer, with the camps of all four months. */
+export function newSummer(st: Career): Summer {
+  const pair = (from: string[]) => shuffle(from).slice(0, MONTHS.length), hard = pair(HARD), easy = pair(EASY);
+  const stops = MONTHS.map((_, i) => shuffle([hard[i], easy[i]]).map((kind) => {
+    const { venues, places: [from, to] } = CAMPS[kind];
+    return { kind, venue: pickOne(venues), places: from + Math.floor(uniform(0, to - from + 1)) };
+  }));
+  const s: Summer = { stop: 0, stops, sent: [[], []], notes: {}, wish: null, race: null };
+  s.wish = newWish(st, s);
+  return s;
+}
+/** Still something of the summer to come before the preseason. */
+export const inSummer = (st: Career): boolean => !!st.offseason && !st.offseason.team && !st.job.talks && !!st.offseason.summer;
+export const canGo = (a: { age: number | null }, kind: string): boolean => (a.age ?? 27) <= (CAMPS[kind].young ?? Infinity);
+
+const WISHES: Record<Camp["scene"], string[]> = {
+  peaks: ["Send me up high. I sleep better there.", "I always come back stronger from up there."], hill: ["Give me the steep stuff.", "I want to suffer a bit this summer."],
+  road: ["I'd love a week on the road.", "Wheels, sun, long days. Please."], range: ["My shooting cost me last winter. Let me work on it.", "I need a week on the mat."],
+  team: ["It's been a long year. I could use some laughs.", "We never see each other without rifles. Let's go!"], sea: ["I haven't seen the sea in three years.", "My legs want sand, not snow."],
+};
+/** Somebody who would love to go to one of the two camps. */
+function newWish(st: Career, s: Summer): Summer["wish"] {
+  const camp = Math.floor(uniform(0, 2)), { kind } = s.stops[s.stop][camp], a = pickOne(ownAthletes(st).filter((a) => canGo(a, kind)));
+  return a ? { name: a.fullName, camp, text: pickOne(WISHES[CAMPS[kind].scene]) } : null;
+}
+
+/** Sends somebody to one of the two camps, or back home. */
+export function sendTo(st: Career, name: string, camp: number): void {
+  const s = st.offseason?.summer, a = ownAthletes(st).find((a) => a.fullName === name);
+  if (!s || s.race || !a) return;
+  const there = s.sent[camp]?.includes(name);
+  s.sent = s.sent.map((names) => without(names, name));
+  const to = s.stops[s.stop][camp];
+  if (to && !there && s.sent[camp].length < to.places && canGo(a, to.kind)) s.sent[camp].push(name);
+}
+/** What a coach would do with the places left: the tired rest, the others go where they learn most. */
+export function fillCamps(st: Career): void {
+  const s = st.offseason?.summer;
+  if (!s || s.race) return;
+  const team = currentAthletes(st, ownAthletes(st)).filter((a) => !s.sent.flat().includes(a.fullName));
+  s.stops[s.stop].forEach(({ kind }, i) => {
+    const { energy, gain } = CAMPS[kind], free = s.stops[s.stop][i].places - s.sent[i].length, taken = s.sent.flat();
+    const worth = (a: typeof team[number]) => energy > 0 ? -a.energy - 0.3 * a.mood : a.energy < 60 ? -1 : SKILLS.reduce((sum, k) => sum + (gain[k] ?? 0) * learns(a, k), 0) * (a.overall_rating / 75) ** 2;
+    s.sent[i].push(...top(team.filter((a) => canGo(a, kind) && !taken.includes(a.fullName) && worth(a) > (energy > 0 ? -95 : 0)), Math.max(0, free), worth).map((a) => a.fullName));
+  });
+}
+
+/** How much somebody gets out of a camp: the young and those with room to grow the most. */
+function learns(a: Person, skill: Skill): number {
+  const age = growAge(a) - (skill === "ski" ? 0 : SHOOTING_YEARS);
+  return interpolate([18, 22, 26, 30, 34, 38], [1.1, 1, 0.8, 0.55, 0.35, 0.2], age) * clamp((99 - a[`${skill}_rating`]) / 25, 0.3, 1.1) * clamp(growthShare(a, growAge(a)), 0.15, 1.2);
+}
+/** The month passes. Then comes the next stop, or the race. */
+export function endStop(st: Career): void {
+  const s = st.offseason?.summer;
+  if (!s || s.race) return;
+  for (const a of currentAthletes(st, ownAthletes(st))) {
+    const name = a.fullName, d = getDev(st, name), at = s.sent.findIndex((names) => names.includes(name)), camp = at < 0 ? null : CAMPS[s.stops[s.stop][at].kind], tired = tiredness(d.energy);
+    d.setback = null; // a month is long enough
+    let up = 0;
+    for (const k of SKILLS) {
+      const by = (camp ? camp.gain[k] ?? 0 : HOME_GAIN) * learns(a, k) * (1 - 0.7 * tired) * (0.35 + 0.65 * exponential());
+      d.base[k] += by;
+      d.form[k] = limitForm(d.form[k] + 0.6 * by);
+      if (camp) up += by;
+    }
+    if (camp?.mood) changeMood(st, name, camp.mood);
+    if (s.wish?.name === name && at === s.wish.camp) changeMood(st, name, 7);
+    const hurt = !!camp && chance((camp.risk ?? 0) + (camp.energy < 0 ? 0.02 + 0.12 * tired : 0));
+    if (hurt) d.setback = { name: pickOne(["Sore knee", "Calf strain", "Sore back"]), level: chance(0.7) ? 1 : 2, cost: 3, weeks: pickOne([1, 2]) };
+    const note: SummerNote = { camp: camp ? s.stops[s.stop][at].kind : null, up: hurt ? 0 : up > 1 ? 2 : up > 0.35 ? 1 : 0, ...(hurt ? { hurt } : {}) };
+    s.notes[name] = [...s.notes[name] ?? [], note];
+    addEnergy(st, name, (camp ? camp.energy : HOME_ENERGY));
+  }
+  s.stop++;
+  s.sent = [[], []];
+  s.wish = null;
+  if (s.stop < MONTHS.length) s.wish = newWish(st, s);
+  else {
+    stepUps(st);
+    s.race = GENDERS.flatMap((g) => rollerRace(st, g));
+  }
+}
+
+/** The other countries had their camps, too. And every summer some of the young come back as different athletes, in all countries. */
+function stepUps(st: Career): void {
+  for (const a of st.world.athletes) {
+    if (a.nation !== st.nation) for (const k of SKILLS) getDev(st, a.fullName).base[k] += ELSEWHERE * learns(a, k) * exponential();
+    if ((a.age ?? 27) > 23 || !chance(STEP_UP * clamp(growthShare(a, growAge(a)), 0.3, 1.3))) continue;
+    const { base, form } = getDev(st, a.fullName), by = uniform(1.5, 3.5) * clamp(growthLeft(growAge(a)) / 10, 0.5, 1.2);
+    for (const k of SKILLS) {
+      base[k] += by * uniform(0.6, 1.2);
+      form[k] = limitForm(form[k] + 1.5);
+    }
+  }
+}
+/** A sprint on roller skis: the player's athletes and a few guests. */
+function rollerRace(st: Career, g: Gender): { gender: Gender; results: (SoloResult & { better: number })[] }[] {
+  const mine = top(currentAthletes(st, ownAthletes(st).filter((a) => a.gender === g)).filter((a) => !a.setback), OWN_STARTERS, (a) => a.overall_rating);
+  if (!mine.length) return [];
+  const others = top(st.world.athletes.filter((a) => a.gender === g && a.nation !== st.nation), 70, (a) => a.overall_rating), guests = pickSome(others, GUESTS);
+  const roster: Starter[] = shuffle([...mine, ...guests]).map(({ fullName, nation, gender }, i) => ({ fullName, nation, gender, order: i + 1 }));
+  const results = computeResults(runRace(raceField(st, null), "SP", roster), "SP") as SoloResult[], expected = expectedRanks(st, results.map((r) => r.fullName));
+  for (const a of mine) addEnergy(st, a.fullName, -5);
+  return [{ gender: g, results: results.map((r, i) => ({ ...r, better: round(expected[i] - r.rank) })) }];
+}
+
+/** After the race the preseason begins. */
+export function leaveSummer(st: Career): void {
+  if (!st.offseason?.summer?.race) return;
+  for (const a of ownAthletes(st)) addEnergy(st, a.fullName, LAST_REST);
+  delete st.offseason.summer;
+}
+/** Whatever is left of the summer, run by the coaches. */
+export function skipSummer(st: Career): void {
+  for (const _ of range(MONTHS.length)) {
+    if (!st.offseason?.summer || st.offseason.summer.race) break;
+    fillCamps(st);
+    endStop(st);
+  }
+  leaveSummer(st);
+}
+/** Everyone of the team, best first, for the camp screen. */
+export const summerTeam = (st: Career, g: Gender) => sortBy(currentAthletes(st, ownAthletes(st).filter((a) => a.gender === g)), (a) => -a.overall_rating);

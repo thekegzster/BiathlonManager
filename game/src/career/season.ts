@@ -16,9 +16,11 @@ import { newTeamLife, weeklyMoods } from "./mood.ts";
 import { challengePay, settleObjectives } from "./objectives.ts";
 import { newPeaks } from "./peaks.ts";
 import { withPotential } from "./potential.ts";
+import { summerRivals, weeklyRivals } from "./rivals.ts";
 import { ensureRoots } from "./recruits.ts";
 import { ensureScouting, newScouting, scoutingWaits } from "./scouting.ts";
 import { noSquads, settleSquads } from "./squads.ts";
+import { newSummer, skipSummer } from "./summer.ts";
 import { ensureStaff, openMarket } from "./staff.ts";
 import { seasonGlobes } from "./standings.ts";
 import { closeTeamDay, firstJuniors, teamReady } from "./team_day.ts";
@@ -38,7 +40,7 @@ export function newCareer(saveName: string, playerName: string, nation: string):
     nation, season, week: 0, squads: { M: noSquads(), W: noSquads() }, devs: {}, plans: {},
     world: { athletes: athletes.map(withPotential), nations: nations.map((n) => ({ ...n })) }, calendar: newCalendar(season),
     history: { races: [], results: {} }, standings: {}, previous_standings: {}, medals: [], goals: null, objectives: {}, last_topics: [], first_strength: null,
-    budgets: {}, money: { income: {}, saved: 0 }, staff: {}, pupils: {}, bonds: {}, alumni: [], sponsor: null, skis: { today: null, past: [] }, jobs: {}, scouting: newScouting(), looks: {}, unseen: {}, roots: {}, peaks: {},
+    budgets: {}, money: { income: {}, saved: 0 }, staff: {}, pupils: {}, bonds: {}, alumni: [], sponsor: null, skis: { today: null, past: [] }, jobs: {}, scouting: newScouting(), looks: {}, unseen: {}, roots: {}, peaks: {}, rivals: {},
     team_life: newTeamLife(), moments_seen: {},
     offseason: { first: true, moves: [], retired: [], stars: [], juniors: [], team: null, coaches: {}, coach_offer: null, coach_left: [], sponsors: [] },
     job: { trust: 0, until: 0, extra: 0, name: 0 }, record: [], found: [], stayed: {}, past_seasons: {}, careers: [], records: [],
@@ -56,13 +58,16 @@ export function newCareer(saveName: string, playerName: string, nation: string):
   st.job = newJob(st);
   st.first_strength = teamStrength(st);
   makeGoals(st);
+  st.offseason!.summer = newSummer(st);
   return st;
 }
 
 /** Week 0: the budget, the coaches and the team's peaks are settled at HQ, next to training, squads and scouting. */
 export const inPreseason = (st: Career): boolean => !!st.offseason && !st.offseason.team && !st.job.talks;
 export function startSeason(st: Career): void {
+  skipSummer(st);
   st.offseason = null;
+  summerRivals(st);
   st.money.saved = budgetLeft(st);
   settleSquads(st);
   runCoaches(st);
@@ -79,6 +84,7 @@ export function nextWeek(st: Career): void {
   restComebacks(st);
   st.team_life.cheered.push(...comebackStatus(st).filter((g) => g.done));
   weeklyMoods(st);
+  weeklyRivals(st);
   runCoaches(st);
   nextMoment(st);
   setComebacks(st);
@@ -156,5 +162,6 @@ export function leaveTeamDay(st: Career): boolean {
   ensureRoots(st);
   st.first_strength ??= teamStrength(st);
   makeGoals(st);
+  st.offseason!.summer = newSummer(st);
   return true;
 }

@@ -1,7 +1,7 @@
 // What a career consists of. A save is this object as JSON.
 import type { Athlete, Gender, Nation } from "../core/types.ts";
 import type { Weather } from "../race/weather.ts";
-import type { Result } from "../race/results.ts";
+import type { Result, SoloResult } from "../race/results.ts";
 
 export type Skill = "ski" | "prone" | "stand";
 export type Skills = Record<Skill, number>;
@@ -48,6 +48,21 @@ export interface Dev {
   mood_why?: Record<string, number>;
   /** Races, and how much better than expected they went in total. */
   luck?: [number, number];
+  /** Rivals in the making: how often somebody was right next to them at the finish. */
+  marks?: Record<string, number>;
+}
+/** Somebody one of the player's athletes wants to beat more than anyone else. */
+export interface Rival {
+  name: string;
+  since: number;
+  /** 0-10; it is over when this has gone. */
+  heat: number;
+  won: number;
+  lost: number;
+  /** The latest duel. */
+  last?: { key: string; won: boolean };
+  /** It has turned into respect. */
+  respect?: boolean;
 }
 /** An athlete with everything as it is today. */
 export interface Current extends Person {
@@ -359,7 +374,25 @@ export interface TeamDay {
   guest: Guest | null;
 }
 export type NewsAthlete = Pick<Person, "fullName" | "nation" | "age" | "overall_rating">;
+/** How a month went for one athlete: which camp, how much it brought (0-2). */
+export interface SummerNote {
+  camp: string | null;
+  up: number;
+  hurt?: boolean;
+}
+export interface Summer {
+  /** The month, from 0; past the last one it is time to race. */
+  stop: number;
+  stops: { kind: string; venue: string; places: number }[][];
+  /** Who goes to the two camps of this month. */
+  sent: string[][];
+  notes: Record<string, SummerNote[]>;
+  /** Somebody who would love to go to one of them. */
+  wish: { name: string; camp: number; text: string } | null;
+  race: { gender: Gender; results: (SoloResult & { better: number })[] }[] | null;
+}
 export interface OffSeason {
+  summer?: Summer;
   first?: boolean;
   moves: { nation: string; gender: Gender; up: boolean }[];
   retired: NewsAthlete[];
@@ -485,6 +518,8 @@ export interface Career {
   roots: Record<string, string>;
   /** Round of the venue where a nation wants to be at its best. */
   peaks: Record<string, number>;
+  /** By athlete of the player. */
+  rivals: Record<string, Rival>;
   team_life: TeamLife;
   moments_seen: Record<string, number>;
   offseason: OffSeason | null;

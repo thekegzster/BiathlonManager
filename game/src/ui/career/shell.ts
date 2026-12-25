@@ -8,6 +8,7 @@ import { givenObjectives } from "../../career/objectives.ts";
 import { scoutingWaits } from "../../career/scouting.ts";
 import { openJobs } from "../../career/staff.ts";
 import { DEPARTMENTS } from "../../career/budget.ts";
+import { inSummer } from "../../career/summer.ts";
 import { inPreseason, needsPlayer, nextWeek, rememberWeek, seasonOver, startSeason, stopsAdvance, weekNews } from "../../career/season.ts";
 import { seasonMedals } from "../../career/standings.ts";
 import type { Career, CheerLine, RaceInfo, Series } from "../../career/types.ts";
@@ -33,14 +34,14 @@ const TABS: Record<Tab, { title: string; draw: (st: Career) => Html }> = {
   Standings: { title: "Season Standings", draw: standings }, Results: { title: "Race Results", draw: results }, Biathletes: { title: "Biathletes", draw: biathletes }, Career: { title: "Career", draw: trophies },
 };
 addScreen("career", () => {
-  const st = career(), before = inPreseason(st), { title, draw } = TABS[nav.tab], side = (action: string, label: string, style = "") => html`<button type="button" class="btn bm-btn bm-btn--sm ${style}" style="width:100%;" data-do="${action}">${label}</button>`;
+  const st = career(), before = inPreseason(st), camps = inSummer(st), { title, draw } = TABS[nav.tab], side = (action: string, label: string, style = "") => html`<button type="button" class="btn bm-btn bm-btn--sm ${style}" style="width:100%;" data-do="${action}">${label}</button>`;
   const item = (tab: Tab, more: Html | false = false) => html`<button class="${cls("career-nav-item", tab === nav.tab && "active")}" data-do="career_tab" data-tab="${tab}">${tab}${more}</button>`;
   return html`<div class="career-shell"><div class="career-sidebar"><div class="career-sidebar__header"><div class="career-sidebar__save"><div class="shiny-html-output">${flag(st.nation, 13)}<span>${st.meta.player_name}</span></div></div><div class="career-sidebar__season">Season ${st.season}</div>
-        <div class="career-sidebar__week"><div class="career-sidebar__week-val">${before ? "Preseason" : html`<div class="career-sidebar__week-label">Week</div>${st.week} / ${seasonWeeks(st)}`}</div></div></div>
+        <div class="career-sidebar__week"><div class="career-sidebar__week-val">${camps ? "Summer" : before ? "Preseason" : html`<div class="career-sidebar__week-label">Week</div>${st.week} / ${seasonWeeks(st)}`}</div></div></div>
       <div class="career-nav">${item("HQ")}${item("My Team")}${item("Training")}${item("Scouting", scoutingWaits(st) && html`<span class="shiny-html-output"><span class="nav-dot" role="img" aria-label="Scouts are waiting"></span></span>`)}${item("Staff", staffWaits(st) && html`<span class="shiny-html-output"><span class="nav-dot" role="img" aria-label="Something to decide"></span></span>`)}<div class="career-nav-divider"></div>
         ${item("Calendar")}${item("Standings")}${item("Results")}${item("Biathletes")}${item("Career")}</div>
-      <div class="career-sidebar__actions">${side("home", "\u2190 Home", "bm-btn--ghost")}<div id="sidebar_play">${before ? side("advance", "Start Season \u2192", "bm-btn--primary") : html`${nav.tab !== "HQ" && side("advance", "Advance \u2192", "bm-btn--primary")}${side("simulate_week", "Simulate Week")}`}</div>${side("career_save", "Save")}${side("settings", "Settings", "bm-btn--ghost")}</div></div>
-    <div class="career-content"><div class="career-content__topbar"><div class="career-content__title">${nav.tab === "HQ" && before ? "Preseason" : title}</div></div><div class="career-content__body" data-key="${nav.tab} ${nav.athlete}">${draw(st)}</div></div></div>`;
+      <div class="career-sidebar__actions">${side("home", "\u2190 Home", "bm-btn--ghost")}<div id="sidebar_play">${camps ? side("summer_skip", "Skip Summer \u00bb") : before ? side("advance", "Start Season \u2192", "bm-btn--primary") : html`${nav.tab !== "HQ" && side("advance", "Advance \u2192", "bm-btn--primary")}${side("simulate_week", "Simulate Week")}`}</div>${side("career_save", "Save")}${side("settings", "Settings", "bm-btn--ghost")}</div></div>
+    <div class="career-content"><div class="career-content__topbar"><div class="career-content__title">${nav.tab === "HQ" && before ? camps ? "Summer" : "Preseason" : title}</div></div><div class="career-content__body" data-key="${nav.tab} ${nav.athlete}">${draw(st)}</div></div></div>`;
 });
 let drawn = "";
 afterRender(() => {
@@ -131,6 +132,7 @@ on({
   career_tab({ tab }) { openTab(tab as Tab); },
   career_save() { save(true); },
   advance: then(async (st) => {
+    if (inSummer(st)) return openTab("HQ");
     if (inPreseason(st)) {
       if (st.offseason!.coach_offer) {
         openTab("Staff");
