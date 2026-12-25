@@ -544,12 +544,14 @@ export function raceStory(all: Events, nation: string, favourites: string[], fir
       if (!tell) return;
       const result = misses > 0 ? `${misses} ${misses === 1 ? "miss" : "misses"}` : extra > 0 ? `${extra} ${extra === 1 ? "spare" : "spares"}` : "Clean";
       const at = place === 1 ? "in the lead" : `in ${ordinal(place)}`;
+      const spot = e.isFinish ? "at the handover" : shot ? checkpointName(all, e.checkpointIndex).replace(/^.*After/, "after") : "halfway round the last lap";
+      const where = `${spot}${e.leg === undefined ? "" : `, leg ${e.leg}`}`; // where somebody goes in front
       const behind = place === 1 ? "" : ` \u00b7 +${formatMS(Math.max(0, e.raceTime - lowest(passed.map((p) => p.raceTime))))}`;
       const text = shot
-        ? own ? `${result}, ${e.isFinish ? "hands over" : "leaves"} ${at}${behind}` : place === 1 ? `${result}, takes the lead` : high && (place <= 3 || misses < 2) ? `${result}, goes ${ordinal(place)}${behind}` : `${result}, drops to ${ordinal(place)}`
+        ? own ? `${result}, ${e.isFinish ? "hands over" : "leaves"} ${at}${place > 1 ? behind : e.isFinish ? `, leg ${e.leg}` : ` ${where}`}` : place === 1 ? `${result}, takes the lead ${where}` : high && (place <= 3 || misses < 2) ? `${result}, goes ${ordinal(place)}${behind}` : `${result}, drops to ${ordinal(place)}`
         : home ? place > 1 ? `Finishes ${ordinal(place)}${behind}` : firstWins ? "Wins the race" : "Best time at the finish"
-        : e.isFinish ? `Hands over ${at}${behind}`
-        : place === 1 && was !== undefined && was > 1 ? "Takes the lead on the last lap"
+        : e.isFinish ? `Hands over ${at}${place === 1 && e.leg !== undefined ? `, leg ${e.leg}` : behind}`
+        : place === 1 && was !== undefined && was > 1 ? `Takes the lead ${where}`
         : was !== undefined && place !== was ? `${place < was ? "Up" : "Down"} to ${ordinal(place)} on the last lap`
         : `Halfway round the last lap ${at}`;
       out.push({ t: e.tEnd, id: e.id, nation: e.nation, name: e.fullName, text, own, tone: home && place <= 3 ? "gold" : shot && misses === 0 ? "good" : shot && misses >= 2 ? "bad" : "" });
