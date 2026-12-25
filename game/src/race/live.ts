@@ -1,6 +1,6 @@
 // What the live race screen shows at a moment in time: who is where on the course, the
 // coaching calls, how fast the clock runs, the standings that matter and the live feed.
-import { SPRINT_SEC } from "./aiming.ts";
+import { REACH, SPRINT_SEC } from "./aiming.ts";
 import { CLIMB_PART, climbTime } from "./climb.ts";
 import { clamp, count, formatMS, groupBy, interpolate, median, ordinal, round, sortBy, sum, surname, unique } from "../core/util.ts";
 import type { Starter } from "../core/types.ts";
@@ -70,8 +70,10 @@ export function livePlaces(events: Events, t: number): Place[] {
 
 /** Seconds until the leader catches this one, at the pace the leader has had so far. */
 export function lapMargin(events: Events, places: Place[], who: string, t: number): number {
-  const me = places.find((p) => p.id === who);
-  if (!me) return Infinity;
+  const me = places.find((p) => p.id === who), end = highest(events.map((e) => e.checkpointIndex));
+  // On the last lap, or with the leader home, nobody is lapped any more
+  const next = events.find((e) => e.id === who && e.tEnd > t), last = events.find((e) => e.id === who && e.checkpointIndex === end);
+  if (!me || !next || (last && next.leg === last.leg && next.lap === last.lap) || events.some((e) => e.id === places[0].id && e.checkpointIndex === end && e.tEnd <= t)) return Infinity;
   const lead = events.filter((e) => e.id === places[0].id && e.tEnd <= t), laps = count(lead, (e) => !isShoot(e)) / LAP_PARTS;
   return laps < 1 ? Infinity : (highest(lead.map((e) => e.tEnd)) - lowest(events.map((e) => e.startOffset))) / laps - me.gap;
 }
@@ -180,10 +182,21 @@ export function coachCalls({ events, engine }: Race, nation: string): Call[] {
   ];
 }
 
-/** The player's athletes come to the line, and the player can ski it. In relays only the last one. */
-export function sprintCalls({ events }: Race, nation: string): Call[] {
+/**
+ * The player's athletes come to the line with somebody close enough to catch, or to be caught by,
+ * and the player can ski it. In relays only the last one. Against the clock only the times that
+ * are there already count.
+ */
+export function sprintCalls({ events }: Race, nation: string, firstWins: boolean): Call[] {
   const end = highest(events.map((e) => e.checkpointIndex));
-  return events.filter((e) => e.nation === nation && e.isFinish && e.checkpointIndex === end && e.segmentSeconds > SPRINT_SEC).map((e) => call(e, "sprint", e.tEnd - SPRINT_SEC, "The final sprint"));
+  const home = events.filter((e) => e.isFinish && e.checkpointIndex === end && !e.lapped), who = (e: RaceEvent) => e.leg === undefined ? surname(e.fullName) : e.nation;
+  return home.filter((e) => e.nation === nation && e.segmentSeconds > SPRINT_SEC).flatMap((e) => {
+    const others = home.filter((r) => r !== e && (firstWins || r.tEnd <= e.tEnd - SPRINT_SEC)).map((r) => ({ r, ahead: e.raceTime - r.raceTime }));
+    const [front] = sortBy(others.filter((x) => x.ahead >= 0 && x.ahead <= REACH.ahead), (x) => x.ahead), [back] = sortBy(others.filter((x) => x.ahead < 0 && -x.ahead <= REACH.behind), (x) => -x.ahead);
+    if (!front && !back) return [];
+    const note = [front && `${who(front.r)} just ahead`, back && `${who(back.r)} just behind`].filter(Boolean).join(", ");
+    return [call(e, "sprint", e.tEnd - SPRINT_SEC, "The final sprint", note)];
+  });
 }
 
 /**

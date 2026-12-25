@@ -211,7 +211,10 @@ function ski({ key, name, kind }: Call, { tactic, target, label }: Choice, scene
 function goOn(calls: Call[], at: number): Call[] {
   return calls.filter((c) => {
     if (c.kind === "shoot" || c.kind === "sprint" || c.kind === "climb") return true;
-    const time = Math.max(now.time, at), before = now.standing.get(c.name), here = situationOf(c, time), near = !!before?.target && stillWith(events(), c.name, before.target, time);
+    const time = Math.max(now.time, at);
+    // Lapped in the meantime: nothing left to decide
+    if (!events().some((e) => e.fullName === c.name && e.checkpointType !== "SHOOT" && e.tEnd > time)) { now.answered.add(c.key); return false; }
+    const before = now.standing.get(c.name), here = situationOf(c, time), near = !!before?.target && stillWith(events(), c.name, before.target, time);
     // They want their rival, and the coach hasn't said anything yet
     if (worthAsking(c, here, before, near) || (!now.wishes.has(c.name) && here.choices.some((x) => x.rival))) return true;
     now.time = time;
@@ -344,7 +347,7 @@ function coachCall(team: TeamRow[]): Html | false {
   const row = (c: typeof now.calls[number], i: number) => {
     const { name, note } = c, a = team.find((r) => r.name === name)!;
     if (kind === "sprint" || kind === "climb") {
-      return html`<div class="call__row" data-key="${c.key}"><div class="call__who"><div class="call__name">${name}</div>${feelingLine(a)}</div><div class="call__options"><button type="button" class="call-btn call-btn--own" data-do="take_${kind}" data-name="${name}">Ski it yourself</button></div></div>`;
+      return html`<div class="call__row" data-key="${c.key}"><div class="call__who"><div class="call__name">${name}</div>${note && html`<div class="call__note">${note}</div>`}${feelingLine(a)}</div><div class="call__options"><button type="button" class="call-btn call-btn--own" data-do="take_${kind}" data-name="${name}">Ski it yourself</button></div></div>`;
     }
     if (!shoot) {
       // The people around them, from the back to the front. With several athletes one is open at a time

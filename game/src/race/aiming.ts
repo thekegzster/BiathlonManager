@@ -85,9 +85,17 @@ export const isHit = ({ x, y }: Point): boolean => x * x + y * y < 1;
 // ---- The sprint --------------------------------------------------------------
 
 export const SPRINT_SEC = 26; // so long before the line the player takes over
-const BEAT = 0.62; // seconds of a stroke
-const GAIN = { fast: 0.085, steady: 0.012, late: -0.05, slip: -0.11 };
-const COST = { fast: 0.062, steady: -0.012, late: -0.02, slip: 0.03 };
+/** How far others can be ahead or behind, in seconds, for the sprint to change anything. */
+export const REACH = { ahead: 1.3, behind: 0.9 };
+const BEAT = { cruise: 0.62, kick: 0.5, blown: 0.78 }; // seconds of a stroke
+const GAIN = { fast: 0.06, steady: -0.008, late: -0.07, slip: -0.13 };
+const COST = { fast: 0.06, steady: -0.01, late: -0.015, slip: 0.03 };
+// After the kick every stroke is worth more, and all of them take something
+const KICK_GAIN = { fast: 0.15, steady: 0.085, late: -0.03, slip: -0.12 };
+const KICK_COST = { fast: 0.085, steady: 0.05, late: 0.05, slip: 0.08 };
+const BLOWN = -0.13; // nothing left before the line
+const SHELTER = { cost: 0.55, rest: 0.022 };
+const LUNGE = { from: 1.1, best: 0.3, wide: 0.32, gain: 0.16, miss: -0.12 }; // seconds before the line
 export type Stroke = keyof typeof GAIN;
 export interface Sprint {
   /** Seconds to the line at the athlete's own speed. */
@@ -102,38 +110,60 @@ export interface Sprint {
   since: number;
   side: "left" | "right" | null;
   last: Stroke | null;
+  /** They have gone, and there is no way back. */
+  kicked: boolean;
+  /** They went too early: the legs are gone. */
+  blown: boolean;
+  /** The foot thrown over the line: what it brought. */
+  lunge: number | null;
   rules: LevelRules;
 }
 export const newSprint = (seconds: number, legs: number, rules: LevelRules): Sprint => (
-  { left: seconds, all: seconds, time: 0, extra: 0, goal: 0, power: clamp(0.35 + 1.1 * legs, 0.35, 1), since: 0, side: null, last: null, rules }
+  { left: seconds, all: seconds, time: 0, extra: 0, goal: 0, power: clamp(0.4 + 0.9 * legs, 0.4, 1), since: 0, side: null, last: null, kicked: false, blown: false, lunge: null, rules }
 );
+const beatOf = (s: Sprint) => s.blown ? BEAT.blown : s.kicked ? BEAT.kick : BEAT.cruise;
 /** Where in the stroke they are: 1 is right on the beat. */
-export const strokeAt = (s: Sprint): number => s.since / BEAT;
+export const strokeAt = (s: Sprint): number => s.since / beatOf(s);
 /** Empty legs make the beat harder to hold. */
 export const beatWidth = (s: Sprint): number => s.rules.beat * (0.65 + 0.35 * clamp(s.power * 3, 0, 1));
 /** From where to where a stroke is powerful, and until when it is still on the beat. */
 export const strokeZones = (s: Sprint): { fast: number; steady: number; late: number } => ({ fast: 0.86 - beatWidth(s), steady: 0.86, late: 1 + beatWidth(s) });
 
-export function stroke(s: Sprint, side: "left" | "right"): Stroke {
+/** `sheltered`: right behind somebody, where it takes less. */
+export function stroke(s: Sprint, side: "left" | "right", sheltered = false): Stroke {
   const at = strokeAt(s), { fast, steady, late } = strokeZones(s), first = s.side === null;
   let kind: Stroke = first ? "steady" : side === s.side || at < fast ? "slip" : at < steady ? "fast" : at <= late ? "steady" : "late";
   if (kind === "fast" && s.power <= 0.03) kind = "slip";
-  s.power = clamp(s.power - COST[kind], 0, 1);
-  s.goal = GAIN[kind];
+  const cost = (s.kicked ? KICK_COST : COST)[kind];
+  s.power = clamp(s.power - (sheltered ? cost > 0 ? cost * SHELTER.cost : cost - SHELTER.rest : cost), 0, 1);
+  if (s.kicked && s.power <= 0) s.blown = true;
+  s.goal = s.blown ? BLOWN + Math.min(0, GAIN[kind]) / 2 : (s.kicked ? KICK_GAIN : GAIN)[kind];
   s.last = kind;
   s.side = side;
   s.since = 0;
   return kind;
+}
+/** Close enough to throw a foot over the line. */
+export const canLunge = (s: Sprint): boolean => s.lunge === null && s.left > 0 && s.left <= LUNGE.from;
+/** All in, once. Right before the line it is the lunge instead. */
+export function goAll(s: Sprint): "kick" | "lunge" | null {
+  if (canLunge(s)) {
+    s.lunge = LUNGE.miss + (LUNGE.gain - LUNGE.miss) * Math.max(0, 1 - Math.abs(s.left - LUNGE.best) / LUNGE.wide);
+    return "lunge";
+  }
+  if (s.kicked || s.lunge !== null) return null;
+  s.kicked = true;
+  return "kick";
 }
 /** `dt` seconds on; true at the line. */
 export function glide(s: Sprint, dt: number): boolean {
   s.time += dt;
   s.since += dt;
   // Without a stroke the skis slow down
-  if (strokeAt(s) > 1.6) s.goal = Math.max(-0.16, s.goal - 0.12 * dt);
+  if (strokeAt(s) > 1.6 && s.lunge === null) s.goal = Math.max(-0.18, s.goal - 0.12 * dt);
   s.extra += (s.goal - s.extra) * Math.min(1, dt * 2.6);
   s.left -= dt * (1 + s.extra);
   return s.left <= 0;
 }
 /** Seconds gained on what the athlete would have needed alone. */
-export const gained = (s: Sprint): number => s.all - s.time;
+export const gained = (s: Sprint): number => s.all - s.time + (s.lunge ?? 0);

@@ -3,7 +3,7 @@
 import { athletes } from "../core/data.ts";
 import { pickOne, shuffle } from "../core/rng.ts";
 import { mean, sortBy, top } from "../core/util.ts";
-import { SPRINT_SEC } from "../race/aiming.ts";
+import { REACH, SPRINT_SEC } from "../race/aiming.ts";
 import { CLIMB_PART, climbTime } from "../race/climb.ts";
 import { FORMATS } from "../race/formats.ts";
 import { CLICK, LAP_PARTS, legsAt, orderAthlete, type Race, runRace, shotPlan, zeroShots } from "../race/simulate.ts";
@@ -30,8 +30,8 @@ export function practise(drill: Drill, done: () => void): void {
   const roster = field.map((a, i) => ({ fullName: a.fullName, nation: a.nation, gender: a.gender, order: i + 1 })), one = field[0];
   let race = runRace(athletes, "MS", roster, { coached: one.nation });
   if (drill === "sprint") {
-    // Somebody with others around them
-    const e = sortBy(race.events.filter((e) => e.isFinish && !e.lapped), (e) => e.tEnd)[pickOne([2, 3, 4, 5, 6])];
+    // Somebody with a place to win, as near the front as there is one
+    const home = sortBy(race.events.filter((e) => e.isFinish && !e.lapped), (e) => e.tEnd), e = home.find((e, i) => i > 0 && e.tEnd - home[i - 1].tEnd < REACH.ahead) ?? home[1];
     sprintYourself({ ...finishOf(race, e.fullName, e.tEnd - SPRINT_SEC, true, false), venue: "Practice", board: "" }, done);
     return;
   }

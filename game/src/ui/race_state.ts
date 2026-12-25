@@ -120,7 +120,7 @@ export function derived(): Derived {
   const rivals = [...groupBy(events.filter((e) => e.nation !== nation), (e) => e.id)].map(([id, own]) => ({ id, rating: mean([...new Set(own.map((e) => e.fullName))].map((n) => rating.get(n) ?? 60)) }));
   const favourites = top(rivals, wins ? 10 : 6, (r) => r.rating).map((r) => r.id);
   const out: Derived = {
-    shoots, leaders: leadersShooting(shoots, nation, wins), calls: [...coachCalls(race, nation), ...sprintCalls(race, nation), ...climbCalls(race, nation, wins)], runs: finishRuns(events, nation, wins), favourites,
+    shoots, leaders: leadersShooting(shoots, nation, wins), calls: [...coachCalls(race, nation), ...sprintCalls(race, nation, wins), ...climbCalls(race, nation, wins)], runs: finishRuns(events, nation, wins), favourites,
     story: sortBy([...moveStory(race, nation), ...raceStory(events, nation, favourites.slice(0, 3), wins)], (l) => l.t), end: events.reduce((m, e) => Math.max(m, e.tEnd), 0),
   };
   known.set(race, out);

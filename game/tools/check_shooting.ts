@@ -4,7 +4,7 @@
 import { athletes } from "../src/core/data.ts";
 import { normal, setSeed } from "../src/core/rng.ts";
 import { mean, sum } from "../src/core/util.ts";
-import { aloneShot, bullet, gained, glide, isHit, type Level, LEVEL_KEYS, LEVELS, newSprint, type Point, SPRINT_SEC, stroke, strokeAt, strokeZones, swayAt, takeRifle } from "../src/race/aiming.ts";
+import { aloneShot, bullet, canLunge, gained, glide, goAll, isHit, type Level, LEVEL_KEYS, LEVELS, newSprint, type Point, SPRINT_SEC, stroke, strokeAt, strokeZones, swayAt, takeRifle } from "../src/race/aiming.ts";
 import { orderAthlete, runRace, type ShotPlan, shotPlan, zeroShots } from "../src/race/simulate.ts";
 
 /** Seconds until they react, how fast they correct, how much their hand shakes, how close is good enough. */
@@ -83,13 +83,15 @@ for (const level of LEVEL_KEYS) {
 // ---- The sprint --------------------------------------------------------------
 
 const timing: Record<Level, number> = { beginner: 0.11, amateur: 0.085, advanced: 0.06, professional: 0.042 };
-/** `brave`: share of strokes they try to make powerful. */
-function race(level: Level, legs: number, brave: number): number {
-  const s = newSprint(SPRINT_SEC, legs, LEVELS[level]);
+/** `brave`: share of strokes they try to make powerful. `kick`: seconds before the line. */
+function race(level: Level, legs: number, brave: number, kick: number, sheltered = false): number {
+  const s = newSprint(SPRINT_SEC, legs, LEVELS[level]), lungeAt = 0.3 + normal(0, 1.6 * timing[level]);
   let side: "left" | "right" = "left", goal = 1;
   while (!glide(s, DT)) {
-    if (strokeAt(s) < goal) continue;
-    stroke(s, side);
+    if (!s.kicked && s.left <= kick) goAll(s);
+    if (s.left <= lungeAt && canLunge(s)) goAll(s);
+    if (strokeAt(s) < goal || s.lunge !== null) continue;
+    stroke(s, side, sheltered && !s.kicked);
     side = side === "left" ? "right" : "left";
     const z = strokeZones(s), fast = s.power > 0.1 && Math.random() < brave;
     goal = (fast ? (z.fast + z.steady) / 2 : (z.steady + z.late) / 2) + normal(0, timing[level]);
@@ -97,6 +99,6 @@ function race(level: Level, legs: number, brave: number): number {
   return gained(s);
 }
 for (const level of LEVEL_KEYS) {
-  const show = (legs: number, brave: number) => mean(Array.from({ length: 300 }, () => race(level, legs, brave))).toFixed(2);
-  console.log("sprint", level.padEnd(13), "seconds gained: all steady", show(0.35, 0), " some power", show(0.35, 0.4), " all power", show(0.35, 1), " empty legs", show(0.05, 0.4), " fresh legs", show(0.6, 0.6));
+  const show = (legs: number, brave: number, kick: number, sheltered = false) => mean(Array.from({ length: 300 }, () => race(level, legs, brave, kick, sheltered))).toFixed(2).padStart(5);
+  console.log("sprint", level.padEnd(13), "seconds gained: no kick", show(0.35, 0.2, 0), ...[4, 7, 10, 14, 20].map((k) => ` kick at ${k}: ${show(0.35, 0.2, k)}`), " all power", show(0.35, 1, 8), " empty legs", show(0.05, 0.2, 7), " fresh legs", show(0.7, 0.2, 10), " sheltered", show(0.35, 0.2, 10, true));
 }

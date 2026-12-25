@@ -1,7 +1,8 @@
 // The player skis the last metres: the finish straight through the athlete's eyes, with rivals,
-// crowd and the beat to keep. aiming.ts knows what a stroke is worth.
+// crowd and the beat to keep. Tuck in behind somebody, choose when to
+// go all in, and throw a foot over the line. aiming.ts knows what a stroke is worth.
 import { clamp, formatTenths, ordinal } from "../core/util.ts";
-import { gained, glide, LEVELS, newSprint, type Sprint, stroke, strokeAt, strokeZones } from "../race/aiming.ts";
+import { canLunge, gained, glide, goAll, LEVELS, newSprint, type Sprint, stroke, strokeAt, strokeZones } from "../race/aiming.ts";
 import { html, type Html, cls } from "./html.ts";
 import { flag } from "./parts.ts";
 import { settings } from "./settings.ts";
@@ -41,11 +42,31 @@ const SHOW_RESULT = 1.6, READY = 1.3, EYES = 1.55, SPAN = 1.35;
 export function sprintYourself(f: Finish, done: (gain: number) => void): void {
   const s: Sprint = newSprint(f.seconds, f.legs, LEVELS[settings.level]), crowd = loop(950, f.home ? 0.08 : 0.05), wind = loop(500, 0.08), images = new Map([...f.rivals, f].map((r) => { const i = new Image(); i.src = `CountryFlags/${r.nation}.png`; return [r.nation, i]; }));
   let ready = -READY, over = 0, push = 0, plant = 0;
-  hintSeen("sprint");
+  hintSeen("sprint_kick");
   const ahead = () => f.seconds - s.left - s.time; // seconds won so far
-  function go(side: "left" | "right"): void {
+  /** Seconds a rival is ahead. They make their moves, too, but are at the line when they are in the race. */
+  const leads = (r: Rival, me: number): number => {
+    const at = clamp(1 - s.left / s.all, 0, 1), id = r.name.length + r.name.charCodeAt(1), move = f.together && !over ? 0.45 * Math.sin(Math.PI * at) * Math.sin(2 * Math.PI * (1.5 * at + scatter(id))) : 0;
+    return me - r.raceTime + move;
+  };
+  /** Right behind somebody the air is still. */
+  const shelter = (): Rival | undefined => f.together && !over ? f.rivals.map((r) => ({ r, by: leads(r, mine(ahead())) })).filter((x) => x.by > 0.12 && x.by < 1.4).sort((a, b) => a.by - b.by)[0]?.r : undefined;
+  function kick(): void {
     if (over || ready < 0) return;
-    const kind = stroke(s, side);
+    const what = goAll(s);
+    if (!what) return;
+    push = 1;
+    plant = 1;
+    play("power", what === "kick" ? 1.4 : 1);
+    if (what === "kick") play("cheer", 0.35);
+  }
+  /** Leaving it to them doesn't give back what is lost already. */
+  function leave(): void {
+    if (!over && !s.kicked) finish(Math.min(0, ahead()), SHOW_RESULT - 0.6);
+  }
+  function go(side: "left" | "right"): void {
+    if (over || ready < 0 || s.lunge !== null) return;
+    const kind = stroke(s, side, !s.kicked && !!shelter()); // who goes all in is out in the wind
     push = kind === "fast" ? 1 : kind === "steady" ? 0.7 : 0.3;
     plant = 1;
     play(kind === "fast" ? "power" : kind === "slip" ? "slip" : "glide");
@@ -55,9 +76,10 @@ export function sprintYourself(f: Finish, done: (gain: number) => void): void {
     const place = placeWith(gain);
     s.time = f.seconds - gain;
     s.left = 0;
+    s.lunge = null; // counted now
     play(place <= 10 || f.together ? "cheer" : "glide");
   }
-  const mine = (gain: number) => f.raceTime - gain, placeWith = (gain: number) => 1 + f.rivals.filter((r) => r.raceTime < mine(gain)).length;
+  const mine = (gain: number) => f.raceTime - gain, placeWith = (gain: number) => 1 + f.rivals.filter((r) => leads(r, mine(gain)) > 0).length;
 
   openStage("sprint", (stage, dt) => {
     if (ready < 0) ready += dt;
@@ -74,14 +96,19 @@ export function sprintYourself(f: Finish, done: (gain: number) => void): void {
     }
   }, {
     pointerdown(e, stage) {
+      if ((e.target as Element).closest(".sprint-kick")) return kick();
       if ((e.target as Element).closest("button")) return;
       go((e as PointerEvent).clientX < stage.width / 2 ? "left" : "right");
     },
-    click(e) { if ((e.target as Element).closest("button") && !over) finish(0, SHOW_RESULT - 0.6); },
+    click(e) { if ((e.target as Element).closest(".stage__leave")) leave(); },
     keydown(e) {
       const { key, repeat } = e as KeyboardEvent;
       if (repeat) return;
-      if (key === "Escape" && !over) finish(0, SHOW_RESULT - 0.6);
+      if (key === "Escape") leave();
+      if (key === " " || key === "ArrowUp" || key.toLowerCase() === "w") {
+        e.preventDefault();
+        kick();
+      }
       if (key === "ArrowLeft" || key.toLowerCase() === "a") go("left");
       if (key === "ArrowRight" || key.toLowerCase() === "d") go("right");
     },
@@ -142,7 +169,7 @@ export function sprintYourself(f: Finish, done: (gain: number) => void): void {
 
     // Those in front, the farthest first
     if (f.together) {
-      f.rivals.map((r, i) => ({ r, i, z: left - (r.tEnd - (f.tEnd - f.seconds) - s.time) * f.speed })).filter((x) => x.z > 1.6 && x.z < 70).sort((a, b) => b.z - a.z)
+      f.rivals.map((r, i) => ({ r, i, z: left - (r.tEnd - (f.tEnd - f.seconds) - s.time) * f.speed + (leads(r, 0) + r.raceTime) * f.speed })).filter((x) => x.z > 1.6 && x.z < 70).sort((a, b) => b.z - a.z)
         .forEach(({ r, i, z }) => skier(c, see(i % 2 ? 1.5 : -1.5, 0, z), r, stage.time, images.get(r.nation)));
     }
     snowfall(c, w, h, stage.time, f.snow, 0.1);
@@ -165,15 +192,16 @@ export function sprintYourself(f: Finish, done: (gain: number) => void): void {
   }
   function hudOf(stage: Stage, left: number): void {
     const gain = over ? gained(s) : ahead(), me = mine(gain), place = placeWith(gain), z = strokeZones(s), next = s.side === "left" ? "right" : "left", share = (x: number) => `${(100 * clamp(x / SPAN, 0, 1)).toFixed(1)}%`;
-    const front = f.rivals.filter((r) => r.raceTime < me).sort((a, b) => b.raceTime - a.raceTime)[0], back = f.rivals.filter((r) => r.raceTime >= me).sort((a, b) => a.raceTime - b.raceTime)[0];
-    const rival = (r: Rival | undefined, sign: string): Html | false => !!r && Math.abs(r.raceTime - me) < 60 && html`<div class="sprint-rival">${flag(r.nation, 15)}<span>${r.name}</span><b>${sign}${Math.abs(r.raceTime - me).toFixed(1)}</b></div>`;
+    const gaps = f.rivals.map((r) => ({ r, by: leads(r, me) })).sort((a, b) => Math.abs(a.by) - Math.abs(b.by)), front = gaps.find((x) => x.by > 0), back = gaps.find((x) => x.by <= 0), tucked = shelter(), last = canLunge(s);
+    const rival = (x: typeof gaps[number] | undefined, sign: string): Html | false => !!x && Math.abs(x.by) < 60 && html`<div class="sprint-rival">${flag(x.r.nation, 15)}<span>${x.r.name}</span><b>${sign}${Math.abs(x.by).toFixed(1)}</b></div>`;
     const key = (side: "left" | "right", sign: string) => html`<span class="${cls("sprint-key", next === side && ready >= 0 && "is-next")}">${sign}</span>`;
     stage.hud(html`<div class="stage__who">${flag(f.nation, 20)}<b>${f.name}</b><span>${Math.round(left)} m</span></div><div class="stage__clock">${formatTenths(Math.max(0, over ? me : f.raceTime - f.seconds + s.time))}</div>
       <div class="sprint-gaps">${rival(front, "+")}<div class="sprint-place">${ordinal(place)}</div>${rival(back, "\u2212")}</div>
       ${!over && html`<div class="sprint-beat">${key("left", "\u2190")}<div class="${cls("sprint-bar", s.last && s.since < 0.22 && `was-${s.last}`)}"><i class="is-fast" style="left:${share(z.fast)};right:calc(100% - ${share(z.steady)})"></i><i class="is-steady" style="left:${share(z.steady)};right:calc(100% - ${share(z.late)})"></i>
-        <u style="left:${share(ready < 0 ? 0 : strokeAt(s))}"></u></div>${key("right", "\u2192")}<div class="sprint-power"><span>Legs</span><div><i style="width:${(100 * s.power).toFixed(0)}%"></i></div></div></div>`}
-      ${ready < 0 && hint("sprint", "Left and right in turn. Green keeps the pace, gold is faster but costs legs")}
-      ${over > 0 && html`<div class="stage__result"><b>${ordinal(place)}</b></div>`}
-      ${!over && html`<button type="button" class="stage__leave">Let them ski</button>`}`);
+        <u style="left:${share(ready < 0 ? 0 : strokeAt(s))}"></u></div>${key("right", "\u2192")}<div class="${cls("sprint-power", s.power < 0.2 && "is-low")}"><span>Legs</span><div><i style="width:${(100 * s.power).toFixed(0)}%"></i></div></div>
+        <div class="sprint-more"><button type="button" class="${cls("sprint-kick", (last || !s.kicked) && ready >= 0 && "is-ready", last && "is-lunge")}" tabindex="-1">${last ? "Lunge" : s.blown ? "Empty" : s.kicked ? "All in" : "Kick"}</button><span>${tucked && !s.kicked && `Behind ${tucked.name}`}</span></div></div>`}
+      ${ready < 0 && hint("sprint_kick", "Left and right on the beat. Space to kick when your legs can make it to the line, and again at the line to lunge")}
+      ${over > 0 && html`<div class="stage__result"><b>${ordinal(place)}</b>${f.together && gaps.length > 0 && Math.abs(gaps[0].by) < 0.1 && html`<span>Photo finish</span>`}</div>`}
+      ${!over && !s.kicked && html`<button type="button" class="stage__leave">Let them ski</button>`}`);
   }
 }
