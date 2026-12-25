@@ -240,8 +240,8 @@ select.form-control option { background: var(--bg-panel); color: var(--text); }
 /* Who to ski with */
 .ski-call__top .feeling { margin-left: auto; }
 .picks { display: flex; gap: 10px; margin-top: 8px; }
-.pick { flex: 1 1 0; min-width: 0; display: grid; grid-template: "face label" auto "face seen" auto "said said" 1fr / 48px 1fr; column-gap: 10px; align-items: start; padding: 10px; text-align: left; color: var(--text); background: var(--bg-panel); border: 1px solid var(--border-light); border-radius: var(--radius); }
-.pick:hover, .pick:focus-visible { background: var(--accent-dim); border-color: var(--accent); outline: none; }
+.picks .pick { flex: 1 1 0; min-width: 0; display: grid; grid-template: "face label" auto "face seen" auto "said said" 1fr / 48px 1fr; column-gap: 10px; align-items: start; padding: 10px; text-align: left; color: var(--text); background: var(--bg-panel); border: 1px solid var(--border-light); border-radius: var(--radius); }
+.picks .pick:hover, .picks .pick:focus-visible { background: var(--accent-dim); border-color: var(--accent); outline: none; }
 .pick__face { grid-area: face; position: relative; width: 48px; height: 48px; display: grid; place-items: center; }
 .pick__face > img { width: 48px; height: 48px; object-fit: cover; object-position: top; border-radius: 50%; }
 .pick__face > img[src*="CountryFlags"] { height: auto; border-radius: 3px; }
@@ -249,7 +249,7 @@ select.form-control option { background: var(--bg-panel); color: var(--text); }
 .pick__label { grid-area: label; align-self: end; font-size: 14px; font-weight: 700; line-height: 18px; }
 .pick__seen { grid-area: seen; font-size: 12px; color: var(--text-muted); }
 .pick__said { grid-area: said; margin-top: 8px; font-size: 13px; font-style: italic; color: var(--text-muted); }
-.pick.is-self .pick__label { grid-row: 1 / 3; align-self: center; }
+.picks .pick.is-self .pick__label { grid-row: 1 / 3; align-self: center; }
 
 /* Who won */
 .podium { flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 230px)); justify-content: center; align-items: end; gap: 6px; padding-top: 6px; margin-bottom: 6px; }
@@ -283,9 +283,9 @@ select.form-control option { background: var(--bg-panel); color: var(--text); }
 .duel__score .is-ahead { color: var(--green); }
 .duel__score .is-behind { color: var(--rival); }
 .duel.is-respect { opacity: .7; }
-.pick.is-rival { border-color: var(--rival); background: color-mix(in srgb, var(--rival) 9%, transparent); }
-.pick.is-rival:hover, .pick.is-rival:focus-visible { background: color-mix(in srgb, var(--rival) 18%, transparent); border-color: var(--rival); }
-.pick.is-rival .pick__face > img:not([src*="CountryFlags"]) { box-shadow: 0 0 0 2px var(--rival); }
+.picks .pick.is-rival { border-color: var(--rival); background: color-mix(in srgb, var(--rival) 9%, transparent); }
+.picks .pick.is-rival:hover, .picks .pick.is-rival:focus-visible { background: color-mix(in srgb, var(--rival) 18%, transparent); border-color: var(--rival); }
+.picks .pick.is-rival .pick__face > img:not([src*="CountryFlags"]) { box-shadow: 0 0 0 2px var(--rival); }
 .ath-card__rival { display: flex; align-items: center; gap: 6px; margin-top: 3px; font-size: 12px; color: var(--rival); }
 .ath-card__rival b { margin-left: auto; font-variant-numeric: tabular-nums; }
 .map-marker.is-foe img { box-shadow: 0 0 0 2px var(--rival); }
@@ -357,3 +357,40 @@ select.form-control option { background: var(--bg-panel); color: var(--text); }
 .sprint-kick.is-ready { color: #1b1405; background: #e3b23c; border-color: #e3b23c; }
 .sprint-kick.is-lunge { color: #fff; background: #d4483f; border-color: #d4483f; }
 .stage--sprint .stage__leave { top: 76px; }
+
+/* ---- The little i ---- */
+.call__name .peek-btn, .bm-athpick__name .peek-btn, .junior__name .peek-btn { margin-left: 8px; vertical-align: 1px; }
+.tr-name .peek-btn { margin: 0 2px 0 7px; vertical-align: 1px; }
+.pick.is-off { cursor: default; }
+.pick.is-off:not(.is-picked) > :not(.peek-btn) { opacity: 0.45; }
+.pick.is-off:hover { color: var(--text-muted); border-color: var(--border); }
+.pick.is-off.is-picked:hover { color: var(--text); border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
+.camp__places { grid-template-columns: minmax(0, 1fr); }
+.camp-place { min-width: 0; }
+.camp-row__name { white-space: normal; line-height: 1.25; }
+
+/* ---- Who starts in the roller-ski race ---- */
+.roller__head { display: flex; justify-content: space-between; }
+.roller__head span { font-variant-numeric: tabular-nums; color: var(--text-muted); }
+.roller-pick { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 38px; padding: 4px 8px; font-size: 13px; text-align: left; color: var(--text-muted); background: none; border: 0; border-bottom: 1px solid var(--border); }
+.roller-pick:hover { background: var(--bg-hover); }
+.roller-pick.is-picked { color: var(--text); background: var(--accent-dim); }
+.roller-pick__box { display: grid; place-items: center; flex: none; width: 18px; height: 18px; font-size: 12px; font-weight: 800; color: var(--text); border: 1px solid var(--border-light); border-radius: 4px; }
+.roller-pick.is-off { cursor: default; background: none; }
+.roller-pick.is-off > :not(.peek-btn):not(.setback) { opacity: 0.45; }
+
+/* ---- News at the top of HQ, until it is acknowledged ---- */
+.mail-list { padding: 6px 32px; background: var(--bg-card); border-bottom: 1px solid var(--border); }
+.mail { display: flex; align-items: center; gap: 14px; min-height: 54px; padding: 8px 0; }
+.mail + .mail { border-top: 1px solid var(--border); }
+.mail > .goal__picture { flex: none; width: 38px; height: 38px; font-size: 15px; }
+.mail > .goal, .mail > .objective, .mail__text { flex: 1; min-width: 0; margin: 0; padding: 0; border: 0; background: none; }
+.mail__who { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 600; color: var(--text-muted); }
+.mail__who > span:not(.peek-btn) { font-weight: 400; color: var(--text-dim); }
+.mail__said { font-size: 15px; font-weight: 600; line-height: 1.35; color: var(--text); }
+.mail__lines { margin-top: 2px; font-size: 14px; line-height: 1.6; color: var(--text); }
+.mail__do { display: flex; flex: none; gap: 8px; }
+.hq .mail__btn { padding: 7px 14px; font-size: 13px; font-weight: 600; color: var(--text); background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 4px; }
+.hq .mail__btn:hover, .hq .mail__btn:focus-visible { background: rgba(255, 255, 255, 0.15); border-color: rgba(255, 255, 255, 0.4); }
+.hq .mail__btn.is-main { color: var(--bg-darkest); background: var(--text); border-color: var(--text); }
+.mail-list__all { display: flex; justify-content: flex-end; padding: 6px 0 8px; border-top: 1px solid var(--border); }

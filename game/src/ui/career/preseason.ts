@@ -11,6 +11,7 @@ import type { Career, NewsAthlete } from "../../career/types.ts";
 import { clamp, groupBy, range, round, sortBy, unique } from "../../core/util.ts";
 import { on } from "../app.ts";
 import { cls, type Html, html } from "../html.ts";
+import { peekDot } from "../peek.ts";
 import { flag, overallBadge, skillChips } from "../parts.ts";
 import { change, coins, goalLine, line, nobody, numberOf, objectiveLine, panel } from "./shared.ts";
 import { logo } from "./staff.ts";
@@ -23,7 +24,7 @@ export function preseason(st: Career): Html {
   const aged = (who: NewsAthlete[]) => who.length ? who.map((a) => line(a.nation, famed.has(a.fullName) ? html`${a.fullName}<span class="globe-chip">Hall of Fame</span>` : a.fullName, `${a.age === null ? "" : `age ${a.age} \u00b7 `}${round(a.overall_rating)}`)) : nobody();
   const juniors = news.juniors.map((j) => {
     const a = all.get(j.fullName);
-    return html`<div class="junior"><div class="junior__name">${j.fullName}${j.age !== null && html`<span class="junior__age">${j.age}</span>`}</div>
+    return html`<div class="junior"><div class="junior__name">${j.fullName}${j.age !== null && html`<span class="junior__age">${j.age}</span>`}${a && peekDot(j.fullName)}</div>
       ${a && !isUnseen(st, j.fullName) && skillChips({ Ski: a.ski_rating, Prone: a.prone_rating, Stand: a.stand_rating })}${overallBadge(st, j.fullName, j.overall_rating)}</div>`;
   });
   return html`<div class="preseason">${peaks(st)}<div class="season-grid"><div>${staffLink(st)}${panel("New Athletes", juniors.length ? juniors : nobody())}</div>

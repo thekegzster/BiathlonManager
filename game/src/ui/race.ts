@@ -25,6 +25,7 @@ import { atHome, bibs, derived, findAthlete, firstWins, isPursuit, isTeam, newRa
 import { finishOf } from "./practice.ts";
 import { noteCareerShots, noteShots } from "./record.ts";
 import { shootYourself } from "./range_scene.ts";
+import { peekDot } from "./peek.ts";
 import { closeTeams, resultsScreen } from "./results.ts";
 import { courseMap, crowd, finishScreen, rangeScreen, TICK_MS, updateLine, updateMap } from "./scenes.ts";
 import { duel } from "./rivals.ts";
@@ -347,16 +348,16 @@ function coachCall(team: TeamRow[]): Html | false {
   const row = (c: typeof now.calls[number], i: number) => {
     const { name, note } = c, a = team.find((r) => r.name === name)!;
     if (kind === "sprint" || kind === "climb") {
-      return html`<div class="call__row" data-key="${c.key}"><div class="call__who"><div class="call__name">${name}</div>${note && html`<div class="call__note">${note}</div>`}${feelingLine(a)}</div><div class="call__options"><button type="button" class="call-btn call-btn--own" data-do="take_${kind}" data-name="${name}">Ski it yourself</button></div></div>`;
+      return html`<div class="call__row" data-key="${c.key}"><div class="call__who"><div class="call__name">${name}${peekDot(name, !now.career)}</div>${note && html`<div class="call__note">${note}</div>`}${feelingLine(a)}</div><div class="call__options"><button type="button" class="call-btn call-btn--own" data-do="take_${kind}" data-name="${name}">Ski it yourself</button></div></div>`;
     }
     if (!shoot) {
       // The people around them, from the back to the front. With several athletes one is open at a time
-      return html`<details class="ski-call" data-key="${c.key}" ${!alone && html`name="ski-call"`} ${i === first && html`open`}><summary class="ski-call__top" ${alone && html`tabindex="-1" data-do="stay_open"`}><span class="call__name">${name}</span>${note && html`<span class="call__note">${note}</span>`}${duel(c) && html`<span class="call__rival">${duel(c)}</span>`}${feelingLine(a)}</summary>
+      return html`<details class="ski-call" data-key="${c.key}" ${!alone && html`name="ski-call"`} ${i === first && html`open`}><summary class="ski-call__top" ${alone && html`tabindex="-1" data-do="stay_open"`}><span class="call__name">${name}${peekDot(name, !now.career)}</span>${note && html`<span class="call__note">${note}</span>`}${duel(c) && html`<span class="call__rival">${duel(c)}</span>`}${feelingLine(a)}</summary>
         <div class="picks">${people.get(c)!.map((x) => choiceCard(x, name))}</div></details>`;
     }
     // The last target: where the bullets went, and buttons to click the sights
     const last = derived().shoots.findLast((s) => s.fullName === name && s.tEnd <= now.time);
-    return html`<div class="call__row" data-key="${c.key}"><div class="call__who"><div class="call__name">${name}</div>${note && html`<div class="call__note">${note}</div>`}${feelingLine(a)}</div>
+    return html`<div class="call__row" data-key="${c.key}"><div class="call__who"><div class="call__name">${name}${peekDot(name, !now.career)}</div>${note && html`<div class="call__note">${note}</div>`}${feelingLine(a)}</div>
       ${last && clickPad(name, { x: last.shotX!, y: last.shotY!, hits: last.shotHits! }, STANCE_SCALE[isProne(last) ? "prone" : "stand"], html`<div class="sights__wind"><span>Last time</span>${windFlag(windAt(now.race!.engine.wind, last.tStart))}</div>`)}
       <div class="call__options">${Object.keys(STYLES).map((s) => html`<button type="button" class="call-btn" data-do="coach_order" data-name="${name}" data-choice="${s}">${s}</button>`)}${settings.shoot && html`<button type="button" class="call-btn call-btn--own" data-do="take_rifle" data-name="${name}">Shoot yourself</button>`}</div></div>`;
   };
@@ -422,7 +423,7 @@ function yourAthletes(team: TeamRow[]): Html {
   const lines = (status: string, style: string, note: (a: TeamRow) => string) => team.filter((a) => a.status === status).map((a) =>
     html`<div class="ath-line ${style}" ${link(a.name)}><span class="ath-line__name">${a.name}</span><span class="ath-line__note">${note(a)}</span>${style === "is-done" && a.place && html`<span class="ath-card__place">#${a.place.place}</span>`}</div>`);
   return html`<div class="your-athletes-panel">${team.filter((a) => a.status === "On course").map((a) => html`<div class="${cls("ath-card", a.shooting && "is-shooting")}" ${link(a.name)}>
-      <div class="ath-card__top"><span class="ath-card__name">${a.name}</span>${a.place && html`<span class="ath-card__gap">${gap(a.place)}</span><span class="ath-card__place">#${a.place.place}</span>`}</div>${feelingLine(a)}${rivalLine(a.name)}
+      <div class="ath-card__top"><span class="ath-card__name">${a.name}</span>${peekDot(a.name, !now.career)}${a.place && html`<span class="ath-card__gap">${gap(a.place)}</span><span class="ath-card__place">#${a.place.place}</span>`}</div>${feelingLine(a)}${rivalLine(a.name)}
       ${a.legs !== null && html`<div class="meters">${legsMeter(a.legs, a.target!)}${a.aim !== null && aimMeter(a.aim)}</div>`}${Number.isFinite(a.margin) && html`<div class="ath-card__danger">Leader ${a.margin} s behind, about to lap</div>`}
       <div class="ath-card__where"><span>${a.where}</span><span>${a.shots}</span>${a.order && html`<span class="ath-card__order">${a.order}</span>`}</div></div>`)}
     ${lines("Resting", "is-waiting", () => "Resting")}${lines("Lapped", "is-out", () => "Lapped")}${lines("Not started", "is-waiting", (a) => a.startsIn === null ? "Not started" : `Starts in ${formatMS(a.startsIn)}`)}${lines("Finished", "is-done", (a) => a.place ? gap(a.place) : "")}</div>`;

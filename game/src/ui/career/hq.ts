@@ -22,7 +22,9 @@ import { venue } from "../../race/venues.ts";
 import { on } from "../app.ts";
 import { cls, type Html, html } from "../html.ts";
 import { flag, formArrow, medalClass, moodFace, setbackChip } from "../parts.ts";
+import { peekDot } from "../peek.ts";
 import { duel } from "../rivals.ts";
+import { inbox } from "./inbox.ts";
 import { preseason } from "./preseason.ts";
 import { summer } from "./summer.ts";
 import { change, goalLine, medalDot, medalTableView, numberOf, picture, press, section, shortName } from "./shared.ts";
@@ -30,7 +32,7 @@ import { change, goalLine, medalDot, medalTableView, numberOf, picture, press, s
 export function hq(st: Career): Html {
   if (inSummer(st)) return summer(st);
   if (inPreseason(st)) return html`<div class="hq">${week(st)}</div>${preseason(st)}`;
-  return html`<div class="hq">${moment(st)}${week(st)}<div class="hq__below">${section("Squad", squad(st), "hq-squad")}
+  return html`<div class="hq">${moment(st)}${inbox(st)}${week(st)}<div class="hq__below">${section("Squad", squad(st), "hq-squad")}
     <div class="hq__side">${federation(st)}${rivals(st)}${standings(st)}${section("Goals", html`${[...comebackStatus(st), ...goalsStatus(st), ...st.sponsor?.goal ? [goalStatus(st.sponsor.goal, st)] : []].map((g) => goalLine(g))}${record(st)}`)}${latest(st)}</div></div></div>`;
 }
 const athlete = (name: string, style: string, content: (Html | string | false | null)[]) => html`<button type="button" class="${style}" data-do="athlete" data-name="${name}">${content}</button>`;
@@ -85,7 +87,7 @@ function programme(st: Career, races: CalendarRace[], coming: boolean): Html {
 function moment(st: Career): Html | false {
   const m = st.team_life.moment;
   if (!m || !st.world.athletes.some((a) => a.fullName === m.who && a.nation === st.nation)) return false;
-  const coach = m.coach && st.staff[m.coach], name = (n: string, style = "") => html`${athlete(n, `hq-moment__name ${style}`, [n])}${moodFace(getMood(st, n))}`;
+  const coach = m.coach && st.staff[m.coach], name = (n: string, style = "") => html`${athlete(n, `hq-moment__name ${style}`, [n])}${peekDot(n)}${moodFace(getMood(st, n))}`;
   return html`<section class="${cls("hq-moment", m.reply && "is-answered")}" aria-live="polite">${picture({ face: m.who })}<div class="hq-moment__talk">
       ${coach && html`<div class="hq-moment__who is-coach">${flag(coach.nation, 13)}<span>${coach.name}</span><span class="coach__trait">${DEPARTMENTS[m.coach!]}</span></div>`}
       <div class="hq-moment__who">${name(m.who)}${m.other && name(m.other, "is-other")}</div><div class="hq-moment__text">\u201c${m.reply ?? m.text}\u201d</div></div>
@@ -100,7 +102,7 @@ function squad(st: Career): Html {
   if (!squadNames(st).length) return html`<div class="hq-none">Pick your squad in My Team</div>`;
   const row = (name: string) => {
     const a = team.get(name)!;
-    return athlete(name, cls("hq-athlete", a.energy < TIRED_BELOW && (a.energy >= TIRED_BELOW / 2 ? "is-tired" : "is-spent")), [moodFace(a.mood), html`<span class="hq-athlete__name">${name}</span>`, formArrow(a.form), setbackChip(a.setback),
+    return athlete(name, cls("hq-athlete", a.energy < TIRED_BELOW && (a.energy >= TIRED_BELOW / 2 ? "is-tired" : "is-spent")), [moodFace(a.mood), html`<span class="hq-athlete__name">${name}</span>`, peekDot(name), formArrow(a.form), setbackChip(a.setback),
       gone.includes(name) && html`<span class="setback setback--1">Away</span>`, html`<span class="hq-athlete__energy">${round(a.energy)}</span>`]);
   };
   return html`<div class="hq-squad__cols">${GENDERS.map((g) => html`<div><h3>${g === "M" ? "Men" : "Women"}</h3>${SQUAD_KEYS.map((key) => {

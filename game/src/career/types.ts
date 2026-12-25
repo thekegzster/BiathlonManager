@@ -248,6 +248,16 @@ export interface TeamLife {
   cheered: CheerLine[];
   news: { name: string; text: string }[];
 }
+/** Something the player should see. */
+export type News =
+  | { kind: "word" | "skier"; who: string; text: string }
+  | { kind: "hurt"; lines: [string, string[]][] }
+  | { kind: "stars"; who: { fullName: string; nation: string; setback: Setback }[] }
+  | { kind: "squads"; coach: string; up: string[]; rest: string[] }
+  | { kind: "goal"; goal: Partial<Goal> & Partial<Status> & { from: string; label: string } }
+  | { kind: "challenge"; goal: Objective & Partial<Status> }
+  | { kind: "record"; record: NewRecord };
+export type Mail = News & { id: number; week: number };
 export interface CheerLine extends Status {
   from: string;
   face: string;
@@ -381,7 +391,7 @@ export interface SummerNote {
   hurt?: boolean;
 }
 export interface Summer {
-  /** The month, from 0; past the last one it is time to race. */
+  /** The month, from 0; past the last one comes the race. */
   stop: number;
   stops: { kind: string; venue: string; places: number }[][];
   /** Who goes to the two camps of this month. */
@@ -389,6 +399,8 @@ export interface Summer {
   notes: Record<string, SummerNote[]>;
   /** Somebody who would love to go to one of them. */
   wish: { name: string; camp: number; text: string } | null;
+  /** Who is to start in the roller-ski race, once the camps are over. */
+  racers?: string[];
   race: { gender: Gender; results: (SoloResult & { better: number })[] }[] | null;
 }
 export interface OffSeason {
@@ -521,6 +533,8 @@ export interface Career {
   /** By athlete of the player. */
   rivals: Record<string, Rival>;
   team_life: TeamLife;
+  /** News the player hasn't acknowledged yet. */
+  inbox: Mail[];
   moments_seen: Record<string, number>;
   offseason: OffSeason | null;
   job: Job;

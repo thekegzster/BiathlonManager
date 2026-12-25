@@ -1,7 +1,8 @@
 // The summer before a season: one stop a month, each with two camps that have room for a few. The
 // player says who goes where, everyone else trains at home. Camps make athletes better and most of
 // them tired; who is worn out learns little and gets hurt. It ends with a roller-ski race against
-// guests from other countries, the first look at who is in shape before the teams are picked.
+// guests from other countries, the first look at who is in shape before the teams are picked. The
+// player says who starts there, too.
 import type { Gender, Starter } from "../core/types.ts";
 import { chance, exponential, pickOne, pickSome, shuffle, uniform } from "../core/rng.ts";
 import { clamp, interpolate, range, round, sortBy, top, without } from "../core/util.ts";
@@ -46,7 +47,9 @@ const HOME_ENERGY = 24, LAST_REST = 8;
 const HOME_GAIN = 0.12;
 const ELSEWHERE = 0.5; // what a summer of camps brings the athletes of other countries, in rating points
 const STEP_UP = 0.13; // chance that somebody young makes a step over the summer
-const GUESTS = 16, OWN_STARTERS = 14;
+const GUESTS = 16;
+/** Places in the roller-ski race for the men and for the women of a team. */
+export const ROLLER_PLACES = 10;
 const SKILLS: Skill[] = ["ski", "prone", "stand"];
 
 /** A new summer, with the camps of all four months. */
@@ -62,6 +65,8 @@ export function newSummer(st: Career): Summer {
 }
 /** Still something of the summer to come before the preseason. */
 export const inSummer = (st: Career): boolean => !!st.offseason && !st.offseason.team && !st.job.talks && !!st.offseason.summer;
+/** The camps are over and the race hasn't started: who goes there? */
+export const pickingRacers = (s: Summer): boolean => s.stop >= MONTHS.length && !s.race;
 export const canGo = (a: { age: number | null }, kind: string): boolean => (a.age ?? 27) <= (CAMPS[kind].young ?? Infinity);
 
 const WISHES: Record<Camp["scene"], string[]> = {
@@ -78,7 +83,7 @@ function newWish(st: Career, s: Summer): Summer["wish"] {
 /** Sends somebody to one of the two camps, or back home. */
 export function sendTo(st: Career, name: string, camp: number): void {
   const s = st.offseason?.summer, a = ownAthletes(st).find((a) => a.fullName === name);
-  if (!s || s.race || !a) return;
+  if (!s || s.stop >= MONTHS.length || !a) return;
   const there = s.sent[camp]?.includes(name);
   s.sent = s.sent.map((names) => without(names, name));
   const to = s.stops[s.stop][camp];
@@ -87,7 +92,9 @@ export function sendTo(st: Career, name: string, camp: number): void {
 /** What a coach would do with the places left: the tired rest, the others go where they learn most. */
 export function fillCamps(st: Career): void {
   const s = st.offseason?.summer;
-  if (!s || s.race) return;
+  if (!s) return;
+  if (pickingRacers(s)) s.racers = GENDERS.flatMap((g) => fillRacers(st, g, s.racers ?? []));
+  if (s.stop >= MONTHS.length) return;
   const team = currentAthletes(st, ownAthletes(st)).filter((a) => !s.sent.flat().includes(a.fullName));
   s.stops[s.stop].forEach(({ kind }, i) => {
     const { energy, gain } = CAMPS[kind], free = s.stops[s.stop][i].places - s.sent[i].length, taken = s.sent.flat();
@@ -104,7 +111,7 @@ function learns(a: Person, skill: Skill): number {
 /** The month passes. Then comes the next stop, or the race. */
 export function endStop(st: Career): void {
   const s = st.offseason?.summer;
-  if (!s || s.race) return;
+  if (!s || s.stop >= MONTHS.length) return;
   for (const a of currentAthletes(st, ownAthletes(st))) {
     const name = a.fullName, d = getDev(st, name), at = s.sent.findIndex((names) => names.includes(name)), camp = at < 0 ? null : CAMPS[s.stops[s.stop][at].kind], tired = tiredness(d.energy);
     d.setback = null; // a month is long enough
@@ -129,7 +136,7 @@ export function endStop(st: Career): void {
   if (s.stop < MONTHS.length) s.wish = newWish(st, s);
   else {
     stepUps(st);
-    s.race = GENDERS.flatMap((g) => rollerRace(st, g));
+    s.racers = GENDERS.flatMap((g) => fillRacers(st, g, []));
   }
 }
 
@@ -145,9 +152,27 @@ function stepUps(st: Career): void {
     }
   }
 }
+const fit = (st: Career, g: Gender) => currentAthletes(st, ownAthletes(st).filter((a) => a.gender === g)).filter((a) => !a.setback);
+/** Those chosen so far, and the best of the others for the places left. */
+function fillRacers(st: Career, g: Gender, chosen: string[]): string[] {
+  const all = fit(st, g), there = all.filter((a) => chosen.includes(a.fullName));
+  return [...there, ...top(without(all, ...there), ROLLER_PLACES - there.length, (a) => a.overall_rating)].map((a) => a.fullName);
+}
+/** In or out of the roller-ski race. */
+export function pickRacer(st: Career, name: string): void {
+  const s = st.offseason?.summer;
+  if (!s || !pickingRacers(s)) return;
+  const now = s.racers ?? [], all = GENDERS.map((g) => fit(st, g).map((a) => a.fullName)).find((names) => names.includes(name));
+  if (now.includes(name)) s.racers = without(now, name);
+  else if (all && now.filter((n) => all.includes(n)).length < ROLLER_PLACES) s.racers = [...now, name];
+}
+export function startRollers(st: Career): void {
+  const s = st.offseason?.summer;
+  if (s && pickingRacers(s) && s.racers?.length) s.race = GENDERS.flatMap((g) => rollerRace(st, g, s.racers!));
+}
 /** A sprint on roller skis: the player's athletes and a few guests. */
-function rollerRace(st: Career, g: Gender): { gender: Gender; results: (SoloResult & { better: number })[] }[] {
-  const mine = top(currentAthletes(st, ownAthletes(st).filter((a) => a.gender === g)).filter((a) => !a.setback), OWN_STARTERS, (a) => a.overall_rating);
+function rollerRace(st: Career, g: Gender, racers: string[]): { gender: Gender; results: (SoloResult & { better: number })[] }[] {
+  const mine = fit(st, g).filter((a) => racers.includes(a.fullName));
   if (!mine.length) return [];
   const others = top(st.world.athletes.filter((a) => a.gender === g && a.nation !== st.nation), 70, (a) => a.overall_rating), guests = pickSome(others, GUESTS);
   const roster: Starter[] = shuffle([...mine, ...guests]).map(({ fullName, nation, gender }, i) => ({ fullName, nation, gender, order: i + 1 }));
@@ -158,17 +183,18 @@ function rollerRace(st: Career, g: Gender): { gender: Gender; results: (SoloResu
 
 /** After the race the preseason begins. */
 export function leaveSummer(st: Career): void {
-  if (!st.offseason?.summer?.race) return;
+  if (!st.offseason?.summer) return;
   for (const a of ownAthletes(st)) addEnergy(st, a.fullName, LAST_REST);
   delete st.offseason.summer;
 }
 /** Whatever is left of the summer, run by the coaches. */
 export function skipSummer(st: Career): void {
   for (const _ of range(MONTHS.length)) {
-    if (!st.offseason?.summer || st.offseason.summer.race) break;
+    if (!st.offseason?.summer || st.offseason.summer.stop >= MONTHS.length) break;
     fillCamps(st);
     endStop(st);
   }
+  startRollers(st);
   leaveSummer(st);
 }
 /** Everyone of the team, best first, for the camp screen. */

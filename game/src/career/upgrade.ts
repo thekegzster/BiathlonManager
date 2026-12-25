@@ -2,6 +2,7 @@
 import { pickOne } from "../core/rng.ts";
 import { COACH_JOBS, levelPrice, SPONSOR_PAY } from "./budget.ts";
 import { makeSponsors } from "./goals.ts";
+import { ensureRoots } from "./recruits.ts";
 import { SAVE_VERSION } from "./season.ts";
 import { BRANDS } from "./sponsors.ts";
 import { ensureStaff, fillMarket, newCoach, openMarket } from "./staff.ts";
@@ -9,6 +10,8 @@ import type { Career, Coach } from "./types.ts";
 
 export function upgrade(st: Career): Career {
   st.rivals ??= {};
+  st.inbox ??= [];
+  ensureRoots(st);
   if (st.meta.version >= SAVE_VERSION) {
     fillMarket(st);
     return st;

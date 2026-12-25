@@ -1,13 +1,14 @@
 // The summer: two camps a month, who goes where, and the roller-ski race at the end.
-import { CAMPS, canGo, endStop, fillCamps, leaveSummer, MONTHS, sendTo, skipSummer, summerTeam } from "../../career/summer.ts";
+import { CAMPS, canGo, endStop, fillCamps, leaveSummer, MONTHS, pickingRacers, pickRacer, ROLLER_PLACES, sendTo, skipSummer, startRollers, summerTeam } from "../../career/summer.ts";
 import { GENDERS } from "../../career/squads.ts";
 import { TIRED_BELOW } from "../../career/training.ts";
 import type { Career, Current, Summer, SummerNote } from "../../career/types.ts";
 import { range, round } from "../../core/util.ts";
 import { on } from "../app.ts";
 import { cls, type Html, html } from "../html.ts";
+import { peekDot } from "../peek.ts";
 import { flag, moodFace, overallBadge, setbackChip } from "../parts.ts";
-import { change, press } from "./shared.ts";
+import { change, press, shortName } from "./shared.ts";
 
 const SCENES: Record<string, Html> = {
   peaks: html`<path fill="#33507d" d="M0 90 L60 30 L95 62 L150 12 L215 70 L250 42 L320 90Z"/><path fill="#dfe8f5" d="M150 12 L172 32 L160 30 L151 38 L142 29 L130 30Z M60 30 L74 43 L62 41 L50 40Z M250 42 L262 51 L240 50Z"/><path fill="#223a5e" d="M0 90 L0 72 L80 58 L170 78 L250 64 L320 76 L320 90Z"/>`,
@@ -40,7 +41,7 @@ function camp(st: Career, s: Summer, i: number, team: Map<string, Current>): Htm
     <div class="camp__body"><h2>${c.label}</h2><div class="camp__venue">${venue}</div><div class="camp__chips">${effects(kind)}</div>
       <div class="camp__places">${range(places).map((k) => {
         const a = team.get(sent[k]);
-        return a ? press("camp_send", i, "camp-place is-taken", [overallBadge(st, a.fullName, a.overall_rating), html`<span class="camp-place__name">${a.fullName}</span>`, energyOf(a), html`<span class="camp-place__x" aria-hidden="true">\u00d7</span>`], html`data-name="${a.fullName}" data-key="${a.fullName}" aria-label="${a.fullName} stays home"`)
+        return a ? press("camp_send", i, "camp-place is-taken", [overallBadge(st, a.fullName, a.overall_rating), html`<span class="camp-place__name">${shortName(a.fullName)}</span>`, peekDot(a.fullName), energyOf(a), html`<span class="camp-place__x" aria-hidden="true">\u00d7</span>`], html`data-name="${a.fullName}" data-key="${a.fullName}" aria-label="${a.fullName} stays home"`)
           : html`<div class="camp-place"></div>`;
       })}</div></div></section>`;
 }
@@ -52,16 +53,29 @@ function home(st: Career, s: Summer, g: typeof GENDERS[number]): Html {
     const notes = s.notes[name] ?? [], been = notes.some((n) => n.camp);
     return html`<div class="${cls("camp-row", wish && "is-wish")}" data-key="${name}">${go(0, "\u2190")}${overallBadge(st, name, a.overall_rating)}<div class="camp-row__who"><div class="camp-row__name">${name}<span>${a.age}</span></div>${wish && html`<div class="camp-row__wish">\u201c${wish.text}\u201d</div>`}
         ${(been || a.setback) && html`<div class="camp-marks">${been && notes.map(mark)}${setbackChip(a.setback)}</div>`}</div>
-      ${moodFace(a.mood)}${energyOf(a)}${go(1, "\u2192")}</div>`;
+      ${peekDot(name)}${moodFace(a.mood)}${energyOf(a)}${go(1, "\u2192")}</div>`;
   })}</div>`;
 }
 
 export function summer(st: Career): Html {
-  const s = st.offseason!.summer!, steps = [...MONTHS, "Roller-ski race"], team = new Map(GENDERS.flatMap((g) => summerTeam(st, g)).map((a) => [a.fullName, a]));
+  const s = st.offseason!.summer!, picking = pickingRacers(s), steps = [...MONTHS, "Roller-ski race"], team = new Map(GENDERS.flatMap((g) => summerTeam(st, g)).map((a) => [a.fullName, a]));
   const top = html`<div class="summer__top"><ol class="summer__steps">${steps.map((m, i) => html`<li class="${i < s.stop ? "is-done" : i === s.stop ? "is-now" : ""}">${m}</li>`)}</ol>
-    <div class="summer__go">${s.race ? press("summer_done", "", "bm-btn bm-btn--primary", "To the preseason \u2192") : html`${press("camp_fill", "", "bm-btn", "Let the coaches choose")}${press("camp_end", "", "bm-btn bm-btn--primary", `${s.stop + 1 < MONTHS.length ? `On to ${MONTHS[s.stop + 1]}` : "To the race"} \u2192`)}`}</div></div>`;
+    <div class="summer__go">${s.race ? press("summer_done", "", "bm-btn bm-btn--primary", "To the preseason \u2192") : html`${press("camp_fill", "", "bm-btn", "Let the coaches choose")}${picking ? press("roller_go", "", "bm-btn bm-btn--primary", "Start the race \u2192", !s.racers?.length ? html`disabled` : html``) : press("camp_end", "", "bm-btn bm-btn--primary", `${s.stop + 1 < MONTHS.length ? `On to ${MONTHS[s.stop + 1]}` : "To the race"} \u2192`)}`}</div></div>`;
   if (s.race) return html`<div class="summer">${top}${race(st, s)}</div>`;
+  if (picking) return html`<div class="summer" data-key="lineup">${top}${lineup(st, s)}</div>`;
   return html`<div class="summer" data-key="${s.stop}">${top}<div class="summer__cols">${camp(st, s, 0, team)}<section class="camp-home"><h2>At home</h2><div class="camp-home__cols">${GENDERS.map((g) => home(st, s, g))}</div></section>${camp(st, s, 1, team)}</div></div>`;
+}
+/** Who starts in the roller-ski race. */
+function lineup(st: Career, s: Summer): Html {
+  const racers = s.racers ?? [];
+  return html`<div class="roller">${GENDERS.map((g) => {
+    const team = summerTeam(st, g), n = team.filter((a) => racers.includes(a.fullName)).length;
+    return html`<section class="season-panel"><div class="season-panel__title roller__head">${g === "M" ? "Men" : "Women"}<span>${n} / ${ROLLER_PLACES}</span></div>${team.map((a) => {
+      const name = a.fullName, on = racers.includes(name), off = !on && (!!a.setback || n >= ROLLER_PLACES), notes = s.notes[name] ?? [];
+      return html`<button type="button" class="${cls("roller-pick", on && "is-picked", off && "is-off")}" data-key="${name}" data-do="roller_pick" data-value="${name}" aria-pressed="${String(on)}" aria-disabled="${String(off)}"><span class="roller-pick__box" aria-hidden="true">${on && "\u2713"}</span>${overallBadge(st, name, a.overall_rating)}
+        <span class="roller__name">${name}<span>${a.age}</span></span>${setbackChip(a.setback)}${notes.some((x) => x.camp) && html`<span class="camp-marks">${notes.map(mark)}</span>`}${peekDot(name)}${moodFace(a.mood)}${energyOf(a)}</button>`;
+    })}</section>`;
+  })}</div>`;
 }
 function race(st: Career, s: Summer): Html {
   const ages = new Map(st.world.athletes.map((a) => [a.fullName, a.age]));
@@ -75,6 +89,8 @@ on({
   camp_send: change((st, i, { name }) => sendTo(st, name, +i)),
   camp_fill: change((st) => fillCamps(st)),
   camp_end: change((st) => endStop(st)),
+  roller_pick: change((st, name) => pickRacer(st, name)),
+  roller_go: change((st) => startRollers(st)),
   summer_done: change((st) => leaveSummer(st)),
   summer_skip: change((st) => skipSummer(st)),
 });

@@ -6,12 +6,13 @@ import type { Gender } from "../core/types.ts";
 import { athletes as real, nationSpots } from "../core/data.ts";
 import { chance, normal, pickOne, pickSome, uniform } from "../core/rng.ts";
 import { clamp, count, sortBy, unique, without } from "../core/util.ts";
+import { REAL_SEASONS } from "./history.ts";
 import { addNews, changeMood } from "./mood.ts";
 import { juniorName } from "./names.ts";
 import { growAge, growthLeft, markUnseen } from "./potential.ts";
 import { nationSize, shiftRatings } from "./scouting.ts";
 import { ownAthletes, realSize, settleSquads } from "./squads.ts";
-import type { Career, Guest, Person } from "./types.ts";
+import type { Career, Guest, Person, SeasonLine } from "./types.ts";
 
 // ---- Cross-country skiers ----------------------------------------------------
 
@@ -83,11 +84,27 @@ function relatedTo(nation: string): string[] {
   return near.length ? near : without(["GER", "NOR", "USA"], nation);
 }
 
+// The only established World Cup athletes with a second nationality, and which
+const KNOWN_ROOTS: Record<string, string> = { "Lotte Lie": "NOR", "Florent Claude": "FRA" };
+const ESTABLISHED = { starts: 10, points: 40 }; // World Cup races or points, all seasons together
+function established(seasons: readonly SeasonLine[]): Set<string> {
+  const starts = new Map<string, number>(), points = new Map<string, number>();
+  for (const s of seasons) {
+    starts.set(s.fullName, (starts.get(s.fullName) ?? 0) + (s.wc_starts ?? 0));
+    points.set(s.fullName, (points.get(s.fullName) ?? 0) + (s.wc_points ?? 0));
+  }
+  return new Set([...starts.keys()].filter((n) => starts.get(n)! >= ESTABLISHED.starts || points.get(n)! >= ESTABLISHED.points));
+}
+const realStars = established(REAL_SEASONS);
+
 /** Who has a second nationality. Kept for the whole career, with a few for the player's nation. */
 export function ensureRoots(st: Career): void {
-  const pool = st.world.athletes, { nation } = st;
+  const { nation } = st, stars = established([...REAL_SEASONS, ...st.careers]);
+  for (const n of realStars) if (!(n in KNOWN_ROOTS)) delete st.roots[n];
+  const pool = st.world.athletes.filter((a) => a.fullName in st.roots || !stars.has(a.fullName));
   if (!Object.keys(st.roots).length) st.roots = Object.fromEntries(pickSome(pool, Math.floor(pool.length * ROOTS_SHARE)).map((a) => [a.fullName, pickOne(relatedTo(a.nation))]));
   st.roots = Object.fromEntries(pool.filter((a) => a.fullName in st.roots).map((a) => [a.fullName, st.roots[a.fullName]]));
+  for (const a of st.world.athletes) if (a.fullName in KNOWN_ROOTS && a.nation !== KNOWN_ROOTS[a.fullName]) st.roots[a.fullName] = KNOWN_ROOTS[a.fullName];
   const here = count(pool, (a) => st.roots[a.fullName] === nation && a.nation !== nation), near = relatedTo(nation);
   for (const a of pickSome(pool.filter((a) => near.includes(a.nation) && !(a.fullName in st.roots)), Math.max(0, ROOTS_HERE - here))) st.roots[a.fullName] = nation;
 }

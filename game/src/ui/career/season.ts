@@ -20,6 +20,7 @@ import { count, mean, round, sortBy, sum, top } from "../../core/util.ts";
 import { addScreen, career, go, on } from "../app.ts";
 import { cls, type Html, html } from "../html.ts";
 import { flag, headshot, moodFace, overallBadge, potentialBadge, ratingBadge, skillChips } from "../parts.ts";
+import { peekDot } from "../peek.ts";
 import { save } from "../saves.ts";
 import { ownRanks, trustBar } from "./hq.ts";
 import { squadRow } from "./staff.ts";
@@ -135,7 +136,7 @@ function leavingCard(st: Career, l: Leaving): Html {
   const { fullName: name, answer } = l, stays = !!answer && answer in OFFERS, a = ownAthletes(st).find((x) => x.fullName === name)!;
   const text = !answer ? l.quote : stays ? OFFERS[answer].yes : answer === "go" ? "Thank you for all of it. I'll miss the snow." : "Thank you. But I've made up my mind.";
   const offer = (key: string, label: Html | string, style = "", off = false) => html`<button type="button" class="hq-moment__option ${style}" data-do="team_offer" data-name="${name}" data-value="${key}" ${off && html`disabled`}>${label}</button>`;
-  return talk(name, name, html`<span class="hq-moment__name">${name}</span><span class="leaving__age">${a.age}</span>${overallBadge(st, name, a.overall_rating)}${moodFace(getMood(st, name))}`, text, null, answer ? stays ? "Stays" : "Stops" : null,
+  return talk(name, name, html`<span class="hq-moment__name">${name}</span><span class="leaving__age">${a.age}</span>${peekDot(name)}${overallBadge(st, name, a.overall_rating)}${moodFace(getMood(st, name))}`, text, null, answer ? stays ? "Stays" : "Stops" : null,
     html`${Object.entries(OFFERS).map(([key, o]) => offer(key, html`${o.label}${key === "pay" && coins(OFFER_PAY)}`, "", key === "pay" && !canPay(st)))}${offer("go", "Let them go", "leaving__go")}`);
 }
 /** An athlete of another team who would rather race for the player's nation. */
@@ -156,7 +157,7 @@ function teamDay(st: Career): Html {
   const squads = nextSquads(st, g), places = ownPlaces(st, g), size = allOf(squads).length, limit = teamLimit(st, g);
   const ownRow = (a: Person) => {
     const name = a.fullName, gone = team.released.includes(name);
-    return html`<div class="${cls("day-row", (gone || stops.includes(name)) && "is-gone")}">${overallBadge(st, name, a.overall_rating)}<span class="day-row__name">${name}<span class="scout-age">${a.age}</span></span>${potentialBadge(st, a)}
+    return html`<div class="${cls("day-row", (gone || stops.includes(name)) && "is-gone")}">${overallBadge(st, name, a.overall_rating)}<span class="day-row__name">${name}<span class="scout-age">${a.age}</span></span>${peekDot(name)}${potentialBadge(st, a)}
       ${stops.includes(name) ? html`<span class="day-row__note">Stops</span>` : undecided.includes(name) ? html`<span class="day-row__note">Undecided</span>` : press("team_release", name, "day-btn", gone ? "Keep" : "Let go", html`aria-pressed="${String(gone)}"`)}</div>`;
   };
   const prospectRow = (a: Person) => {

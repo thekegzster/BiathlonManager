@@ -14,6 +14,7 @@ import { app, career, dialog, notify, on } from "../app.ts";
 import { portrait } from "../face.ts";
 import { cls, type Html, html } from "../html.ts";
 import { flag, moodFace, ratingBadge } from "../parts.ts";
+import { peekDot } from "../peek.ts";
 import { cabin } from "./shack.ts";
 import { change, coins, goalLine, panel, picture, press } from "./shared.ts";
 
@@ -87,13 +88,13 @@ function post(st: Career, job: CoachJob, summer: boolean): Html {
 /** Whom the coach works with in person. */
 function pupils(st: Career, job: PupilJob): Html {
   const names = (st.pupils[job] ?? []).filter((n) => ownTeam(st).some((a) => a.fullName === n));
-  return html`<div class="pupils"><span class="pupils__label">Works closely with</span>${names.map((n) => html`<button type="button" class="pupil" data-do="pupil_set" data-job="${job}" data-value="${n}" title="Stop">${picture({ face: n })}<span>${n}</span>${moodFace(bond(st, job, n))}</button>`)}
+  return html`<div class="pupils"><span class="pupils__label">Works closely with</span>${names.map((n) => html`<button type="button" class="pupil" data-do="pupil_set" data-job="${job}" data-value="${n}" title="Stop">${picture({ face: n })}<span>${n}</span>${peekDot(n)}${moodFace(bond(st, job, n))}</button>`)}
     ${names.length < PUPILS && html`<button type="button" class="pupil is-empty" data-do="pupil_pick" data-job="${job}">+ Athlete</button>`}</div>`;
 }
 function pickPupil(job: PupilJob): void {
   app.modal = () => {
     const st = career(), taken = st.pupils[job] ?? [], team = sortBy(ownTeam(st).filter((a) => !taken.includes(a.fullName) && !(a.fullName in st.unseen)), (a) => a.gender, (a) => -a.overall_rating);
-    return dialog(DEPARTMENTS[job], html`<div class="pupil-list">${team.map((a) => html`<button type="button" class="pupil-choice" data-do="pupil_set" data-job="${job}" data-value="${a.fullName}">${picture({ face: a.fullName })}<span>${a.fullName}</span><i>${a.age}</i>
+    return dialog(DEPARTMENTS[job], html`<div class="pupil-list">${team.map((a) => html`<button type="button" class="pupil-choice" data-do="pupil_set" data-job="${job}" data-value="${a.fullName}">${picture({ face: a.fullName })}<span>${a.fullName}</span><i>${a.age}</i>${peekDot(a.fullName)}
       ${job === "ski_coach" ? ratingBadge(a.ski_rating) : html`${ratingBadge(a.prone_rating)}${ratingBadge(a.stand_rating)}`}${moodFace(getMood(st, a.fullName))}</button>`)}</div>`, html`<button type="button" class="btn btn-default" data-do="modal_close">Cancel</button>`, "menu-modal pupil-modal")();
   };
 }

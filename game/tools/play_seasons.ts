@@ -78,5 +78,5 @@ for (let s = 0; s < +seasons; s++) {
   });
   lines.push(line);
 }
-Deno.writeTextFileSync(out, JSON.stringify(lines));
+if (out) Deno.writeTextFileSync(out, JSON.stringify(lines));
 console.log(`${nation} ${seasons} seasons in ${((performance.now() - t0) / 1000).toFixed(1)} s, save ${(JSON.stringify(st).length / 1e6).toFixed(1)} MB`);
