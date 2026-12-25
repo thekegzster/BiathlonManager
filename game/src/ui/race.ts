@@ -34,6 +34,7 @@ import { quick, setupTab } from "./setup.ts";
 import { play } from "./sound.ts";
 import { sprintYourself } from "./sprint_scene.ts";
 import { stageOpen } from "./stage.ts";
+import { crowdShots, crowdWatches, type HomeRace } from "../race/home_crowd.ts";
 
 const events = () => now.race!.events;
 const isOver = () => now.time >= derived().end;
@@ -70,8 +71,12 @@ setInterval(() => {
   if (isOver()) finish();
   render();
 }, TICK_MS);
+const homeRace = (): HomeRace => ({ events: events(), shoots: derived().shoots, country: venue(now.venue_id)!.country, rating: (name) => findAthlete(name)?.overall_rating ?? 0 });
 /** What there is to hear of the player's athletes, from a distance. */
 function hear(from: number, to: number): void {
+  // The home crowd, for whoever watches the range: all of it, or the targets of their own athletes
+  const watching = (t: number) => now.over === "range" || (now.over !== "finish" && derived().shoots.some((s) => s.nation === now.nation && s.tStart <= t && t <= s.shootEnd + 0.01));
+  if (now.pace <= 5) for (const { at, hit } of crowdShots(homeRace(), from, to)) if (watching(at)) setTimeout(() => play(hit ? "roar" : "groan", 0.6), 1000 * (at - from) / now.pace);
   const mine = events().filter((e) => e.nation === now.nation && e.tEnd > from && e.tStart <= to), ends = Math.max(...events().map((e) => e.checkpointIndex));
   for (const e of mine) {
     if (e.checkpointType === "SHOOT" && now.pace <= 5) {
@@ -79,7 +84,7 @@ function hear(from: number, to: number): void {
       e.shotTimes!.forEach((s, i) => {
         at += s;
         if (at <= from || at > to) return;
-        setTimeout(() => { play("shot", 0.12); play(e.shotHits![i] ? "hit" : "miss", 0.35); if (atHome() && e.shotHits![i]) play("roar", 0.5); }, 1000 * (at - from) / now.pace);
+        setTimeout(() => { play("shot", 0.12); play(e.shotHits![i] ? "hit" : "miss", 0.35); }, 1000 * (at - from) / now.pace);
       });
     }
     if (e.isFinish && e.checkpointIndex === ends && e.tEnd > from && e.tEnd <= to) {
@@ -94,8 +99,9 @@ function atTheMat(name: string, at: number): void {
   now.time = Math.max(now.time, at);
   now.running = false;
   render();
-  const plan = shotPlan(now.race!, name, at)!;
-  shootYourself(plan, { nation: now.nation, snow: snowAt(now.race!.engine, at), board: board(), home: atHome() }, (shots, hits) => {
+  const plan = shotPlan(now.race!, name, at)!, race = homeRace();
+  shootYourself(plan, { nation: now.nation, snow: snowAt(now.race!.engine, at), board: board(), home: atHome(),
+    watched: (t) => crowdWatches(race, t, name) === name, others: (from, to) => crowdShots(race, from, to, name).map((s) => s.hit) }, (shots, hits) => {
     if (hits.length) {
       const shot = { name, prone: plan.prone, hits };
       noteShots(settings.level, shot);

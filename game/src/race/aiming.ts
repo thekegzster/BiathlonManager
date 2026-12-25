@@ -1,7 +1,8 @@
 // Shooting and sprinting by hand, without the pictures: how the rifle moves, where a bullet goes,
 // and what a stroke does. Everything starts from what the athlete can do. The sight sways more for
 // a weak shooter, after hard skiing and right after a shot, and the four levels are set so that a
-// player of that level hits a little less often than the athlete would alone (tools/check_shooting.ts).
+// player of that level hits about as often as the athlete would alone (tools/check_shooting.ts). A
+// bullet goes where the sight points, apart from the wind and sights that are off.
 import { clamp } from "../core/util.ts";
 import { type ShotPlan, spread } from "./simulate.ts";
 
@@ -17,17 +18,17 @@ export interface LevelRules {
   beat: number;
 }
 export const LEVELS: Record<Level, LevelRules> = {
-  beginner: { label: "Beginner", sway: 1.24, speed: 0.7, wind: 0.4, beat: 0.24 },
-  amateur: { label: "Amateur", sway: 1.05, speed: 0.85, wind: 0.7, beat: 0.18 },
-  advanced: { label: "Advanced", sway: 0.99, speed: 1, wind: 1, beat: 0.13 },
-  professional: { label: "Professional", sway: 1.28, speed: 1.15, wind: 1, beat: 0.09 },
+  beginner: { label: "Beginner", sway: 0.87, speed: 0.7, wind: 0.4, beat: 0.24 },
+  amateur: { label: "Amateur", sway: 0.75, speed: 0.85, wind: 0.7, beat: 0.18 },
+  advanced: { label: "Advanced", sway: 0.79, speed: 1, wind: 1, beat: 0.13 },
+  professional: { label: "Professional", sway: 1.08, speed: 1.15, wind: 1, beat: 0.09 },
 };
 export const LEVEL_KEYS = Object.keys(LEVELS) as Level[];
 
 // ---- Shooting ----------------------------------------------------------------
 
-/** Share of an athlete's misses that would also happen with a perfect aim. */
-const RIFLE_MISSES = 0.5;
+/** How far bullets land from each other with the same aim, in target radii, and the most it can be: never enough to miss by itself. */
+const GROUP = 0.1, GROUP_MAX = 0.25;
 const AFTER_SHOT = 1.5; // extra sway right after a shot
 // The sight calms down for those who take their time, less so when they came in out of breath
 const RESTLESS = 1.3, CALM = 0.7, CALM_STRAIN = 0.16, CALM_SEC = 3.2;
@@ -52,9 +53,9 @@ export interface Rifle {
   phase: number[];
 }
 export function takeRifle(plan: ShotPlan, rules: LevelRules, random = Math.random): Rifle {
-  const scatter = sigma(plan.pMiss * RIFLE_MISSES), all = sigma(plan.pMiss), between = plan.times.slice(1, 5);
+  const between = plan.times.slice(1, 5);
   return {
-    plan, rules, size: rules.sway * Math.sqrt(all ** 2 - scatter ** 2), pulse: 158 + 13 * plan.strain + (plan.prone ? 0 : 5),
+    plan, rules, size: rules.sway * sigma(plan.pMiss), pulse: 158 + 13 * plan.strain + (plan.prone ? 0 : 5),
     rhythm: clamp(between.reduce((a, b) => a + b, 0) / between.length, 1.4, 4), phase: Array.from({ length: 6 }, () => 2 * Math.PI * random()),
   };
 }
@@ -72,7 +73,7 @@ export function swayAt({ size, rules, pulse, rhythm, phase: p, plan }: Rifle, t:
 }
 /** Where shot number `shot` lands when the sight points at `aim`. */
 export function bullet({ plan, rules }: Rifle, shot: number, aim: Point): Point {
-  const far = spread(plan.luck[shot], plan.pMiss * RIFLE_MISSES), turn = plan.angle[shot];
+  const far = Math.min(GROUP_MAX, GROUP * Math.sqrt(-2 * Math.log(1 - plan.luck[shot]))), turn = plan.angle[shot];
   return { x: aim.x + rules.wind * plan.offX + far * Math.cos(turn), y: aim.y + rules.wind * plan.offY + far * Math.sin(turn) };
 }
 /** The same shot by the athlete alone. */

@@ -14,11 +14,20 @@ import { forest, hint, hintSeen, openStage, sky, snowfall, type Stage } from "./
 const LIE_DOWN = 2.2; // seconds on the screen; on the race clock it takes as long as it takes the athlete
 const NEXT_AFTER = 0.38, SHOW_RESULT = 1.7;
 
-export function shootYourself(plan: ShotPlan, about: { nation: string; snow: number; board: string; home?: boolean }, done: (shots: OwnShots, byHand: boolean[]) => void): void {
+export interface About {
+  nation: string;
+  snow: number;
+  board: string;
+  home?: boolean;
+  /** Whether the home crowd is with this athlete at that time of the race, and what else it sees happen from one time to another. */
+  watched?: (t: number) => boolean;
+  others?: (from: number, to: number) => boolean[];
+}
+export function shootYourself(plan: ShotPlan, about: About, done: (shots: OwnShots, byHand: boolean[]) => void): void {
   let mine = 0; // shots by the player; the athlete may take over
   const { event, prone } = plan, rifle = takeRifle(plan, LEVELS[settings.level]), shots: OwnShots = { times: [], x: [], y: [] }, hits: boolean[] = [];
   const arrive = Math.max(MIN_SHOT_SEC, plan.times[0] - rifle.rhythm);
-  let live = -LIE_DOWN, since = -LIE_DOWN, kick = 0, flash = 0, finished = 0, wait = 0, beats = 0, target = 0, slide = 0, hold: Point = { x: 0.5, y: -1.6 }, origin: Point | null = null, at: Point = { x: 9, y: 9 };
+  let live = -LIE_DOWN, since = -LIE_DOWN, kick = 0, flash = 0, finished = 0, wait = 0, beats = 0, target = 0, slide = 0, hold: Point = { x: 0.5, y: -1.6 }, origin: Point | null = null, at: Point = { x: 9, y: 9 }, heard = event.tStart;
   const wind = loop(430, 0.03 + 0.16 * Math.abs(plan.wind)), murmur = loop(620, about.home ? 0.07 : 0.035);
   hintSeen("shoot");
   play("bolt");
@@ -45,13 +54,12 @@ export function shootYourself(plan: ShotPlan, about: { nation: string; snow: num
     mine++;
     play("shot");
     play(isHit(p) ? "hit" : "miss");
-    if (about.home && isHit(p)) play("roar");
+    if (about.watched?.(heard)) play(isHit(p) ? "roar" : "groan");
     kick = 1;
     flash = 1;
     since = 0;
     if (finished) {
-      const clean = hits.length === 5 && hits.every(Boolean);
-      if (clean) play("cheer"); else if (hits.filter(Boolean).length < 4) play("groan");
+      if (hits.length === 5 && hits.every(Boolean)) play("cheer");
     } else if (hits.length >= 5) wait = RELOAD_SEC;
   }
   /** The athlete takes the shots that are left. */
@@ -134,6 +142,11 @@ export function shootYourself(plan: ShotPlan, about: { nation: string; snow: num
     }
     void dt;
     const total = sum(shots.times), clock = event.tStart + total + (finished ? 0 : live < 0 ? arrive * (1 + live / LIE_DOWN) : passed());
+    // The others go on shooting
+    if (clock > heard) {
+      for (const hit of about.others?.(heard, clock) ?? []) play(hit ? "roar" : "groan", 0.7);
+      heard = clock;
+    }
     const pulse = Math.round(rifle.pulse - Math.min(14, Math.max(0, live) * 0.7)), missed = 5 - hits.filter(Boolean).length;
     s.hud(html`<div class="stage__who">${flag(about.nation, 20)}<b>${event.fullName}</b><span>${prone ? "Prone" : "Standing"}</span></div><div class="stage__clock">${formatHMS(clock)}</div>
       <div class="stage__pulse" style="--beat:${(60 / rifle.pulse).toFixed(2)}s"><svg viewBox="0 0 24 22" aria-hidden="true"><path d="M12 21C5 15 1 11 1 6.6 1 3.4 3.4 1 6.4 1 8.700 1 10.800 2.300 12 4.300 13.200 2.300 15.300 1 17.600 1 20.600 1 23 3.400 23 6.600 23 11 19 15 12 21Z"/></svg><b>${pulse}</b></div>

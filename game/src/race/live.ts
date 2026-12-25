@@ -9,7 +9,7 @@ import { lappedAt, lappedBy } from "./lapping.ts";
 import { spares } from "./results.ts";
 import { LAP_PARTS, type Move, type Race, type RaceEvent, RANGE_EXIT_SEC } from "./simulate.ts";
 
-type Events = readonly RaceEvent[];
+export type Events = readonly RaceEvent[];
 export const RANGE_AT = 0.9; // where on the lap the range starts (0-1)
 const isShoot = (e: RaceEvent) => e.checkpointType === "SHOOT";
 const isRelay = (events: Events) => events[0]?.leg !== undefined;

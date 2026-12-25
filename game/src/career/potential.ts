@@ -9,6 +9,10 @@ import { atLevel, skillLevel } from "./staff.ts";
 
 /** Rating points usually still to come at an age. */
 export const growthLeft = (age: number): number => interpolate([17, 19, 21, 23, 25, 27, 29, 31, 34], [27, 21, 15, 10, 6.5, 3.5, 1.5, 0.5, 0], age);
+/** The most anyone can still gain at an age, whatever they once could have become. */
+const room = (age: number | null): number => (age ?? 27) < 26 ? Infinity : interpolate([26, 28, 30, 32, 34, 36], [16, 10, 7, 5, 3.5, 1], age ?? 27);
+export const withinReach = (a: { age: number | null; overall_rating: number; potential: number }): number =>
+  clamp(a.potential, a.overall_rating, a.overall_rating + room(a.age));
 /** Their age as far as growing goes. */
 export const growAge = (a: { age: number | null; late?: number }): number => (a.age ?? 27) - (a.late ?? 0);
 
@@ -28,7 +32,7 @@ export function withPotential(a: Athlete): Person {
   const late = (a.age ?? 27) >= 20 && chance(0.07) ? uniform(1, 3.5) : 0;
   // Less is left near the top
   const left = growthLeft((a.age ?? 27) - late) * Math.exp(normal(-0.1, 0.45)) * clamp((99 - a.overall_rating) / 32, 0.25, 1) + exponential();
-  return { ...a, late, guess: normal(), potential: Math.min(99, a.overall_rating + left) };
+  return { ...a, late, guess: normal(), potential: withinReach({ ...a, potential: Math.min(99, a.overall_rating + left) }) };
 }
 
 /** After a season: better results than expected, and the athlete's own goals, lift what is possible a little. */
@@ -59,11 +63,12 @@ export function potentialRange(st: Career, a: Person): [number, number] | null {
   if (looks <= 0) return null;
   const trait = st.staff.juniors?.trait;
   const half = Math.max(2, atLevel(RANGE_WIDTH, skillLevel(st.staff.juniors, "eye")) / Math.sqrt(1 + 0.35 * looks));
-  const middle = a.potential + half * 0.75 * a.guess + (trait === "hopeful" ? 2.5 : trait === "doubtful" ? -2.5 : 0);
+  const middle = withinReach(a) + half * 0.75 * a.guess + (trait === "hopeful" ? 2.5 : trait === "doubtful" ? -2.5 : 0);
   let low = middle - half, high = middle + half;
   // Nobody expects less than an athlete already shows
   if (mine && !isUnseen(st, a.fullName)) [low, high] = [Math.max(low, a.overall_rating), Math.max(high, a.overall_rating + 1)];
-  high = Math.min(99, round(high));
+  // The older they are, the less is still to come
+  high = Math.min(99, round(Math.min(high, a.overall_rating + room(a.age))));
   return [Math.min(high - 1, Math.max(1, round(low))), high];
 }
 

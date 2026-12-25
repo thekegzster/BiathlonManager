@@ -93,8 +93,9 @@ const SOUNDS = {
   slip() { burst("bandpass", 700, 0.28, 0.2, 0, 0.02); },
   cheer() { burst("bandpass", 1050, 0.4, 2.6, 0, 0.35); burst("bandpass", 1900, 0.16, 2.1, 0.1, 0.4); },
   /** What a home crowd does at every hit. */
-  roar() { burst("bandpass", 820, 0.22, 0.7, 0.15, 0.12); },
-  groan() { burst("bandpass", 420, 0.22, 0.9, 0.12, 0.15); },
+  roar() { burst("bandpass", 780, 0.3, 1.1, 0.14, 0.12); burst("bandpass", 1450, 0.13, 0.8, 0.18, 0.14); },
+  /** And at every miss: a low "ohh" that sinks. */
+  groan() { burst("bandpass", 380, 0.16, 0.8, 0.16, 0.16); for (const [i, f] of [172, 196, 233].entries()) tone(f, 0.022, 0.75, 0.2 + 0.05 * i, 0.72 * f, "triangle"); },
   purr() { for (let i = 0; i < 16; i++) tone(48 + 6 * (i % 2), 0.16, 0.05, i * 0.075); },
   tap() { tone(520, 0.035, 0.05, 0, 400); },
   /** Somebody waits for the coach. */
