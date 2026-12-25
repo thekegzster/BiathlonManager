@@ -1,0 +1,102 @@
+// Lets players that react like people shoot and sprint at every level, and compares them with what
+// the athletes do alone. With --set it looks for the sway at which both hit equally often.
+//   deno run -A tools/check_shooting.ts [--set]
+import { athletes } from "../src/core/data.ts";
+import { normal, setSeed } from "../src/core/rng.ts";
+import { mean, sum } from "../src/core/util.ts";
+import { aloneShot, bullet, gained, glide, isHit, type Level, LEVEL_KEYS, LEVELS, newSprint, type Point, SPRINT_SEC, stroke, strokeAt, strokeZones, swayAt, takeRifle } from "../src/race/aiming.ts";
+import { orderAthlete, runRace, type ShotPlan, shotPlan, zeroShots } from "../src/race/simulate.ts";
+
+/** Seconds until they react, how fast they correct, how much their hand shakes, how close is good enough. */
+const HANDS: Record<Level, { delay: number; pull: number; shake: number; calm: number }> = {
+  beginner: { delay: 0.34, pull: 2.6, shake: 0.5, calm: 0.42 }, amateur: { delay: 0.28, pull: 3.6, shake: 0.38, calm: 0.34 },
+  advanced: { delay: 0.23, pull: 4.8, shake: 0.28, calm: 0.28 }, professional: { delay: 0.19, pull: 6, shake: 0.2, calm: 0.22 },
+};
+const DT = 1 / 60;
+
+function shootFive(plan: ShotPlan, level: Level): { hits: number; seconds: number } {
+  const rifle = takeRifle(plan, LEVELS[level]), hand = HANDS[level], hold: Point = { x: 0, y: 0 }, seen: Point[] = [];
+  let t = 0, since = 0, hits = 0, shot = 0;
+  while (shot < 5) {
+    t += DT; since += DT;
+    const s = swayAt(rifle, t, since), at = { x: hold.x + s.x, y: hold.y + s.y };
+    seen.push(at);
+    const saw = seen[Math.max(0, seen.length - 1 - Math.round(hand.delay / DT))];
+    hold.x += (-saw.x * hand.pull + normal(0, hand.shake) * 4 * rifle.size) * DT;
+    hold.y += (-saw.y * hand.pull + normal(0, hand.shake) * 4 * rifle.size) * DT;
+    // They fire when it looks right, and get impatient
+    const good = rifle.size * (hand.calm * 4) * (0.4 + 0.45 * since / rifle.rhythm);
+    if (since > Math.max(0.9, 0.75 * rifle.rhythm) && Math.hypot(saw.x, saw.y) < good) {
+      if (isHit(bullet(rifle, shot, at))) hits++;
+      shot++;
+      since = 0;
+    }
+  }
+  return { hits, seconds: t };
+}
+
+function plans(n: number, order: string | null): ShotPlan[] {
+  const out: ShotPlan[] = [];
+  for (let i = 0; out.length < n; i++) {
+    const gender = i % 2 ? "M" : "W", nation = ["NOR", "FRA", "EST", "USA", "CZE", "BUL", "LTU"][i % 7], field = athletes.filter((a) => a.gender === gender && a.nation === nation);
+    let race = runRace(field, "IN", field.map((a, j) => ({ fullName: a.fullName, nation: a.nation, order: j + 1 })) as never, { coached: nation });
+    for (const a of field) {
+      // Zeroed like most players do: from the five shots before the start
+      const z = zeroShots(race.engine, a.fullName);
+      race = orderAthlete(race, a.fullName, { clickX: -Math.round(mean(z.x) / 0.2), clickY: -Math.round(mean(z.y) / 0.2) }, 0);
+      for (let lap = 1; lap <= 4; lap++) {
+        const e = race.events.find((e) => e.fullName === a.fullName && e.lap === lap)!;
+        if (order) race = orderAthlete(race, a.fullName, { tactic: order }, e.tStart + 0.01);
+        out.push(shotPlan(race, a.fullName, e.tStart)!);
+      }
+    }
+  }
+  return out;
+}
+const rate = (all: ShotPlan[], level: Level) => mean(all.map((p) => shootFive(p, level).hits)) / 5;
+const alone = (all: ShotPlan[]) => mean(all.map((p) => sum(p.luck.slice(0, 5).map((_, i) => isHit(aloneShot(p, i)) ? 1 : 0)))) / 5;
+const percent = (x: number) => `${(100 * x).toFixed(1)}%`;
+
+setSeed(7);
+const usual = plans(1400, null), aim = alone(usual);
+if (Deno.args.includes("--set")) {
+  for (const level of LEVEL_KEYS) {
+    let low = 0.1, high = 5;
+    for (let i = 0; i < 9; i++) {
+      LEVELS[level].sway = Math.sqrt(low * high);
+      if (rate(usual, level) > aim) low = LEVELS[level].sway; else high = LEVELS[level].sway;
+    }
+    console.log(level, "sway", Math.sqrt(low * high).toFixed(2));
+    LEVELS[level].sway = Math.sqrt(low * high);
+  }
+}
+const sorted = [...usual].sort((a, b) => a.pMiss - b.pMiss), third = Math.floor(sorted.length / 3), groups = { good: sorted.slice(0, third), middle: sorted.slice(third, 2 * third), weak: sorted.slice(2 * third) };
+const hard = plans(700, "Push"), easy = plans(700, "Save");
+const line = (name: string, f: (all: ShotPlan[]) => number) => console.log(name.padEnd(14), "all", percent(f(usual)), " good", percent(f(groups.good)), " middle", percent(f(groups.middle)), " weak", percent(f(groups.weak)), " pushed", percent(f(hard)), " saved", percent(f(easy)));
+line("alone", alone);
+for (const level of LEVEL_KEYS) {
+  line(level, (all) => rate(all, level));
+  // The wrong hands: what a level is like for others
+  console.log("   ", LEVEL_KEYS.map((hands) => { const own = HANDS[level]; HANDS[level] = HANDS[hands]; const r = rate(usual.slice(0, 500), level); HANDS[level] = own; return `${hands} hands ${percent(r)}`; }).join("  "), " five shots in", mean(usual.slice(0, 300).map((p) => shootFive(p, level).seconds)).toFixed(1), "s, athletes", mean(usual.slice(0, 300).map((p) => sum(p.times.slice(1, 5)) * 1.25)).toFixed(1), "s");
+}
+
+// ---- The sprint --------------------------------------------------------------
+
+const timing: Record<Level, number> = { beginner: 0.11, amateur: 0.085, advanced: 0.06, professional: 0.042 };
+/** `brave`: share of strokes they try to make powerful. */
+function race(level: Level, legs: number, brave: number): number {
+  const s = newSprint(SPRINT_SEC, legs, LEVELS[level]);
+  let side: "left" | "right" = "left", goal = 1;
+  while (!glide(s, DT)) {
+    if (strokeAt(s) < goal) continue;
+    stroke(s, side);
+    side = side === "left" ? "right" : "left";
+    const z = strokeZones(s), fast = s.power > 0.1 && Math.random() < brave;
+    goal = (fast ? (z.fast + z.steady) / 2 : (z.steady + z.late) / 2) + normal(0, timing[level]);
+  }
+  return gained(s);
+}
+for (const level of LEVEL_KEYS) {
+  const show = (legs: number, brave: number) => mean(Array.from({ length: 300 }, () => race(level, legs, brave))).toFixed(2);
+  console.log("sprint", level.padEnd(13), "seconds gained: all steady", show(0.35, 0), " some power", show(0.35, 0.4), " all power", show(0.35, 1), " empty legs", show(0.05, 0.4), " fresh legs", show(0.6, 0.6));
+}

@@ -1,0 +1,136 @@
+// Shooting and sprinting by hand, without the pictures: how the rifle moves, where a bullet goes,
+// and what a stroke does. Everything starts from what the athlete can do. The sight sways more for
+// a weak shooter, after hard skiing and right after a shot, and the four levels are set so that a
+// player of that level hits about as often as the athlete would alone (tools/check_shooting.ts).
+import { clamp } from "../core/util.ts";
+import { type ShotPlan, spread } from "./simulate.ts";
+
+export type Level = "beginner" | "amateur" | "advanced" | "professional";
+export interface LevelRules {
+  label: string;
+  /** How much and how fast the sight moves. */
+  sway: number;
+  speed: number;
+  /** Share of the wind and of sights that are off. */
+  wind: number;
+  /** Sprint: how far off the beat a stroke may be, as a share of it. */
+  beat: number;
+}
+export const LEVELS: Record<Level, LevelRules> = {
+  beginner: { label: "Beginner", sway: 1.08, speed: 0.7, wind: 0.4, beat: 0.24 },
+  amateur: { label: "Amateur", sway: 0.91, speed: 0.85, wind: 0.7, beat: 0.18 },
+  advanced: { label: "Advanced", sway: 0.86, speed: 1, wind: 1, beat: 0.13 },
+  professional: { label: "Professional", sway: 1.11, speed: 1.15, wind: 1, beat: 0.09 },
+};
+export const LEVEL_KEYS = Object.keys(LEVELS) as Level[];
+
+// ---- Shooting ----------------------------------------------------------------
+
+/** Share of an athlete's misses that would also happen with a perfect aim. */
+const RIFLE_MISSES = 0.5;
+const STRAIN_SWAY = 0.25;
+const AFTER_SHOT = 1.5; // extra sway right after a shot
+const LONG_HOLD = 0.09; // extra sway for every second of waiting too long
+
+/** Deviation at which the share `p` of all shots is outside the target. */
+const sigma = (p: number) => 1 / Math.sqrt(-2 * Math.log(p));
+export interface Point {
+  x: number;
+  y: number;
+}
+export interface Rifle {
+  plan: ShotPlan;
+  rules: LevelRules;
+  /** Usual sway in target radii. */
+  size: number;
+  /** Heartbeats a minute. */
+  pulse: number;
+  /** Seconds between two shots of this athlete. */
+  rhythm: number;
+  phase: number[];
+}
+export function takeRifle(plan: ShotPlan, rules: LevelRules, random = Math.random): Rifle {
+  const scatter = sigma(plan.pMiss * RIFLE_MISSES), all = sigma(plan.pMiss), between = plan.times.slice(1, 5);
+  return {
+    plan, rules, size: rules.sway * Math.sqrt(all ** 2 - scatter ** 2) * (1 + STRAIN_SWAY * plan.strain), pulse: 158 + 13 * plan.strain + (plan.prone ? 0 : 5),
+    rhythm: clamp(between.reduce((a, b) => a + b, 0) / between.length, 1.4, 4), phase: Array.from({ length: 6 }, () => 2 * Math.PI * random()),
+  };
+}
+/** Where the sight has wandered to, on top of where the player holds it. `t`: seconds on the mat, `since`: since the last shot. */
+export function swayAt({ size, rules, pulse, rhythm, phase: p, plan }: Rifle, t: number, since: number): Point {
+  const grow = size * (1 + AFTER_SHOT * Math.exp(-since / (0.42 * rhythm)) + LONG_HOLD * clamp(since - 3 * rhythm, 0, 10)), w = 2 * Math.PI * rules.speed;
+  // Slow drift, breathing up and down, and a nudge with every heartbeat
+  const beat = (t * pulse / 60) % 1, nudge = Math.exp(-beat / 0.09) * (1 - Math.exp(-beat / 0.02));
+  const wide = plan.prone ? 1 : 1.3;
+  return {
+    x: grow * (1.25 * wide * Math.sin(w * 0.31 * t + p[0]) + 0.7 * Math.sin(w * 0.73 * t + p[1]) + 0.32 * Math.sin(w * 1.7 * t + p[2]) + 0.25 * nudge),
+    y: grow * (1.5 * Math.sin(w * 0.27 * t + p[3]) + 0.65 * Math.sin(w * 0.61 * t + p[4]) + 0.32 * Math.sin(w * 1.9 * t + p[5]) + 0.75 * nudge),
+  };
+}
+/** Where shot number `shot` lands when the sight points at `aim`. */
+export function bullet({ plan, rules }: Rifle, shot: number, aim: Point): Point {
+  const far = spread(plan.luck[shot], plan.pMiss * RIFLE_MISSES), turn = plan.angle[shot];
+  return { x: aim.x + rules.wind * plan.offX + far * Math.cos(turn), y: aim.y + rules.wind * plan.offY + far * Math.sin(turn) };
+}
+/** The same shot by the athlete alone. */
+export function aloneShot({ luck, angle, pMiss, offX, offY }: ShotPlan, shot: number): Point {
+  const far = spread(luck[shot], pMiss);
+  return { x: far * Math.cos(angle[shot]) + offX, y: far * Math.sin(angle[shot]) + offY };
+}
+export const isHit = ({ x, y }: Point): boolean => x * x + y * y < 1;
+
+// ---- The sprint --------------------------------------------------------------
+
+export const SPRINT_SEC = 26; // so long before the line the player takes over
+const BEAT = 0.62; // seconds of a stroke
+const GAIN = { fast: 0.085, steady: 0.012, late: -0.05, slip: -0.11 };
+const COST = { fast: 0.062, steady: -0.012, late: -0.02, slip: 0.03 };
+export type Stroke = keyof typeof GAIN;
+export interface Sprint {
+  /** Seconds to the line at the athlete's own speed. */
+  left: number;
+  all: number;
+  time: number;
+  /** Speed on top of the athlete's own, as a share. */
+  extra: number;
+  goal: number;
+  /** What is left for powerful strokes, 0-1. */
+  power: number;
+  since: number;
+  side: "left" | "right" | null;
+  last: Stroke | null;
+  rules: LevelRules;
+}
+export const newSprint = (seconds: number, legs: number, rules: LevelRules): Sprint => (
+  { left: seconds, all: seconds, time: 0, extra: 0, goal: 0, power: clamp(0.35 + 1.1 * legs, 0.35, 1), since: 0, side: null, last: null, rules }
+);
+/** Where in the stroke they are: 1 is right on the beat. */
+export const strokeAt = (s: Sprint): number => s.since / BEAT;
+/** Empty legs make the beat harder to hold. */
+export const beatWidth = (s: Sprint): number => s.rules.beat * (0.65 + 0.35 * clamp(s.power * 3, 0, 1));
+/** From where to where a stroke is powerful, and until when it is still on the beat. */
+export const strokeZones = (s: Sprint): { fast: number; steady: number; late: number } => ({ fast: 0.86 - beatWidth(s), steady: 0.86, late: 1 + beatWidth(s) });
+
+export function stroke(s: Sprint, side: "left" | "right"): Stroke {
+  const at = strokeAt(s), { fast, steady, late } = strokeZones(s), first = s.side === null;
+  let kind: Stroke = first ? "steady" : side === s.side || at < fast ? "slip" : at < steady ? "fast" : at <= late ? "steady" : "late";
+  if (kind === "fast" && s.power <= 0.03) kind = "slip";
+  s.power = clamp(s.power - COST[kind], 0, 1);
+  s.goal = GAIN[kind];
+  s.last = kind;
+  s.side = side;
+  s.since = 0;
+  return kind;
+}
+/** `dt` seconds on; true at the line. */
+export function glide(s: Sprint, dt: number): boolean {
+  s.time += dt;
+  s.since += dt;
+  // Without a stroke the skis slow down
+  if (strokeAt(s) > 1.6) s.goal = Math.max(-0.16, s.goal - 0.12 * dt);
+  s.extra += (s.goal - s.extra) * Math.min(1, dt * 2.6);
+  s.left -= dt * (1 + s.extra);
+  return s.left <= 0;
+}
+/** Seconds gained on what the athlete would have needed alone. */
+export const gained = (s: Sprint): number => s.all - s.time;

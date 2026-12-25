@@ -1,0 +1,248 @@
+// The player shoots: the view through the sight. aiming.ts knows how the rifle moves and where the
+// bullets land; here it gets a picture, a sound and a trigger.
+import { formatHMS, sum } from "../core/util.ts";
+import { aloneShot, bullet, isHit, LEVELS, type Point, swayAt, takeRifle } from "../race/aiming.ts";
+import { aimedAt } from "../race/live.ts";
+import { MIN_SHOT_SEC, type OwnShots, RELOAD_SEC, type ShotPlan } from "../race/simulate.ts";
+import { html } from "./html.ts";
+import { DOTS, flag, PRONE_RING, spareRounds, sparesLeft, windFlag } from "./parts.ts";
+import { settings } from "./settings.ts";
+import { loop, play } from "./sound.ts";
+import { forest, hint, hintSeen, openStage, sky, snowfall, type Stage } from "./stage.ts";
+
+const LIE_DOWN = 2.2; // seconds on the screen; on the race clock it takes as long as it takes the athlete
+const NEXT_AFTER = 0.38, RELOAD_SHOWN = 1.1, SHOW_RESULT = 1.7;
+
+export function shootYourself(plan: ShotPlan, about: { nation: string; snow: number; board: string }, done: (shots: OwnShots, byHand: boolean[]) => void): void {
+  let mine = 0; // shots by the player; the athlete may take over
+  const { event, prone } = plan, rifle = takeRifle(plan, LEVELS[settings.level]), shots: OwnShots = { times: [], x: [], y: [] }, hits: boolean[] = [];
+  const arrive = Math.max(MIN_SHOT_SEC, plan.times[0] - rifle.rhythm);
+  let live = -LIE_DOWN, since = -LIE_DOWN, kick = 0, flash = 0, finished = 0, wait = 0, beats = 0, target = 0, slide = 0, hold: Point = { x: 0.5, y: -1.6 }, origin: Point | null = null, at: Point = { x: 9, y: 9 };
+  const wind = loop(430, 0.03 + 0.16 * Math.abs(plan.wind)), murmur = loop(620, 0.035);
+  hintSeen("shoot");
+  play("bolt");
+
+  const over = () => hits.length >= 5 + plan.spares || (hits.length >= 5 && hits.filter(Boolean).length === 5);
+  /** The target the next shot is for. */
+  const nextTarget = () => aimedAt([...hits, false])[hits.length];
+  function land(p: Point, seconds: number): void {
+    const hit = isHit(p);
+    shots.times.push(seconds);
+    shots.x.push(p.x);
+    shots.y.push(p.y);
+    hits.push(hit);
+    if (over()) finished = 0.001;
+  }
+  function fire(): void {
+    if (finished || live < 0 || since < MIN_SHOT_SEC || wait > 0) return;
+    const p = bullet(rifle, hits.length, at), spare = hits.length >= 5;
+    land(p, since + (hits.length === 0 ? arrive : spare ? RELOAD_SEC : 0));
+    mine++;
+    play("shot");
+    play(isHit(p) ? "hit" : "miss");
+    kick = 1;
+    flash = 1;
+    since = 0;
+    if (finished) {
+      const clean = hits.length === 5 && hits.every(Boolean);
+      if (clean) play("cheer"); else if (hits.filter(Boolean).length < 4) play("groan");
+    } else if (hits.length >= 5) {
+      wait = RELOAD_SHOWN;
+      play("bolt");
+    }
+  }
+  /** The athlete takes the shots that are left. */
+  function hand(): void {
+    if (finished) return;
+    while (!over()) land(aloneShot(plan, hits.length), plan.times[hits.length]);
+    finished = SHOW_RESULT - 0.7;
+  }
+  const move = (e: Event, s: Stage) => {
+    const { clientX: x, clientY: y } = e as PointerEvent, size = Math.min(s.height, s.width * 0.7) * (prone ? 0.074 : 0.1), room = 2.6 * size;
+    origin ??= { x: Math.min(s.width - room, Math.max(room, x)) - hold.x * size, y: Math.min(s.height - room, Math.max(room, y)) + hold.y * size };
+    hold = { x: Math.max(-7, Math.min(7, (x - origin.x) / size)), y: Math.max(-5, Math.min(5, (origin.y - y) / size)) };
+  };
+  // `radius` is that of the part that counts: the small ring lying down, the whole black standing up.
+  // `around` scales what stands around it
+  const radius = (s: Stage) => Math.min(s.height, s.width * 0.7) * (prone ? 0.052 : 0.1), black = prone ? 1 / PRONE_RING : 1, around = prone ? 2.05 : 1;
+
+  const stage = openStage("range", (s, dt) => {
+    live += dt;
+    since += dt;
+    kick *= Math.exp(-dt * 6.5);
+    flash *= Math.exp(-dt * 18);
+    if (wait > 0) {
+      wait -= dt;
+      since = 0;
+    }
+    const beat = Math.floor(s.time * rifle.pulse / 60);
+    if (beat > beats && !finished) {
+      beats = beat;
+      play("heart");
+    }
+    // On to the next target
+    if (!finished && hits.length && since > NEXT_AFTER && target !== nextTarget()) {
+      slide += nextTarget() - target;
+      target = nextTarget();
+    }
+    slide *= Math.exp(-dt * 11);
+    picture(s, dt);
+    if (finished && (finished += dt) > SHOW_RESULT) {
+      wind(null);
+      murmur(null);
+      s.close();
+      done(shots, hits.slice(0, mine));
+    }
+  }, {
+    pointermove: move,
+    pointerdown(e, s) {
+      if ((e.target as Element).closest("button")) return;
+      if (!origin) move(e, s);
+      fire();
+    },
+    click(e) { if ((e.target as Element).closest("button")) hand(); },
+    keydown(e) {
+      const { key, repeat } = e as KeyboardEvent;
+      if (key === "Escape") hand();
+      if (key !== " ") return;
+      e.preventDefault();
+      if (!repeat) fire();
+    },
+  });
+
+  function picture(s: Stage, dt: number): void {
+    const { draw: c, width: w, height: h } = s, size = radius(s), gap = size * (prone ? 6.3 : 3.3), up = Math.max(0, -live / LIE_DOWN), sway = swayAt(rifle, s.time, Math.max(0, since));
+    const look = { x: hold.x + sway.x + 0.25 * kick, y: hold.y + sway.y + 2.4 * kick - 9 * up * up }, cx = w / 2, cy = h * 0.47;
+    // The head moves a little with the rifle, so the range moves against the sight
+    const tx = cx - 0.3 * look.x * size, ty = cy + 0.3 * look.y * size, sx = cx + 0.7 * look.x * size, sy = cy - 0.7 * look.y * size, lag = slide * gap;
+    at = { x: (sx - tx - lag) / size, y: (ty - sy) / size };
+    range(c, w, h, tx + lag, ty, size, gap, s.time);
+    snowfall(c, w, h, s.time, about.snow, plan.wind);
+    sight(c, w, h, sx, sy, size);
+    if (flash > 0.02) {
+      c.fillStyle = `rgba(255,248,230,${0.28 * flash})`;
+      c.fillRect(0, 0, w, h);
+    }
+    void dt;
+    const total = sum(shots.times), clock = event.tStart + total + (finished ? 0 : live < 0 ? arrive * (1 + live / LIE_DOWN) : since + (hits.length ? 0 : arrive));
+    const pulse = Math.round(rifle.pulse - Math.min(14, Math.max(0, live) * 0.7)), missed = 5 - hits.filter(Boolean).length;
+    s.hud(html`<div class="stage__who">${flag(about.nation, 20)}<b>${event.fullName}</b><span>${prone ? "Prone" : "Standing"}</span></div><div class="stage__clock">${formatHMS(clock)}</div>
+      <div class="stage__pulse" style="--beat:${(60 / rifle.pulse).toFixed(2)}s"><svg viewBox="0 0 24 22" aria-hidden="true"><path d="M12 21C5 15 1 11 1 6.6 1 3.4 3.4 1 6.4 1 8.700 1 10.800 2.300 12 4.300 13.200 2.300 15.300 1 17.600 1 20.600 1 23 3.400 23 6.600 23 11 19 15 12 21Z"/></svg><b>${pulse}</b></div>
+      <div class="stage__shots">${[0, 1, 2, 3, 4].map((i) => {
+        const mine = aimedAt(hits).flatMap((t, k) => t === i ? [hits[k]] : []);
+        return html`<span class="${mine.includes(true) ? DOTS.hit : mine.length ? DOTS.miss : DOTS.pending}"></span>`;
+      })}${plan.spares > 0 && spareRounds(sparesLeft(hits.length))}</div><div class="stage__wind">${windFlag(plan.wind)}</div>
+      ${live < 0.6 && !hits.length && hint("shoot", "Move the mouse to aim, click to shoot")}${finished > 0 && html`<div class="stage__result"><b>${missed === 0 ? "Clean" : `${5 - missed} / 5`}</b><span>${total.toFixed(1)} s</span></div>`}
+      ${!finished && html`<button type="button" class="stage__leave">Let them ${hits.length ? "finish" : "shoot"}</button>`}`);
+  }
+
+  /** The butts: snow, the white box with its five targets, and a board above. */
+  function range(c: CanvasRenderingContext2D, w: number, h: number, x: number, y: number, radius: number, gap: number, t: number): void {
+    const size = radius * around, ground = y + size * 3.1, snow = about.snow >= 0.3;
+    sky(c, w, ground, snow);
+    forest(c, w, y - size * 6.4, ground, x * 0.35, snow ? "#7f8d99" : "#54758a", 3, size * 1.5);
+    forest(c, w, y - size * 5.2, ground, x * 0.6, snow ? "#66757f" : "#2b4a57", 90, size * 2.2);
+    // The bank behind the targets
+    c.fillStyle = "#dfe7ee";
+    c.beginPath();
+    c.moveTo(0, y - size * 1.9);
+    c.quadraticCurveTo(w / 2, y - size * 2.7, w, y - size * 1.9);
+    c.lineTo(w, h);
+    c.lineTo(0, h);
+    c.fill();
+    const g = c.createLinearGradient(0, ground - size, 0, h);
+    g.addColorStop(0, "#cfdae4");
+    g.addColorStop(0.35, "#eef3f7");
+    g.addColorStop(1, "#ffffff");
+    c.fillStyle = g;
+    c.fillRect(0, ground, w, h - ground);
+    // This box and the ones to the left and right
+    const first = x - target * gap, wide = 4 * gap + size * 3.4;
+    for (const box of [-1, 0, 1]) {
+      const left = first - size * 1.7 + box * (wide + size * 5);
+      if (left > w || left + wide < 0) continue;
+      c.fillStyle = "rgba(40,60,80,0.2)";
+      c.fillRect(left + size * 0.2, y - size * 1.5, wide, size * 3.5);
+      c.fillStyle = "#45505c";
+      c.fillRect(left + size * 0.8, y + size * 1.5, size * 0.24, size * 1.9);
+      c.fillRect(left + wide - size, y + size * 1.5, size * 0.24, size * 1.9);
+      c.fillStyle = "#fbfcfd";
+      c.fillRect(left, y - size * 1.62, wide, size * 3.24);
+      c.strokeStyle = "#a9b6c2";
+      c.lineWidth = Math.max(1, size * 0.04);
+      c.strokeRect(left, y - size * 1.62, wide, size * 3.24);
+      const board = about.board && box === 0;
+      c.fillStyle = board ? "#17325c" : "#2f3a46";
+      c.fillRect(left, y - size * 2.55, wide, size * 0.8);
+      c.fillStyle = "#fff";
+      c.font = `700 ${size * 0.5}px Inter, "Segoe UI", sans-serif`;
+      c.textAlign = "center";
+      c.textBaseline = "middle";
+      c.fillText(board ? about.board.toUpperCase() : String(event.checkpointIndex % 9 + 11 + box), left + wide / 2, y - size * 2.13);
+      for (let i = 0; i < 5; i++) {
+        const px = left + size * 1.7 + i * gap, own = box === 0 ? aimedAt(hits).flatMap((at, k) => at === i ? [k] : []) : [], down = own.some((k) => hits[k]);
+        c.beginPath();
+        c.arc(px, y, radius * black, 0, 7);
+        c.fillStyle = down ? "#f1f4f7" : "#0c0f13";
+        c.fill();
+        c.lineWidth = Math.max(1, size * 0.045);
+        c.strokeStyle = down ? "#b4c0cb" : "#0c0f13";
+        c.stroke();
+        c.beginPath();
+        c.arc(px, y, radius * black * PRONE_RING, 0, 7);
+        c.strokeStyle = down ? "#c3cdd6" : prone ? "#77818d" : "#3b434d";
+        c.stroke();
+        for (const k of own) {
+          c.beginPath();
+          c.arc(px + shots.x[k] * radius, y - shots.y[k] * radius, size * 0.11, 0, 7);
+          c.fillStyle = hits[k] ? "#2f9e6e" : "#d4483f";
+          c.fill();
+          c.lineWidth = 1.2;
+          c.strokeStyle = "#fff";
+          c.stroke();
+        }
+      }
+    }
+    // A small flag shows the wind
+    const fx = first - size * 3.4, pole = y + size * 3.2, wave = Math.sin(t * 7) * 0.12, push = plan.wind || 0.02, long = size * (0.35 + 1.7 * Math.abs(push)) * Math.sign(push), drop = size * (1.2 - 1.05 * Math.min(1, Math.abs(push) * 1.5));
+    c.strokeStyle = "#59636e";
+    c.lineWidth = size * 0.07;
+    c.beginPath();
+    c.moveTo(fx, pole);
+    c.lineTo(fx, y - size * 1.6);
+    c.stroke();
+    c.fillStyle = "#e2462f";
+    c.beginPath();
+    c.moveTo(fx, y - size * 1.6);
+    c.quadraticCurveTo(fx + long * 0.5, y - size * (1.6 - wave) + drop * 0.35, fx + long, y - size * 1.45 + drop + wave * size);
+    c.lineTo(fx, y - size * 0.9);
+    c.fill();
+  }
+
+  /** The dark tube of the rear sight, and the ring in front that goes round the target. */
+  function sight(c: CanvasRenderingContext2D, w: number, h: number, x: number, y: number, radius: number): void {
+    const size = radius * around, eye = Math.min(w, h) * 0.4, ring = radius * (black + 0.42 * Math.sqrt(around));
+    const g = c.createRadialGradient(x, y, eye * 0.82, x, y, eye * 1.12);
+    g.addColorStop(0, "rgba(6,8,12,0)");
+    g.addColorStop(0.45, "rgba(6,8,12,0.6)");
+    g.addColorStop(1, "rgba(6,8,12,0.8)");
+    c.fillStyle = g;
+    c.fillRect(0, 0, w, h);
+    c.strokeStyle = "#0b0e12";
+    c.lineWidth = size * 0.3;
+    c.beginPath();
+    c.arc(x, y, ring + size * 0.15, 0, 7);
+    c.stroke();
+    c.lineWidth = size * 0.2;
+    c.beginPath();
+    c.arc(x, y, size * 3.1, 0, 7);
+    for (const side of [-1, 1]) {
+      c.moveTo(x + side * (ring + size * 0.3), y);
+      c.lineTo(x + side * size * 3.1, y);
+    }
+    c.moveTo(x, y + ring + size * 0.3);
+    c.lineTo(x, y + size * 3.1);
+    c.stroke();
+  }
+  void stage;
+}

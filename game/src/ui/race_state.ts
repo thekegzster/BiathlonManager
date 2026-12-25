@@ -1,0 +1,123 @@
+// The race being set up or run, shared by the screens of the quick race and of a career.
+import { raceField } from "../career/training.ts";
+import { currentAthletes } from "../career/training.ts";
+import { raceWeather } from "../career/calendar.ts";
+import { leaderBibs } from "../career/standings.ts";
+import type { Current, RaceInfo } from "../career/types.ts";
+import { athletes } from "../core/data.ts";
+import type { Athlete, Gender, RaceType, Starter } from "../core/types.ts";
+import { groupBy, mean, sortBy, top } from "../core/util.ts";
+import { isMassStart, isTeamRace } from "../race/formats.ts";
+import { type Call, coachCalls, type FinishRun, finishRuns, leadersShooting, raceStory, sprintCalls, type Shoot, shootings, type Span, type Story } from "../race/live.ts";
+import { moveStory } from "../race/coaching.ts";
+import { type Race, runRace, type SeedLine } from "../race/simulate.ts";
+import { applyVenue } from "../race/venues.ts";
+import { career } from "./app.ts";
+import type { ByHand } from "./record.ts";
+
+export interface RaceNow {
+  /** The place in the calendar of a career race. */
+  career: RaceInfo | null;
+  race_type: string;
+  gender: Gender | "X";
+  venue_id: string;
+  nation: string;
+  roster: Starter[];
+  seed: SeedLine[] | null;
+  /** Athletes chosen for a quick race; null = automatic. */
+  picks: string[] | null;
+  race: Race | null;
+  tab: "Setup" | "Race" | "Biathlete";
+  view: "race" | "results";
+  /** Race time in seconds. */
+  time: number;
+  running: boolean;
+  speed: "auto" | number;
+  pace: number;
+  /** Coaching calls that were made, and the ones the race waits for now. */
+  answered: Set<string>;
+  calls: Call[];
+  /** Shootings the player does, by athlete: the number of the checkpoint. */
+  taken: Map<string, number>;
+  byHand: ByHand[];
+  clicks: Map<string, { x: number; y: number }>;
+  /** By athlete: the order that counts now, for their card. */
+  given: Map<string, { label: string; until: number }>;
+  /** Athlete next to the startlist, and on their own tab. */
+  viewer: string;
+  biathlete: string;
+  typed: string;
+  drawer: boolean;
+  drawerTab: "startlist" | "athlete";
+  over: "range" | "finish" | null;
+  checkpoint: "live" | number;
+  focus: { k: number; name: string };
+  focusAge: number;
+}
+const empty = (): RaceNow => ({
+  career: null, race_type: "IN", gender: "M", venue_id: "OST", nation: "", roster: [], seed: null, picks: null, race: null, tab: "Setup", view: "race",
+  time: 0, running: false, speed: "auto", pace: 1, answered: new Set(), calls: [], taken: new Map(), byHand: [], clicks: new Map(), given: new Map(), viewer: "", biathlete: "", typed: "",
+  drawer: false, drawerTab: "startlist", over: null, checkpoint: "live", focus: { k: 1, name: "" }, focusAge: Infinity,
+});
+export let now: RaceNow = empty();
+export const newRace = (from: Partial<RaceNow>): void => { now = { ...empty(), ...from }; };
+
+/** Loads a simulated race and rewinds the clock. */
+export function loadRace(race: Race | null): void {
+  const { career, race_type, gender, venue_id, nation, roster, seed, picks, tab, biathlete, speed } = now;
+  now = { ...empty(), career, race_type, gender, venue_id, nation, roster, seed, picks, tab, biathlete, speed, race };
+}
+
+// ---- About the race ----------------------------------------------------------
+
+export const isTeam = (): boolean => isTeamRace(now.race_type);
+export const isPursuit = (): boolean => now.race_type === "PU" && !!now.seed;
+/** First across the line wins, as opposed to an interval start. */
+export const firstWins = (): boolean => isTeam() || isPursuit() || isMassStart(now.race_type);
+
+let pool: { key: unknown; all: Athlete[] } | null = null;
+/** Athletes in the race on screen; in a career at their current level. */
+export function raceAthletes(): Athlete[] {
+  if (!now.career) return athletes;
+  const st = career();
+  if (pool?.key !== now) pool = { key: now, all: currentAthletes(st, st.world.athletes) };
+  return pool.all;
+}
+export const findAthlete = (name: string): Athlete | undefined => raceAthletes().find((a) => a.fullName === name);
+export const asCurrent = (a: Athlete | undefined): Current | null => a && "energy" in a ? a as Current : null;
+
+/** What follows from the events of the race; worked out again only when they change. */
+export interface Derived {
+  shoots: Shoot[];
+  leaders: Span[];
+  calls: Call[];
+  runs: FinishRun[];
+  favourites: string[];
+  story: Story[];
+  end: number;
+}
+const known = new WeakMap<Race, Derived>();
+export function derived(): Derived {
+  const race = now.race!, found = known.get(race);
+  if (found) return found;
+  const { events } = race, { nation } = now, wins = firstWins(), shoots = shootings(events, wins), rating = new Map(raceAthletes().map((a) => [a.fullName, a.overall_rating]));
+  const rivals = [...groupBy(events.filter((e) => e.nation !== nation), (e) => e.id)].map(([id, own]) => ({ id, rating: mean([...new Set(own.map((e) => e.fullName))].map((n) => rating.get(n) ?? 60)) }));
+  const favourites = top(rivals, wins ? 10 : 6, (r) => r.rating).map((r) => r.id);
+  const out: Derived = {
+    shoots, leaders: leadersShooting(shoots, nation, wins), calls: [...coachCalls(race, nation), ...sprintCalls(race, nation)], runs: finishRuns(events, nation, wins), favourites,
+    story: sortBy([...moveStory(race, nation), ...raceStory(events, nation, favourites.slice(0, 3), wins)], (l) => l.t), end: events.reduce((m, e) => Math.max(m, e.tEnd), 0),
+  };
+  known.set(race, out);
+  return out;
+}
+/** Who wears a leader's bib in this race. */
+export const bibs = () => now.career && !isTeam() ? leaderBibs(career(), now.career) : null;
+
+/** Simulates the race with the startlist as it is, ready to be watched. */
+export function startRace(): void {
+  const field = now.career ? raceField(career(), now.career) : athletes;
+  loadRace(runRace(applyVenue(field, now.venue_id), now.race_type as RaceType, now.roster, {
+    seed: now.seed, coached: now.nation, weather: now.career ? raceWeather(career(), now.career) : null,
+  }));
+  now.tab = "Race";
+}

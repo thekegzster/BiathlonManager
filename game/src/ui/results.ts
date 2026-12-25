@@ -1,0 +1,66 @@
+// Final results: the table of everyone, and how the player's nation did.
+import type { RaceEvent } from "../race/simulate.ts";
+import { groupBy, formatHMS, formatMS, sortBy, sum, toggle } from "../core/util.ts";
+import { isTeamRace, raceLabel, raceTitle } from "../race/formats.ts";
+import { type Result, type SoloResult, spares, type TeamResult } from "../race/results.ts";
+import { venue } from "../race/venues.ts";
+import { on } from "./app.ts";
+import { cls, type Html, html } from "./html.ts";
+import { flag, medalClass, missesText, type Row, table } from "./parts.ts";
+
+const isTeamResult = (r: Result): r is TeamResult => "legs" in r;
+let open: string[] = []; // relay teams whose legs are shown
+on({ results_team({ nation }) { open = toggle(open, nation); } });
+export const closeTeams = (): void => { open = []; };
+
+const legDetails = (r: TeamResult) => html`<div class="leg-details"><div class="leg-details__line leg-details__head"><span>Leg</span><span>Athlete</span><span>Shooting</span><span>Behind first</span></div>
+  ${r.legs.map((l, i) => html`<div class="leg-details__line"><span>${i + 1}</span><span>${l.fullName}</span><span>${l.shooting}</span><span>${l.gap}</span></div>`)}</div>`;
+
+/** `pick`: what a click on an athlete does. */
+export function resultsTable(results: Result[], nation: string, pick?: string): Html {
+  if (!results.length) return html``;
+  if (!isTeamResult(results[0])) {
+    return table(["Rank", "Country", "Name", "Shooting", "Total Misses", "Gap"], (results as SoloResult[]).map((r): Row => ({
+      cells: [r.rank, flag(r.nation), r.fullName, r.shooting, r.total_misses, r.gap], highlight: r.nation === nation, style: pick && "is-link", more: pick ? html`data-do="${pick}" data-name="${r.fullName}"` : undefined,
+    })));
+  }
+  return html`<div class="dataTables_wrapper"><table class="display dataTable relay-results"><thead><tr>${["Rank", "Country", "Team", "PL+ER", "Gap"].map((c) => html`<th>${c}</th>`)}</tr></thead><tbody>
+    ${(results as TeamResult[]).map((r) => {
+      const shown = open.includes(r.nation);
+      return html`<tr data-key="${r.nation}" class="${cls(r.nation === nation && "highlight-row", shown && "is-open")}" data-do="results_team" data-nation="${r.nation}"><td>${r.rank}</td><td>${flag(r.nation)}</td>
+        <td><button type="button" class="team-toggle" aria-expanded="${String(shown)}">${r.nation}</button></td><td>${r.shooting}</td><td>${r.gap}</td></tr>
+        ${shown && html`<tr data-key="${r.nation} legs"><td colspan="5">${legDetails(r)}</td></tr>`}`;
+    })}</tbody></table></div>`;
+}
+
+export const resultsTitle = (type: string, gender: string, venueId: string): Html => html`<div class="bm-results-title"><span>Final Results</span><span style="color:var(--text-muted); margin:0 6px;">\u2014</span>
+  <span>${raceTitle(type, gender)}</span><span style="color:var(--text-dim); margin-left:8px; font-weight:400;">${venue(venueId)?.name}</span></div>`;
+
+function teamPanel(results: Result[], events: RaceEvent[], type: string, nation: string): Html {
+  const section = (title: string, ...parts: Html[]) => html`<div class="bm-results-team-section"><div class="bm-results-section-label">${flag(nation, 12)} ${nation} ${title}</div>${parts}</div>`;
+  const nothing = (text: string) => html`<div class="bm-results-team-empty">${text}</div>`;
+  const mine = results.filter((r) => r.nation === nation);
+  if (isTeamRace(type)) {
+    const title = `${raceLabel(type)} Team`, team = mine[0] as TeamResult | undefined;
+    if (!team) return section(title, nothing(`${nation} did not finish the relay.`));
+    const legs = sortBy([...groupBy(events.filter((e) => e.nation === nation), (e) => e.leg!)], ([leg]) => leg);
+    return section(title, html`<div class="bm-results-relay-header"><div class="${cls("bm-results-team-rank", medalClass(team.rank))}">#${team.rank}</div><div class="bm-results-team-gap">${team.gap}</div>
+      <div class="bm-results-team-shoot">PL+ER: ${team.shooting}</div></div>`, html`<div class="bm-results-leg-table"><div class="bm-results-leg-head"><div>Leg</div><div>Athlete</div><div>Shooting</div><div>Leg Time</div></div>
+      ${legs.map(([leg, own]) => {
+        const misses = sum(own.map((e) => e.misses ?? 0));
+        return html`<div class="bm-results-leg-row"><div class="bm-results-leg-num">L${leg}</div><div class="bm-results-leg-name">${own[0].fullName}</div>
+          <div class="${cls("bm-results-leg-shoot", misses > 0 && "miss")}">${misses}+${sum(own.map(spares))}</div><div class="bm-results-leg-time">${own.some((e) => e.isFinish) ? formatMS(sum(own.map((e) => e.segmentSeconds))) : "LAP"}</div></div>`;
+      })}</div>`);
+  }
+  if (!mine.length) return section("Athletes", nothing(`No ${nation} athletes in results.`));
+  return section("Athletes", html`<div class="bm-results-ath-list">${(mine as SoloResult[]).map((r) => html`<div class="bm-results-ath-card"><div class="${cls("bm-results-ath-rank", medalClass(r.rank))}">#${r.rank}</div>
+    <div class="bm-results-ath-info"><div class="bm-results-ath-name">${r.fullName}</div><div class="bm-results-ath-meta">
+      ${r.race_seconds != null && html`<span class="bm-results-ath-time">${formatHMS(r.race_seconds)}</span><span class="bm-results-ath-sep">\u00b7</span>`}
+      <span class="${r.total_misses > 0 ? "bm-shoot-miss" : "bm-shoot-clean"}">${r.shooting}  (${missesText(r.total_misses)})</span></div></div><div class="bm-results-ath-gap">${r.gap}</div></div>`)}</div>`);
+}
+
+/** The whole screen. */
+export const resultsScreen = (about: { race_type: string; gender: string; venue_id: string; nation: string }, results: Result[], events: RaceEvent[], buttons: Html): Html =>
+  html`<div class="bm-results-screen"><div class="bm-results-header">${resultsTitle(about.race_type, about.gender, about.venue_id)}<div class="bm-results-buttons">${buttons}</div></div>
+    <div class="bm-results-dashboard"><div class="bm-results-team-col">${teamPanel(results, events, about.race_type, about.nation)}</div>
+      <div class="bm-results-full-col"><div class="bm-results-section-label">Full Results</div><div class="bm-results-table-wrap">${resultsTable(results, about.nation)}</div></div></div></div>`;

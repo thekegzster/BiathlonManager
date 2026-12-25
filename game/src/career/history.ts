@@ -1,0 +1,64 @@
+// Past seasons of the athletes: the real ones up to 2025, and those played in this career. The
+// game begins with the season of 2026, so that one is always played. One line per athlete and
+// season:
+//   overall, ski, shooting           ratings
+//   wc_ and ibu_ place, points, starts, wins, podiums, top10, best
+//   relays, relay_podiums            World Cup and championships
+//   gold, silver, bronze             at championships, relays included
+//   prone, stand                     hit rates
+import type { RaceType } from "../core/types.ts";
+import { count, groupBy, round, sortBy, sum, unique } from "../core/util.ts";
+import { FORMATS } from "../race/formats.ts";
+import type { SoloResult } from "../race/results.ts";
+import realSeasons from "../../data/seasons.json" with { type: "json" };
+import { isUnseen } from "./potential.ts";
+import { countsForNations, pointsFor, racesOf, seasonMedals, soloOf, teamsOf } from "./standings.ts";
+import { currentAthletes } from "./training.ts";
+import type { Career, SeasonLine } from "./types.ts";
+
+export const REAL_SEASONS = realSeasons as unknown as SeasonLine[];
+const realByName = groupBy(REAL_SEASONS, (s) => s.fullName);
+
+/** Latest season first. */
+export const careerHistory = (st: Career, name: string): SeasonLine[] =>
+  sortBy([...st.careers.filter((s) => s.fullName === name), ...realByName.get(name) ?? []], (s) => -s.season);
+
+/** Misses stage by stage, with what they shot at. Fewer stages than usual if they were lapped. */
+export const stagesOf = (shooting: string, type: string) =>
+  shooting === "" ? [] : shooting.split("+").map((m, i) => ({ misses: +m, stance: FORMATS[type as RaceType].shoots[i % FORMATS[type as RaceType].shoots.length] }));
+
+/** The lines of the season that was just played, for everyone who raced. */
+export function playedSeason(st: Career): SeasonLine[] {
+  type Line = SoloResult & { series: string; race_type: string; gender: string };
+  const races = racesOf(st.history), solo = races.flatMap((r) => soloOf(r.results).map((x): Line => ({ ...x, series: r.series, race_type: r.race_type, gender: r.gender })));
+  const byName = groupBy(solo, (r) => r.fullName), relays = new Map<string, number[]>(), medals = groupBy(seasonMedals(st), (m) => m.fullName);
+  for (const r of races.filter((r) => countsForNations(r.series))) {
+    for (const team of teamsOf(r.results)) for (const n of unique(team.legs.map((l) => l.fullName))) relays.set(n, [...relays.get(n) ?? [], team.rank]);
+  }
+  // Points by series and gender, for the places
+  const points = new Map<string, number[]>(), pointsOf = (own: Line[], series: string) => sum(own.filter((r) => r.series === series).map((r) => pointsFor(r.rank)));
+  for (const own of byName.values()) for (const s of ["World Cup", "IBU Cup"]) points.set(s + own[0].gender, [...points.get(s + own[0].gender) ?? [], pointsOf(own, s)]);
+  const rated = new Map(currentAthletes(st, st.world.athletes).filter((a) => !isUnseen(st, a.fullName)).map((a) => [a.fullName, a]));
+
+  return [...byName].map(([fullName, own]) => {
+    const line: SeasonLine = { fullName, season: st.season, nation: own[0].nation };
+    for (const [series, prefix] of [["World Cup", "wc_"], ["IBU Cup", "ibu_"]]) {
+      const ranks = own.filter((r) => r.series === series).map((r) => r.rank);
+      if (!ranks.length) continue;
+      const won = pointsOf(own, series);
+      Object.assign(line, {
+        [`${prefix}starts`]: ranks.length, [`${prefix}wins`]: count(ranks, (r) => r === 1), [`${prefix}podiums`]: count(ranks, (r) => r <= 3), [`${prefix}top10`]: count(ranks, (r) => r <= 10),
+        [`${prefix}best`]: Math.min(...ranks), [`${prefix}points`]: won, ...(won > 0 ? { [`${prefix}place`]: 1 + count(points.get(series + own[0].gender)!, (p) => p > won) } : {}),
+      });
+    }
+    const ran = relays.get(fullName), won = medals.get(fullName), a = rated.get(fullName), stages = own.flatMap((r) => stagesOf(r.shooting, r.race_type));
+    if (ran) Object.assign(line, { relays: ran.length, relay_podiums: count(ran, (r) => r <= 3) });
+    if (won) ["gold", "silver", "bronze"].forEach((m, i) => { line[m] = count(won, (x) => x.rank === i + 1); });
+    for (const s of ["prone", "stand"]) {
+      const here = stages.filter((x) => x.stance === s);
+      if (here.length) line[s] = 1 - sum(here.map((x) => x.misses)) / here.length / 5;
+    }
+    if (a) Object.assign(line, { overall: round(a.overall_rating), ski: round(a.ski_rating), shooting: round(a.shoot_accuracy_rating) });
+    return line;
+  });
+}
