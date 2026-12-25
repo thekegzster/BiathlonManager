@@ -82,9 +82,10 @@ CLICK        <- 0.2   # one click on the sights
 STANCE_SCALE <- c(prone = 1, stand = 0.6)  # the standing target is bigger
 COACHED_MISSES <- 0.65 # makes up for the wind and for sights that are not quite right
 
-# Wind for a whole race: from -1 (hard to the left) to 1 (hard to the right).
-draw_wind <- function() {
-  usual <- sample(c(0, 0.25, 0.5, 0.75), 1, prob = c(0.25, 0.35, 0.25, 0.15)) * sample(c(-1, 1), 1)
+# Wind for a whole race: from -1 (hard to the left) to 1 (hard to the right). `usual`: its
+# usual strength, one number or one for every step.
+draw_wind <- function(usual = NULL) {
+  usual <- usual %||% (sample(c(0, 0.25, 0.5, 0.75), 1, prob = c(0.25, 0.35, 0.25, 0.15)) * sample(c(-1, 1), 1))
   gusts <- as.numeric(stats::filter(rnorm(900, 0, 0.09), 0.94, method = "recursive"))
   clamp_wind(usual + gusts)
 }
@@ -207,6 +208,8 @@ build_field <- function(draw, offsets, engine, legs = rep(1, nrow(draw$athletes)
   before  <- legs
   clock   <- offsets
   wind    <- engine$wind
+  # The sights were set in the first wind, or with changing weather in that of the own start
+  zeroed  <- if (is.null(engine$snow)) wind[1] else wind_at(wind, offsets)
   heavy   <- function(legs) pmax(0, LEGS_LOW - legs) / LEGS_LOW
 
   no_shots   <- vector("list", n)
@@ -226,7 +229,7 @@ build_field <- function(draw, offsets, engine, legs = rep(1, nrow(draw$athletes)
       aim * if_else(draw$mine, COACHED_MISSES, 1)
     # Shots scatter round the middle just so much that this share misses the target
     spread <- sqrt(log(1 - stage$luck) / log(pmax(0.01, pmin(0.95, p_miss))))
-    drift  <- draw$sight_x[, k] + draw$mine * WIND_DRIFT * (now - wind[1])  # the sights were set in the first wind
+    drift  <- draw$sight_x[, k] + draw$mine * WIND_DRIFT * (now - zeroed)
     x      <- spread * cos(stage$angle) + stage$scale * (drift + CLICK * draw$orders$click_x[, k])
     y      <- spread * sin(stage$angle) + stage$scale * (draw$sight_y[, k] + CLICK * draw$orders$click_y[, k])
     hits   <- x^2 + y^2 < 1
@@ -253,7 +256,7 @@ build_field <- function(draw, offsets, engine, legs = rep(1, nrow(draw$athletes)
       at     <- LAP_PARTS * (lap - 1) + part
       before <- legs
       legs   <- pmin(1, pmax(0, legs - draw$legs_used / (LAP_PARTS * draw$legs_over) * (1 + draw$orders$drain[, at])))
-      speed  <- (1 + draw$orders$speed[, at]) * (1 - HEAVY_LEGS * heavy((before + legs) / 2))
+      speed  <- (1 + draw$orders$speed[, at]) * (1 - HEAVY_LEGS * heavy((before + legs) / 2)) * (1 - SNOW_SLOW * snow_at(engine, clock))
       sec    <- draw$lap_sec[, lap] / LAP_PARTS / speed
       clock  <- clock + sec
       checkpoints <- c(checkpoints, list(
@@ -292,7 +295,7 @@ build_field <- function(draw, offsets, engine, legs = rep(1, nrow(draw$athletes)
 # Legs at the start of the next turn, for athletes with this much left after their last
 turn_legs <- function(left) 1 - (1 - left) * (1 - TURN_RECOVER)
 
-# Work out all events of a race. `engine`: list(draws, wind, offsets, first_wins), one draw per relay
+# Work out all events of a race. `engine`: list(draws, wind, snow, offsets, first_wins), one draw per relay
 # leg and a single one otherwise. It travels with the events for order_athlete().
 build_race <- function(engine) {
   if (is.null(engine$draws[[1]])) return(tibble())
@@ -331,8 +334,8 @@ build_race <- function(engine) {
 
 # Run any race. `sprint_seed` (fullName, race_seconds) gives a pursuit its
 # staggered start; without it a pursuit is run as an interval start. `coached`:
-# the nation that gets its orders from the player.
-run_race <- function(df, race_type, roster, sprint_seed = NULL, coached = "") {
+# the nation that gets its orders from the player. `weather`: see R/weather.R.
+run_race <- function(df, race_type, roster, sprint_seed = NULL, coached = "", weather = NULL) {
   if (is_team_race(race_type)) {
     n_legs <- sum(relay_legs(race_type))
     roster <- roster |>
@@ -354,7 +357,8 @@ run_race <- function(df, race_type, roster, sprint_seed = NULL, coached = "") {
   } else {
     (seq_len(nrow(roster)) - 1) * 30
   }
-  build_race(list(draws = list(draw_field(df, race_type, roster$fullName, coached)), wind = draw_wind(),
+  line <- if (!is.null(weather)) map(weather[c("wind", "snow")], weather_line, nrow(roster), race_type)
+  build_race(list(draws = list(draw_field(df, race_type, roster$fullName, coached)), wind = draw_wind(line$wind), snow = line$snow,
                   first_wins = is_mass_start(race_type) || race_type == "PU" && !is.null(sprint_seed),
                   offsets = offsets))
 }

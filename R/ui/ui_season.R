@@ -107,16 +107,18 @@ offseason_body <- function(st) {
   # Saves from before budgets can already be in their off-season
   budget <- if (!is.null(st$money)) budget_panel(st)
   # A new career only has its budget to settle
-  if (isTRUE(news$first)) return(div(class = "season-grid", budget, div(goals)))
+  if (isTRUE(news$first)) return(div(class = "season-grid", div(budget, peaks_panel(st)), div(goals)))
 
+  # Whose career will be remembered
+  famed <- hall_of_fame(st)$fullName
   aged <- function(df) {
     if (nrow(df) == 0) return(div(class = "sp-no-results", "Nobody this year"))
     pmap(df, function(fullName, nation, age, overall_rating, ...) {
-      season_line(nation, fullName, paste0(if (is.na(age)) "" else paste0("age ", age, " \u00b7 "), round(overall_rating)))
+      season_line(nation, if (fullName %in% famed) tagList(fullName, span(class = "globe-chip", "Hall of Fame")) else fullName, paste0(if (is.na(age)) "" else paste0("age ", age, " \u00b7 "), round(overall_rating)))
     })
   }
   juniors <- pmap(news$juniors, function(fullName, nation, age, overall_rating, ski_rating, prone_rating, stand_rating) {
-    div(class = "junior", div(class = "junior__name", fullName, span(class = "junior__age", age)),
+    div(class = "junior", div(class = "junior__name", fullName, if (!is.na(age)) span(class = "junior__age", age)),
         skill_chips(Ski = ski_rating, Prone = prone_rating, Stand = stand_rating), rating_badge(overall_rating))
   })
 
@@ -128,7 +130,7 @@ offseason_body <- function(st) {
 
   div(
     class = "season-grid",
-    div(budget, season_panel("New Juniors", if (length(juniors)) juniors else div(class = "sp-no-results", "Nobody this year"))),
+    div(coach_news(st), budget, peaks_panel(st), season_panel("New Athletes", if (length(juniors)) juniors else div(class = "sp-no-results", "Nobody this year"))),
     div(
       goals,
       if (length(moves)) season_panel("World Cup Spots", moves),

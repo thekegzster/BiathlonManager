@@ -59,7 +59,7 @@ server_shell <- function(input, output, session, race) {
   show_career_modal <- function(title, ..., footer, easyClose = FALSE) {
     showModal(tagAppendAttributes(
       modalDialog(title = title, ..., footer = footer, easyClose = easyClose),
-      class = "bm-modal"
+      class = "bm-modal menu-modal"
     ))
   }
 
@@ -67,7 +67,7 @@ server_shell <- function(input, output, session, race) {
     show_career_modal(
       "Career Mode",
       tags$div(
-        style = "display:flex; gap:12px; flex-wrap:wrap;",
+        class = "menu-modal__choices",
         actionButton("career_new_btn",  "New Career",  class = "bm-btn bm-btn--primary bm-btn--lg"),
         actionButton("career_load_btn", "Load Career", class = "bm-btn bm-btn--lg")
       ),
@@ -78,17 +78,17 @@ server_shell <- function(input, output, session, race) {
   show_load_modal <- function() {
     saves <- list_career_saves()
     if (nrow(saves) == 0) {
-      show_career_modal("Load Career", "No saved careers found yet.",
+      show_career_modal("Load Career", "No saved careers yet.",
                         footer = modal_button("career_modal_close", "Close"), easyClose = TRUE)
       return()
     }
     choices <- setNames(
       saves$save_name,
-      paste0(saves$save_name, "  \u2014  ", format(saves$modified, "%Y-%m-%d %H:%M"))
+      paste0(saves$save_name, "  \u2014  ", trimws(format(saves$modified, "%e %B, %H:%M")))
     )
     show_career_modal(
       "Load Career",
-      selectInput("career_save_pick", "Choose a save", choices = choices),
+      selectInput("career_save_pick", "Career", choices = choices, width = "100%"),
       footer = tagList(
         modal_button("career_menu_back",    "Back"),
         modal_button("career_delete_btn",   "Delete", "danger"),
@@ -104,17 +104,13 @@ server_shell <- function(input, output, session, race) {
 
   observeEvent(input$career_new_btn, {
     show_career_modal(
-      "Start New Career",
-      textInput("career_save_name", "Save name", placeholder = "e.g., Charlie_2026"),
-      textInput("career_player_name", "Manager name", placeholder = "e.g., Charlie"),
-      checkboxInput("career_allow_overwrite", "Allow overwrite if save exists", FALSE),
-      tags$div(
-        style = "margin-top:10px; color: rgba(255,255,255,0.65); font-weight:700;",
-        "Tip: letters/numbers/spaces/underscore/dash are allowed."
-      ),
+      "New Career",
+      textInput("career_player_name", "Your name", width = "100%"),
+      textInput("career_save_name", "Save name", width = "100%"),
+      checkboxInput("career_allow_overwrite", "Replace an older save with this name", FALSE),
       footer = tagList(
         modal_button("career_menu_back",      "Back"),
-        modal_button("career_create_confirm", "Create", "primary")
+        modal_button("career_create_confirm", "Choose Nation \u2192", "primary")
       )
     )
   })
@@ -128,11 +124,11 @@ server_shell <- function(input, output, session, race) {
       return()
     }
     if (!nzchar(player_name)) {
-      showNotification("Please enter a manager name.", type = "error")
+      showNotification("Please enter your name.", type = "error")
       return()
     }
     if (file.exists(career_save_path(save_name)) && !input$career_allow_overwrite) {
-      showNotification("That save already exists. Enable overwrite or choose a different name.", type = "error")
+      showNotification("That save already exists. Choose another name, or tick the box to replace it.", type = "error")
       return()
     }
 
@@ -172,15 +168,11 @@ server_shell <- function(input, output, session, race) {
   observeEvent(input$career_delete_btn, {
     pending_delete(req(input$career_save_pick))
     show_career_modal(
-      "Delete Career?",
-      tags$p(style = "color: rgba(255,255,255,0.80); font-weight:700;",
-             "This will permanently delete the career save:"),
-      tags$div(style = "font-weight:950; margin-top:8px; letter-spacing:0.4px;", pending_delete()),
-      tags$p(style = "margin-top:12px; color: rgba(255,255,255,0.65); font-weight:700;",
-             "This cannot be undone."),
+      "Delete Career",
+      tags$p("Delete ", tags$b(pending_delete()), "? This cannot be undone."),
       footer = tagList(
         modal_button("career_delete_cancel",  "Cancel"),
-        modal_button("career_delete_confirm", "Yes, delete", "danger")
+        modal_button("career_delete_confirm", "Delete", "danger")
       )
     )
   })
@@ -209,40 +201,25 @@ server_shell <- function(input, output, session, race) {
   output$career_roster_panel <- renderUI({
     nat <- selected_nation()
     if (is.null(nat)) {
-      return(tags$div(class = "bm-empty bm-empty--right", tags$div(class = "bm-h2", "Pick a nation")))
+      return(tags$div(class = "bm-empty bm-empty--right", tags$div(class = "bm-h2", "Pick a nation to see your athletes")))
     }
-    tags$div(
-      class = "bm-roster",
-      tags$div(class = "bm-roster__top", tags$div(class = "bm-h2", paste0("Team ", nat))),
+    squad <- function(g) {
+      combined_df |>
+        filter(nation == nat, gender == g) |>
+        mutate(across(ends_with("rating"), round)) |>
+        arrange(desc(overall_rating)) |>
+        slice_head(n = 15) |>
+        pmap(squad_card)
+    }
+    tagList(
+      tags$div(class = "bm-squad__header", HTML(flag_img(nat, height = 28)), tags$div(class = "bm-h2", nat)),
       tags$div(
         class = "bm-roster__grid",
-        tags$div(class = "bm-roster__col",
-                 tags$div(class = "bm-roster__title", "Men"), DTOutput("career_men_roster")),
-        tags$div(class = "bm-roster__col",
-                 tags$div(class = "bm-roster__title", "Women"), DTOutput("career_women_roster"))
+        tags$div(tags$div(class = "bm-roster__title", "Men"), tags$div(class = "bm-roster__squad", squad("M"))),
+        tags$div(tags$div(class = "bm-roster__title", "Women"), tags$div(class = "bm-roster__squad", squad("W")))
       )
     )
   })
-
-  nation_roster <- reactive({
-    combined_df |>
-      filter(nation == req(selected_nation())) |>
-      mutate(overall_rating = round(overall_rating))
-  })
-
-  roster_table <- function(g) {
-    renderDT({
-      nation_roster() |>
-        filter(gender == g) |>
-        arrange(desc(overall_rating)) |>
-        slice_head(n = 15) |>
-        select(Name = fullName, Rating = overall_rating) |>
-        DT::datatable(rownames = FALSE, class = "bm-dt",
-                      options = list(dom = "t", paging = FALSE, ordering = FALSE))
-    }, server = FALSE)
-  }
-  output$career_men_roster   <- roster_table("M")
-  output$career_women_roster <- roster_table("W")
 
   observeEvent(input$career_create_game_btn, {
     if (is.null(selected_nation())) {

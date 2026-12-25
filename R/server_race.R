@@ -190,7 +190,8 @@ server_race <- function(input, output, session, race, race_ctx, race_athletes, c
 
   engine  <- reactive(attr(req(race$coached() %||% race$events()), "engine"))
   wind    <- reactive(round(wind_at(engine()$wind, race$sim_time()) * 10) / 10)
-  output$wind <- renderUI(wind_flag(wind()))
+  snow    <- reactive(snow_word(snow_at(engine(), race$sim_time())))
+  output$wind <- renderUI(tagList(if (!is.null(snow())) span(class = "wind", snow()), wind_flag(wind())))
 
   calls   <- reactive(coach_calls(events(), race_ctx()$nation, engine()$moves))
   leaders <- reactive(leaders_shooting(shoots(), race_ctx()$nation, first_wins()))
@@ -484,11 +485,17 @@ server_race <- function(input, output, session, race, race_ctx, race_athletes, c
     names <- unique(unlist(map(attr(req(race$events()), "engine")$draws, \(d) d$athletes$fullName[d$mine])))
     tibble(name = names, key = paste(names, "zero", sep = "|"), kind = "shoot")
   })
+  # In the career a coach can do it
+  coach_zeroes <- reactive(!is.null(race$career_info()) && runs_job(career_state(), "sights"))
   zero_sights <- function() {
-    if (before_start()) walk(zeroing()$name, \(name) give_order(zeroing(), name, list()))
+    if (!before_start()) return()
+    if (!coach_zeroes()) return(walk(zeroing()$name, \(name) give_order(zeroing(), name, list())))
+    for (name in zeroing()$name) {
+      race$coached(order_athlete(race$coached() %||% race$events(), name, coach_clicks(career_state(), engine(), name), 0))
+    }
   }
   output$zero_room <- renderUI({
-    if (!before_start() || nrow(zeroing()) == 0) return(NULL)
+    if (!before_start() || nrow(zeroing()) == 0 || coach_zeroes()) return(NULL)
     isolate(div(
       class = "zero-room",
       div(class = "zero-room__top", span(class = "call__title", "Zeroing")),

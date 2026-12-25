@@ -167,7 +167,7 @@ counts <- function(rows, prefix) {
     mutate(best = if_else(is.finite(best), best, NA)) |>
     rename_with(\(x) paste0(prefix, x), -c(IBUId, season))
 }
-place <- function(l, prefix) filter(overall, level == l) |> transmute(IBUId, season, "{prefix}place" := place)
+place <- function(l, prefix) filter(overall, level == l) |> transmute(IBUId, season, "{prefix}place" := place, "{prefix}points" := points)
 team_rank <- results |> filter(IsTeam %in% c("TRUE", "true")) |> transmute(RaceId, Nat, team = suppressWarnings(as.integer(Rank)))
 relays    <- person |> filter(relay, level == 1) |> left_join(distinct(team_rank, RaceId, Nat, .keep_all = TRUE), by = c("RaceId", "Nat")) |> distinct(IBUId, RaceId, .keep_all = TRUE)
 medals    <- bind_rows(filter(solo_runs, champs), mutate(filter(relays, champs), rank = team)) |>
@@ -191,3 +191,23 @@ history <- person |>
 write_csv(history, "data/athlete_history.csv", na = "")
 message(nrow(history), " seasons of ", n_distinct(history$fullName), " athletes")
 saveRDS(list(form = form, known = known, ratings = ratings, ids = ids), file.path(cache, "check.rds"))
+
+# ---- Record book -------------------------------------------------------------
+
+# Careers of athletes who aren't in the game, for those who won something in the World Cup or
+# at championships: data/legends.csv. Complete from FIRST_SEASON on.
+grown   <- solo_runs |> filter(level == 1)
+known   <- unique(c(ids$IBUId, people$IBUId[people$key %in% plain(game$fullName)]))
+named   <- people |> arrange(season) |> summarise(fullName = str_to_title(paste(last(GivenName), last(FamilyName))), nation = sub("ROC", "RUS", last(Nat)),
+                                                  gender = if_else(last(gender) == "1", "M", "W"), .by = IBUId)
+legends <- grown |>
+  summarise(first = min(season), last = max(season), wins = sum(rank == 1 & !champs, na.rm = TRUE), podiums = sum(rank <= 3 & !champs, na.rm = TRUE), .by = IBUId) |>
+  full_join(summarise(medals, gold = sum(gold), silver = sum(silver), bronze = sum(bronze), .by = IBUId), by = "IBUId") |>
+  left_join(summarise(filter(overall, level == 1), points = sum(points), .by = IBUId), by = "IBUId") |>
+  mutate(across(c(wins, podiums, gold, silver, bronze, points), \(x) coalesce(x, 0))) |>
+  filter(!IBUId %in% known, podiums + gold + silver + bronze > 0 | points >= 200) |>
+  inner_join(named, by = "IBUId") |>
+  select(fullName, gender, nation, first, last, wins, podiums, gold, silver, bronze, points) |>
+  arrange(desc(wins), desc(podiums), desc(points))
+write_csv(legends, "data/legends.csv", na = "")
+message(nrow(legends), " careers for the record book")

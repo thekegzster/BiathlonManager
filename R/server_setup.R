@@ -265,7 +265,8 @@ server_setup <- function(input, output, session, race, race_ctx, race_athletes, 
     }
 
     load_race(race, run_race(apply_venue_to_field(field, ctx$venue_id), ctx$race_type,
-                             roster, race$sprint_seed(), coached = ctx$nation))
+                             roster, race$sprint_seed(), coached = ctx$nation,
+                             weather = if (is_career_race()) race_weather(career_state(), race$career_info())))
     tabs <- if (is_career_race()) "career_race_tabs" else "new_game_tabs"
     updateTabsetPanel(session, tabs, selected = "Race")
   })

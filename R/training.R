@@ -47,6 +47,9 @@ limit_form <- function(form) pmin(pmax(form, -MAX_FORM), MAX_FORM)  # keeps name
 
 # ---- Reading an athlete's state ----------------------------------------------
 
+# Form points on top of an athlete's own form: when they peak, and a coach for big races
+day_form <- function(state, names) peak_form(state, names) + champs_boost(state, names)
+
 # Every athlete assigned to a squad, optionally for one gender ("M" / "W").
 squad_names <- function(state, genders = c("M", "W")) {
   nms <- unlist(state$roster$assignments[genders], use.names = FALSE)
@@ -84,6 +87,7 @@ current_athletes <- function(athletes, state) {
   data <- pool[match(athletes$fullName, pool$fullName), ]
   gain <- setNames(lapply(SKILLS, pull, part = "base"), SKILLS)
   top  <- function(x) pmin(99, x)
+  peak <- day_form(state, athletes$fullName)
 
   athletes |> mutate(
     age                   = data$age,
@@ -93,9 +97,9 @@ current_athletes <- function(athletes, state) {
     shoot_accuracy_rating = top(data$shoot_accuracy_rating + (gain$prone + gain$stand) / 2),
     overall_rating        = top(data$overall_rating + OVR_WEIGHTS[["ski"]] * gain$ski +
                                   OVR_WEIGHTS[["prone"]] * gain$prone + OVR_WEIGHTS[["stand"]] * gain$stand),
-    ski_form   = pull("form", "ski"),
-    prone_form = pull("form", "prone"),
-    stand_form = pull("form", "stand"),
+    ski_form   = pull("form", "ski") + peak,
+    prone_form = pull("form", "prone") + peak,
+    stand_form = pull("form", "stand") + peak,
     form       = (ski_form * 2 + prone_form + stand_form) / 4,
     energy     = map_dbl(devs, "energy"),
     setback    = map(devs, "setback"),
@@ -124,9 +128,9 @@ age_drift <- function(age, skill) {
 tiredness <- function(energy) max(0, TIRED_BELOW - energy) / TIRED_BELOW
 
 # A new setback, or NULL. Tired athletes are up to three times as likely to get one.
-# `medical`: levels of the medical team above average.
-roll_setback <- function(energy, medical = 0) {
-  risk <- (1 + 2 * tiredness(energy)) * (1 - MEDICAL_RISK * medical)
+# `medical`: levels of the medical team above average. `staff`: what careful coaches make of it.
+roll_setback <- function(energy, medical = 0, staff = 1) {
+  risk <- (1 + 2 * tiredness(energy)) * (1 - MEDICAL_RISK * medical) * staff
   roll <- runif(1)
   kind <- if (roll < P_ILLNESS * risk) "illness" else if (roll < (P_ILLNESS + P_INJURY) * risk) "injury"
   if (is.null(kind)) return(NULL)
@@ -138,8 +142,8 @@ roll_setback <- function(energy, medical = 0) {
 }
 
 # One week for one athlete. `ratings`: their age and current ratings. `team`: levels
-# of their nation's departments (R/budget.R).
-develop_athlete <- function(dev, plan, ratings, team = average_team()) {
+# of their nation's departments (R/budget.R). `staff`: the player's coaches (R/staff.R).
+develop_athlete <- function(dev, plan, ratings, team = average_team(), staff = NULL) {
   team <- team - AVERAGE_LEVEL
   age <- coalesce(ratings$age, 27)  # a few birth years are unknown
   ill <- !is.null(dev$setback)
@@ -151,7 +155,7 @@ develop_athlete <- function(dev, plan, ratings, team = average_team()) {
     if (trained && !ill) {
       gain   <- session_gain(age, ratings[[paste0(skill, "_rating")]])
       change <- change + rexp(1) * gain * (1 - 0.7 * tiredness(dev$energy)) * (ratings$talent %||% 1) *
-        (1 + COACH_GAIN * team[[if (skill == "ski") "ski_coach" else "shooting_coach"]])
+        (1 + COACH_GAIN * team[[coach_of(skill)]]) * staff_gain(staff[[coach_of(skill)]], age)
     }
     dev$base[[skill]] <- dev$base[[skill]] + change
 
@@ -172,7 +176,7 @@ develop_athlete <- function(dev, plan, ratings, team = average_team()) {
     dev$setback$weeks <- weeks
     if (weeks <= 0) dev["setback"] <- list(NULL)
   } else {
-    dev["setback"] <- list(roll_setback(dev$energy, team[["medical"]]))
+    dev["setback"] <- list(roll_setback(dev$energy, team[["medical"]], staff_risk(staff)))
   }
   dev
 }
@@ -207,7 +211,8 @@ apply_training_week <- function(state, rivals_only = FALSE) {
   # Plain lists: picking table rows one by one is slow
   ratings <- transpose(select(athletes, age, any_of("talent"), ends_with("_rating")))
   state$athlete_development[athletes$fullName] <- lapply(seq_along(plans), function(i) {
-    develop_athlete(get_dev(state, athletes$fullName[i]), plans[i], ratings[[i]], teams[[athletes$nation[i]]])
+    develop_athlete(get_dev(state, athletes$fullName[i]), plans[i], ratings[[i]], teams[[athletes$nation[i]]],
+                    if (athletes$fullName[i] %in% mine) state$staff)
   })
   state
 }
@@ -242,11 +247,12 @@ available_athletes <- function(state) {
 
 # Race field with every athlete at their current level.
 apply_training_to_field <- function(df, state) {
+  peak <- day_form(state, df$fullName)
   for (i in which(df$fullName %in% names(state$athlete_development))) {
     d      <- get_dev(state, df$fullName[i])
     # Racing while ill usually costs something, but now and then it doesn't
     cost   <- if (is.null(d$setback) || runif(1) < 0.25) 0 else d$setback$cost * runif(1, 0.5, 1.3)
-    points <- d$base + d$form - cost * c(1, 0.5, 0.5)
+    points <- d$base + d$form + peak[i] - cost * c(1, 0.5, 0.5)
     df$skiSpeedKPH[i] <- df$skiSpeedKPH[i] * (1 + points[["ski"]] * SPEED_PER_POINT) *
       (1 - tiredness(d$energy) * MAX_SLOWDOWN)
     df$prone[i] <- clamp(df$prone[i] + points[["prone"]] * HIT_PER_POINT, 0, 1)

@@ -1,5 +1,5 @@
-# The junior season: two races and the Junior World Championships, for athletes of up to 22.
-# They are one more series in the calendar. All three count for the overall.
+# The junior season: two races and the Junior World Championships (three races), for
+# athletes of up to 22. They are one more series in the calendar, and all count for the overall.
 
 JUNIOR        <- "Junior Cup"
 JUNIOR_SPOTS  <- 4L
@@ -7,7 +7,9 @@ JUNIOR_EVENTS <- tribble(
   ~round, ~week, ~race_type,
        1,     2,       "SP",
        2,     5,       "IN",
-       3,     9,       "SP"
+       3,     9,       "IN",
+       3,     9,       "SP",
+       3,     9,       "PU"
 )
 JUNIOR_WORLDS <- 3L
 SERIES        <- c(SERIES, JUNIOR)
@@ -21,18 +23,38 @@ junior_event_name <- function(round) if (round == JUNIOR_WORLDS) "Junior World C
 # Add the junior races that are still to come. They are the last rows of the calendar.
 add_junior_races <- function(st) {
   cal <- st$calendar$race_calendar
-  if (JUNIOR %in% cal$series) return(st)
+  if (JUNIOR %in% cal$series) return(full_junior_worlds(st))
   events <- JUNIOR_EVENTS[JUNIOR_EVENTS$week > (st$time$week %||% 0L) - 1L & JUNIOR_EVENTS$week <= max(cal$week), ]
   if (nrow(events) == 0) return(st)
 
   hosts  <- setdiff(venue_details$venue_id, cal$venue_id)
-  if (length(hosts) < nrow(events)) hosts <- unique(venue_details$venue_id)
-  events$venue_id <- sample(hosts, nrow(events))
+  rounds <- unique(events$round)
+  if (length(hosts) < length(rounds)) hosts <- unique(venue_details$venue_id)
+  events$venue_id <- sample(hosts, length(rounds))[match(events$round, rounds)]
   events <- inner_join(events, select(venue_details, venue_id, venue = name, country, level), by = "venue_id")
-  races  <- cross_join(events, tibble(gender = c("W", "M"), race_no = 1:2)) |> mutate(series = JUNIOR) |> arrange(round, race_no)
 
-  st$calendar$race_calendar <- rbind(cal, as.data.frame(races)[names(cal)])
-  st$calendar$junior_stops  <- events |> transmute(series = JUNIOR, round, venue_id, name = venue, country, level) |> as.data.frame()
+  st$calendar$race_calendar <- rbind(cal, junior_races(events)[names(cal)])
+  st$calendar$junior_stops  <- events |> transmute(series = JUNIOR, round, venue_id, name = venue, country, level) |> distinct() |> as.data.frame()
+  st
+}
+# Both genders race everything, one kind of race after the other
+junior_races <- function(events) {
+  cross_join(events, tibble(gender = c("W", "M"))) |>
+    mutate(series = JUNIOR, race_no = row_number(), .by = round) |>
+    as.data.frame()
+}
+
+# Seasons that began when the Junior World Championships were only a sprint get the other
+# races too, unless that sprint is over
+full_junior_worlds <- function(st) {
+  cal    <- st$calendar$race_calendar
+  old    <- cal$series == JUNIOR & cal$round == JUNIOR_WORLDS
+  events <- filter(JUNIOR_EVENTS, round == JUNIOR_WORLDS)
+  if (!any(old) || all(events$race_type %in% cal$race_type[old]) || cal$week[old][1] < coalesce(st$time$week, 0L) ||
+      any(startsWith(as.character(st$history$races[["key"]]), paste0(JUNIOR, "|", JUNIOR_WORLDS, "|")))) return(st)
+  same  <- cal[old, ][1, setdiff(names(cal), c("race_type", "gender", "race_no", "series", "round", "week")), drop = FALSE]
+  races <- junior_races(cross_join(events, same))
+  st$calendar$race_calendar <- rbind(cal[!old, ], races[names(cal)])
   st
 }
 
@@ -60,6 +82,7 @@ junior_standings <- function(st, g) {
 
 # Medals at the Junior World Championships by nation
 junior_medals <- function(st) {
-  keys <- paste(JUNIOR, JUNIOR_WORLDS, JUNIOR_EVENTS$race_type[JUNIOR_WORLDS], c("M", "W"), sep = "|")
-  unlist(map(st$history$results[keys], \(r) r$nation[r$rank <= 3]), use.names = FALSE)
+  results <- st$history$results
+  worlds  <- results[startsWith(names(results) %||% character(), paste0(JUNIOR, "|", JUNIOR_WORLDS, "|"))]
+  unlist(map(worlds, \(r) r$nation[r$rank <= 3]), use.names = FALSE)
 }

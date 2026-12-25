@@ -75,9 +75,13 @@
     if (button) button.classList.toggle('is-live', on);
   });
 
-  // Rows of people, and flags of the country the race is in
-  Shiny.addCustomMessageHandler('finish_crowd', function(country) {
-    var box = document.querySelector('.finish-crowd');
+  // Rows of people, and flags of the country the race is in. The race screen is made anew for every race, so they are drawn when it opens.
+  var home = '';
+  Shiny.addCustomMessageHandler('finish_crowd', function(country) { home = country; crowd(); });
+  document.addEventListener('finish-open', crowd);
+
+  function crowd() {
+    var box = document.querySelector('.finish-crowd'), country = home;
     if (!box || box.dataset.country === country) return;
     box.dataset.country = country;
     var coats = ['#33415a', '#4a3b4d', '#2f4a4c', '#5a4a3c', '#3d4663', '#59404a', '#6a7384', '#27344a'];
@@ -98,5 +102,5 @@
       flags += '<div class="crowd-flag" style="left:' + (2 + f * 6.5 + Math.random() * 3) + '%;bottom:' + (18 + Math.random() * 50) + '%;--beat:' + (-Math.random() * 2) + 's;--size:' + (26 + Math.random() * 14) + 'px"><img alt="" src="CountryFlags/' + country + '.png"></div>';
     }
     box.innerHTML = '<svg viewBox="0 0 1000 150" preserveAspectRatio="xMidYMax slice">' + html + '</svg>' + flags;
-  });
+  }
 })();

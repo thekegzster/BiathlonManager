@@ -2,12 +2,15 @@
 # them, drifts back to content, and nudges their form. Rivals have no mood.
 # Everything here lives in state$team_life, emptied every summer:
 #   squads    last week's squads, to notice who was moved
-#   moment    this week's moment (R/moments.R), seen: kinds shown so far, asked: who came last
+#   moment    this week's moment (R/moments.R), seen: kinds shown so far, asked: who came last,
+#             coach_asked: questions of the coaches (R/coach_jobs.R)
 #   promises  list(kind, name, series, round, until)
-#   away      list(names, week): not with the team that week
+#   away      by athlete: the last week they are not with the team
+#   later     list(week, who, text, effects): what comes of an answer weeks ago
 #   farewell  athletes in their last season, staying: talked out of stopping
 #   comebacks goals of this week for unhappy athletes, by name (R/comebacks.R)
 #   news      list(name, text): shown and cleared when the week changes
+#   cheered   goals of unhappy athletes reached in the last week, the same
 
 MOOD_START <- 60
 MOOD_FADE  <- 0.12  # share of the way back to content every week
@@ -43,7 +46,9 @@ add_news <- function(state, name, text) {
 # Away this week, so not up for selection
 away_now <- function(state) {
   away <- state$team_life$away
-  if (identical(as.integer(away$week), as.integer(state$time$week))) away$names else character()
+  # A save from before they could be away for longer
+  if (is.list(away)) return(if (identical(as.integer(away$week), as.integer(state$time$week))) away$names else character())
+  names(away)[away >= state$time$week]
 }
 
 # ---- After a race ------------------------------------------------------------
@@ -143,6 +148,7 @@ weekly_moods <- function(state) {
       if (is == "practice" && !is_junior(team$age[team$fullName == name])) state <- change_mood(state, name, if (dev$energy < TIRED_BELOW || !is.null(dev$setback)) 2 else -3, WHY_PRACTICE)
     }
   }
+  state <- coach_moods(state, team$fullName)
   state$team_life$squads <- state$roster$assignments
 
   # A place in the World Cup team that was promised

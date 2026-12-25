@@ -116,6 +116,7 @@ steady_level <- function(athletes) {
 # player's goals and the challenges of the athletes earned.
 # The news for the off-season screen is stored in state$offseason.
 start_new_season <- function(state, goal_pay = 0, challenge_pay = 0) {
+  state    <- ensure_roots(state)
   nation   <- norm_code(state$roster$nation)
   athletes <- athlete_pool(state)
   athletes_before <- athletes[c("fullName", "nation", "gender")]
@@ -150,6 +151,7 @@ start_new_season <- function(state, goal_pay = 0, challenge_pay = 0) {
     rival_team_day(athletes[athletes$nation == nation & athletes$gender == gender, ], nation, gender,
                    nation_spots(nation, gender, old_nations), support(state, nation, "juniors")[[1]])
   })
+  guest     <- find_guest(state, filter(athletes, nation != !!nation), bind_rows(map(days, "team")))
   prospects <- state$scouting$prospects
   taken    <- unique(c(athletes_before$fullName, combined_df$fullName, prospects$fullName))
   signed   <- name_prospects(bind_rows(map(days, "signed")), taken, character())
@@ -157,9 +159,11 @@ start_new_season <- function(state, goal_pay = 0, challenge_pay = 0) {
 
   # The player's prospects had their summer, too
   if (NROW(prospects) > 0) prospects <- grow_prospects(prospects, 1) |> mutate(age = age + 1)
-  everyone <- steady_level(bind_rows(mutate(athletes, prospect = FALSE), if (NROW(prospects) > 0) mutate(prospects, prospect = TRUE)))
+  everyone <- steady_level(bind_rows(mutate(athletes, prospect = FALSE), if (NROW(prospects) > 0) mutate(prospects, prospect = TRUE),
+                                    if (isTRUE(guest$dropped)) mutate(guest$athlete, prospect = TRUE)))
+  if (!is.null(guest)) guest$athlete <- filter(everyone, fullName == guest$athlete$fullName) |> select(-prospect, -any_of("region"))
   athletes <- filter(everyone, !prospect) |> select(-prospect, -any_of("region"))
-  state$scouting$prospects <- filter(everyone, prospect) |> select(-prospect)
+  state$scouting$prospects <- filter(everyone, prospect, !fullName %in% guest$athlete$fullName) |> select(-prospect)
 
   # Everyone is rested; a little of last season's form carries over
   state$athlete_development <- setNames(devs, athlete_pool(state)$fullName)[intersect(athletes$fullName, athlete_pool(state)$fullName)] |>
@@ -178,7 +182,7 @@ start_new_season <- function(state, goal_pay = 0, challenge_pay = 0) {
       select(fullName, nation, age, overall_rating)
   )
 
-  state <- season_budgets(state, goal_pay, challenge_pay, old_nations, nations)
+  state <- season_budgets(state, goal_pay, challenge_pay, old_nations, nations) |> staff_summer()
   state$previous_standings <- state$standings
   state$standings <- NULL
   state$history   <- list(races = tibble(), results = list())
@@ -186,9 +190,11 @@ start_new_season <- function(state, goal_pay = 0, challenge_pay = 0) {
   state$goals     <- NULL
   state$objectives <- NULL
   state$team_life <- NULL
+  state$peaks     <- NULL
   state           <- open_team_day(state, undecided)
+  state$offseason$team$guest <- guest
   state$ui        <- NULL
   state$time$week <- 0L
   state$progress$season <- as.integer((state$progress$season %||% SEASON_YEAR) + 1)
-  ensure_calendar_in_state(state)
+  new_peaks(ensure_calendar_in_state(state))
 }

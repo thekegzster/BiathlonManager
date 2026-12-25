@@ -6,22 +6,22 @@ career_team_select_ui <- function() {
     class = "bm-career",
     tags$div(
       class = "bm-career__header",
-      tags$div(class = "bm-h1", "Career Setup")
+      tags$div(class = "bm-h1", "Choose Your Nation")
     ),
     tags$div(
       class = "bm-career__body",
       tags$div(
-        class = "bm-panel bm-panel--left",
-        tags$div(class = "bm-panel__title", "Select your nation"),
+        class = "bm-panel bm-panel--left bm-panel--team",
+        tags$div(class = "bm-panel__title", "Nation"),
         uiOutput("career_nation_list", class = "bm-nation-list")
       ),
       tags$div(
-        class = "bm-panel bm-panel--right",
-        uiOutput("career_roster_panel"),
+        class = "bm-panel bm-panel--right bm-panel--squad",
+        uiOutput("career_roster_panel", class = "bm-squad-wrap"),
         tags$div(
           class = "bm-actions",
-          actionButton("career_create_game_btn", "Create Career →", class = "bm-btn bm-btn--primary bm-btn--lg"),
-          actionButton("back_to_home_from_career_setup", "Back", class = "bm-btn")
+          actionButton("back_to_home_from_career_setup", "Back", class = "bm-btn"),
+          actionButton("career_create_game_btn", "Start Career →", class = "bm-btn bm-btn--primary bm-btn--lg")
         )
       )
     )
@@ -134,6 +134,7 @@ career_ui <- function() {
 
 career_myteam_ui <- function() {
   div(
+    uiOutput("squads_job"),
     uiOutput("myteam_assignment_ui"),
     uiOutput("mt_peek", class = "peek")
   )
@@ -162,7 +163,7 @@ career_calendar_ui <- function() {
     div(
       class = "calendar-right",
       uiOutput("calendar_venue_header"),
-      div(class = "calendar-schedule-wrap", DT::DTOutput("calendar_venue_schedule"))
+      div(class = "calendar-schedule-wrap", uiOutput("calendar_venue_schedule"))
     )
   )
 }
@@ -238,7 +239,30 @@ career_biathletes_ui <- function() {
         width = "100%"
       )
     ),
+    # Hidden while a profile is open (app.css)
+    div(class = "countries", uiOutput("country_list", class = "bm-nation-list"), uiOutput("country_teams")),
     uiOutput("biathlete_profile_ui")
+  )
+}
+
+# The teams of one country (country_teams()): men and women next to each other
+country_teams_ui <- function(teams, nation) {
+  squad <- function(g, key) {
+    a <- filter(teams, gender == g, squad == key)
+    div(class = "country-squad", h3(SQUADS[[key]]),
+        if (nrow(a) == 0) div(class = "country-squad__none", "No team"),
+        pmap(a, function(fullName, overall_rating, age, setback, place, ...) {
+          tags$button(type = "button", class = "country-row", `data-name` = fullName,
+                      onclick = "Shiny.setInputValue('country_athlete', this.dataset.name, {priority: 'event'})",
+                      rating_badge(overall_rating), span(class = "country-row__name", fullName), setback_chip(setback),
+                      if (!is.na(age)) span(class = "country-row__age", age),
+                      span(class = "country-row__place", title = paste(SQUADS[[key]], "standings"), if (!is.na(place)) ordinal(place)))
+        }))
+  }
+  tagList(
+    div(class = "country-head", HTML(flag_img(nation, height = 30)), h2(nation)),
+    div(class = "country-grid", lapply(c(M = "Men", W = "Women"), \(x) div(class = "country-gender", x)) |> unname(),
+        lapply(c("wc", "ibu"), \(key) lapply(c("M", "W"), squad, key = key)))
   )
 }
 

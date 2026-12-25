@@ -10,6 +10,7 @@ function raceScreen(name, open) {
     document.getElementById(screen + '_button').setAttribute('aria-pressed', on);
     Shiny.setInputValue(screen + '_open', on);
   });
+  if (open && name === 'finish') document.dispatchEvent(new Event('finish-open'));
 }
 
 Shiny.addCustomMessageHandler('range_mats', function(list) {

@@ -384,7 +384,7 @@ drop_old_round_7 <- function(st) {
 # the save name, so a save always gets the same season.
 ensure_calendar_in_state <- function(st) {
   st <- drop_old_round_7(st)
-  if (JUNIOR %in% st$calendar$race_calendar$series) return(st)
+  if (JUNIOR %in% st$calendar$race_calendar$series) return(full_junior_worlds(st))
 
   # Seeding must not leak out, or every race afterwards would be predictable
   old_rng <- get0(".Random.seed", envir = globalenv(), inherits = FALSE)

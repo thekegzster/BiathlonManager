@@ -43,7 +43,11 @@ hq_week <- function(st, nation) {
     hq_button("upcoming_race_go", pending$series, "hq-go", paste("Start", race_title(pending$race_type, pending$gender)), span(class = "hq-go__arrow", "\u2192"))
   } else {
     tags$button(type = "button", class = "hq-go", onclick = "document.getElementById('career_advance_week_btn').click()",
-                if (week >= season_weeks(st)) "End of season" else paste("Go to week", week + 1), span(class = "hq-go__arrow", "\u2192"))
+                if (week >= season_weeks(st)) "End of season" else if (runs_job(st, "training")) "Continue" else paste("Go to week", week + 1), span(class = "hq-go__arrow", "\u2192"))
+  }
+
+  if (can_skip(st) && !(is.null(pending) && week >= season_weeks(st))) {
+    main <- div(class = "hq-go-row", main, hq_button("hq_skip", "go", "hq-skip", "Skip ahead", span(`aria-hidden` = "true", "\u00bb")))
   }
 
   series <- intersect(SERIES, now$series)
@@ -116,16 +120,18 @@ hq_programme <- function(st, event, nation, coming) {
 
 # ---- Moments -----------------------------------------------------------------
 
-# An athlete with something to say, the player's two answers, then their reaction
+# An athlete, or a coach, with something to say, the player's two answers, then their reaction
 hq_moment <- function(st) {
   m <- st$team_life$moment
   if (is.null(m) || !m$who %in% own_athletes(st)$fullName) return(NULL)
   answered <- !is.null(m$reply)
+  coach    <- if (!is.null(m$coach)) st$staff[[m$coach]]
   tags$section(
     class = paste("hq-moment", if (answered) "is-answered"), `aria-live` = "polite",
     goal_picture(list(face = m$who)),
     div(
       class = "hq-moment__talk",
+      if (!is.null(coach)) div(class = "hq-moment__who is-coach", HTML(flag_img(coach$nation, height = 13)), span(coach$name), span(class = "coach__trait", DEPARTMENTS[[m$coach]])),
       div(class = "hq-moment__who", hq_button("hq_athlete", m$who, "hq-moment__name", m$who), mood_face(get_mood(st, m$who)),
           if (!is.null(m$other)) tagList(hq_button("hq_athlete", m$other, "hq-moment__name is-other", m$other), mood_face(get_mood(st, m$other)))),
       div(class = "hq-moment__text", paste0("\u201c", if (answered) m$reply else m$text, "\u201d"))

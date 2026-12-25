@@ -86,7 +86,7 @@ server_myTeam <- function(input, output, session, career_state) {
     output[[paste("myteam", tolower(g), "n", key, sep = "_")]] <- renderUI({
       n      <- length(req(roster())$assignments[[g]][[key]])
       places <- own_places_in(isolate(career_state()), g)[[key]]
-      tags$span(class = paste("mt-count", if (n > places) "is-over"), paste(n, "/", places))
+      tags$span(class = paste("mt-count", if (n > places) "is-over"), if (is.finite(places)) paste(n, "/", places) else n)
     })
   })
 

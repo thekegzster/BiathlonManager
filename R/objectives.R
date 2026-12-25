@@ -7,11 +7,22 @@
 
 OBJECTIVES <- tibble(
   level = c("steady", "good", "challenge"),
-  aim   = c(0.65, 0.36, 0.08), low = c(0.5, 0.22, 0.03), high = c(0.85, 0.5, 0.15),
+  aim   = c(0.7, 0.42, 0.11), low = c(0.55, 0.28, 0.05), high = c(0.88, 0.55, 0.18),
   mood  = c(6, 12, 28),
   pay   = c(0, 0, 1)
 )
 SHOT_LADDER <- c(seq(60, 96, by = 2))
+OBJECTIVE_RULES <- 2L  # objectives made by older rules are made anew before the first race
+
+# The best place someone may ask for: a third of their best so far (43rd: a top 20, not a
+# top 10). `what`: "best" for a race, "place" for the overall. 1 without a past to go by.
+PAST_COLUMNS <- c("World Cup" = "wc", "IBU Cup" = "ibu")
+within_reach <- function(past, series, what = "best") {
+  column <- paste0(PAST_COLUMNS[if (series == CHAMPS) "World Cup" else series], "_", what)
+  if (NROW(past) == 0 || !column %in% names(past)) return(1)
+  best <- suppressWarnings(min(as.numeric(past[[column]]), na.rm = TRUE))
+  if (is.finite(best)) best / 3 else 1
+}
 
 result_name <- function(f) if (f == 1) "win" else if (f == 3) "podium" else paste("top", f)
 in_series   <- function(series, champs) if (series == CHAMPS) paste("at the", champs) else paste("in the", series)
@@ -21,19 +32,20 @@ in_series   <- function(series, champs) if (series == CHAMPS) paste("at the", ch
 objective_ideas <- function(name, mine, past, champs) {
   series <- intersect(c("World Cup", "IBU Cup", CHAMPS), unique(mine$finishes$series))
   before <- function(series, column) {
-    column <- paste0(c("World Cup" = "wc", "IBU Cup" = "ibu")[[series]], "_", column)
+    column <- paste0(PAST_COLUMNS[[series]], "_", column)
     if (NROW(past) == 0) numeric() else as.numeric(past[[column]])
   }
   idea <- function(goal, targets, label, own = \(n) FALSE) list(goal = goal, targets = targets, label = label, own = own)
   unlist(map(series, function(s) {
     where <- in_series(s, champs)
+    reach <- within_reach(past, s)
     if (s == CHAMPS) {
-      return(map(c(1, 3, 10, 20, 40), \(f) idea(list(topic = "champs", kind = "finishes", series = s, finish = f), 1:2, \(n) {
+      return(map(keep(c(1, 3, 10, 20, 40), \(f) f >= reach), \(f) idea(list(topic = "champs", kind = "finishes", series = s, finish = f), 1:2, \(n) {
         what <- if (f == 1) "gold medal" else if (f == 3) "medal" else paste("top", f)
         paste(if (n == 1) paste("A", what) else paste0(n, " ", what, "s"), where)
       })))
     }
-    counts <- map(c(1, 3, 10, 20, 40, 60), function(f) {
+    counts <- map(keep(c(1, 3, 10, 20, 40, 60), \(f) f >= reach), function(f) {
       column <- c("1" = "wins", "3" = "podiums", "10" = "top10")[as.character(f)]
       ever   <- if (!is.na(column)) sum(before(s, column), na.rm = TRUE) else NA
       last   <- if (!is.na(column) && length(before(s, column))) before(s, column)[1] else NA
@@ -48,14 +60,14 @@ objective_ideas <- function(name, mine, past, champs) {
     })
     best <- suppressWarnings(min(before(s, "place"), na.rm = TRUE))
     place <- idea(
-      list(topic = "overall", kind = "overall", series = s), setdiff(PLACE_LADDER, 2), \(n) {
+      list(topic = "overall", kind = "overall", series = s), keep(setdiff(PLACE_LADDER, 2), \(n) n >= within_reach(past, s, "place")), \(n) {
         if (n == 1) return(paste("Win the", s, "overall"))
         paste0("Top ", n, " in the ", s, " overall", if (is.finite(best) && n < best) ", the best season yet")
       },
       \(n) is.finite(best) && n < best && n > best / 2
     )
     shots <- idea(list(topic = "shooting", kind = "shooting", series = s), SHOT_LADDER, \(n) paste0("Hit ", n, "% of the targets ", where))
-    clean <- map(c(10, 20, Inf), \(f) idea(list(topic = "shooting", kind = "finishes", series = s, finish = f, clean = TRUE), 1:5,
+    clean <- map(keep(c(10, 20, Inf), \(f) f >= reach), \(f) idea(list(topic = "shooting", kind = "finishes", series = s, finish = f, clean = TRUE), 1:5,
                                               \(n) {
       what <- if (is.finite(f)) result_name(f) else "race"
       paste(if (n == 1) paste("A", what) else paste0(n, " ", what, "s"), "without a miss", where)
@@ -66,7 +78,7 @@ objective_ideas <- function(name, mine, past, champs) {
 
 # Three objectives for one athlete, each on another topic if possible
 athlete_objectives <- function(name, outlook, past, champs, nation) {
-  mine  <- list(finishes = outlook$finishes[[name]], overall = outlook$overall[[name]] %||% outlook$overall[[1]][0, ])
+  mine  <- list(finishes = outlook$finishes[[name]], overall = outlook$overall[[name]] %||% tibble(run = integer(), series = character(), gender = character(), fullName = character(), rank = numeric()))
   ideas <- objective_ideas(name, mine, past, champs)
   chances <- map(ideas, function(idea) {
     values <- goal_values(idea$goal, mine, OUTLOOK_RUNS, nation)
@@ -96,15 +108,16 @@ new_objective <- function(name, level, goal) {
 
 # For those who won't race the World Cup or IBU Cup if things go as planned: the juniors
 # want something from their own cup, the others want to race at all
-reserve_objectives <- function(state, a) {
+reserve_objectives <- function(state, a, past = career_history(state, a$fullName)) {
   junior <- a$fullName %in% state$roster$assignments[[a$gender]]$junior
   series <- if (junior) JUNIOR else "IBU Cup"
   place  <- expected_place(state, a, series)
-  step   <- function(share) { up <- setdiff(PLACE_LADDER, 2)[setdiff(PLACE_LADDER, 2) >= share * place]; if (length(up)) up[1] else 80 }
+  reach  <- if (junior) 1 else within_reach(past, series)
+  step   <- function(share) { up <- setdiff(PLACE_LADDER, 2)[setdiff(PLACE_LADDER, 2) >= max(share * place, reach)]; if (length(up)) up[1] else 80 }
   goal   <- function(level, finish, n = 1) new_objective(a$fullName, level, list(
     topic = "results", kind = "finishes", series = series, finish = finish, target = n,
     label = if (is.infinite(finish)) paste(n, series, "races") else paste(if (n == 1) paste("A", result_name(finish)) else paste0(n, " ", result_name(finish), "s"), "in the", series)))
-  list(if (junior) goal("steady", step(1.3)) else goal("steady", Inf, 3), goal("good", step(if (junior) 0.8 else 0.6)), goal("challenge", step(if (junior) 0.3 else 0.12), if (junior) 1 else 2))
+  list(if (junior) goal("steady", step(1.3)) else goal("steady", Inf, 3), goal("good", step(if (junior) 0.9 else 0.7)), goal("challenge", step(if (junior) 0.35 else 0.2), if (junior) 1 else 2))
 }
 
 make_objectives <- function(state, outlook) {
@@ -115,11 +128,13 @@ make_objectives <- function(state, outlook) {
   team     <- own_athletes(state)
   state$objectives <- map(set_names(team$fullName), function(name) {
     a <- team[team$fullName == name, ]
-    if (is.null(by_name$finishes[[name]])) return(reserve_objectives(state, a))
-    goals <- athlete_objectives(name, by_name, career_history(state, name), champs, nation)
-    spare <- discard(reserve_objectives(state, a), \(g) g$level %in% map_chr(goals, "level"))
+    past <- career_history(state, name)
+    if (is.null(by_name$finishes[[name]])) return(reserve_objectives(state, a, past))
+    goals <- athlete_objectives(name, by_name, past, champs, nation)
+    spare <- discard(reserve_objectives(state, a, past), \(g) g$level %in% map_chr(goals, "level"))
     c(goals, spare)[order(match(map_chr(c(goals, spare), "level"), OBJECTIVES$level))]
   })
+  state$objective_rules <- OBJECTIVE_RULES
   state
 }
 

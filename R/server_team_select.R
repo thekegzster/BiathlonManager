@@ -6,6 +6,31 @@ server_team_select <- function(input, output, session, career_state, race) {
   # athlete table per gender: list(athletes, cap, default).
   pending <- reactiveVal(NULL)
 
+  # The start groups the player chose, by athlete, the latest choice first
+  group_wish <- reactiveVal(integer())
+  coach_reads  <- reactiveVal(TRUE)  # whether the coach reads this forecast well
+  start_groups <- reactive({
+    st   <- career_state()
+    wish <- group_wish()
+    if (runs_job(st, "groups")) {
+      rated <- mutate(picks(), overall_rating = pending()$pools[[1]]$athletes$overall_rating[match(fullName, pending()$pools[[1]]$athletes$fullName)])
+      wish  <- c(wish, coach_groups(st, pending()$info, rated, coach_reads()))
+      wish  <- wish[!duplicated(names(wish))]
+    }
+    settle_groups(picks()$fullName, wish)
+  })
+  observeEvent(runs_job(career_state(), "groups"), group_wish(integer()))
+  observeEvent(input$start_group, {
+    req(input$start_group$name %in% picks()$fullName, input$start_group$group %in% 1:3)
+    now <- c(setNames(as.integer(input$start_group$group), input$start_group$name), start_groups())
+    group_wish(now[!duplicated(names(now))])
+  })
+  output$forecast <- renderUI({
+    weather <- race_weather(career_state(), req(pending())$info)
+    req(weather)
+    tagList(job_switch(career_state(), "groups", label = TRUE), forecast_ui(weather, start_groups()))
+  })
+
   # Outcome of an instant simulation: list(info, results, events)
   sim_result <- reactiveVal(NULL)
 
@@ -21,7 +46,15 @@ server_team_select <- function(input, output, session, career_state, race) {
       return()
     }
 
+    st <- ensure_weather(st, info)
     st$calendar$current_race <- info
+    group_wish(integer())
+    if (runs_job(st, "groups")) coach_reads(reads_sky(st))
+    # The coach also names the relay teams, in running order
+    if (runs_job(st, "squads") && is_team_race(info$race_type) && all(map_int(race$pools, "cap") > 0)) {
+      team <- auto_picks(st, info, race$pools)
+      race$pools <- imap(race$pools, \(pool, g) list_modify(pool, default = team$fullName[team$gender == g]))
+    }
     career_state(st)
     sim_result(NULL)
     pending(c(list(info = info), race))
@@ -142,6 +175,7 @@ server_team_select <- function(input, output, session, career_state, race) {
                    race_title(info$race_type, info$gender)))
         )
       ),
+      if (has_start_groups(info)) uiOutput("forecast"),
       div(class = "bm-teamselect__top",
         div(class = "bm-teamselect__hint", HTML(hint)),
         div(class = "bm-teamselect__count", textOutput("career_team_count", inline = TRUE))
@@ -179,7 +213,7 @@ server_team_select <- function(input, output, session, career_state, race) {
     req(p)
     if (!picks_are_valid()) return()
 
-    roster <- career_startlist(career_state(), p$info, picks(), p$seed)
+    roster <- career_startlist(career_state(), p$info, picks(), p$seed, start_groups())
     reset_race(race)
     race$career_info(p$info)
     race$sprint_seed(p$seed)
@@ -194,7 +228,7 @@ server_team_select <- function(input, output, session, career_state, race) {
     req(p, is.null(sim_result()))
     if (!picks_are_valid()) return()
 
-    sim <- simulate_career_race(career_state(), p$info, picks(), p$seed)
+    sim <- simulate_career_race(career_state(), p$info, picks(), p$seed, start_groups())
     session$userData$record_race_results(sim$results, p$info, unique(sim$events$fullName))
     sim_result(c(list(info = p$info), sim))
   })

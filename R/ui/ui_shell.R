@@ -12,6 +12,12 @@ build_ui <- function() {
         Shiny.addCustomMessageHandler('set_career_nav_active', function(tab) {
           setActive('.career-nav-item', function(el) { return el.dataset.tab === tab; });
         });
+        // A country picked somewhere else than in the list
+        Shiny.addCustomMessageHandler('country_selected', function(nation) {
+          setActive('#country_list .bm-nation', function(el) { return el.querySelector('.bm-nation__code').textContent === nation; }, 'is-selected');
+          var row = document.querySelector('#country_list .is-selected');
+          if (row) row.scrollIntoView({ block: 'nearest' });
+        });
         // Colours of the player's nation; the ones not sent go back to normal
         var nationVars = [];
         Shiny.addCustomMessageHandler('nation_theme', function(vars) {

@@ -2,7 +2,7 @@
 # (made by Season_history.R), and those played in this career, in state$careers. The game
 # begins with the season of 2026, so that one is always played. One row per athlete and season:
 #   overall, ski, shooting           ratings
-#   wc_ and ibu_ place, starts, wins, podiums, top10, best
+#   wc_ and ibu_ place, points, starts, wins, podiums, top10, best
 #   relays, relay_podiums            World Cup and championships
 #   gold, silver, bronze             at championships, relays included
 #   prone, stand                     hit rates
@@ -31,7 +31,7 @@ played_season <- function(state, season = current_season(state), rated = TRUE) {
       summarise(starts = n(), wins = sum(rank == 1, na.rm = TRUE), podiums = sum(rank <= 3, na.rm = TRUE), top10 = sum(rank <= 10, na.rm = TRUE),
                 best = suppressWarnings(min(rank, na.rm = TRUE)), points = sum(points_for_place(rank)), .by = c(fullName, gender)) |>
       mutate(place = if_else(points > 0, min_rank(desc(points)), NA_integer_), best = if_else(is.finite(best), best, NA), .by = gender) |>
-      select(-points, -gender) |>
+      select(-gender) |>
       rename_with(\(x) paste0(prefix, x), -fullName)
   }
   relays <- map2(results, part, function(r, p) {
@@ -66,7 +66,9 @@ played_season <- function(state, season = current_season(state), rated = TRUE) {
 
 # Careers that finished seasons before these were kept
 ensure_careers <- function(state) {
-  if (!is.null(state$careers) || length(state$past_seasons) == 0) return(state)
-  state$careers <- imap(state$past_seasons, \(past, year) played_season(replace(state, "history", list(past$history)), as.integer(year), rated = FALSE)) |> bind_rows()
+  if ("wc_points" %in% names(state$careers) || length(state$past_seasons) == 0) return(state)
+  again <- imap(state$past_seasons, \(past, year) played_season(replace(state, "history", list(past$history)), as.integer(year), rated = FALSE)) |> bind_rows()
+  # Seasons that were kept without the points only need those
+  state$careers <- if (NROW(state$careers) == 0) again else left_join(state$careers, select(again, fullName, season, wc_points, ibu_points), by = c("fullName", "season"))
   state
 }

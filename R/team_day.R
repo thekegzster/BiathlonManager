@@ -57,7 +57,12 @@ why_leaving <- function(state, athlete) {
 make_offer <- function(state, name, offer) {
   team <- state$offseason$team
   i    <- match(name, team$leaving$fullName)
-  if (is.na(i) || !is.na(team$leaving$answer[i]) || !offer %in% names(OFFERS)) return(state)
+  if (is.na(i) || !is.na(team$leaving$answer[i]) || !offer %in% c(names(OFFERS), "go")) return(state)
+  # The player doesn't try to keep them
+  if (offer == "go") {
+    state$offseason$team$leaving$answer[i] <- "go"
+    return(state)
+  }
   if (offer == "pay" && !can_pay(state)) return(state)
   a      <- athlete_pool(state)[athlete_pool(state)$fullName == name, ]
   years  <- years_talked_round(state, name)
@@ -87,7 +92,8 @@ next_team <- function(state) {
   columns <- c("fullName", "gender", "age", "overall_rating")
   bind_rows(
     filter(own_athletes(state), !fullName %in% gone)[columns],
-    filter(state$scouting$prospects, fullName %in% team$signed)[columns]
+    filter(state$scouting$prospects, fullName %in% team$signed)[columns],
+    welcomed(state)[columns]
   )
 }
 
@@ -100,7 +106,7 @@ next_squads <- function(state, g) {
   up     <- head(setdiff(team$fullName, wc), max(0, places[["wc"]] - length(wc)))
   arrange_squads(list(wc = c(wc, up)), team, places)
 }
-team_ready <- function(state) all(map_lgl(c("M", "W"), \(g) team_fits(next_squads(state, g), own_places_in(state, g))))
+team_ready <- function(state) all(map_lgl(c("M", "W"), \(g) team_fits(state, g, next_squads(state, g))))
 
 toggle <- function(names, name) if (name %in% names) setdiff(names, name) else c(names, name)
 
@@ -125,13 +131,19 @@ close_team_day <- function(state) {
   keep     <- next_team(state)$fullName
   own      <- own_athletes(state)
   gone     <- setdiff(own$fullName, keep)
+  guest    <- welcomed(state)
   stopped  <- setdiff(gone, team$released)
   squads   <- map(set_names(c("M", "W")), next_squads, state = state)
 
-  state$world$athletes <- athlete_pool(state) |> filter(!fullName %in% gone) |> bind_rows(select(signed, -region))
+  state$world$athletes <- athlete_pool(state) |> filter(!fullName %in% c(gone, guest$fullName)) |> bind_rows(select(signed, -region), guest)
   state$athlete_development[gone] <- NULL
   state$training$assignments[gone] <- NULL
-  state$offseason$juniors <- select(signed, fullName, nation, age, overall_rating, ski_rating, prone_rating, stand_rating)
+  if (!is.null(guest)) {
+    state$roots[guest$fullName] <- team$guest$athlete$nation  # now it's the other way round
+    state$athlete_development[[guest$fullName]] <- NULL
+    state <- change_mood(state, guest$fullName, 18)
+  }
+  state$offseason$juniors <- select(bind_rows(signed, guest), fullName, nation, age, overall_rating, ski_rating, prone_rating, stand_rating)
   state$offseason$retired <- bind_rows(state$offseason$retired, filter(own, fullName %in% stopped) |>
                                          select(any_of(c("fullName", "nation", "age", "overall_rating", "gender"))))
   state$offseason$team    <- NULL
@@ -221,7 +233,7 @@ ensure_team <- function(state) {
     squads$rest     <- NULL
     state$roster$assignments[[g]] <- squads
   }
-  state <- ensure_scouting(state)
+  state <- ensure_staff(ensure_roots(ensure_scouting(state)))
   # The trial camp of an older save becomes a team day with the same juniors
   if (!is.null(state$offseason$camp)) {
     state$scouting$prospects <- bind_rows(state$scouting$prospects, mutate(state$offseason$camp$juniors, region = region_map(nation[1])$region[1]))

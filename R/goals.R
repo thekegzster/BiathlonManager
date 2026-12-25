@@ -302,6 +302,7 @@ ensure_goals <- function(state) {
   if (is.null(state$goals) || (old && NROW(state$history$races) == 0)) return(make_goals(state))
   if (old) state$goals <- map(state$goals, old_goal, state = state)
   if (is.null(state$objectives)) state <- join_objectives(state)
+  if (NROW(state$history$races) == 0 && !identical(state$objective_rules, OBJECTIVE_RULES)) state <- make_objectives(state, season_outlook(state))
   state
 }
 

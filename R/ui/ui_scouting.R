@@ -134,6 +134,22 @@ prospect_panel <- function(st, name, back = TRUE) {
   )
 }
 
+# A cross-country skier who wonders about biathlon
+skier_ui <- function(st) {
+  s <- st$scouting
+  k <- s$skier
+  if (is.null(k)) return(NULL)
+  name <- k$athlete$fullName
+  hq_section("From Cross-Country", class = "xc",
+    div(class = "xc__who", span(class = "sheet__name", name, span(k$athlete$age)),
+        if (is.null(k$answer)) div(class = "xc__do",
+          hq_button("scout_tryout", name, "day-btn", disabled = if (s$tryouts < 1) NA, "Tryout"),
+          hq_button("skier_ask", "1", "day-btn", "Ask to join"))
+        else span(class = "scout-short__region", if (k$answer == "yes") "Joined your team" else "Said no")),
+    div(class = "xc__quote", paste0("\u201c", k$reply %||% k$quote, "\u201d")),
+    lapply(rev(s$tests[[name]]), tryout_card, name = name))
+}
+
 shortlist_ui <- function(st) {
   s <- st$scouting
   if (length(s$starred) == 0) return(NULL)

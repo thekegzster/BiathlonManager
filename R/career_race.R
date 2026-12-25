@@ -181,8 +181,42 @@ mass_start_qualifiers <- function(st, info, athletes = available_athletes(st)) {
   mass_start_field(ranked, field_cap_for(info$race_type), points, if (info$series == CHAMPS) CHAMPS_SPOTS else Inf)
 }
 
-# Startlist for a career race: the player's picks plus the other nations' teams.
-career_startlist <- function(st, info, picks, seed = NULL) {
+# The World Cup and IBU Cup teams of a country: athletes with their gender, squad ("wc" or
+# "ibu") and place in that cup. For rivals: who started there this week, then those with the
+# best claim to the places left. The ill and injured who would be in it come on top.
+country_teams <- function(st, nation) {
+  nations   <- filter(nation_pool(st), nat == !!nation)
+  team      <- current_athletes(filter(athlete_pool(st), nation == !!nation), st)
+  standings <- if (NROW(st$standings$world_cup_m) + NROW(st$standings$world_cup_w) > 0) st$standings else st$previous_standings
+  races     <- st$history$races[st$history$races$week == st$time$week, ]
+  started   <- function(series) unlist(map(st$history$results[races$key[races$series == series]], "fullName"), use.names = FALSE)
+
+  map(c("M", "W"), function(g) {
+    pool <- filter(team, gender == g)
+    if (nation == norm_code(st$roster$nation)) {
+      squads <- st$roster$assignments[[g]][c("wc", "ibu")]
+    } else {
+      # Best claims first, up to the number of places among the healthy
+      choose <- function(series, n, taken) {
+        a <- filter(pool, !fullName %in% taken)
+        a <- a[order(!a$fullName %in% started(series), -selection_score(a, g, standings, st$history, series == "IBU Cup")), ]
+        a$fullName[cumsum(!a$out) - (!a$out) < n]
+      }
+      own    <- filter(nations, gender == g)
+      squads <- list(wc = choose("World Cup", sum(own$wc_spots), started("IBU Cup")))
+      squads$ibu <- choose("IBU Cup", min(IBU_SPOTS, sum(own$spots)), c(squads$wc, started("World Cup")))
+    }
+    imap(squads, function(names, key) {
+      table <- standings[[paste0(if (key == "wc") "world_cup_" else "ibu_cup_", tolower(g))]]
+      filter(pool, fullName %in% names) |>
+        mutate(squad = key, place = if (NROW(table) > 0) table$rank[match(fullName, table$fullName)] else NA_real_)
+    })
+  }) |> list_flatten() |> bind_rows() |> arrange(desc(overall_rating))
+}
+
+# Startlist for a career race: the player's picks plus the other nations' teams. `groups`:
+# when the picks start, by name (R/weather.R).
+career_startlist <- function(st, info, picks, seed = NULL, groups = settle_groups(picks$fullName)) {
   nation   <- norm_code(st$roster$nation)
   g        <- info$gender
   nations  <- nation_pool(st)
@@ -215,7 +249,7 @@ career_startlist <- function(st, info, picks, seed = NULL) {
   if (info$series == JUNIOR) {
     team    <- setdiff(junior_teams(st, athletes, g), busy_athletes(st, info))
     entries <- bind_rows(select(filter(athletes, fullName %in% team), fullName, nation, gender), picks)
-    return(seed_startlist(entries, info$race_type, athletes = athlete_pool(st)))
+    return(seed_startlist(entries, info$race_type, athletes = athlete_pool(st)) |> use_start_groups(groups, race_weather(st, info), nation))
   }
 
   is_ibu  <- info$series == "IBU Cup"
@@ -233,21 +267,23 @@ career_startlist <- function(st, info, picks, seed = NULL) {
     filter(nation != !!nation) |>
     bind_rows(picks)
 
-  seed_startlist(entries, info$race_type, standings, athletes = athlete_pool(st))
+  seed_startlist(entries, info$race_type, standings, athletes = athlete_pool(st)) |> use_start_groups(groups, race_weather(st, info), nation)
 }
 
-# Simulate a race in one go: list(results, events)
-simulate_career_race <- function(st, info, picks, seed = NULL) {
+# Simulate a race in one go: list(results, events). `...`: start groups
+simulate_career_race <- function(st, info, picks, seed = NULL, ...) {
+  st     <- ensure_weather(st, info)
   events <- athlete_pool(st) |>
     apply_training_to_field(st) |>
     apply_venue_to_field(info$venue_id) |>
-    run_race(info$race_type, career_startlist(st, info, picks, seed), seed)
+    run_race(info$race_type, career_startlist(st, info, picks, seed, ...), seed, weather = race_weather(st, info))
   list(results = compute_results(events, info$race_type, is_pursuit = !is.null(seed)), events = events)
 }
 
 # Store a finished race: standings, calendar progress, history, and its effect on
 # the athletes who started.
 record_race <- function(st, results, info, starters) {
+  book   <- if (info$series %in% c("World Cup", CHAMPS)) record_book(st)
   missed <- if (info$race_type == "PU") missed_pursuit(st, info) else if (is_mass_start(info$race_type)) missed_mass_start(st, info)
   st     <- apply_race_effects(st, results, starters) |> race_moods(results, info, starters) |> race_comebacks(results, info, starters)
   for (name in setdiff(missed, starters)) {
@@ -278,6 +314,7 @@ record_race <- function(st, results, info, starters) {
            venue_id = info$venue_id, race_type = info$race_type, gender = info$gender, key = id)
   )
   st$history$results[[id]] <- select(results, -country, -any_of(c("penalty_loops", "extra_rounds")))
+  if (!is.null(book)) st <- note_records(st, book)
   settle_objectives(st, starters)
 }
 
@@ -316,7 +353,10 @@ simulate_week <- function(st, progress = function(share, info) NULL, until = NUL
   while (!is.null(info <- coming())) {
     progress(done / total, info)
     race <- career_race_pools(st, info)
-    sim  <- simulate_career_race(st, info, auto_picks(st, info, race$pools), race$seed)
+    picks <- auto_picks(st, info, race$pools)
+    st    <- ensure_weather(st, info)
+    wish  <- if (runs_job(st, "groups")) coach_groups(st, info, left_join(picks, bind_rows(map(race$pools, "athletes"))[c("fullName", "overall_rating")], by = "fullName"))
+    sim   <- simulate_career_race(st, info, picks, race$seed, settle_groups(picks$fullName, wish %||% integer()))
     st   <- record_race(st, sim$results, info, unique(sim$events$fullName))
     done <- done + 1
   }

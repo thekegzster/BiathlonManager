@@ -56,9 +56,16 @@ recent_form_score <- function(athlete_names, history) {
   ifelse(n_seen > 0L, total / n_seen, 0.5)
 }
 
-# Pick each nation's athletes for an individual race.
-# Selection = 50% rating, 30% standings, 20% recent form, plus a little noise. For the IBU
-# Cup the rating counts for 80%, so that good newcomers get their chance.
+# How strong a claim athletes have to a place: 50% rating, 30% standings, 20% recent form.
+# For the IBU Cup the rating counts for 80%, so that good newcomers get their chance.
+selection_score <- function(athletes, g, standings, history, is_ibu = FALSE) {
+  weights <- if (is_ibu) c(0.8, 0.12, 0.08) else c(0.5, 0.3, 0.2)
+  weights[1] * rating_score(athletes$overall_rating) +
+    weights[2] * standings_score(athletes$fullName, standings, g) +
+    weights[3] * recent_form_score(athletes$fullName, history)
+}
+
+# Pick each nation's athletes for an individual race, by selection_score() and a little noise.
 # IBU Cup fields leave out each nation's World Cup athletes. `busy`: athletes who
 # already raced in the other series this week.
 build_base_startlist <- function(athletes_df, nation_spots_df, g,
@@ -72,11 +79,7 @@ build_base_startlist <- function(athletes_df, nation_spots_df, g,
     filter(entries > 0) |>
     distinct(nat, entries, wc_spots)
 
-  weights <- if (is_ibu) c(0.8, 0.12, 0.08) else c(0.5, 0.3, 0.2)
-  athletes_df$.score <-
-    weights[1] * rating_score(athletes_df$overall_rating) +
-    weights[2] * standings_score(athletes_df$fullName, standings, g) +
-    weights[3] * recent_form_score(athletes_df$fullName, race_history)
+  athletes_df$.score <- selection_score(athletes_df, g, standings, race_history, is_ibu)
 
   picked <- pmap(spots, function(nat, entries, wc_spots) {
     pool <- athletes_df[athletes_df$nation == nat, ]

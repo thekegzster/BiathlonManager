@@ -213,6 +213,7 @@ move_to <- function(state, nation) {
   state$roster$assignments <- list(M = list(), W = list())
   state$training$assignments <- list()
   state$scouting       <- NULL
+  state$staff          <- NULL
   state$first_strength <- NULL
   state$last_topics    <- NULL
   state$money$saved    <- 0

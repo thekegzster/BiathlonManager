@@ -21,7 +21,7 @@ server_scouting <- function(input, output, session, career_state) {
   })
 
   output$scout_map   <- renderUI(scout_map_ui(req(career_state()), shown_region()))
-  output$scout_list  <- renderUI(shortlist_ui(req(career_state())))
+  output$scout_list  <- renderUI(tagList(skier_ui(req(career_state())), shortlist_ui(career_state())))
   output$scout_panel <- renderUI({
     st <- req(career_state())
     if (!is.null(prospect()) && prospect() %in% st$scouting$prospects$fullName) prospect_panel(st, prospect())
@@ -46,5 +46,6 @@ server_scouting <- function(input, output, session, career_state) {
     st$scouting$starred <- toggle(st$scouting$starred, input$scout_star)
     change(st)
   })
+  observeEvent(input$skier_ask, change(ask_skier(req(career_state()))))
   observeEvent(input$scout_tryout, change(hold_tryout(req(career_state()), input$scout_tryout)))
 }

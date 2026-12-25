@@ -1,3 +1,25 @@
+# "Men's 10km Sprint"
+calendar_race_name <- function(race_type, gender) {
+  if (gender == "X") return(race_label(race_type))
+  fmt <- getRaceDetails(race_type)
+  km  <- paste0(if (race_type == "RL") "4 \u00d7 ", round(fmt$ski_km[[gender]] * fmt$ski_laps, 1), "km")
+  paste(if (gender == "M") "Men's" else "Women's", km, race_label(race_type))
+}
+
+# The best placed of `among` in a finished race: an athlete, or a nation in a relay.
+# `place` shows where they came instead of their flag.
+calendar_finisher <- function(results, among, place = FALSE) {
+  rank <- ifelse(among, results$rank, NA)
+  if (all(is.na(rank))) return(span(class = "cal-race__who", "\u2013"))
+  i <- which.min(rank)
+  span(
+    class = "cal-race__who",
+    if (place) tags$b(class = paste("cal-race__place", medal_class(rank[i], "is-")), ordinal(rank[i]))
+    else HTML(flag_img(results$nation[i], height = 13)),
+    span(class = "cal-race__person", results[["fullName"]][i] %||% results$nation[i])
+  )
+}
+
 server_calendar <- function(input, output, session, career_state) {
 
   # Title of the pre-race team select screen
@@ -52,7 +74,7 @@ server_calendar <- function(input, output, session, career_state) {
     if (is.null(stops_df) || !is.data.frame(stops_df) || nrow(stops_df) == 0) {
       return(div(
         style = "padding: 12px 6px;",
-        div(style = "color:var(--text-dim); font-size:13px;", "Generating schedule\u2026")
+        div(style = "color:var(--text-dim); font-size:13px;", "No races")
       ))
     }
 
@@ -158,49 +180,39 @@ server_calendar <- function(input, output, session, career_state) {
     )
   })
 
-  # ---- Right-side schedule table ----
-  output$calendar_venue_schedule <- DT::renderDT({
+  # ---- Races of the round: who won and the player's best, once they're run ----
+  output$calendar_venue_schedule <- renderUI({
     stop_row <- active_stop()
     req(nrow(stop_row) == 1)
 
-    st       <- career_state()
-    round_no <- as.integer(stop_row$round)
-    races    <- st$calendar$race_calendar |>
-      filter(series == stop_row$series, round == round_no)
+    st     <- career_state()
+    nation <- norm_code(st$roster$nation)
+    races  <- st$calendar$race_calendar |>
+      filter(series == stop_row$series, round == as.integer(stop_row$round))
+    results <- map(seq_len(nrow(races)), \(i) st$history$results[[race_key(race_info(races[i, ]))]])
 
     # Only the next race of the current week can be started
     ready   <- pending_races(st, stop_row$series, st$time$week)
-    next_no <- ready$race_no[ready$round == round_no][1]
+    next_no <- ready$race_no[ready$round == as.integer(stop_row$round)][1]
 
-    df <- races |>
-      transmute(
-        display = map2_chr(gender, race_type, function(g, rt) {
-          fmt <- getRaceDetails(rt)
-          if (g == "X") return(race_label(rt))
-          km <- paste0(if (rt == "RL") "4 \u00d7 ", round(fmt$ski_km[[g]] * fmt$ski_laps, 1), "km")
-          paste(if (g == "M") "Men's" else "Women's", km, race_label(rt))
-        }),
-        action = ifelse(
-          race_no %in% next_no,
-          paste0("<button type='button' class='bm-btn bm-btn--race' onclick=\"",
-                 "Shiny.setInputValue('calendar_race_go', Date.now(), {priority: 'event'})\">Race</button>"),
-          ""
-        )
-      )
-
-    DT::datatable(
-      df,
-      rownames  = FALSE,
-      escape    = FALSE,
-      selection = "none",
-      colnames  = c("Schedule", ""),
-      options   = list(
-        dom = "t", paging = FALSE, ordering = FALSE,
-        columnDefs = list(list(targets = 1, width = "90px", className = "dt-right"))
+    tagList(
+      if (length(compact(results))) div(
+        class = "cal-race cal-race--head", span(), span("Winner"), span("Your best")
       ),
-      class = "bm-dt"
+      lapply(seq_len(nrow(races)), function(i) {
+        name <- span(class = "cal-race__name", calendar_race_name(races$race_type[i], races$gender[i]))
+        if (!is.null(results[[i]])) {
+          hq_button("hq_race", race_key(race_info(races[i, ])), "cal-race is-run", name,
+                    calendar_finisher(results[[i]], TRUE), calendar_finisher(results[[i]], norm_code(results[[i]]$nation) == nation, place = TRUE))
+        } else {
+          div(class = "cal-race", name, if (races$race_no[i] %in% next_no) tags$button(
+            type = "button", class = "bm-btn bm-btn--race", "Race",
+            onclick = "Shiny.setInputValue('calendar_race_go', Date.now(), {priority: 'event'})"
+          ))
+        }
+      })
     )
-  }, server = FALSE)
+  })
 
   observeEvent(input$calendar_race_go, {
     races <- pending_races(career_state(), active_stop()$series, career_state()$time$week)

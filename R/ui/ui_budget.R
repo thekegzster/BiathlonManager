@@ -20,8 +20,7 @@ level_effect <- function(department, level) {
 
 # "21 men and 20 women"
 squad_effect <- function(st, level) {
-  nation <- norm_code(st$roster$nation)
-  places <- map_int(c("M", "W"), \(g) sum(squad_places(level, nation_spots(nation, g, nation_pool(st)))))
+  places <- map_int(c("M", "W"), \(g) as.integer(team_limit(st, g, level)))
   paste("Up to", places[1], "men and", places[2], "women")
 }
 
@@ -53,6 +52,6 @@ budget_panel <- function(st) {
     class = "season-panel budget",
     div(class = "budget__top", span(class = "season-panel__title", "Budget"), span(class = "budget__left", coins(left), "left")),
     div(class = "budget__income", imap(st$money$income, \(n, from) span(from, coins(n)))),
-    lapply(names(DEPARTMENTS), \(key) budget_row(st, key))
+    lapply(names(DEPARTMENTS), \(key) if (key %in% COACH_JOBS && !is.null(st$offseason$coaches)) coach_row(st, key) else budget_row(st, key))
   )
 }

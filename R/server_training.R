@@ -57,7 +57,7 @@ training_table <- function(st, g, projected) {
     )
   }
 
-  tagList(unname(imap(SQUADS, \(title, key) squad(key, title))))
+  tagList(coach_strip(st), unname(imap(SQUADS, \(title, key) squad(key, title))))
 }
 
 server_training <- function(input, output, session, career_state) {

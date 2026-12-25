@@ -22,7 +22,7 @@ server_season <- function(input, output, session, career_state) {
     } else if (!is.null(st$offseason$team)) {
       actionButton("team_done", "Confirm Team \u2192", class = "bm-btn bm-btn--primary", disabled = !team_ready(st))
     } else {
-      actionButton("season_start", paste("Start Season", st$progress$season, "\u2192"), class = "bm-btn bm-btn--primary")
+      actionButton("season_start", paste("Start Season", st$progress$season, "\u2192"), class = "bm-btn bm-btn--primary", disabled = !is.null(st$offseason$coach_offer))
     }
   })
 
@@ -66,24 +66,46 @@ server_season <- function(input, output, session, career_state) {
     session$userData$request_career_save()
   }
   observeEvent(input$team_offer, on_team_day(\(st) make_offer(st, input$team_offer$name, input$team_offer$offer)))
+  observeEvent(input$team_guest, on_team_day(\(st) answer_guest(st, input$team_guest == "yes")))
   observeEvent(input$team_release, on_team_day(\(st) release_athlete(st, input$team_release)))
   observeEvent(input$team_sign, on_team_day(\(st) sign_prospect(st, input$team_sign)))
   observeEvent(input$team_done, on_team_day(\(st) ensure_goals(close_team_day(st))))
 
   observeEvent(input$budget_level, {
     st <- req(career_state())
-    req(st$offseason, st$money, input$budget_level$department %in% names(DEPARTMENTS))
+    req(st$offseason, st$money, input$budget_level$department %in% setdiff(names(DEPARTMENTS), COACH_JOBS))
     st <- set_level(st, input$budget_level$department, as.numeric(input$budget_level$level))
     career_state(req(st))
     session$userData$request_career_save()
   })
 
+  observeEvent(input$peak_pick, {
+    st <- req(career_state())
+    req(st$offseason, input$peak_pick$name %in% own_athletes(st)$fullName, input$peak_pick$plan %in% names(PEAKS))
+    career_state(choose_peak(st, input$peak_pick$name, input$peak_pick$plan))
+    session$userData$request_career_save()
+  })
+
+  # The two coaches
+  observeEvent(input$coach_hire, {
+    st <- req(career_state())
+    req(st$offseason, st$money, input$coach_hire$job %in% COACH_JOBS)
+    career_state(req(hire_coach(st, input$coach_hire$job, input$coach_hire$name)))
+    session$userData$request_career_save()
+  })
+  observeEvent(input$coach_offer, {
+    st <- req(career_state())
+    req(st$offseason$coach_offer)
+    career_state(answer_coach_offer(st, input$coach_offer == "keep"))
+    session$userData$request_career_save()
+  })
+
   observeEvent(input$season_start, {
     st <- req(career_state())
-    req(is.null(st$offseason$team))
+    req(is.null(st$offseason$team), is.null(st$offseason$coach_offer))
     st$offseason <- NULL
     if (!is.null(st$money)) st$money$saved <- budget_left(st)
-    st <- ensure_scouting(settle_squads(st))
+    st <- ensure_scouting(run_coaches(settle_squads(st)))
     career_state(st)
     session$userData$request_career_save()
     session$userData$go_career_tab("HQ")

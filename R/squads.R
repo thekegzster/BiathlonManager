@@ -2,14 +2,18 @@
 #   wc        as many as the nation has World Cup places
 #   ibu       the IBU Cup team
 #   junior    up to 22 years old; three races a year (R/junior_races.R)
-#   practice  trains and doesn't race: juniors to develop, the tired, the long-term injured
-# The places in the last three come with the "squad" department of the budget. The largest
-# team is the size of Norway's in 2026, 21 athletes.
+#   practice  trains and doesn't race: juniors to develop, the tired, the long-term injured.
+#             Everyone fits in there
+# The places come with the "squad" department of the budget. Together they limit the size of
+# the team, which only counts in the off-season, when athletes join. Without the extra junior
+# places the largest team is the size of Norway's in 2026, 21 athletes.
 # state$roster$assignments has the names, by gender and squad.
 
 SQUADS     <- c(wc = "World Cup", ibu = "IBU Cup", junior = "Juniors", practice = "Practice")
 JUNIOR_AGE <- 22
 IBU_READY  <- 60   # a rating that beats a good part of an IBU Cup field
+
+EXTRA_JUNIORS <- 3L  # junior places of the player on top of these
 
 SQUAD_PLACES <- tibble(
   level    = 0:4,
@@ -24,10 +28,17 @@ squad_places <- function(level, wc_spots) {
   c(wc = as.integer(wc_spots), ibu = row$ibu + max(0L, 2L - as.integer(wc_spots)), junior = row$junior, practice = row$practice)
 }
 
-# The player's own places
+# The player's own places, and how many athletes the team can have
 own_places_in <- function(state, g) {
   nation <- norm_code(state$roster$nation)
-  squad_places(team_levels(state)[["squad"]], nation_spots(nation, g, nation_pool(state)))
+  places <- squad_places(team_levels(state)[["squad"]], nation_spots(nation, g, nation_pool(state)))
+  places[["junior"]]   <- places[["junior"]] + EXTRA_JUNIORS
+  places[["practice"]] <- Inf
+  places
+}
+team_limit <- function(state, g, level = team_levels(state)[["squad"]]) {
+  nation <- norm_code(state$roster$nation)
+  sum(squad_places(level, nation_spots(nation, g, nation_pool(state)))) + EXTRA_JUNIORS
 }
 
 # The budget level that fits the team a nation really had in 2026
@@ -42,8 +53,8 @@ is_junior <- function(age) coalesce(age, 27) <= JUNIOR_AGE
 
 # Put a team into its squads. `wanted`: names by squad, best claim first; whoever doesn't
 # fit there, or isn't named, gets a free place, the best athletes first. The IBU Cup is the
-# better series: juniors who can keep up there go there. `team`: fullName, age, overall_rating.
-# With too many athletes, practice ends up over its places.
+# better series: juniors who can keep up there go there. Everyone else practises.
+# `team`: fullName, age, overall_rating.
 arrange_squads <- function(wanted, team, places) {
   team   <- team[order(-team$overall_rating), ]
   young  <- team$fullName[is_junior(team$age)]
@@ -60,20 +71,6 @@ arrange_squads <- function(wanted, team, places) {
     squads[[key]] <- c(squads[[key]], name)
   }
 
-  # Only juniors can use the junior places. If some are free while practice is too full,
-  # a junior moves there, and makes room for someone else
-  while (length(squads$practice) > places[["practice"]] && length(squads$junior) < places[["junior"]]) {
-    from <- detect(c("practice", "ibu"), \(k) any(squads[[k]] %in% young))
-    if (is.null(from)) break
-    down <- tail(intersect(team$fullName, intersect(squads[[from]], young)), 1)
-    squads[[from]] <- setdiff(squads[[from]], down)
-    squads$junior  <- c(squads$junior, down)
-    if (from == "ibu") {
-      up <- intersect(team$fullName, squads$practice)[1]
-      squads$practice <- setdiff(squads$practice, up)
-      squads$ibu      <- c(squads$ibu, up)
-    }
-  }
   squads
 }
 
@@ -100,7 +97,7 @@ drop_card <- function(before, after, places, young) {
   name <- setdiff(after[[to]], before[[to]])[1]
   from <- detect(names(SQUADS), \(k) name %in% before[[k]])
   if (is.null(from) || (to == "junior" && !name %in% young)) return(before)
-  if (length(after[[to]]) <= places[[to]] || (to == "practice" && length(before$practice) > places[["practice"]])) return(after)
+  if (length(after[[to]]) <= places[[to]]) return(after)
 
   # The one below, or above if there is none
   others <- after[[to]][-match(name, after[[to]])]
@@ -112,7 +109,7 @@ drop_card <- function(before, after, places, young) {
   after
 }
 
-team_fits <- function(squads, places) length(squads$practice) <= places[["practice"]]
+team_fits <- function(state, g, squads) length(unlist(squads)) <= team_limit(state, g)
 
 # Names of the player's athletes in one squad, men and women
 squad_of <- function(state, key) unlist(map(state$roster$assignments, key), use.names = FALSE)

@@ -8,11 +8,18 @@ server_career <- function(input, output, session, career_state, race) {
   selected_biathlete <- reactiveVal(NULL)
   previous_tab       <- reactiveVal(NULL)  # where the Back button on a profile leads
 
+  # Open a profile, or the teams of the countries (NULL)
+  show_biathlete <- function(name) {
+    selected_biathlete(name)
+    updateSelectizeInput(session, "biathlete_search", selected = name %||% "")
+  }
+
   # Used by the sidebar buttons and by other modules (e.g. after a race)
   go_career_tab <- function(tab) career_nav_tab(tab)
   session$userData$go_career_tab <- go_career_tab
   observeEvent(input$career_nav, {
     previous_tab(NULL)
+    show_biathlete(NULL)
     go_career_tab(input$career_nav)
   })
 
@@ -28,17 +35,18 @@ server_career <- function(input, output, session, career_state, race) {
 
   # Navigate to Biathlete profile from any other tab/module
   session$userData$go_biathlete <- function(name) {
-    selected_biathlete(name)
+    show_biathlete(name)
     previous_tab(isolate(career_nav_tab()))
     go_career_tab("Biathletes")
   }
 
   output$biathlete_back_ui <- renderUI({
-    req(previous_tab())
-    actionButton("biathlete_back", paste("\u2190", previous_tab()), class = "bm-btn bm-btn--sm")
+    req(selected_biathlete())
+    actionButton("biathlete_back", paste("\u2190", previous_tab() %||% "Teams"), class = "bm-btn bm-btn--sm")
   })
   observeEvent(input$biathlete_back, {
-    tab <- req(previous_tab())
+    tab <- previous_tab()
+    if (is.null(tab)) return(show_biathlete(NULL))
     previous_tab(NULL)
     go_career_tab(tab)
     session$onFlushed(function() session$sendCustomMessage("restore_scroll", tab))
@@ -57,6 +65,27 @@ server_career <- function(input, output, session, career_state, race) {
     if (nzchar(input$biathlete_search)) selected_biathlete(input$biathlete_search)
   })
 
+  # The teams of the other countries
+  country <- reactiveVal(NULL)
+  observeEvent(career_state()$roster$nation, country(norm_code(career_state()$roster$nation)))
+  output$country_list <- renderUI({
+    nations <- filter(nation_pool(req(career_state())), wc_spots > 0 | spots > 0)$nat
+    nation_buttons(intersect(unique(athlete_pool(career_state())$nation), nations), "country_pick", isolate(country()))
+  })
+  observeEvent(input$country_pick, country(input$country_pick))
+  output$country_teams <- renderUI(country_teams_ui(country_teams(req(career_state()), req(country())), country()))
+  observeEvent(input$country_athlete, {
+    req(input$country_athlete %in% athlete_pool(career_state())$fullName)
+    show_biathlete(input$country_athlete)
+  })
+  # The flag on a profile leads to the team
+  observeEvent(input$country_open, {
+    country(input$country_open)
+    previous_tab(NULL)
+    show_biathlete(NULL)
+    session$sendCustomMessage("country_selected", input$country_open)
+  })
+
   # Main tab content switcher
   output$career_tab_content <- renderUI({
     switch(career_nav_tab(),
@@ -71,7 +100,7 @@ server_career <- function(input, output, session, career_state, race) {
       "Standings"  = isolate(career_standings_ui(input$standings_series, input$standings_gender_wc, input$standings_gender_ibu, input$standings_gender_junior)),
       "Results"    = isolate(career_results_ui(session$userData$opened_series() %||% input$results_series)),
       "Biathletes" = career_biathletes_ui(),
-      "Career"     = uiOutput("trophy_room"),
+      "Career"     = career_page_ui(),
       uiOutput("hq")
     )
   })
@@ -172,14 +201,33 @@ server_career <- function(input, output, session, career_state, race) {
       return()
     }
 
+    # Weeks without a race of their own pass by themselves when a coach runs the training
+    move_on(st, stop_at = \(st) !runs_job(st, "training") || !is.null(next_own_race(st)) || scouting_waits(st))
+  })
+
+  # With the coaches in charge: race and train until something needs the player
+  observeEvent(input$hq_skip, {
+    st <- run_races(req(career_state()))
+    req(can_skip(st))
+    career_state(st)
+    if (st$time$week >= season_weeks(st)) {
+      request_save()
+      return(session$userData$set_mode("career_season"))
+    }
+    move_on(st, stop_at = \(st) FALSE)
+  })
+
+  # To the next week, and on until the player is needed or `stop_at` says so
+  move_on <- function(st, stop_at) {
     before <- st
-    st <- apply_training_week(st)
-    st$time$week <- as.integer(st$time$week + 1L)
-    st <- rest_comebacks(st)
-    rested <- keep(comeback_status(st), "done")
-    st <- ensure_scouting(set_comebacks(next_moment(weekly_moods(st))))
-    news <- st$team_life$news
-    st$team_life$news <- NULL
+    repeat {
+      st <- next_week(st)
+      if (needs_player(st) || st$time$week >= season_weeks(st) || stop_at(st)) break
+      st <- run_races(st)
+    }
+    rested <- st$team_life$cheered
+    news   <- st$team_life$news
+    st$team_life$cheered <- st$team_life$news <- NULL
 
     st$ui <- st$ui %||% list()
     cal <- st$calendar$race_calendar
@@ -211,7 +259,13 @@ server_career <- function(input, output, session, career_state, race) {
       showNotification(tagList(imap(setbacks, \(who, what) div(tags$b(what), " ", paste(who, collapse = ", "))) |> unname()),
                        type = "warning", duration = 8)
     }
-  })
+    changes <- if (runs_job(st, "squads")) compact(map(squad_changes(before, st), \(x) if (length(x)) x))
+    if (length(changes) > 0) {
+      showNotification(tagList(tags$b(job_coach(st, "squads")$name), unname(imap(changes, \(who, what) {
+        div(if (what == "up") "World Cup: " else "Resting: ", paste(who, collapse = ", "))
+      }))), type = "message", duration = 8)
+    }
+  }
 
   # Let the rest of this week's races run without watching them
   observeEvent(input$career_simulate_week_btn, {
@@ -237,11 +291,13 @@ server_career <- function(input, output, session, career_state, race) {
     career <- paste(st$meta$save_name, st$progress$season)
     before <- goals_done()
     met    <- keep(given_objectives(st), \(g) g$level == "challenge")
-    goals_done(list(career = career, labels = map_chr(done, "label"), met = map_chr(met, \(g) paste(g$from, g$label))))
+    records <- length(st$records)
+    goals_done(list(career = career, records = records, labels = map_chr(done, "label"), met = map_chr(met, \(g) paste(g$from, g$label))))
     happy  <- keep(comeback_status(st), "done")
     known  <- cheered()
     cheered(map_chr(happy, "from"))
     if (!identical(before$career, career)) return()
+    for (r in tail(st$records, records - before$records)) showNotification(record_news(r), duration = 10, type = "message")
     for (goal in discard(done, \(g) g$label %in% before$labels)) {
       showNotification(goal_line(goal, "goal--news"), duration = 10, type = "message")
     }
@@ -310,7 +366,21 @@ server_career <- function(input, output, session, career_state, race) {
     hq_ui(st)
   })
 
-  output$trophy_room <- renderUI(trophy_room_ui(req(career_state())))
+  output$trophy_room   <- renderUI(trophy_room_ui(req(career_state())))
+  output$book_scope_ui <- renderUI(radioButtons("book_scope", NULL, setNames(c("all", "own"), c("World", norm_code(career_state()$roster$nation))), inline = TRUE))
+  output$record_book   <- renderUI({
+    st <- req(career_state())
+    record_book_ui(st, req(input$book_gender), if (identical(input$book_scope, "own")) norm_code(st$roster$nation))
+  })
+  output$hall_of_fame  <- renderUI(hall_of_fame_ui(req(career_state())))
+  output$squads_job <- renderUI(job_switch(req(career_state()), "squads", label = TRUE))
+  observeEvent(input$coach_job, {
+    st   <- req(career_state())
+    duty <- input$coach_job$duty
+    req(duty %in% names(COACH_DUTIES), is.null(st$offseason))
+    career_state(set_job(st, duty, isTRUE(input$coach_job$on)))
+    request_save()
+  })
   observeEvent(input$hq_job, go_career_tab("Career"))
 
   observeEvent(input$upcoming_race_go, {
@@ -334,18 +404,8 @@ server_career <- function(input, output, session, career_state, race) {
   # Biathlete profile
   # ---------------------------------------------------------------
   output$biathlete_profile_ui <- renderUI({
-    # The search box is briefly empty while the tab loads, so fall back to the
-    # last selected athlete.
-    search_val <- input$biathlete_search %||% ""
-    name <- if (nzchar(search_val)) search_val else selected_biathlete()
-
-    if (is.null(name) || !nzchar(name)) {
-      return(div(class = "bm-biathletes__empty",
-        div(class = "bm-biathletes__empty-icon", "\U0001F3BF"),
-        div(class = "bm-biathletes__empty-text",
-          "Search for an athlete above, or click any name in Standings or My Team.")
-      ))
-    }
+    name <- selected_biathlete()
+    if (is.null(name)) return(div(class = "no-profile"))
 
     st  <- career_state()
     ath <- filter(athlete_pool(st), fullName == name)
@@ -368,7 +428,8 @@ server_career <- function(input, output, session, career_state, race) {
       key <- detect(names(SQUADS), \(k) name %in% st$roster$assignments[[gender_str]][[k]])
       if (is.null(key)) "\u2014" else SQUADS[[key]]
     } else {
-      as.character(ath$level %||% "")
+      mine <- filter(country_teams(st, nation_code), fullName == name)$squad
+      if (length(mine)) SQUADS[[mine[1]]] else ""
     }
 
     training_label <- TRAINING_PLANS[[get_plan(st, name)]]$label
@@ -464,13 +525,15 @@ server_career <- function(input, output, session, career_state, race) {
             tags$img(src = headshot, class = "bm-ath-headshot", alt = name)
           )
         },
-        div(class = "bm-ath-header__flag",
+        tags$button(type = "button", class = "bm-ath-header__flag", `aria-label` = paste("Teams of", nation_code), `data-nation` = nation_code,
+                    onclick = "Shiny.setInputValue('country_open', this.dataset.nation, {priority: 'event'})",
           HTML(flag_img(nation_code, height = 52))
         ),
         div(class = "bm-ath-header__info",
           div(class = "bm-ath-header__name", name),
           div(class = "bm-ath-header__sub",
             span(class = "bm-ath-header__nat", nation_code),
+            if (name %in% names(st$roots)) HTML(flag_img(st$roots[[name]], height = 14)),
             if (!is.na(ath$age)) span(paste("Age", ath$age)),
             span(
               class = paste0("bm-ath-header__level", if (is_my_team) switch(level_label,
@@ -490,6 +553,10 @@ server_career <- function(input, output, session, career_state, race) {
               div(class = "bm-ath-status__item",
                 span(class = "bm-ath-status__label", "Training"),
                 span(class = "bm-ath-status__val",   training_label)
+              ),
+              if (!is.null(st$peaks[[name]])) div(class = "bm-ath-status__item",
+                span(class = "bm-ath-status__label", "Peak"),
+                span(class = "bm-ath-status__val",   peak_label(st, st$peaks[[name]]))
               ),
               div(class = "bm-ath-status__item",
                 span(class = "bm-ath-status__label", "Energy"),

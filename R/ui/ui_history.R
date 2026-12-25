@@ -9,18 +9,19 @@ history_ui <- function(st, name) {
   # A series without a start stays empty
   series <- function(i, prefix) {
     value <- \(x) all(paste0(prefix, x))[i]
-    if (is.na(value("starts")) || value("starts") == 0) return(tagList(cell("", "is-first"), rep(list(cell("")), 4)))
+    if (is.na(value("starts")) || value("starts") == 0) return(tagList(cell("", "is-first"), rep(list(cell("")), 5)))
     tagList(cell(if (is.na(value("place"))) "\u2013" else ordinal(value("place")), paste("is-first is-place", if (value("place") %in% 1:10) "is-top")),
+            cell(if (is.na(value("points"))) if (is.na(value("place"))) 0 else "" else value("points"), if (is.na(value("points")) || value("points") == 0) "is-zero"),
             cell(value("starts")), lapply(c("wins", "podiums", "top10"), \(x) cell(value(x), if (value(x) %in% 0) "is-zero")))
   }
   ibu <- any(coalesce(all("ibu_starts"), 0) > 0)
   wc  <- any(coalesce(all("wc_starts"), 0) > 0) || !ibu
-  columns <- function() tagList(tags$th(class = "is-first", "Overall"), lapply(c("Starts", "Wins", "Podiums", "Top 10"), tags$th))
+  columns <- function() tagList(tags$th(class = "is-first", "Overall"), lapply(c("Points", "Starts", "Wins", "Podiums", "Top 10"), tags$th))
   div(class = "ath-history",
       div(class = "bm-ath-season__title", "Past Seasons"),
       div(class = "ath-history__wrap", tags$table(
         tags$thead(
-          tags$tr(tags$th(), tags$th(colspan = 3, "Ratings"), if (wc) tags$th(class = "is-first", colspan = 5, "World Cup"), if (ibu) tags$th(class = "is-first", colspan = 5, "IBU Cup"),
+          tags$tr(tags$th(), tags$th(colspan = 3, "Ratings"), if (wc) tags$th(class = "is-first", colspan = 6, "World Cup"), if (ibu) tags$th(class = "is-first", colspan = 6, "IBU Cup"),
                   tags$th(class = "is-first", colspan = 2, "Shooting"), tags$th(class = "is-first", "Medals")),
           tags$tr(tags$th("Season"), lapply(c("", "Ski", "Shoot"), tags$th), if (wc) columns(), if (ibu) columns(), tags$th(class = "is-first", "Prone"), tags$th("Standing"), tags$th(class = "is-first"))),
         tags$tbody(lapply(seq_len(nrow(rows)), function(i) {

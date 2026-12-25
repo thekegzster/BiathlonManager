@@ -68,7 +68,7 @@ set_level <- function(state, department, level) {
   if (department != "squad") return(state)
   if (is.null(state$offseason$team)) {
     state <- settle_squads(state)
-    if (level < before && !all(map_lgl(c("M", "W"), \(g) team_fits(state$roster$assignments[[g]], own_places_in(state, g))))) return(NULL)
+    if (level < before && !all(map_lgl(c("M", "W"), \(g) team_fits(state, g, state$roster$assignments[[g]])))) return(NULL)
   }
   state
 }
@@ -88,13 +88,15 @@ rival_spending <- function(money, nation) {
   }
 }
 
-# Last year's levels, cut back where they are highest until the money is enough. Places in
-# the team go last.
+# Last year's levels, cut back where they are highest until the money is enough. The coaches
+# are kept as long as possible, places in the team even longer.
 affordable <- function(levels, money) {
   while (budget_cost(levels) > money) {
-    cut <- setdiff(names(levels)[levels > 0], "squad")
-    cut <- if (length(cut)) cut[which.max(levels[cut])] else "squad"
-    levels[[cut]] <- levels[[cut]] - 1L
+    cut <- names(levels)[levels > 0]
+    cut <- detect(list(setdiff(cut, c(COACH_JOBS, "squad")), intersect(cut, COACH_JOBS), cut), \(x) length(x) > 0)
+    cut <- cut[which.max(levels[cut])]
+    # A coach takes all of the pay or none
+    levels[[cut]] <- if (cut %in% COACH_JOBS) 0L else levels[[cut]] - 1L
   }
   levels
 }
@@ -117,7 +119,7 @@ first_budgets <- function(state) {
   income  <- map(set_names(unique(nations$nat)), \(n) season_income(nations, n, goal_pay = GOAL_PAY))
   state   <- settle_budgets(state, income)
   state$offseason <- list(first = TRUE)
-  state
+  open_market(ensure_staff(new_peaks(state)))
 }
 
 # Challenges of their own athletes that another nation's team met

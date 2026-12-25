@@ -132,7 +132,7 @@ ensure_scouting <- function(state) {
   racing   <- sample(regions, region_races(nation, length(regions)))
   s$events <- setNames(sample(c("Calm", "Breezy", "Windy"), length(racing), replace = TRUE, prob = c(0.45, 0.35, 0.2)), racing)
   state$scouting <- s
-  state
+  update_skier(state)
 }
 
 # Something to do on the Scouting tab: trips are for this week, tryouts for the season,
@@ -140,6 +140,7 @@ ensure_scouting <- function(state) {
 scouting_waits <- function(state) {
   s <- state$scouting
   if (is.null(s$trips) || !is.null(state$offseason)) return(FALSE)
+  if (skier_waits(state)) return(TRUE)
   open <- any(map_lgl(names(s$events), \(r) is.null(race_seen(s, r))))
   (s$trips > 0 && open) || (s$tryouts > 0 && state$time$week >= season_weeks(state) - 2)
 }
@@ -211,8 +212,9 @@ seen_results <- function(s) {
 # of the player's athletes on the same course to compare with
 hold_tryout <- function(state, name) {
   s <- state$scouting
-  a <- s$prospects[s$prospects$fullName == name, ]
+  a <- if (identical(name, s$skier$athlete$fullName)) s$skier$athlete else s$prospects[s$prospects$fullName == name, ]
   if (nrow(a) != 1 || s$tryouts < 1) return(state)
+  if (identical(name, s$skier$athlete$fullName)) s$skier$tried <- TRUE
   mates <- current_athletes(own_athletes(state), state) |>
     filter(gender == a$gender, !out) |>
     arrange(!is_junior(age), overall_rating) |>
