@@ -1,5 +1,6 @@
 // The parts of the race screen that move by themselves: the map, the whole range and the finish
 // line. The game says about twice a second where everyone is; in between they ski on.
+import { flagColors } from "./theme.ts";
 import { clamp } from "../core/util.ts";
 import { MATS, type FinishRun } from "../race/live.ts";
 import { cls, type Html, html } from "./html.ts";
@@ -191,9 +192,9 @@ const SKIER = `<svg class="skier" viewBox="0 0 100 84" aria-hidden="true"><path 
   <circle class="skier__head" cx="64" cy="15" r="7"/><path class="skier__hat" d="M56.5 14 Q58 6 65 7 Q71 8 71 13 Z"/><g class="skier__arm"><path class="skier__pole" d="M72 38 L50 80"/><path d="M55 26 L62 38 L72 37"/></g></g></svg>`;
 const any = <T>(list: T[]) => list[Math.floor(Math.random() * list.length)];
 
-/** Rows of people, and flags of the country the race is in. */
-export function crowd(country: string): Html {
-  const coats = ["#33415a", "#4a3b4d", "#2f4a4c", "#5a4a3c", "#3d4663", "#59404a", "#6a7384", "#27344a"], skin = ["#e3c1a4", "#cfa685", "#a97c5b", "#ecd0b8", "#7d5a42"], hats = ["#c9d2dd", "#7e8ca3", "#a34b4b", "#3f5f86", "#d8c27a", "#39465c"];
+/** Rows of people, and flags of the country the race is in. `home`: the player's; more flags, and coats in its colours. */
+export function crowd(country: string, home: boolean): Html {
+  const coats = ["#33415a", "#4a3b4d", "#2f4a4c", "#5a4a3c", "#3d4663", "#59404a", "#6a7384", "#27344a", ...home ? [...flagColors(country), ...flagColors(country)].map((c) => `color-mix(in srgb, ${c} 72%, #1c2636)`) : []], skin = ["#e3c1a4", "#cfa685", "#a97c5b", "#ecd0b8", "#7d5a42"], hats = ["#c9d2dd", "#7e8ca3", "#a34b4b", "#3f5f86", "#d8c27a", "#39465c"];
   const rows = range(4).map((row) => {
     const groups: Html[][] = [[], [], [], []];
     for (let i = 0; i < 46; i++) {
@@ -202,7 +203,7 @@ export function crowd(country: string): Html {
     }
     return groups.map((g, k) => html`<g class="fans fans--${k}">${g}</g>`);
   });
-  const flags = range(15).map((f) => html`<div class="crowd-flag" style="left:${2 + f * 6.5 + Math.random() * 3}%;bottom:${18 + Math.random() * 50}%;--beat:${-Math.random() * 2}s;--size:${26 + Math.random() * 14}px"><img alt="" src="CountryFlags/${country}.png"></div>`);
+  const many = home ? 34 : 15, flags = range(many).map((f) => html`<div class="crowd-flag" style="left:${2 + f * 97 / many + Math.random() * 3}%;bottom:${18 + Math.random() * 50}%;--beat:${-Math.random() * 2}s;--size:${26 + Math.random() * 14}px"><img alt="" src="CountryFlags/${country}.png"></div>`);
   return html`<svg viewBox="0 0 1000 150" preserveAspectRatio="xMidYMax slice">${rows}</svg>${flags}`;
 }
 export const finishScreen = (title: string, people: Html, board: Html): Html => html`<div class="finish-screen" id="finish_screen">

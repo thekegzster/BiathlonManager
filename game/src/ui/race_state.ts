@@ -11,7 +11,7 @@ import { isMassStart, isTeamRace } from "../race/formats.ts";
 import { type Call, coachCalls, type FinishRun, finishRuns, leadersShooting, raceStory, sprintCalls, type Shoot, shootings, type Span, type Story } from "../race/live.ts";
 import { moveStory, type Standing } from "../race/coaching.ts";
 import { type Race, runRace, type SeedLine } from "../race/simulate.ts";
-import { applyVenue } from "../race/venues.ts";
+import { applyVenue, venue } from "../race/venues.ts";
 import { career } from "./app.ts";
 import type { ByHand } from "./record.ts";
 
@@ -62,6 +62,8 @@ const empty = (): RaceNow => ({
   drawer: false, drawerTab: "startlist", over: null, checkpoint: "live", focus: { k: 1, name: "" }, focusAge: Infinity,
 });
 export let now: RaceNow = empty();
+/** The race is in the player's own country. */
+export const atHome = (): boolean => venue(now.venue_id)?.country === now.nation;
 export const newRace = (from: Partial<RaceNow>): void => { now = { ...empty(), ...from }; };
 
 /** Loads a simulated race and rewinds the clock. */

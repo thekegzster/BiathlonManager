@@ -1,12 +1,12 @@
 // Final results: the table of everyone, and how the player's nation did.
 import type { RaceEvent } from "../race/simulate.ts";
-import { groupBy, formatHMS, formatMS, sortBy, sum, toggle } from "../core/util.ts";
+import { groupBy, formatHMS, formatMS, sortBy, sum, toggle, unique } from "../core/util.ts";
 import { isTeamRace, raceLabel, raceTitle } from "../race/formats.ts";
 import { type Result, type SoloResult, spares, type TeamResult } from "../race/results.ts";
 import { venue } from "../race/venues.ts";
 import { on } from "./app.ts";
 import { cls, type Html, html } from "./html.ts";
-import { flag, medalClass, missesText, type Row, table } from "./parts.ts";
+import { flag, headshot, medalClass, missesText, type Row, table } from "./parts.ts";
 
 const isTeamResult = (r: Result): r is TeamResult => "legs" in r;
 let open: string[] = []; // relay teams whose legs are shown
@@ -16,6 +16,17 @@ export const closeTeams = (): void => { open = []; };
 const legDetails = (r: TeamResult) => html`<div class="leg-details"><div class="leg-details__line leg-details__head"><span>Leg</span><span>Athlete</span><span>Shooting</span><span>Behind first</span></div>
   ${r.legs.map((l, i) => html`<div class="leg-details__line"><span>${i + 1}</span><span>${l.fullName}</span><span>${l.shooting}</span><span>${l.gap}</span></div>`)}</div>`;
 
+/** The first three, on their steps. */
+export function podium(results: Result[], nation: string): Html {
+  const [first, second, third] = [1, 2, 3].map((n) => results.find((r) => r.rank === n));
+  const step = (r: Result | undefined) => {
+    if (!r) return "";
+    const face = !isTeamResult(r) && headshot(r.fullName);
+    return html`<div class="${cls("podium__one", `is-${medalClass(r.rank)}`, r.nation === nation && "is-own")}"><span class="podium__face">${face ? html`<img src="${face}" alt="">${flag(r.nation, 13)}` : flag(r.nation, 58)}</span>
+      <b class="podium__name">${isTeamResult(r) ? r.nation : r.fullName}</b><span class="podium__sub">${isTeamResult(r) ? unique(r.legs.map((l) => l.fullName.split(" ").at(-1)!)).join(", ") : r.rank > 1 && r.gap}</span><span class="podium__step">${r.rank}</span></div>`;
+  };
+  return html`<div class="podium">${step(second)}${step(first)}${step(third)}</div>`;
+}
 /** `pick`: what a click on an athlete does. */
 export function resultsTable(results: Result[], nation: string, pick?: string): Html {
   if (!results.length) return html``;
@@ -63,4 +74,4 @@ function teamPanel(results: Result[], events: RaceEvent[], type: string, nation:
 export const resultsScreen = (about: { race_type: string; gender: string; venue_id: string; nation: string }, results: Result[], events: RaceEvent[], buttons: Html): Html =>
   html`<div class="bm-results-screen"><div class="bm-results-header">${resultsTitle(about.race_type, about.gender, about.venue_id)}<div class="bm-results-buttons">${buttons}</div></div>
     <div class="bm-results-dashboard"><div class="bm-results-team-col">${teamPanel(results, events, about.race_type, about.nation)}</div>
-      <div class="bm-results-full-col"><div class="bm-results-section-label">Full Results</div><div class="bm-results-table-wrap">${resultsTable(results, about.nation)}</div></div></div></div>`;
+      <div class="bm-results-full-col">${podium(results, about.nation)}<div class="bm-results-section-label">Full Results</div><div class="bm-results-table-wrap">${resultsTable(results, about.nation)}</div></div></div></div>`;

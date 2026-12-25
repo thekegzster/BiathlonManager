@@ -76,7 +76,7 @@ function review(st: Career): Html {
     return !!w && html`<div class="${cls("champion", w.nation === nation && "is-mine")}">${photo ? html`<img class="champion__photo" src="${photo}" alt="">` : html`<div class="champion__photo">${flag(w.nation, 48)}</div>`}
       <div class="champion__title">${g === "M" ? "Men's" : "Women's"} Overall</div><div class="champion__name">${w.fullName}</div><div class="champion__sub">${flag(w.nation, 14)} ${w.points} pts</div></div>`;
   };
-  const lines = globes.filter((g) => g.globe !== "Overall").map((g) => line(g.nation, g.fullName ?? g.nation, `${{ M: "Men's ", W: "Women's " }[g.gender] ?? ""}${g.globe}`, g.nation === nation)), [cup] = nationsCup(st);
+  const lines = globes.filter((g) => g.globe !== "Overall").map((g) => line(g.nation, g.fullName ?? g.nation, `${{ M: "Men's ", W: "Women's " }[g.gender] ?? ""}${g.globe}`, g.nation === nation)), [cup] = nationsCup(st.history);
   const ranks = ownRanks(st, ["World Cup", "IBU Cup", CHAMPS]), medal = (style: string, label: string, n: number) => html`<div class="sp-medal sp-medal--${style}"><div class="sp-medal__n">${n}</div><div class="sp-medal__lbl">${label}</div></div>`;
   const before = new Map(ownAthletes(st).map((a) => [a.fullName, a.overall_rating])), better = ownTeam(st).filter((a) => round(a.overall_rating) > round(before.get(a.fullName)!) && !isUnseen(st, a.fullName));
   const soFar = seasonSoFar(st, true), met = Object.keys(st.objectives).flatMap((n) => objectivesStatus(st, n, soFar)).filter((g) => g.level === "challenge" && (g.given || g.done));

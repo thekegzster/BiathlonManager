@@ -13,12 +13,12 @@ import { forest, hint, hintSeen, openStage, sky, snowfall, type Stage } from "./
 const LIE_DOWN = 2.2; // seconds on the screen; on the race clock it takes as long as it takes the athlete
 const NEXT_AFTER = 0.38, RELOAD_SHOWN = 1.1, SHOW_RESULT = 1.7;
 
-export function shootYourself(plan: ShotPlan, about: { nation: string; snow: number; board: string }, done: (shots: OwnShots, byHand: boolean[]) => void): void {
+export function shootYourself(plan: ShotPlan, about: { nation: string; snow: number; board: string; home?: boolean }, done: (shots: OwnShots, byHand: boolean[]) => void): void {
   let mine = 0; // shots by the player; the athlete may take over
   const { event, prone } = plan, rifle = takeRifle(plan, LEVELS[settings.level]), shots: OwnShots = { times: [], x: [], y: [] }, hits: boolean[] = [];
   const arrive = Math.max(MIN_SHOT_SEC, plan.times[0] - rifle.rhythm);
   let live = -LIE_DOWN, since = -LIE_DOWN, kick = 0, flash = 0, finished = 0, wait = 0, beats = 0, target = 0, slide = 0, hold: Point = { x: 0.5, y: -1.6 }, origin: Point | null = null, at: Point = { x: 9, y: 9 };
-  const wind = loop(430, 0.03 + 0.16 * Math.abs(plan.wind)), murmur = loop(620, 0.035);
+  const wind = loop(430, 0.03 + 0.16 * Math.abs(plan.wind)), murmur = loop(620, about.home ? 0.07 : 0.035);
   hintSeen("shoot");
   play("bolt");
 
@@ -40,6 +40,7 @@ export function shootYourself(plan: ShotPlan, about: { nation: string; snow: num
     mine++;
     play("shot");
     play(isHit(p) ? "hit" : "miss");
+    if (about.home && isHit(p)) play("roar");
     kick = 1;
     flash = 1;
     since = 0;

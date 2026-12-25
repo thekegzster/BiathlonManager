@@ -5,6 +5,7 @@ import "./ui/race.ts";
 import "./ui/career/menu.ts";
 import "./ui/career/season.ts";
 import "./ui/career/shell.ts";
+import "./ui/music.ts";
 
 listen();
 render();

@@ -5,7 +5,7 @@
 const RAD = Math.PI / 180, MAX_ZOOM = 9;
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 let choose = () => {}, drawnFrom = '', world = null, canvas = null, ctx, W = 0, H = 0, room = 0;
-let stops = [], series = null, flags = {}, hover = -1, pins = [];
+let stops = [], series = null, flags = {}, hover = -1, pins = [], way = null;
 let view = { lon: 12, lat: 48, zoom: 1 }, goal = null, spin = null, dirty = true, running = false;
 // The countries are only drawn again when the globe moves
 const land = document.createElement('canvas'), lctx = land.getContext('2d');
@@ -149,7 +149,7 @@ function drawLand(scale) {
 
 // ---- The season ----
 // The way from one stop to the next: in the air, and a little to the side, so it bends from
-// wherever you look and the way back doesn't lie on the way there
+// wherever you look
 function flight(a, b) {
   const angle = Math.acos(clamp(dot(a, b), -1, 1)), n = 40, out = [];
   if (angle < 1e-4) return out;
@@ -198,17 +198,14 @@ function draw(now, scale) {
   ctx.drawImage(land, 0, 0, canvas.width, canvas.height);
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
   ctx.lineCap = 'round';
-  stops.forEach((s, i) => {
-    if (!s.way) return;
-    const flown = s.done || s.now;
-    trace(s.way);
-    ctx.setLineDash([]);
+  if (way) {
+    trace(way);
     ctx.strokeStyle = 'rgba(6,11,21,0.75)'; ctx.lineWidth = 4.5; ctx.stroke();
-    trace(s.way);
-    if (!flown) { ctx.setLineDash([7, 7]); ctx.lineDashOffset = still.matches ? 0 : -now / 55 % 14; }
-    ctx.strokeStyle = flown ? '#ffffff' : '#ffd25e'; ctx.lineWidth = 2; ctx.stroke();
-  });
-  ctx.setLineDash([]);
+    trace(way);
+    ctx.setLineDash([7, 7]); ctx.lineDashOffset = still.matches ? 0 : -now / 55 % 14;
+    ctx.strokeStyle = '#ffd25e'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.setLineDash([]);
+  }
 
   placePins();
   const order = pins.filter(p => p.show).sort((a, b) => (stops[a.i].picked || a.i === hover) - (stops[b.i].picked || b.i === hover));
@@ -373,7 +370,9 @@ export function updateGlobe(onPick) {
     p: unit(+b.dataset.lon, +b.dataset.lat), lon: +b.dataset.lon, lat: +b.dataset.lat, country: b.dataset.country, name: b.dataset.name, label: b.textContent.trim(),
     round: +b.dataset.round, done: b.classList.contains('is-done'), now: b.classList.contains('is-now'), champs: b.classList.contains('is-champs'), picked: b.classList.contains('is-picked')
   }));
-  stops.forEach((s, i) => { s.way = i ? flight(stops[i - 1].p, s.p) : null; });
+  // From where the team is, or was last, to the next stop
+  const here = stops.findLastIndex(s => s.now || s.done), next = stops[here + 1];
+  way = here >= 0 && next ? flight(stops[here].p, next.p) : null;
   hover = -1;
   const one = stops.find(s => s.picked);
   if (box.dataset.series !== series) {

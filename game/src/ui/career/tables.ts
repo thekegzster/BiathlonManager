@@ -1,5 +1,6 @@
 // Standings and results: every table of the career.
 import { champsName, JUNIOR, SERIES } from "../../career/calendar.ts";
+import { realStandings } from "../../career/history.ts";
 import { ownSpots } from "../../career/squads.ts";
 import { juniorStandings, nationsCup, seasonMedals } from "../../career/standings.ts";
 import type { Career, History, RacedLine, Series } from "../../career/types.ts";
@@ -12,7 +13,7 @@ import { venue } from "../../race/venues.ts";
 import { afterRender, app, on } from "../app.ts";
 import { cls, type Html, html } from "../html.ts";
 import { flag, tabs, textTabs } from "../parts.ts";
-import { closeTeams, resultsTable, resultsTitle } from "../results.ts";
+import { closeTeams, podium, resultsTable, resultsTitle } from "../results.ts";
 import { medalLines, medalTableView, nav, nobody, panel, thousands } from "./shared.ts";
 
 // ---- Standings ---------------------------------------------------------------
@@ -29,23 +30,29 @@ on({
   standings_tab({ tab }) { view.tab = tab; },
   standings_inner({ tab }) { view.inner = tab; },
 });
+/** What a table shows before its first race. */
+const lastSeason = (st: Career, table: Html): Html => html`<div class="last-season">Final standings ${st.season - 1}</div>${table}`;
+const before = (st: Career): History | undefined => st.past_seasons[st.season - 1]?.history;
 function cupTable(st: Career, series: string, who: string): Html {
-  const team = who === "Relay", g: Gender = who === "Women" ? "W" : "M", ibu = series === "IBU Cup", rows = series === JUNIOR ? juniorStandings(st, g) : st.standings[`${ibu ? "ibu_cup" : "world_cup"}_${team ? "relay" : g.toLowerCase()}`] ?? [];
+  const team = who === "Relay", g: Gender = who === "Women" ? "W" : "M", ibu = series === "IBU Cup", key = `${ibu ? "ibu_cup" : "world_cup"}_${team ? "relay" : g.toLowerCase()}`, now = series === JUNIOR ? juniorStandings(st, g) : st.standings[key] ?? [], past = before(st);
+  const rows = now.length ? now : series === JUNIOR ? past ? juniorStandings(st, g, past) : [] : st.previous_standings?.[key]?.length ? st.previous_standings[key] : team ? [] : realStandings(st.season - 1, series, g);
   // A line under the place that brings or keeps a World Cup spot
-  const line = team || series === JUNIOR ? null : ibu ? { place: PROMOTION_PLACE, text: `Top ${PROMOTION_PLACE} earns a World Cup spot` } : ownSpots(st, g) === 1 ? { place: KEEP_PLACE, text: `Top ${KEEP_PLACE} keeps your World Cup spot` } : null;
+  const line = team || series === JUNIOR || !now.length ? null : ibu ? { place: PROMOTION_PLACE, text: `Top ${PROMOTION_PLACE} earns a World Cup spot` } : ownSpots(st, g) === 1 ? { place: KEEP_PLACE, text: `Top ${KEEP_PLACE} keeps your World Cup spot` } : null;
   const earning = new Set(ibu ? st.world.nations.filter((n) => n.gender === g && n.wc_spots === 0).map((n) => n.nat) : []);
   if (!rows.length) return nobody("No races yet");
-  return html`<div class="dataTables_wrapper"><table class="${cls("dataTable bm-dt", !team && "bm-standings-dt")}"><thead><tr><th class="dt-right">Rank</th><th>Nation</th>${!team && html`<th>Athlete</th>`}<th class="dt-right">Pts</th><th class="dt-right">Starts</th><th class="dt-right">Wins</th></tr></thead><tbody>
-    ${rows.map((s, i) => html`<tr class="${cls(i < 3 && `bm-standings--top${i + 1}`, s.nation === st.nation && "highlight-row", s.rank === line?.place && "standings-line")}" ${!team && html`data-do="athlete" data-name="${s.fullName}"`}><td class="dt-right"><span class="bm-rank-badge">${s.rank}</span></td>
+  const here = new Set(st.world.athletes.map((a) => a.fullName)), table = html`<div class="dataTables_wrapper"><table class="${cls("dataTable bm-dt", !team && "bm-standings-dt")}"><thead><tr><th class="dt-right">Rank</th><th>Nation</th>${!team && html`<th>Athlete</th>`}<th class="dt-right">Pts</th><th class="dt-right">Starts</th><th class="dt-right">Wins</th></tr></thead><tbody>
+    ${rows.map((s, i) => html`<tr class="${cls(i < 3 && `bm-standings--top${i + 1}`, s.nation === st.nation && "highlight-row", s.rank === line?.place && "standings-line")}" ${here.has(s.fullName) && html`data-do="athlete" data-name="${s.fullName}"`}><td class="dt-right"><span class="bm-rank-badge">${s.rank}</span></td>
       <td><div class="bm-nationcell"><span class="bm-flag-mini">${flag(s.nation, 18)}</span><span class="bm-nationcode">${s.nation}</span></div></td>
       ${!team && html`<td ${s.rank === line?.place && html`data-line="${line!.text}"`}>${s.fullName}${line && s.rank <= line.place && s.points > 0 && earning.has(s.nation) && html`<span class="spot-chip">World Cup spot</span>`}</td>`}
       <td class="dt-right">${s.points}</td><td class="dt-right">${s.starts}</td><td class="dt-right">${s.wins}</td></tr>`)}</tbody></table></div>`;
+  return now.length ? table : lastSeason(st, table);
 }
 function nations(st: Career): Html {
-  const table = nationsCup(st), cell = (x: number) => html`<span class="nc__n">${thousands(x)}</span>`;
+  const now = nationsCup(st.history), past = before(st), table = now.length ? now : past ? nationsCup(past) : [], cell = (x: number) => html`<span class="nc__n">${thousands(x)}</span>`;
   if (!table.length) return nobody("No races yet");
-  return html`<div class="nc"><div class="nc__row nc__row--head"><span></span><span></span>${["Men", "Women", "Relays", "Wins", "Points"].map((x) => html`<span class="nc__n">${x}</span>`)}</div>
+  const shown = html`<div class="nc"><div class="nc__row nc__row--head"><span></span><span></span>${["Men", "Women", "Relays", "Wins", "Points"].map((x) => html`<span class="nc__n">${x}</span>`)}</div>
     ${table.map((n) => html`<div class="${cls("nc__row", n.nation === st.nation && "is-mine")}"><span class="nc__place">${n.rank}</span><span class="nc__nation">${flag(n.nation, 16)}${n.nation}</span>${cell(n.men)}${cell(n.women)}${cell(n.relay)}${cell(n.wins)}<b class="nc__n">${thousands(n.points)}</b></div>`)}</div>`;
+  return now.length ? shown : lastSeason(st, shown);
 }
 function championships(st: Career): Html {
   const seasons = unique([...st.medals.map((m) => m.season), ...st.calendar.championships ? [st.season] : []]).sort((a, b) => b - a), mine = st.medals.filter((m) => m.nation === st.nation);
@@ -85,7 +92,7 @@ export function results(st: Career): Html {
         return html`<div class="race-list__event">${flag(v?.country, 14)}${v?.name}</div>${own.map((r) => html`<button type="button" class="${cls("race-list__race", r === shown && "is-selected")}" data-do="results_race" data-value="${r.key}"><span>${raceTitle(r.race_type, r.gender)}</span>${flag(h.results[r.key][0].nation, 12)}</button>
           ${ownPlaces(h.results[r.key], st.nation)}`)}`;
       })}</div>
-    <div class="race-results__main" data-key="${shown?.key}">${shown && html`${resultsTitle(shown.race_type, shown.gender, shown.venue_id)}${resultsTable(h.results[shown.key], st.nation, isTeamRace(shown.race_type) ? undefined : "athlete")}`}</div></div>`;
+    <div class="race-results__main" data-key="${shown?.key}">${shown && html`${resultsTitle(shown.race_type, shown.gender, shown.venue_id)}${podium(h.results[shown.key], st.nation)}${resultsTable(h.results[shown.key], st.nation, isTeamRace(shown.race_type) ? undefined : "athlete")}`}</div></div>`;
 }
 on({
   results_season(_, el) { Object.assign(view, { season: (el as HTMLSelectElement).value, race: null }); },

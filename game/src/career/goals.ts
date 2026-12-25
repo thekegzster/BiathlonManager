@@ -46,7 +46,7 @@ export function seasonSoFar(st: Career, juniors = false): Season {
       .map(({ fullName, rank }) => ({ run: 0, series, gender, fullName, rank }))));
   const nations = new Map<string, number[]>();
   for (const s of [...st.standings.world_cup_m ?? [], ...st.standings.world_cup_w ?? []]) nations.set(s.nation, [(nations.get(s.nation)?.[0] ?? 0) + s.points]);
-  return { runs: 1, finishes, overall, nations, cup: [nationsCup(st).find((n) => n.nation === st.nation)?.rank ?? Infinity] };
+  return { runs: 1, finishes, overall, nations, cup: [nationsCup(st.history).find((n) => n.nation === st.nation)?.rank ?? Infinity] };
 }
 
 type Idea = Omit<Goal, "topic" | "from" | "label" | "pay" | "target" | "chance">;

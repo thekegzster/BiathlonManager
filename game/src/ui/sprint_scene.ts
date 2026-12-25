@@ -32,13 +32,15 @@ export interface Finish {
   rivals: Rival[];
   /** They ski next to each other; otherwise it is against the clock. */
   together: boolean;
+  /** In their own country. */
+  home?: boolean;
 }
 /** Nobody races in white. */
 const suitOf = (nation: string): string[] => sortBy(flagColors(nation), (c) => c === "#ffffff" ? 1 : 0);
 const SHOW_RESULT = 1.6, READY = 1.3, EYES = 1.55, SPAN = 1.35;
 
 export function sprintYourself(f: Finish, done: (gain: number) => void): void {
-  const s: Sprint = newSprint(f.seconds, f.legs, LEVELS[settings.level]), crowd = loop(950, 0.05), wind = loop(500, 0.08), images = new Map(f.rivals.map((r) => { const i = new Image(); i.src = `CountryFlags/${r.nation}.png`; return [r.nation, i]; }));
+  const s: Sprint = newSprint(f.seconds, f.legs, LEVELS[settings.level]), crowd = loop(950, f.home ? 0.08 : 0.05), wind = loop(500, 0.08), images = new Map([...f.rivals, f].map((r) => { const i = new Image(); i.src = `CountryFlags/${r.nation}.png`; return [r.nation, i]; }));
   let ready = -READY, over = 0, push = 0, plant = 0;
   hintSeen("sprint");
   const ahead = () => f.seconds - s.left - s.time; // seconds won so far
@@ -112,7 +114,7 @@ export function sprintYourself(f: Finish, done: (gain: number) => void): void {
     for (const x of [-1.7, 1.7]) quad("rgba(70,125,185,0.5)", [x - 0.05, 0, NEAR], [x + 0.05, 0, NEAR], [x + 0.05, 0, FAR], [x - 0.05, 0, FAR]);
 
     // The stands from far to near, with the boards in front of them
-    const COATS = ["#c0392b", "#2c5f9e", "#e0a526", "#2f7d5b", "#34404e", "#d8dde3", "#8a4b9c", "#d86a34"], cheer = stage.time * 7;
+    const COATS = ["#c0392b", "#2c5f9e", "#e0a526", "#2f7d5b", "#34404e", "#d8dde3", "#8a4b9c", "#d86a34", ...f.home ? [...flagColors(f.nation), ...flagColors(f.nation)] : []], banner = images.get(f.nation)!, cheer = stage.time * 7;
     for (let i = Math.floor((gone + 74) / 0.95); i > gone / 0.95 + 2; i--) {
       const z = i * 0.95 - gone;
       for (const side of [-1, 1]) {
@@ -125,6 +127,8 @@ export function sprintYourself(f: Finish, done: (gain: number) => void): void {
           c.beginPath();
           c.arc(p.x, p.y - r * 0.5, r * 0.78, 0, 7);
           c.fill();
+          // At home every few people wave a flag
+          if (f.home && r > 1.6 && scatter(id + 11) < 0.16 && banner.complete && banner.naturalWidth) c.drawImage(banner, p.x + Math.sin(cheer * 0.6 + id) * r * 0.5, p.y - r * 5, r * 4.2, r * 2.8);
         }
       }
       if (i % 9 === 0) {

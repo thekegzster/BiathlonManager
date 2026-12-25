@@ -18,7 +18,7 @@ import { addScreen, afterRender, app, career, dialog, go, notify, on, press, ren
 import { athletePanel } from "./athlete.ts";
 import { cls, type Html, html } from "./html.ts";
 import { button, DOTS, flag, headshot, missesText, PRONE_RING, searchBox, spareRounds, sparesLeft, table, tabs, windFlag } from "./parts.ts";
-import { bibs, derived, findAthlete, firstWins, isPursuit, isTeam, newRace, now, raceAthletes, startRace } from "./race_state.ts";
+import { atHome, bibs, derived, findAthlete, firstWins, isPursuit, isTeam, newRace, now, raceAthletes, startRace } from "./race_state.ts";
 import { finishOf } from "./practice.ts";
 import { noteCareerShots, noteShots } from "./record.ts";
 import { shootYourself } from "./range_scene.ts";
@@ -26,6 +26,7 @@ import { closeTeams, resultsScreen } from "./results.ts";
 import { courseMap, crowd, finishScreen, rangeScreen, TICK_MS, updateLine, updateMap } from "./scenes.ts";
 import { settings, settingsButton } from "./settings.ts";
 import { quick, setupTab } from "./setup.ts";
+import { play } from "./sound.ts";
 import { sprintYourself } from "./sprint_scene.ts";
 import { stageOpen } from "./stage.ts";
 
@@ -53,14 +54,34 @@ setInterval(() => {
     then = Math.max(now.time, due.at);
     now.running = false;
     now.calls = due.calls;
+    play("call");
   }
   // At the mat the player takes the rifle
   const first = sortBy(events().filter((e) => now.taken.get(e.fullName) === e.checkpointIndex && e.tStart <= then), (e) => e.tStart)[0];
   if (first && (!due || due.at > first.tStart)) return atTheMat(first.fullName, first.tStart);
+  hear(now.time, then);
   now.time = then;
   if (isOver()) finish();
   render();
 }, TICK_MS);
+/** What there is to hear of the player's athletes, from a distance. */
+function hear(from: number, to: number): void {
+  const mine = events().filter((e) => e.nation === now.nation && e.tEnd > from && e.tStart <= to), ends = Math.max(...events().map((e) => e.checkpointIndex));
+  for (const e of mine) {
+    if (e.checkpointType === "SHOOT" && now.pace <= 5) {
+      let at = e.tStart;
+      e.shotTimes!.forEach((s, i) => {
+        at += s;
+        if (at <= from || at > to) return;
+        setTimeout(() => { play("shot", 0.12); play(e.shotHits![i] ? "hit" : "miss", 0.35); if (atHome() && e.shotHits![i]) play("roar", 0.5); }, 1000 * (at - from) / now.pace);
+      });
+    }
+    if (e.isFinish && e.checkpointIndex === ends && e.tEnd > from && e.tEnd <= to) {
+      play("bells");
+      play("cheer", events().filter((x) => x.checkpointIndex === ends && x.tEnd <= e.tEnd && x.raceTime < e.raceTime).length < 3 || atHome() ? 0.4 : 0.15);
+    }
+  }
+}
 const board = () => now.career ? sponsorName(career()) : "";
 function atTheMat(name: string, at: number): void {
   now.taken.delete(name);
@@ -68,7 +89,7 @@ function atTheMat(name: string, at: number): void {
   now.running = false;
   render();
   const plan = shotPlan(now.race!, name, at)!;
-  shootYourself(plan, { nation: now.nation, snow: snowAt(now.race!.engine, at), board: board() }, (shots, hits) => {
+  shootYourself(plan, { nation: now.nation, snow: snowAt(now.race!.engine, at), board: board(), home: atHome() }, (shots, hits) => {
     if (hits.length) {
       const shot = { name, prone: plan.prone, hits };
       noteShots(settings.level, shot);
@@ -85,7 +106,7 @@ function atTheMat(name: string, at: number): void {
 function toTheLine(name: string): void {
   const { time } = now, e = events().findLast((e) => e.fullName === name && e.isFinish)!;
   now.running = false;
-  sprintYourself({ ...finishOf(now.race!, name, time, firstWins(), isTeam()), venue: venue(now.venue_id)!.name, board: board() }, (gain) => {
+  sprintYourself({ ...finishOf(now.race!, name, time, firstWins(), isTeam()), venue: venue(now.venue_id)!.name, board: board(), home: atHome() }, (gain) => {
     if (gain) now.race = orderAthlete(now.race!, name, { gain }, time);
     now.time = e.tEnd - gain;
     for (const c of derived().calls) if (c.kind === "sprint" && c.at < now.time) now.answered.add(c.key);
@@ -326,6 +347,8 @@ interface TeamRow {
   target: number | null;
   aim: number | null;
   margin: number;
+  /** Seconds until they start; null in races where all go together. */
+  startsIn: number | null;
 }
 /** Place and gap of these athletes: where they are now if the first across the line wins, otherwise at the last checkpoint they passed. */
 function placesNow(names: string[]): Map<string, Place> {
@@ -346,6 +369,7 @@ function teamRows(): TeamRow[] {
       // How steady they will be at the next shooting of this turn, against normal
       aim: next?.aim != null ? rounded(next.aim) : null,
       // The leader is about to lap them; in steps of five seconds
+      startsIn: isTeam() || !own.length ? null : Math.max(0, Math.min(...own.map((e) => e.tStart)) - t),
       margin: margin < 60 ? Math.max(5, 5 * round(margin / 5)) : Infinity,
     };
   });
@@ -359,7 +383,7 @@ function yourAthletes(team: TeamRow[]): Html {
       <div class="ath-card__top"><span class="ath-card__name">${a.name}</span>${a.place && html`<span class="ath-card__gap">${gap(a.place)}</span><span class="ath-card__place">#${a.place.place}</span>`}</div>${feelingLine(a)}
       ${a.legs !== null && html`<div class="meters">${legsMeter(a.legs, a.target!)}${a.aim !== null && aimMeter(a.aim)}</div>`}${Number.isFinite(a.margin) && html`<div class="ath-card__danger">Leader ${a.margin} s behind, about to lap</div>`}
       <div class="ath-card__where"><span>${a.where}</span><span>${a.shots}</span>${a.order && html`<span class="ath-card__order">${a.order}</span>`}</div></div>`)}
-    ${lines("Resting", "is-waiting", () => "Resting")}${lines("Lapped", "is-out", () => "Lapped")}${lines("Not started", "is-waiting", () => "Not started")}${lines("Finished", "is-done", (a) => a.place ? gap(a.place) : "")}</div>`;
+    ${lines("Resting", "is-waiting", () => "Resting")}${lines("Lapped", "is-out", () => "Lapped")}${lines("Not started", "is-waiting", (a) => a.startsIn === null ? "Not started" : `Starts in ${formatMS(a.startsIn)}`)}${lines("Finished", "is-done", (a) => a.place ? gap(a.place) : "")}</div>`;
 }
 
 // ---- Range -------------------------------------------------------------------
@@ -457,7 +481,8 @@ let people: { home: string; html: Html } | null = null, shownUntil = 0;
 /** The browser is one tick behind, and so is the board: times show when they cross the line. */
 function finishLine(): Html {
   const { country, name } = venue(now.venue_id)!;
-  if (people?.home !== country) people = { home: country, html: crowd(country) };
+  const home = country + atHome();
+  if (people?.home !== home) people = { home, html: crowd(country, atHome()) };
   return finishScreen(`${name} finish`, people.html, boardHtml(finishBoard(events(), Math.min(now.time, shownUntil), now.nation)));
 }
 
@@ -519,7 +544,10 @@ const results = () => computeResults(now.race!, now.race_type, isPursuit());
 /** Sprint & Pursuit: the sprint is done and the pursuit hasn't been run yet. */
 const pursuitNext = () => !now.career && quick.type === "SPPU" && !now.seed;
 on({
-  show_results() { now.view = "results"; },
+  show_results() {
+    now.view = "results";
+    if (results().some((r) => r.nation === now.nation && r.rank <= 3)) play("cheer", 0.4);
+  },
   back_to_race() { now.view = "race"; },
   next_race() {
     now.seed = sprintTop60(results() as SoloResult[]);
