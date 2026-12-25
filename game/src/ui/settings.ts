@@ -1,7 +1,9 @@
 // The settings menu. They belong to this browser, not to a career.
 import { type Level, LEVEL_KEYS, LEVELS } from "../race/aiming.ts";
-import { app, dialog, on } from "./app.ts";
+import { app, dialog, on, render } from "./app.ts";
 import { cls, type Html, html } from "./html.ts";
+import { type Drill, practise } from "./practice.ts";
+import { recordAt } from "./record.ts";
 import { play, setVolume } from "./sound.ts";
 
 const KEY = "biathlon-settings";
@@ -21,7 +23,11 @@ function choice<K extends keyof typeof settings>(label: string, what: K, options
     aria-pressed="${String(settings[what] === value)}" data-do="setting" data-what="${what}" data-value="${JSON.stringify(value)}">${text}</button>`)}</div></div>`;
 }
 const WHO: [boolean, string][] = [[true, "I can take over"], [false, "Athletes only"]];
-const body = () => html`<div class="settings">${choice("Difficulty", "level", LEVEL_KEYS.map((l) => [l, LEVELS[l].label]))}${choice("Shooting", "shoot", WHO)}${choice("Final sprint", "sprint", WHO)}
+const DRILLS: [Drill, string][] = [["prone", "Prone"], ["stand", "Standing"], ["sprint", "Sprint"]];
+const practice = () => html`<div class="setting" role="group" aria-label="Practice"><span class="setting__label">Practice</span><div class="setting__options">${DRILLS.map(([value, text]) => html`<button type="button" class="setting__option" data-do="practice" data-value="${value}">${text}</button>`)}</div></div>`;
+/** Hits in races at this level. */
+const record = () => { const text = recordAt(settings.level); return !!text && html`<div class="setting__record"><span>Your hits in races</span><b>${text}</b></div>`; };
+const body = () => html`<div class="settings">${choice("Difficulty", "level", LEVEL_KEYS.map((l) => [l, LEVELS[l].label]))}${record()}${practice()}${choice("Shooting", "shoot", WHO)}${choice("Final sprint", "sprint", WHO)}
   ${choice("Sound", "sound", [[0, "Off"], [1, "Low"], [2, "Medium"], [3, "High"]])}
   <div class="setting"><span class="setting__label">Full screen</span><div class="setting__options"><button type="button" class="${cls("setting__option", !!document.fullscreenElement && "is-picked")}" data-do="full_screen">${document.fullscreenElement ? "On" : "Off"}</button></div></div></div>`;
 export const settingsButton = (): Html => html`<button type="button" class="settings-button" data-do="settings" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2.4"/><circle cx="8" cy="17" r="2.4"/></svg></button>`;
@@ -35,6 +41,14 @@ on({
       setVolume(settings.sound / 3);
       play("hit");
     }
+  },
+  practice({ value }) {
+    const again = app.modal;
+    app.modal = null;
+    practise(value as Drill, () => {
+      app.modal = again;
+      render();
+    });
   },
   full_screen() {
     if (document.fullscreenElement) void document.exitFullscreen();

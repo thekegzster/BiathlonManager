@@ -13,6 +13,7 @@ import { moveStory } from "../race/coaching.ts";
 import { type Race, runRace, type SeedLine } from "../race/simulate.ts";
 import { applyVenue } from "../race/venues.ts";
 import { career } from "./app.ts";
+import type { ByHand } from "./record.ts";
 
 export interface RaceNow {
   /** The place in the calendar of a career race. */
@@ -38,6 +39,7 @@ export interface RaceNow {
   calls: Call[];
   /** Shootings the player does, by athlete: the number of the checkpoint. */
   taken: Map<string, number>;
+  byHand: ByHand[];
   clicks: Map<string, { x: number; y: number }>;
   /** By athlete: the order that counts now, for their card. */
   given: Map<string, { label: string; until: number }>;
@@ -54,7 +56,7 @@ export interface RaceNow {
 }
 const empty = (): RaceNow => ({
   career: null, race_type: "IN", gender: "M", venue_id: "OST", nation: "", roster: [], seed: null, picks: null, race: null, tab: "Setup", view: "race",
-  time: 0, running: false, speed: "auto", pace: 1, answered: new Set(), calls: [], taken: new Map(), clicks: new Map(), given: new Map(), viewer: "", biathlete: "", typed: "",
+  time: 0, running: false, speed: "auto", pace: 1, answered: new Set(), calls: [], taken: new Map(), byHand: [], clicks: new Map(), given: new Map(), viewer: "", biathlete: "", typed: "",
   drawer: false, drawerTab: "startlist", over: null, checkpoint: "live", focus: { k: 1, name: "" }, focusAge: Infinity,
 });
 export let now: RaceNow = empty();

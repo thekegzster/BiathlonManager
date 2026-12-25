@@ -1,27 +1,27 @@
 // Plays whole careers without a player and writes down what the seasons looked like, one line per
-// season. seasons.R does the same with the R version; the averages of both should agree.
-//   deno run -A tools/compare/seasons.ts <nation> <seasons> <seed> <out.json>
-import { setSeed } from "../../src/core/rng.ts";
-import { count, mean } from "../../src/core/util.ts";
-import { simulateWeek } from "../../src/career/career_race.ts";
-import { DUTIES, setJob } from "../../src/career/coach_jobs.ts";
-import { goalsStatus } from "../../src/career/goals.ts";
-import { trustNow, signContract } from "../../src/career/job.ts";
-import { objectivesStatus, settleObjectives } from "../../src/career/objectives.ts";
-import { finishSeason, leaveTeamDay, newCareer, nextWeek, seasonOver, startSeason } from "../../src/career/season.ts";
-import { ownAthletes, ownTeam, SQUAD_KEYS, GENDERS } from "../../src/career/squads.ts";
-import { racesOf, soloOf } from "../../src/career/standings.ts";
-import { answerMoment } from "../../src/career/moments.ts";
-import { makeOffer, releaseAthlete, signProspect } from "../../src/career/team_day.ts";
-import { answerGuest } from "../../src/career/recruits.ts";
-import { currentAthletes } from "../../src/career/training.ts";
-import { budgetLeft, budgetTotal } from "../../src/career/budget.ts";
-import { hireCoach, openJobs, termPay } from "../../src/career/staff.ts";
+// season: a check that the balance still holds after a change.
+//   deno run -A tools/play_seasons.ts <nation> <seasons> <seed> <out.json>
+import { setSeed } from "../src/core/rng.ts";
+import { count, mean } from "../src/core/util.ts";
+import { simulateWeek } from "../src/career/career_race.ts";
+import { DUTIES, setJob } from "../src/career/coach_jobs.ts";
+import { goalsStatus } from "../src/career/goals.ts";
+import { trustNow, signContract } from "../src/career/job.ts";
+import { objectivesStatus, settleObjectives } from "../src/career/objectives.ts";
+import { finishSeason, leaveTeamDay, newCareer, nextWeek, seasonOver, startSeason } from "../src/career/season.ts";
+import { ownAthletes, ownTeam, SQUAD_KEYS, GENDERS } from "../src/career/squads.ts";
+import { racesOf, soloOf } from "../src/career/standings.ts";
+import { answerMoment } from "../src/career/moments.ts";
+import { makeOffer, releaseAthlete, signProspect } from "../src/career/team_day.ts";
+import { answerGuest } from "../src/career/recruits.ts";
+import { currentAthletes } from "../src/career/training.ts";
+import { budgetLeft, budgetTotal } from "../src/career/budget.ts";
+import { hireCoach, openJobs, termPay } from "../src/career/staff.ts";
 
 const [nation, seasons, seed, out] = Deno.args;
 setSeed(+seed);
 const t0 = performance.now();
-const st = newCareer("compare", "Test", nation);
+const st = newCareer("check", "Test", nation);
 const lines: Record<string, number>[] = [];
 for (let s = 0; s < +seasons; s++) {
   // The best coach there is money for, for every open job

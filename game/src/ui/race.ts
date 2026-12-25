@@ -6,23 +6,22 @@ import { sponsorName } from "../career/sponsors.ts";
 import { clamp, formatHMS, formatMS, formatTenths, groupBy, ordinal, range, round, sortBy, sum, unique } from "../core/util.ts";
 import { aimWord, othersAround, type SkiOption, skiOptions } from "../race/coaching.ts";
 import { FOLLOW, GROUP_GAP } from "../race/follow.ts";
-import { FORMATS, raceTitle } from "../race/formats.ts";
-import {
-  CALL_LEAD, aimedAt, autoSpeed, checkpointName, coursePositions, type FinishBoard, finishBoard, focusCheckpoint, hangTime, lapMargin, latestPlaces, leaderboardAt, livePlaces, nextStop, type OnRange, type Place, rangeNow, rivalsToFollow,
-  RANGE_AT, statusAt, targetStates,
-} from "../race/live.ts";
+import { raceTitle } from "../race/formats.ts";
+import { CALL_LEAD, aimedAt, autoSpeed, checkpointName, coursePositions, type FinishBoard, finishBoard, focusCheckpoint, hangTime, lapMargin, latestPlaces, leaderboardAt, livePlaces, nextStop, type OnRange, type Place, rangeNow, rivalsToFollow, RANGE_AT, statusAt, targetStates,  } from "../race/live.ts";
 import { lappedBy } from "../race/lapping.ts";
 import { computeResults, type SoloResult, spares, sprintTop60 } from "../race/results.ts";
-import { athleteFeeling, CLICK, LAP_PARTS, legsAt, type Order, orderAthlete, shotPlan, STANCE_SCALE, STYLES, zeroShots } from "../race/simulate.ts";
+import { athleteFeeling, CLICK, type Order, orderAthlete, shotPlan, STANCE_SCALE, STYLES, zeroShots } from "../race/simulate.ts";
 import { pursuitRoster } from "../race/startlists.ts";
 import { coursePath, venue } from "../race/venues.ts";
 import { snowAt, snowWord } from "../race/weather.ts";
 import { windAt } from "../race/wind.ts";
-import { addScreen, afterRender, app, career, dialog, go, notify, on, render } from "./app.ts";
+import { addScreen, afterRender, app, career, dialog, go, notify, on, press, render } from "./app.ts";
 import { athletePanel } from "./athlete.ts";
 import { cls, type Html, html } from "./html.ts";
 import { button, DOTS, flag, missesText, PRONE_RING, searchBox, spareRounds, sparesLeft, table, tabs, windFlag } from "./parts.ts";
 import { bibs, derived, findAthlete, firstWins, isPursuit, isTeam, newRace, now, raceAthletes, startRace } from "./race_state.ts";
+import { finishOf } from "./practice.ts";
+import { noteCareerShots, noteShots } from "./record.ts";
 import { shootYourself } from "./range_scene.ts";
 import { closeTeams, resultsScreen } from "./results.ts";
 import { courseMap, crowd, finishScreen, rangeScreen, TICK_MS, updateLine, updateMap } from "./scenes.ts";
@@ -68,7 +67,12 @@ function atTheMat(name: string, at: number): void {
   now.running = false;
   render();
   const plan = shotPlan(now.race!, name, at)!;
-  shootYourself(plan, { nation: now.nation, snow: snowAt(now.race!.engine, at), board: board() }, (shots) => {
+  shootYourself(plan, { nation: now.nation, snow: snowAt(now.race!.engine, at), board: board() }, (shots, hits) => {
+    if (hits.length) {
+      const shot = { name, prone: plan.prone, hits };
+      noteShots(settings.level, shot);
+      now.byHand.push(shot);
+    }
     now.race = orderAthlete(now.race!, name, { own: shots }, at);
     now.time = Math.max(now.time, at + sum(shots.times));
     // Teammates who came to the range in the meantime shot on their own
@@ -78,14 +82,9 @@ function atTheMat(name: string, at: number): void {
   });
 }
 function toTheLine(name: string): void {
-  const all = events(), e = all.findLast((e) => e.fullName === name && e.isFinish)!, { time } = now, wins = firstWins();
+  const { time } = now, e = events().findLast((e) => e.fullName === name && e.isFinish)!;
   now.running = false;
-  sprintYourself({
-    name: e.fullName, nation: e.nation, tEnd: e.tEnd, raceTime: e.raceTime, seconds: e.tEnd - time, legs: legsAt(all, time).get(name)!, together: wins, venue: venue(now.venue_id)!.name, board: board(), snow: snowAt(now.race!.engine, time),
-    speed: 1000 * FORMATS[now.race!.engine.draws[0]!.raceType].skiKm[e.gender] / LAP_PARTS / e.segmentSeconds,
-    // Against the clock only those who are home count
-    rivals: all.filter((r) => r.isFinish && r.checkpointIndex === e.checkpointIndex && r !== e && (wins || r.tEnd <= e.tEnd)).map((r) => ({ name: isTeam() ? r.nation : r.fullName.slice(r.fullName.indexOf(" ") + 1), nation: r.nation, tEnd: r.tEnd, raceTime: r.raceTime })),
-  }, (gain) => {
+  sprintYourself({ ...finishOf(now.race!, name, time, firstWins(), isTeam()), venue: venue(now.venue_id)!.name, board: board() }, (gain) => {
     if (gain) now.race = orderAthlete(now.race!, name, { gain }, time);
     now.time = e.tEnd - gain;
     for (const c of derived().calls) if (c.kind === "sprint" && c.at < now.time) now.answered.add(c.key);
@@ -134,6 +133,16 @@ on({
     now.biathlete = name;
     now.typed = "";
   },
+});
+
+// The space bar stops and starts the race; not at a call, where it would answer for the player
+document.addEventListener("keydown", (e) => {
+  const el = document.activeElement as HTMLElement | null;
+  if (e.key !== " " || e.repeat || !now.race || now.tab !== "Race" || now.view !== "race" || !["quick", "career_race"].includes(app.screen)) return;
+  if (app.modal || stageOpen() || now.calls.length || el?.matches("input, select, textarea")) return;
+  e.preventDefault();
+  el?.blur(); // the button clicked last would be pressed as well
+  press("start_pause");
 });
 
 // ---- Orders ------------------------------------------------------------------
@@ -424,7 +433,9 @@ function startlist(): Html {
 // ---- Around the race ---------------------------------------------------------
 
 function liveFeed(): Html[] {
-  return derived().story.filter((l) => l.t <= now.time).slice(-12).reverse().map((l, i) => html`<div class="${cls("feed-item", l.tone && `is-${l.tone}`, l.own && "is-own", i === 0 && "is-new")}" data-key="${l.t} ${l.name} ${l.text}">${l.nation && html`<img src="CountryFlags/${l.nation}.png" alt="${l.nation}">`}
+  // A lapped team is there by its nation: a click opens whoever was on the course
+  const who = (l: { name: string; t: number }) => l.name.length === 3 ? events().findLast((e) => e.id === l.name && e.tStart <= l.t)?.fullName ?? "" : l.name;
+  return derived().story.filter((l) => l.t <= now.time).slice(-80).reverse().map((l, i) => html`<div role="button" tabindex="0" data-do="view_athlete" data-name="${who(l)}" class="${cls("feed-item", l.tone && `is-${l.tone}`, l.own && "is-own", i === 0 && "is-new")}" data-key="${l.t} ${l.name} ${l.text}">${l.nation && html`<img src="CountryFlags/${l.nation}.png" alt="${l.nation}">`}
     <div><div class="feed-item__name">${l.name}</div><div class="feed-item__text">${l.text}</div></div></div>`);
 }
 function boardHtml(board: FinishBoard | null): Html {
@@ -511,6 +522,7 @@ on({
     closeTeams();
     if (!now.career) { now.view = "race"; return; }
     recordRace(career(), results(), now.career, unique(events().map((e) => e.fullName)));
+    noteCareerShots(career(), now.byHand);
     notify("Results saved.", "message", 2);
     newRace({});
     raceDone();

@@ -39,11 +39,11 @@ const effect = (speed: number, drain: number, aim: number): Effect => ({ speed, 
 
 /** Ways to ski a lap. */
 export const TACTICS: Record<string, Effect> = {
-  "Save": effect(-0.015, -1.4, -0.06),
+  "Save": effect(-0.009, -0.6, -0.06),
   "Steady": effect(0, 0, 0),
   "Push": effect(0.015, 1.4, 0.06),
   "All out": effect(0.03, 2.8, 0.12),
-  "Calm": effect(-0.02, -1.86, -0.08), // only the last part, into the range
+  "Calm": effect(-0.02, -0.75, -0.08), // only the last part, into the range
   // In a group
   "Sit in": effect(-0.002, -0.6, -0.02),
   "Attack": effect(0.024, 2.2, 0.1),

@@ -1,0 +1,30 @@
+venue_id,name,country,ski_speed_mult,shoot_acc_mult,level,lat,lon
+OST,Östersund,SWE,1,1.005,WRL,63.18,14.66
+HOC,Hochfilzen,AUT,0.995,1,WRL,47.47,12.62
+LGB,Annecy–Le Grand-Bornand,FRA,1.005,0.995,WRL,45.94,6.43
+OBE,Oberhof,GER,0.99,0.985,WRL,50.7,10.73
+RUH,Ruhpolding,GER,1.01,1.005,WRL,47.72,12.65
+NMS,Nové Město na Moravě,CZE,1.005,0.995,WRL,49.58,16.05
+ANT,Antholz–Anterselva,ITA,0.985,0.99,WRL,46.89,12.17
+OSL,Oslo Holmenkollen,NOR,1,1,WRL,59.96,10.67
+KON,Kontiolahti,FIN,1.005,1,WRL,62.79,29.83
+POK,Pokljuka,SLO,0.99,0.99,WRL,46.33,13.95
+LEN,Lenzerheide,SUI,0.995,0.995,IBU,46.73,9.56
+OTE,Otepää,EST,0.995,0.99,IBU,58.06,26.46
+CAN,Canmore,CAN,0.985,0.995,IBU,51.09,-115.39
+SOL,Soldier Hollow,USA,0.995,0.99,IBU,40.48,-111.49
+LKP,Lake Placid,USA,0.99,1,IBU,44.22,-73.92
+BEI,Beijing,CHN,0.99,0.995,IBU,40.91,115.47
+PYE,Pyeongchang,KOR,0.99,0.99,IBU,37.66,128.68
+MART,Val Martello,ITA,0.99,0.99,IBU,46.53,10.78
+RIDN,Ridnaun–Val Ridanna,ITA,0.995,0.995,IBU,46.91,11.28
+MAD,Madona,LAT,0.99,0.995,IBU,56.85,26.22
+SJU,Sjusjøen,NOR,1.005,1,IBU,61.16,10.45
+PRE,Presque Isle,USA,0.995,1,IBU,46.68,-68.01
+IDR,Idre Fjäll,SWE,0.985,1.005,IBU,61.89,12.84
+ARB,Arber,GER,0.99,0.99,IBU,49.1,13.2
+BRZO,Brezno-Osrblie,SVK,0.99,1.005,IBU,48.76,19.53
+OBR,Obertilliach,AUT,0.995,1.005,IBU,46.72,12.49
+GOM,Goms,SUI,1.005,1,IBU,46.5,8.29
+JAK,Jakuszyce,POL,0.99,0.995,IBU,50.82,15.43
+IMA,Imatra,FIN,1.01,0.995,IBU,61.2,28.8

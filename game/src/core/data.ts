@@ -3,7 +3,6 @@ import type { Athlete, Gender, Nation } from "./types.ts";
 import athletesJson from "../../data/athletes.json" with { type: "json" };
 import nationsJson from "../../data/nations.json" with { type: "json" };
 
-export const SEASON_YEAR = 2026;
 export const athletes = athletesJson as Athlete[];
 export const nations = nationsJson as Nation[];
 

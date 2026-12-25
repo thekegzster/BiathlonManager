@@ -3,7 +3,7 @@
 // stay with, someone to catch or to wait for, or their own pace. Every choice shows what it
 // does to speed, legs and aim.
 import { clamp, count, last, ordinal, round, sortBy, sum, surname } from "../core/util.ts";
-import { DRAFT, FOLLOW, GROUP_GAP, PUSH_AIM, PUSH_DRAIN, STRAIN } from "./follow.ts";
+import { DRAFT, FOLLOW, GROUP_GAP, MOST_SAVED, PUSH_AIM, PUSH_DRAIN, STRAIN } from "./follow.ts";
 import { type Call, livePlaces, type Story } from "./live.ts";
 import { type Effect, GAMBLES, LAP_PARTS, LEGS_USED, type Race, type RaceEvent, TACTICS } from "./simulate.ts";
 
@@ -80,7 +80,7 @@ export function skiOptions(events: Events, name: string, t: number, firstWins: b
     const faster = paceGap(events, name, who.id, t), { low, high } = FOLLOW[tactic], speed = clamp(who.ahead / seconds + faster, low, high);
     return {
       id, label, note: Math.abs(who.ahead) > GROUP_GAP ? gap(who.ahead) : "", tactic, target: who.id, risky: false, speed,
-      drain: Math.max(-1.6, PUSH_DRAIN * speed + DRAFT * (tactic === "Catch" ? 0.3 : 1)),
+      drain: Math.max(MOST_SAVED, PUSH_DRAIN * speed + DRAFT * (tactic === "Catch" ? 0.3 : 1)),
       aim: PUSH_AIM * clamp(faster, low, high), // once they are together
     };
   };

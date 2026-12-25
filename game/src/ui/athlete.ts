@@ -12,6 +12,7 @@ import type { SoloResult, TeamResult } from "../race/results.ts";
 import type { RaceEvent } from "../race/simulate.ts";
 import { type Html, html } from "./html.ts";
 import { flag, headshot, missesText, overallBadge, skillRatings } from "./parts.ts";
+import { byHandLine } from "./record.ts";
 
 /**
  * Share of the field this athlete out-skied in the season's individual races, and their hit rates
@@ -71,6 +72,6 @@ export function athletePanel(a: Athlete, st: Career | null, events: RaceEvent[] 
     ${passed.length > 0 && html`<div class="ath-part"><h4>This race</h4>${passed.map((p) => html`<div class="ath-row"><span class="ath-row__name">${p.name}</span>${p.misses !== null && html`<span class="ath-row__note">${missesText(p.misses)}</span>`}
       <span class="ath-row__note">${p.place === 1 ? "Leader" : `+${formatMS(p.gap)}`}</span><span class="ath-row__place">${ordinal(p.place)}</span></div>`)}</div>`}
     <div class="ath-part"><h4>This season</h4>${standing("world_cup", "World Cup overall")}${standing("ibu_cup", "IBU Cup overall")}
-      <div class="sp-medals">${tile(stats.ski === null ? "\u2013" : ordinal(stats.ski), "Ski Percentile")}${tile(percentText(stats.prone), "Prone")}${tile(percentText(stats.stand), "Standing")}</div></div>
+      <div class="sp-medals">${tile(stats.ski === null ? "\u2013" : ordinal(stats.ski), "Ski Percentile")}${tile(percentText(stats.prone), "Prone")}${tile(percentText(stats.stand), "Standing")}</div>${byHandLine(st, a.fullName)}</div>
     <div class="ath-part"><h4>Ratings</h4>${skillRatings(a, false, !st || !isUnseen(st, a.fullName))}</div></div>`;
 }

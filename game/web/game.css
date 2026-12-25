@@ -211,3 +211,9 @@ select.form-control option { background: var(--bg-panel); color: var(--text); }
 .target__ring.is-live { stroke-width: 0.04; opacity: 0.95; }
 .target--near { overflow: hidden; border-radius: 50%; border: 1px solid var(--border-light); }
 .target--near .bullet { stroke-width: 0.02; }
+
+.setting__record { display: flex; justify-content: space-between; margin-top: -8px; font-size: 13px; color: var(--text-muted); }
+.setting__record b { color: var(--text); }
+.by-hand { margin-top: 10px; }
+.feed-item { cursor: pointer; }
+.feed-item:hover, .feed-item:focus-visible { background: var(--bg-hover); outline: none; }

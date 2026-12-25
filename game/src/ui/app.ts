@@ -55,7 +55,6 @@ export async function working<T extends { share: number }>(title: string, steps:
   }
   busy = null;
 }
-export const isBusy = (): boolean => busy !== null;
 
 // ---- Drawing -----------------------------------------------------------------
 
@@ -89,6 +88,12 @@ on({
 function act(name: string | undefined, el: HTMLElement, e: Event): void {
   if (!name || !actions[name] || busy) return;
   actions[name]({ ...el.dataset } as Data, el, e);
+  render();
+}
+/** The same as a click on a button for `name`. */
+export function press(name: string): void {
+  if (busy) return;
+  actions[name]({}, document.body, new Event("press"));
   render();
 }
 const closest = (e: Event, what: string) => (e.target as Element | null)?.closest?.<HTMLElement>(`[data-${what}]`);

@@ -14,7 +14,8 @@ export const FOLLOW: Record<string, { low: number; high: number }> = {
 };
 export const PUSH_DRAIN = 93; // what each unit of speed costs
 export const PUSH_AIM = 4;
-export const DRAFT = -0.6;
+export const DRAFT = -0.5;
+export const MOST_SAVED = -0.75; // legs last longer, but never come back on the way
 export const STRAIN = 0.017; // a pace this much above their own hurts
 
 /** `rest`: the parts of the lap still to come, as positions in `ski`, the athlete's events out on the course. */
@@ -32,6 +33,6 @@ export function followPlan(events: readonly RaceEvent[], ski: RaceEvent[], rest:
     const speed = clamp(need, limit.low, limit.high);
     clock += own / (1 + speed);
     const together = them !== undefined && Math.abs(clock - them) <= GROUP_GAP;
-    return { part, speed, drain: Math.max(-1.6, PUSH_DRAIN * speed + (together ? DRAFT : 0)), aim: PUSH_AIM * speed, need };
+    return { part, speed, drain: Math.max(MOST_SAVED, PUSH_DRAIN * speed + (together ? DRAFT : 0)), aim: PUSH_AIM * speed, need };
   });
 }

@@ -18,7 +18,7 @@
   --accent-dark:  #0ea5e9;
   --accent-dim:   color-mix(in srgb, var(--accent) 12%, transparent);
 
-  /* Career mode sets these to the colours of the nation (R/ui/nation_theme.R) */
+  /* Career mode sets these to the colours of the nation (game/src/ui/theme.ts) */
   --nation:        #17325c;
   --nation-stripe: none;
 
@@ -57,12 +57,6 @@ html, body {
   font-family: var(--font);
   font-size: 14px;
   overflow: hidden;
-}
-
-.container-fluid {
-  padding: 0 !important;
-  margin: 0 !important;
-  max-width: 100% !important;
 }
 
 /* --- Scrollbars -------------------------------------------------- */
@@ -125,12 +119,12 @@ html, body {
 }
 .bm-btn:focus, .btn:focus { outline: none; box-shadow: 0 0 0 2px var(--accent-dim); }
 
-.bm-btn--primary, .btn-primary {
+.bm-btn--primary {
   background: var(--accent-dark);
   border-color: var(--accent-dark);
   color: #fff;
 }
-.bm-btn--primary:hover, .btn-primary:hover {
+.bm-btn--primary:hover {
   background: var(--accent-dark);
   border-color: var(--accent-dark);
   color: #fff;
@@ -674,8 +668,7 @@ html, body {
   flex: 1 !important;
 }
 
-.mt-bucket .rank-list-item,
-.mt-bucket .default-sortable-item {
+.mt-bucket .rank-list-item {
   width: auto !important;
   box-sizing: border-box !important;
   padding: 5px 6px !important;
@@ -690,19 +683,9 @@ html, body {
   transition: background 0.1s, border-color 0.1s !important;
 }
 
-.mt-bucket .rank-list-item:hover,
-.mt-bucket .default-sortable-item:hover {
+.mt-bucket .rank-list-item:hover {
   background: var(--bg-hover) !important;
   border-color: var(--border-light) !important;
-}
-
-.mt-bucket .rank-list-item.sortable-chosen,
-.mt-bucket .default-sortable-item.sortable-chosen {
-  background: var(--bg-active) !important;
-  border-color: var(--accent) !important;
-  box-shadow: 0 0 0 2px var(--accent-dim) !important;
-  cursor: grabbing !important;
-  opacity: 0.95 !important;
 }
 
 .mt-bucket .rank-list-item.sortable-ghost {
@@ -1389,8 +1372,6 @@ html, body {
   gap: 8px;
 }
 
-.bio-flag { border-radius: 2px; flex-shrink: 0; }
-
 .bio-name {
   font-size: 18px;
   font-weight: 800;
@@ -1474,10 +1455,6 @@ html, body {
 .modal .dataTables_wrapper {
   color: var(--text) !important;
 }
-.modal table.dataTable.stripe tbody tr.odd,
-.modal table.dataTable.display tbody tr.odd {
-  background: var(--bg-panel) !important;
-}
 
 .bm-modal .modal-content { background: var(--bg-card); }
 .bm-modal .close { color: var(--text-muted); }
@@ -1485,7 +1462,7 @@ html, body {
 /* ================================================================
    FORM INPUTS
    ================================================================ */
-.form-control, .selectize-input {
+.form-control {
   background: var(--bg-panel) !important;
   border: 1px solid var(--border) !important;
   color: var(--text) !important;
@@ -1494,7 +1471,7 @@ html, body {
   font-size: 13px !important;
 }
 
-.form-control:focus, .selectize-input.focus {
+.form-control:focus {
   border-color: var(--accent) !important;
   box-shadow: 0 0 0 2px var(--accent-dim) !important;
   outline: none !important;
@@ -1558,11 +1535,6 @@ table.dataTable tbody tr:hover td { background: rgba(255,255,255,0.04) !importan
 table.dataTable tbody tr.selected td { background: color-mix(in srgb, var(--accent) 10%, transparent) !important; }
 /* DataTables paints selected rows bright blue on top of that */
 table.dataTable > tbody > tr.selected > * { box-shadow: none !important; }
-
-.dataTables_wrapper .dataTables_info,
-.dataTables_wrapper .dataTables_paginate,
-.dataTables_wrapper .dataTables_filter,
-.dataTables_wrapper .dataTables_length { display: none; }
 
 .dataTables_wrapper table td, .dataTables_wrapper table th { user-select: none; }
 
@@ -1875,7 +1847,6 @@ table.dataTable tbody tr.highlight-row.highlight-row:hover > td { background: co
 
 /* Remove default Bootstrap column gutters DT sometimes adds */
 .bm-teamselect__table .dataTables_wrapper > .row { margin: 0 !important; }
-.bm-teamselect__table .dataTables_wrapper > .row > .col-sm-12 { padding: 0 !important; }
 
 .bm-teamselect__table table.dataTable tbody td.bm-teamselect-col {
   padding: 0 !important;
@@ -1923,7 +1894,6 @@ table.dataTable tbody tr.highlight-row.highlight-row:hover > td { background: co
   width: 100% !important;
 }
 .bm-teamselect__split-col .dataTables_wrapper > .row { margin: 0 !important; }
-.bm-teamselect__split-col .dataTables_wrapper > .row > .col-sm-12 { padding: 0 !important; }
 
 /* Athlete row inside the DT cell */
 .bm-athpick--row {
@@ -2173,7 +2143,6 @@ table.dataTable tbody tr.highlight-row.highlight-row:hover > td { background: co
 
 /* Bootstrap row inside tab content */
 .tab-content .row { margin: 0; }
-.col-sm-4, .col-sm-8 { background: transparent; }
 
 /* ================================================================
    NATION SELECT BUTTONS (career setup)
@@ -2213,7 +2182,6 @@ table.dataTable tbody tr.highlight-row.highlight-row:hover > td { background: co
 .bm-flag { width: 24px; height: auto; border-radius: 2px; }
 .bm-nation__meta { flex: 1; min-width: 0; }
 .bm-nation__code { font-size: 13px; font-weight: 700; }
-.bm-nation__hint { font-size: 11px; color: var(--text-muted); margin-top: 1px; }
 
 .bm-h2 {
   font-size: 18px;
@@ -2232,23 +2200,6 @@ table.dataTable tbody tr.highlight-row.highlight-row:hover > td { background: co
 }
 
 .bm-biathletes__search .form-group { margin: 0; }
-.bm-biathletes__search .selectize-control { margin: 0; }
-
-.bm-biathletes__empty {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 14px;
-  color: var(--text-dim);
-}
-.bm-biathletes__empty-text {
-  font-size: 14px;
-  text-align: center;
-  max-width: 360px;
-  line-height: 1.6;
-}
 
 /* The teams of the countries, while no profile is open */
 .countries { flex: 1; min-height: 0; display: none; grid-template-columns: 150px minmax(0, 1fr); gap: 28px; }
@@ -2971,11 +2922,8 @@ table.dataTable tbody tr.standings-line td { box-shadow: inset 0 -2px var(--gree
 /* Budget */
 .coins { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
 .coins::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--yellow); }
-.budget__top { display: flex; align-items: baseline; justify-content: space-between; }
 .budget__left { display: inline-flex; align-items: baseline; gap: 7px; font-size: 13px; color: var(--text-muted); }
 .budget__left .coins { font-size: 24px; font-weight: 800; }
-.budget__income { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 4px 0 12px; font-size: 13px; color: var(--text-muted); }
-.budget__income > span { display: inline-flex; align-items: center; gap: 7px; }
 .budget__row { display: flex; align-items: center; gap: 14px; padding: 10px 0; border-top: 1px solid var(--border); }
 .budget__name { flex: 1; font-size: 15px; font-weight: 700; color: var(--text); }
 .budget__effect { margin-top: 2px; font-size: 12px; font-weight: 400; color: var(--text-muted); }
@@ -3196,7 +3144,6 @@ table.dataTable tbody tr.standings-line td { box-shadow: inset 0 -2px var(--gree
 
 /* ---- Simulating: the race being run, in the middle of the screen ---- */
 .shiny-notification:has(.shiny-progress-notification) { position: fixed; top: 50%; left: 50%; width: 360px; margin: 0; padding: 22px 24px; transform: translate(-50%, -50%); opacity: 1; }
-.shiny-notification:has(.shiny-progress-notification) .shiny-notification-close { display: none; }
 .shiny-progress-notification { display: flex; flex-direction: column-reverse; gap: 16px; }
 .shiny-progress-notification .progress { height: 6px; margin: 0; border: 0; border-radius: 3px; background: var(--border); box-shadow: none; }
 .shiny-progress-notification .progress-bar { border-radius: 3px; background: var(--accent); transition: width 0.3s linear; }
@@ -3391,20 +3338,14 @@ table.dataTable tbody tr.standings-line td { box-shadow: inset 0 -2px var(--gree
 .peaks__stop.is-picked { color: #fff; background: var(--accent-dark); border-color: var(--accent-dark); }
 .peaks__stop.is-champs { font-size: 14px; font-weight: 700; }
 .hq-event__peak { padding: 1px 8px; font-size: 12px; font-weight: 700; color: #0d1220; background: #fff; border-radius: 3px; }
-
-/* The coaches */
-.budget__row--coach { display: block; }
 .coaches { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; margin-top: 8px; }
 .coach { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; padding: 10px 12px; text-align: left; color: var(--text); background: var(--bg-panel); border: 1px solid var(--border-light); border-radius: var(--radius); }
 .coach:hover:not(:disabled), .coach:focus-visible { border-color: var(--accent); }
 .coach.is-hired { background: var(--accent-dark); border-color: var(--accent-dark); }
 .coach:disabled { opacity: 0.4; cursor: default; }
-.coach__top { display: flex; align-items: center; gap: 8px; width: 100%; }
-.coach__top .coins { margin-left: auto; }
 .coach__name { font-size: 14px; font-weight: 700; color: var(--text); }
 .coach__trait { font-size: 12.5px; color: var(--text-muted); }
 .coach.is-hired .coach__trait, .coach.is-hired .coach__name { color: #fff; }
-.coach__vacant { margin-left: 10px; font-size: 13px; font-weight: 600; color: var(--red); }
 .coach-news { max-width: none; margin: 0 0 18px; padding: 0; }
 .coach-strip { display: flex; flex-wrap: wrap; gap: 14px; margin: 14px 0; }
 .coach-strip__coach { flex: 1 1 380px; min-width: 0; padding: 12px 16px; background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-lg); }

@@ -54,6 +54,7 @@ function drawMap(): void {
   sign.style.left = `${middle}px`;
   sign.style.top = `${line.y * sy + 9}px`;
   const taken = [{ x: middle, y: sign.offsetTop + 8, w: 20, h: 8 }];
+  for (const el of box.querySelectorAll<HTMLElement>(".course__lap, .course__wind")) taken.push({ x: el.offsetLeft + el.offsetWidth / 2, y: el.offsetTop + el.offsetHeight / 2, w: el.offsetWidth / 2, h: el.offsetHeight / 2 });
   const list = [...markers.values()].sort((a, b) => Number(b.own) - Number(a.own) || Number(a.minor) - Number(b.minor) || (a.id < b.id ? -1 : 1));
   for (const m of list) {
     const p = path.getPointAtLength(m.x % 1 * length);
@@ -74,12 +75,14 @@ function drawMap(): void {
     const w = widths.get(m)!, at = (i: number) => ({ x: clamp(m.px + SPOTS[i][0], w, W - w), y: clamp(m.py + SPOTS[i][1], h, H - h), w, h });
     const free = (r: typeof taken[number]) => taken.every((o) => Math.abs(o.x - r.x) >= o.w + r.w || Math.abs(o.y - r.y) >= o.h + r.h);
     // Stay put while there is room, otherwise take the nearest free spot
-    if (!free(at(m.spot))) {
+    let room = free(at(m.spot));
+    if (!room) {
       const spot = SPOTS.findIndex((_, i) => free(at(i)));
-      if (spot >= 0) m.spot = spot;
+      room = spot >= 0;
+      if (room) m.spot = spot;
     }
     // In a crowd, plain numbers that would end up far from their flag are left out
-    const crowded = m.minor && !m.own && Math.abs(SPOTS[m.spot][0]) + Math.abs(SPOTS[m.spot][1]) > 45;
+    const crowded = !m.own && !room || m.minor && !m.own && Math.abs(SPOTS[m.spot][0]) + Math.abs(SPOTS[m.spot][1]) > 45;
     m.tag.style.visibility = crowded ? "hidden" : "visible";
     if (crowded) continue;
     const r = at(m.spot);

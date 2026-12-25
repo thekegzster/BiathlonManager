@@ -447,6 +447,8 @@ export interface Career {
   meta: { save_name: string; player_name: string; created_at: string; last_saved_at: string; version: number };
   nation: string;
   season: number;
+  /** Hits and shots the player had on behalf of their athletes, this season. */
+  by_hand?: { season: number; athletes: Record<string, Record<"prone" | "stand", [number, number]>> };
   /** 0 in the preseason. */
   week: number;
   squads: Record<Gender, Squads>;
