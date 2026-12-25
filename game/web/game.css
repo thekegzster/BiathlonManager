@@ -217,3 +217,17 @@ select.form-control option { background: var(--bg-panel); color: var(--text); }
 .by-hand { margin-top: 10px; }
 .feed-item { cursor: pointer; }
 .feed-item:hover, .feed-item:focus-visible { background: var(--bg-hover); outline: none; }
+
+/* Who to ski with */
+.ski-call__top .feeling { margin-left: auto; }
+.picks { display: flex; gap: 10px; margin-top: 8px; }
+.pick { flex: 1 1 0; min-width: 0; display: grid; grid-template: "face label" auto "face seen" auto "said said" 1fr / 48px 1fr; column-gap: 10px; align-items: start; padding: 10px; text-align: left; color: var(--text); background: var(--bg-panel); border: 1px solid var(--border-light); border-radius: var(--radius); }
+.pick:hover, .pick:focus-visible { background: var(--accent-dim); border-color: var(--accent); outline: none; }
+.pick__face { grid-area: face; position: relative; width: 48px; height: 48px; display: grid; place-items: center; }
+.pick__face > img { width: 48px; height: 48px; object-fit: cover; object-position: top; border-radius: 50%; }
+.pick__face > img[src*="CountryFlags"] { height: auto; border-radius: 3px; }
+.pick__flag { position: absolute; right: -3px; bottom: -2px; line-height: 0; }
+.pick__label { grid-area: label; align-self: end; font-size: 14px; font-weight: 700; line-height: 18px; }
+.pick__seen { grid-area: seen; font-size: 12px; color: var(--text-muted); }
+.pick__said { grid-area: said; margin-top: 8px; font-size: 13px; font-style: italic; color: var(--text-muted); }
+.pick.is-self .pick__label { grid-row: 1 / 3; align-self: center; }

@@ -3100,8 +3100,6 @@ table.dataTable tbody tr.standings-line td { box-shadow: inset 0 -2px var(--gree
 .meter__target { grid-column: 2; position: relative; height: 16px; }
 .meter__target span { position: absolute; top: 3px; transform: translateX(-50%); font-size: 11px; line-height: 13px; white-space: nowrap; color: var(--text-muted); }
 .meter--aim { margin-top: 3px; }
-.legs { display: flex; align-items: center; gap: 8px; }
-.legs__label { font-size: 11px; font-weight: 700; color: var(--text-muted); }
 .ath-card__danger { margin-bottom: 4px; font-size: 12px; font-weight: 700; color: var(--red); }
 .ath-line.is-out .ath-line__note { font-weight: 700; color: var(--red); }
 
@@ -3116,31 +3114,9 @@ table.dataTable tbody tr.standings-line td { box-shadow: inset 0 -2px var(--gree
 .ski-call[name]:not([open]) .ski-call__top:hover .call__name { color: var(--accent); }
 .ski-call__top .call__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ski-call__top > span:not(.call__name) { flex: none; }
-.ski-call__top .legs { flex: 0 0 150px; margin-left: auto; align-self: center; }
 
-/* Who is around: the player's athlete in the middle, ahead is to the right */
-.gap-strip { position: relative; height: 36px; margin: 4px 0; }
-.ski-call__top + .ski-call__options { margin-top: 8px; }
-.gap-strip__line { position: absolute; left: 0; right: 0; top: 12px; height: 3px; background: var(--border-light); border-radius: 2px; }
-.gap-strip img { position: absolute; top: 7px; width: 19px; height: 13px; margin-left: -9px; object-fit: cover; border-radius: 2px; box-shadow: 0 0 0 1px var(--bg-dark); }
-.gap-strip img.is-own { top: 5px; width: 25px; height: 17px; margin-left: -12px; box-shadow: 0 0 0 2px var(--accent); }
-.gap-strip__tag { position: absolute; top: 21px; transform: translateX(-50%); font-size: 11px; line-height: 15px; white-space: nowrap; color: var(--text-muted); }
 
-.ski-call__options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.ski-option { display: flex; flex-direction: column; gap: 3px; padding: 7px 10px 8px; text-align: left; color: var(--text); background: var(--bg-panel); border: 1px solid var(--border-light); border-radius: var(--radius); }
-.ski-option:hover, .ski-option:focus-visible { background: var(--accent-dim); border-color: var(--accent); }
-.ski-option__top { display: flex; flex: 1; align-items: baseline; justify-content: space-between; gap: 6px; margin-bottom: 3px; }
-.ski-option__label { font-size: 13px; font-weight: 700; line-height: 16px; }
-.ski-option__note { flex: none; font-size: 12px; font-weight: 700; color: var(--accent); }
-.effect { display: flex; align-items: center; gap: 6px; }
-.effect__label { flex: 0 0 34px; font-size: 11px; line-height: 13px; color: var(--text-muted); }
-.effect__track { position: relative; flex: 1; height: 5px; background: rgba(255,255,255,0.08); border-radius: 3px; }
-.effect__track::after { content: ""; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: var(--text-dim); }
-.effect__bar { position: absolute; top: 0; bottom: 0; border-radius: 3px; }
-.effect__bar.is-good { background: var(--green); }
-.effect__bar.is-bad { background: var(--red); }
 /* It may not work */
-.effect__bar.is-risky { background: repeating-linear-gradient(90deg, var(--green) 0 4px, transparent 4px 7px); }
 
 /* ---- Simulating: the race being run, in the middle of the screen ---- */
 .shiny-notification:has(.shiny-progress-notification) { position: fixed; top: 50%; left: 50%; width: 360px; margin: 0; padding: 22px 24px; transform: translate(-50%, -50%); opacity: 1; }

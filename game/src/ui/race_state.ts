@@ -9,7 +9,7 @@ import type { Athlete, Gender, RaceType, Starter } from "../core/types.ts";
 import { groupBy, mean, sortBy, top } from "../core/util.ts";
 import { isMassStart, isTeamRace } from "../race/formats.ts";
 import { type Call, coachCalls, type FinishRun, finishRuns, leadersShooting, raceStory, sprintCalls, type Shoot, shootings, type Span, type Story } from "../race/live.ts";
-import { moveStory } from "../race/coaching.ts";
+import { moveStory, type Standing } from "../race/coaching.ts";
 import { type Race, runRace, type SeedLine } from "../race/simulate.ts";
 import { applyVenue } from "../race/venues.ts";
 import { career } from "./app.ts";
@@ -43,6 +43,8 @@ export interface RaceNow {
   clicks: Map<string, { x: number; y: number }>;
   /** By athlete: the order that counts now, for their card. */
   given: Map<string, { label: string; until: number }>;
+  /** By athlete: what the coach said last about skiing. */
+  standing: Map<string, Standing>;
   /** Athlete next to the startlist, and on their own tab. */
   viewer: string;
   biathlete: string;
@@ -56,7 +58,7 @@ export interface RaceNow {
 }
 const empty = (): RaceNow => ({
   career: null, race_type: "IN", gender: "M", venue_id: "OST", nation: "", roster: [], seed: null, picks: null, race: null, tab: "Setup", view: "race",
-  time: 0, running: false, speed: "auto", pace: 1, answered: new Set(), calls: [], taken: new Map(), byHand: [], clicks: new Map(), given: new Map(), viewer: "", biathlete: "", typed: "",
+  time: 0, running: false, speed: "auto", pace: 1, answered: new Set(), calls: [], taken: new Map(), byHand: [], clicks: new Map(), given: new Map(), standing: new Map(), viewer: "", biathlete: "", typed: "",
   drawer: false, drawerTab: "startlist", over: null, checkpoint: "live", focus: { k: 1, name: "" }, focusAge: Infinity,
 });
 export let now: RaceNow = empty();

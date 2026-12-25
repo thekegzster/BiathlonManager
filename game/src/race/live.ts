@@ -343,7 +343,7 @@ export function aimedAt(hits: boolean[]): number[] {
 // ---- Clock -------------------------------------------------------------------
 
 /** How fast the clock runs while something goes on; the first one that does counts. */
-const AUTO_SPEED = { shooting: 1, leaders: 2, approach: 4, finish: 4, last_lap: 10, line: 2, trickle: 20, course: 14, away: 40, over: 60 };
+const AUTO_SPEED = { shooting: 1, approach: 4, finish: 4, leaders: 5, line: 5, last_lap: 10, trickle: 20, course: 14, away: 40, over: 60 };
 export interface Span {
   what: keyof typeof AUTO_SPEED;
   from: number;

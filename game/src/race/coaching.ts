@@ -1,22 +1,22 @@
-// Coaching on the course. At the start of every lap, and when something happens on the way,
-// each athlete of the player has a few choices that come from who is around them: a group to
-// stay with, someone to catch or to wait for, or their own pace. Every choice shows what it
-// does to speed, legs and aim.
-import { clamp, count, last, ordinal, round, sortBy, sum, surname } from "../core/util.ts";
-import { DRAFT, FOLLOW, GROUP_GAP, MOST_SAVED, PUSH_AIM, PUSH_DRAIN, STRAIN } from "./follow.ts";
+// Coaching on the course: stick with somebody, wait for somebody, or ski their own race. The
+// choices are the people around the athlete. It is only asked when that has changed; until then
+// they go on with what the coach said last.
+import { clamp, count, last, round, sortBy, sum, surname } from "../core/util.ts";
+import { DRAFT, FOLLOW, GROUP_GAP, MOST_SAVED, PUSH_DRAIN, STRAIN } from "./follow.ts";
 import { type Call, livePlaces, type Story } from "./live.ts";
-import { type Effect, GAMBLES, LAP_PARTS, LEGS_USED, type Race, type RaceEvent, TACTICS } from "./simulate.ts";
+import { LAP_PARTS, LEGS_USED, type Race, type RaceEvent, TACTICS } from "./simulate.ts";
 
 type Events = readonly RaceEvent[];
 const CATCH_RANGE = 40; // nobody chases further than this
 const WAIT_RANGE = 15;
+const CLOCK_RANGE = 5; // to the next one up, against the clock
 const BESIDE = 6; // against the clock: close enough on the course to ski together
-const MAX_OPTIONS = 6;
 
 /** Someone to compare with; `ahead` in seconds, negative when they are behind. */
 export interface Other {
   id: string;
   name: string;
+  fullName: string;
   nation: string;
   ahead: number;
 }
@@ -37,7 +37,7 @@ export function othersAround(events: Events, name: string, t: number, firstWins:
   const own = all.find((x) => x.id === me);
   if (!own) return [];
   const nations = new Map(events.map((e) => [e.id, e.nation]));
-  return sortBy(all.filter((x) => x.id !== me).map((x) => ({ id: x.id, name: relay ? x.id : surname(x.fullName), nation: nations.get(x.id)!, ahead: own.time - x.time })), (x) => -x.ahead);
+  return sortBy(all.filter((x) => x.id !== me).map((x) => ({ id: x.id, name: relay ? x.id : surname(x.fullName), fullName: x.fullName, nation: nations.get(x.id)!, ahead: own.time - x.time })), (x) => -x.ahead);
 }
 
 /**
@@ -53,125 +53,156 @@ export function paceGap(events: Events, name: string, id: string, t: number): nu
   return sum(mine.map((e) => e.segmentSeconds * (1 + e.effort!))) / sum(mine.map((e) => them.get(e.checkpointIndex)!)) - 1;
 }
 
-/** A choice, with what it is expected to do. */
-export interface SkiOption extends Effect {
-  /** "hold" is what athletes do by themselves. */
+/** Somebody to ski with, or their own race. Says who it is and what the athlete thinks, never what it costs. */
+export interface Choice {
   id: string;
   label: string;
-  note: string;
   tactic: string;
   target: string;
-  /** It can also go wrong. */
-  risky: boolean;
+  who: Other | null;
+  /** Where the other one is and how they ski. */
+  seen: string;
+  /** What the athlete says about it. */
+  said: string;
+  /** What they do by themselves. */
+  usual: boolean;
+}
+export interface Situation {
+  choices: Choice[];
+  /** Who is around, in a word: as long as that stays the same there is nothing new to decide. */
+  scene: string;
 }
 
-/** The choices at a call, up to six. `spare`: see athleteFeeling(). */
-export function skiOptions(events: Events, name: string, t: number, firstWins: boolean, kind: Call["kind"] = "pace", target = "", spare = 0): SkiOption[] {
-  const ahead = events.filter((e) => e.fullName === name && e.checkpointType !== "SHOOT" && e.tEnd > t);
-  const ski = ahead.filter((e) => e.lap === ahead[0].lap && e.startOffset === ahead[0].startOffset), seconds = sum(ski.map((e) => e.segmentSeconds));
-  const { lap, laps } = ski[0], isLast = lap === laps, around = othersAround(events, name, t, true);
-  const gap = (s: number) => `${Math.max(1, round(Math.abs(s)))} s`;
+const SAID = {
+  slow: ["I can go faster than that", "Bit slow for me", "That won't get me anywhere"],
+  fine: ["I can go with that", "Good speed for me", "That suits me"],
+  hard: ["That'll hurt, but I'll try", "I could hang on for a while", "It's a risk"],
+  much: ["Too fast for me", "I'd blow up", "My legs won't take that"],
+  rest: ["I could use the rest", "Let somebody else do the work", "Good, I need a breather"],
+  lose: ["I don't want to sit up now", "I'd rather keep going", "Do we have time for that?"],
+  company: ["Easier with two", "We could work together", "Fine by me"],
+  strong: ["I've got plenty left", "Let me go", "I feel good, I'll use it"],
+  even: ["I know my speed", "I'll find my rhythm", "No stress"],
+  tired: ["I need to look after my legs", "Let me recover a bit", "I'll take it easy for now"],
+};
+const PACE = ["fading", "a bit slower", "same speed", "skiing strongly", "flying"];
+const TIRED = -0.05, FRESH = 0.1;
+/** Their own race: they look after their legs, and use what is left in the second half. */
+export const ownPace = (spare: number, lap: number, laps: number): string => spare < TIRED ? "Save" : spare > FRESH && lap > laps / 2 ? "Push" : "Steady";
 
-  const option = (id: string, label: string, tactic: string, note = ""): SkiOption => {
-    const { speed, drain, aim } = TACTICS[tactic], by = tactic === "Calm" ? ski.length : 1;
-    return { id, label, note, tactic, target: "", risky: tactic in GAMBLES, speed: speed / by, drain: drain / by, aim };
+/** Who the coach can send them with. `spare`: see athleteFeeling(). */
+export function situation(events: Events, name: string, t: number, firstWins: boolean, kind: Call["kind"] = "pace", target = "", spare = 0): Situation {
+  const coming = events.filter((e) => e.fullName === name && e.checkpointType !== "SHOOT" && e.tEnd > t);
+  const ski = coming.filter((e) => e.lap === coming[0].lap && e.startOffset === coming[0].startOffset), seconds = sum(ski.map((e) => e.segmentSeconds));
+  const { lap, laps } = ski[0], around = othersAround(events, name, t, true);
+  // They don't always judge it right
+  const turn = (about: string) => sum([...name, ...about].map((c, i) => c.codePointAt(0)! * (i % 7 + 1))) + lap;
+  const say = (what: keyof typeof SAID, about: string) => SAID[what][turn(about) % 3];
+  /** Legs to spare after the rest of this lap. */
+  const leftAfter = (drain: number) => spare - drain * LEGS_USED / laps * ski.length / LAP_PARTS;
+  const judge = (drain: number, about: string): keyof typeof SAID => { const left = leftAfter(drain) + (turn(about) % 7 - 3) / 100; return left < -0.12 ? "much" : left < 0 ? "hard" : "fine"; };
+  const faster = (who: Other) => paceGap(events, name, who.id, t);
+
+  /** Nobody needs to be told to go past somebody slower. */
+  const worth = (who: Other | undefined, by = 0.002): who is Other => !!who && faster(who) >= by;
+
+  const seen = (who: Other): string => {
+    const { ahead } = who, pace = faster(who), where = ahead > 12 ? "Up ahead" : ahead > GROUP_GAP ? "Just ahead" : ahead >= -GROUP_GAP ? "Right here" : "Just behind";
+    return pace === 0 ? where : `${where}, ${PACE[count([-0.02, -0.006, 0.006, STRAIN], (l) => pace > l)]}`;
   };
-  const follow = (id: string, tactic: string, who: Other, label = `${tactic} ${who.name}`): SkiOption => {
-    const faster = paceGap(events, name, who.id, t), { low, high } = FOLLOW[tactic], speed = clamp(who.ahead / seconds + faster, low, high);
-    return {
-      id, label, note: Math.abs(who.ahead) > GROUP_GAP ? gap(who.ahead) : "", tactic, target: who.id, risky: false, speed,
-      drain: Math.max(MOST_SAVED, PUSH_DRAIN * speed + DRAFT * (tactic === "Catch" ? 0.3 : 1)),
-      aim: PUSH_AIM * clamp(faster, low, high), // once they are together
-    };
+  const drainOf = (tactic: string, who: Other) => {
+    const { low, high } = FOLLOW[tactic], speed = clamp(who.ahead / seconds + faster(who), low, high);
+    return Math.max(MOST_SAVED, PUSH_DRAIN * speed + DRAFT * (tactic === "Catch" ? 0.3 : 1));
   };
-  const save = option("ease", "Save legs", "Save"), own = option("own", "Own pace", "Steady"), push = option("go", "Push", "Push");
-  const tank = option("all", "Empty the tank", "All out"), calm = isLast ? null : option("calm", "Ease into the range", "Calm");
-  const asHold = (x: SkiOption): SkiOption => ({ ...x, id: "hold" });
-  /** Legs to spare at the end of the lap. */
-  const leftAfter = (x: SkiOption) => spare - x.drain * LEGS_USED / laps * ski.length / LAP_PARTS;
-  const list = (...from: (SkiOption | null | undefined)[]) => from.filter((x) => x != null);
+  const follow = (verb: string, tactic: string, who: Other): Choice => {
+    const said = tactic === "Wait for" ? spare < 0 ? "rest" : who.ahead < -8 && spare > FRESH ? "lose" : "company" : faster(who) < -0.01 ? "slow" : judge(drainOf(tactic, who), who.id);
+    return { id: `${tactic} ${who.id}`, label: `${verb} ${who.name}`, tactic, target: who.id, who, seen: seen(who), said: say(said, who.id), usual: false };
+  };
+  const pace = ownPace(spare, lap, laps), own: Choice = { id: "own", label: "Ski your own race", tactic: pace, target: "", who: null, seen: "", said: say(pace === "Save" ? "tired" : pace === "Push" ? "strong" : "even", ""), usual: false };
+  if (firstWins && !around.length && t <= 1 && events.every((e) => e.checkpointIndex > 1 || e.startOffset === 0)) own.tactic = "Sit in"; // the start of a mass start
+  /** From the back to the front, as they ski; `usual` is their own choice. */
+  const all = (scene: string, usual: Choice | null | undefined, ...from: (Choice | null | undefined | false)[]): Situation => (
+    { scene, choices: sortBy(from.filter((x) => !!x), (x) => x.who?.ahead ?? 0).map((x) => ({ ...x, usual: x === (usual || own) })) }
+  );
 
-  const front = around.filter((x) => x.ahead >= 0), group = front.filter((x) => x.ahead <= GROUP_GAP); // farthest first
-  const size = count(around, (x) => Math.abs(x.ahead) <= GROUP_GAP), behind = around.find((x) => x.ahead < 0 && x.ahead >= -WAIT_RANGE);
+  const front = around.filter((x) => x.ahead >= 0 && worth(x)), group = front.filter((x) => x.ahead <= GROUP_GAP), nearest = last(group); // farthest first
+  const next = last(front.filter((x) => x.ahead > GROUP_GAP && x.ahead <= CATCH_RANGE)), behind = around.find((x) => x.ahead < 0 && x.ahead >= -WAIT_RANGE && worth(x, spare < 0 ? -0.02 : 0.002));
+  const wait = behind && follow(behind.ahead >= -GROUP_GAP ? "Let" : "Wait for", "Wait for", behind);
+  if (wait && behind.ahead >= -GROUP_GAP) wait.label += " lead";
 
-  // The one they follow or chase is too fast for them
-  if (kind === "strain" || kind === "chase") {
-    const who = around.find((x) => x.id === target), chasing = kind === "chase";
-    let hang = who && follow("hang", chasing ? "Catch" : "Hang on", who, chasing ? "Keep chasing" : `Hang on to ${who.name}`), off = option("off", "Back off", "Steady");
-    if (!hang || leftAfter(hang) < 0) off = asHold(off);
-    else hang = asHold(hang);
-    return list(hang, off, behind && follow("wait", "Wait for", behind), save);
-  }
-  // Somebody faster comes past
-  if (kind === "caught") {
-    const who = around.find((x) => x.id === target);
-    return list(who && follow("go", "Stay with", who, `Go with ${who.name}`), option("hold", "Let them go", "Steady"), option("push", "Push", "Push"), save);
+  if (kind === "strain" || kind === "chase" || kind === "caught") {
+    const who = around.find((x) => x.id === target), going = who && (kind === "chase" ? follow("Keep chasing", "Catch", who) : kind === "caught" ? worth(who) && follow("Go with", "Stay with", who) : follow("Hang on to", "Hang on", who));
+    const can = going && leftAfter(drainOf(going.tactic, who!)) >= 0;
+    return all(kind, kind !== "caught" && can ? going : own, going, own, behind?.id !== target && wait);
   }
 
   if (!firstWins) {
-    // Against the clock: the podium if it is close, otherwise the next one up. Someone who
-    // happens to be right there on the course can be a help.
-    const better = othersAround(events, name, t, false).map((x) => x.ahead).filter((x) => x > 0).reverse(), place = better.length + 1;
-    const aimAt = place > 3 && better[place - 4] <= 15 ? 3 : place - 1, to = better[place - aimAt - 1];
-    const go = aimAt >= 1 && to <= CATCH_RANGE ? option("go", `Go for ${ordinal(aimAt)}`, "Push", gap(to)) : push;
-    const near = sortBy(around.filter((x) => Math.abs(x.ahead) <= BESIDE && paceGap(events, name, x.id, t) > -0.01), (x) => Math.abs(x.ahead))[0];
-    return list(kind === "moment" ? null : save, calm, asHold(own), near && follow("with", "Stay with", near), go, isLast ? tank : null);
+    if (kind === "moment") {
+      // Against the clock: the next one up, if it is close
+      const better = last(othersAround(events, name, t, false).filter((x) => x.ahead > 0)), close = better && better.ahead <= CLOCK_RANGE;
+      const go: Choice | false = !!close && { id: "clock", label: `Go for ${better.name}`, tactic: "Push", target: "", who: better, seen: better.ahead < 4 ? "A breath ahead on the clock" : "Ahead on the clock", said: say(judge(TACTICS["Push"].drain, better.id), better.id), usual: false };
+      return all("clock", own, go, own);
+    }
+    // Someone who happens to be right there can be a help
+    const near = sortBy(around.filter((x) => Math.abs(x.ahead) <= BESIDE && faster(x) > -0.01), (x) => Math.abs(x.ahead))[0];
+    return all(near ? "beside" : "alone", own, near && follow("Stick with", "Stay with", near), own);
   }
-
-  const wait = behind && follow("wait", "Wait for", behind, behind.ahead >= -GROUP_GAP ? `Let ${behind.name} lead` : `Wait for ${behind.name}`);
-  const chased = front.filter((x) => x.ahead > GROUP_GAP && x.ahead <= CATCH_RANGE), next = last(chased), reach = FOLLOW["Catch"].high; // nearest last
-  const chase = (id: string, who: Other) => follow(id, "Catch", who, who.ahead / seconds > reach ? `Close in on ${who.name}` : undefined);
-  const catching = next && chase("go", next);
-  // The group beyond that one, if it can be reached
-  const far = next && last(chased.filter((x) => x.ahead > next.ahead + GROUP_GAP && x.ahead / seconds <= reach)), beyond = far && chase("far", far);
-  const nearest = last(group);
 
   if (kind === "moment") {
-    return list(
-      option("hold", "Settle for the place", "Settle for the place"),
-      size > 0 ? option("sprint", "Wait for the sprint", "Wait for the sprint") : null,
-      nearest ? follow("with", "Stay with", nearest) : wait,
-      size > 0 ? option("now", "Go now", "Go now") : option("push", "Push", "Push"),
-      catching, size === 0 ? tank : null,
-    ).slice(0, MAX_OPTIONS);
+    if (coming[0].leg !== undefined && events.some((e) => e.leg! > coming[0].leg!)) return all("handover", own, own);
+    if (!count(around, (x) => Math.abs(x.ahead) <= GROUP_GAP)) return all("end", own, next && follow("Go after", "Catch", next), own, wait);
+    const act = (id: string, label: string, tactic: string, said: string): Choice => ({ id, label, tactic, target: "", who: null, seen: "", said, usual: false }), fresh = spare > -0.05;
+    return {
+      scene: "end", choices: [
+        { ...act("wait", "Wait for the sprint", "Wait for the sprint", fresh ? "I'll be quick at the end" : "I hope I've got a sprint left"), usual: true },
+        act("own", "Ski your own race", "Settle for the place", "I'll bring it home"),
+        act("now", "Go now", "Go now", fresh ? "Now or never" : "I'm not sure I've got it"),
+      ],
+    };
   }
 
-  const attack = option("attack", "Attack", "Attack");
-  if (!around.length) {
-    const together = t <= 1 && events.every((e) => e.checkpointIndex > 1 || e.startOffset === 0);
-    return together ? list(save, calm, option("hold", "Stay in group", "Sit in"), own, push, attack) : list(save, calm, asHold(own), push);
-  }
-
-  let hold = asHold(own), stay: SkiOption | null = null, best: SkiOption | null = null;
-  if (nearest) {
-    stay = follow("with", "Stay with", nearest, size > 1 ? "Stay in group" : `Stay with ${nearest.name}`);
-    // By themselves they only go along if it suits them
-    if (leftAfter(stay) > -0.03 && Math.abs(paceGap(events, name, nearest.id, t)) < STRAIN) [hold, stay] = [asHold(stay), own];
-    // The strongest of the group may go away with it
-    const pace = group.map((x) => paceGap(events, name, x.id, t)), lead = group[pace.some((p) => p !== 0) ? pace.indexOf(Math.max(...pace)) : 0];
-    if (lead.id !== nearest.id) best = follow("best", "Stay with", lead);
-  }
-  let out = list(save, calm, nearest ? null : wait, hold, stay, best, catching, beyond, !catching && size === 0 ? push : null, size > 0 ? attack : null, isLast && size === 0 ? tank : null);
-  // Too many: leave out what matters least
-  for (const id of ["far", "own", "calm"]) if (out.length > MAX_OPTIONS) out = out.filter((x) => x.id !== id);
-  return out.slice(0, MAX_OPTIONS);
+  // With several there: the strongest one, and somebody easier to follow
+  const lead = sortBy(group, (x) => -faster(x))[0], easier = lead && nearest && lead.id !== nearest.id && faster(lead) > STRAIN && faster(nearest) < faster(lead) - 0.006 ? nearest : null;
+  const first = lead && follow("Stick with", "Stay with", lead), second = easier && follow("Stick with", "Stay with", easier), chase = next && follow("Go after", "Catch", next);
+  // By themselves they only go along if it suits them
+  const suits = [first, second].find((x) => x && leftAfter(drainOf("Stay with", x.who!)) > -0.03 && Math.abs(faster(x.who!)) < STRAIN);
+  return all(first ? "group" : chase || wait ? "near" : "alone", suits, !first && wait, own, first, second, chase);
 }
+
+/** What the coach said last, and what it looked like then. */
+export interface Standing {
+  target: string;
+  label: string;
+  scene: string;
+}
+/** Whether there is something to decide, or they just go on. */
+export function worthAsking(call: Call, now: Situation, before: Standing | undefined, near: boolean): boolean {
+  if (now.choices.length < 2) return false;
+  if (call.kind === "moment") return call.note !== "" || now.choices.some((x) => x.id === "now") || now.scene === "clock";
+  if (call.kind !== "pace") return true;
+  // Whoever they were with is gone, or somebody new is around
+  return before?.target ? !near : now.scene !== (before?.scene ?? "alone");
+}
+/** Still close enough to go on with. */
+export const stillWith = (events: Events, name: string, target: string, t: number): boolean => othersAround(events, name, t, true).some((x) => x.id === target && Math.abs(x.ahead) <= 2 * GROUP_GAP);
 
 /** For the live feed, at the end of the lap an order was for. */
 export function moveStory({ events, engine }: Race, nation: string): Story[] {
-  return (engine.moves ?? []).flatMap(({ name, tactic, target, k, worked }): Story[] => {
+  return (engine.moves ?? []).flatMap(({ name, tactic, target, k, worked, wind }): Story[] => {
+    const fresh = events.find((e) => e.fullName === name && e.checkpointIndex === wind);
+    const found: Story[] = fresh ? [{ t: fresh.tEnd, id: fresh.id, nation, name, text: "Finds a second wind", tone: "good", own: true }] : [];
     const at = events.filter((e) => e.checkpointIndex === k && !e.lapped), mine = at.find((e) => e.fullName === name), them = at.find((e) => e.id === target);
-    if (!mine) return [];
-    const line = (text: string, tone: Story["tone"]): Story[] => [{ t: mine.tEnd, id: mine.id, nation, name, text, tone, own: true }];
-    if (tactic === "Attack") return worked ? line("The attack sticks", "good") : line("The attack comes to nothing", "bad");
-    if (!them) return [];
+    if (!mine) return found;
+    const line = (text: string, tone: Story["tone"]): Story[] => [...found, { t: mine.tEnd, id: mine.id, nation, name, text, tone, own: true }];
+    if (tactic === "Go now") return worked ? line("The attack sticks", "good") : line("The attack comes to nothing", "bad");
+    if (!them) return found;
     const who = mine.leg === undefined ? surname(target) : target, lost = mine.tEnd - them.tEnd, together = lost <= GROUP_GAP;
     if (tactic === "Catch") return together ? line(`Catches ${who}`, "good") : line(`Still ${round(lost)} s behind ${who}`, "bad");
     if (tactic === "Stay with" || tactic === "Hang on") {
       if (!together) return line(`Can't hold on to ${who}`, "bad");
-      return tactic === "Hang on" ? line(`Hangs on to ${who}`, "good") : [];
+      return tactic === "Hang on" ? line(`Hangs on to ${who}`, "good") : found;
     }
-    return Math.abs(lost) <= GROUP_GAP ? line(`Skis with ${who}`, "") : [];
+    return Math.abs(lost) <= GROUP_GAP ? line(`Skis with ${who}`, "") : found;
   });
 }
 

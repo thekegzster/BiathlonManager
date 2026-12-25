@@ -255,7 +255,7 @@ export function sprintYourself(f: Finish, done: (gain: number) => void): void {
       ${!over && html`<div class="sprint-beat">${key("left", "\u2190")}<div class="${cls("sprint-bar", s.last && s.since < 0.22 && `was-${s.last}`)}"><i class="is-fast" style="left:${share(z.fast)};right:calc(100% - ${share(z.steady)})"></i><i class="is-steady" style="left:${share(z.steady)};right:calc(100% - ${share(z.late)})"></i>
         <u style="left:${share(ready < 0 ? 0 : strokeAt(s))}"></u></div>${key("right", "\u2192")}<div class="sprint-power"><span>Legs</span><div><i style="width:${(100 * s.power).toFixed(0)}%"></i></div></div></div>`}
       ${ready < 0 && hint("sprint", "Left and right in turn. Green keeps the pace, gold is faster but costs legs")}
-      ${over > 0 && html`<div class="stage__result"><b>${ordinal(place)}</b><span>${gain >= 0.05 ? `${gain.toFixed(1)} s won` : gain <= -0.05 ? `${(-gain).toFixed(1)} s lost` : ""}</span></div>`}
+      ${over > 0 && html`<div class="stage__result"><b>${ordinal(place)}</b></div>`}
       ${!over && html`<button type="button" class="stage__leave">Let them ski</button>`}`);
   }
 }

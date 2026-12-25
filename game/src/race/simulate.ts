@@ -42,11 +42,8 @@ export const TACTICS: Record<string, Effect> = {
   "Save": effect(-0.009, -0.6, -0.06),
   "Steady": effect(0, 0, 0),
   "Push": effect(0.015, 1.4, 0.06),
-  "All out": effect(0.03, 2.8, 0.12),
-  "Calm": effect(-0.02, -0.75, -0.08), // only the last part, into the range
   // In a group
   "Sit in": effect(-0.002, -0.6, -0.02),
-  "Attack": effect(0.024, 2.2, 0.1),
   // Close to a medal, halfway round the last lap
   "Go now": effect(0.03, 1.4, 0),
   "Wait for the sprint": effect(0.022, 1.4, 0),
@@ -54,11 +51,11 @@ export const TACTICS: Record<string, Effect> = {
 };
 /** Some are a gamble: how often they work, with fresh and with heavy legs, and the speed when they don't. */
 export const GAMBLES: Record<string, { fresh: number; heavy: number; fail: number }> = {
-  "Attack": { fresh: 0.7, heavy: 0.4, fail: 0.006 },
   "Go now": { fresh: 0.6, heavy: 0.3, fail: -0.025 },
   "Wait for the sprint": { fresh: 0.65, heavy: 0.4, fail: -0.008 },
 };
-const LAST_PART_ONLY = ["Calm", "Wait for the sprint"];
+const SECOND_WIND = { from: 0.6, chance: 0.22, cost: 0.1 };
+const LAST_PART_ONLY = ["Wait for the sprint"];
 
 /** Shooting styles. */
 export const STYLES = { Careful: -1, Normal: 0, Fast: 1 } as const;
@@ -162,6 +159,8 @@ export interface Move {
   worked: boolean;
   /** Checkpoint from which the pace is too much for them. */
   strain: number | null;
+  /** The checkpoint at which they find a second wind. */
+  wind: number | null;
 }
 
 /** All a race is made from; it stays with the race for order(). */
@@ -522,7 +521,14 @@ export function orderAthlete(race: Race, name: string, given: Order, now: number
     const lap = ski[part].lap;
     let rest = Array.from({ length: LAP_PARTS * lap - part }, (_, j) => part + j);
     let plan: PlanPart[];
-    if (tactic in FOLLOW) plan = followPlan(events, ski, rest, tactic, given.target ?? "", now);
+    let wind = false;
+    if (tactic in FOLLOW) {
+      plan = followPlan(events, ski, rest, tactic, given.target ?? "", now);
+      // Going with somebody too fast costs a lot, but now and then the legs come back
+      const hard = sum(plan.map((p) => p.drain)) / plan.length > SECOND_WIND.from;
+      wind = hard && (draw.luck[i][lap - 1] * (7 + part)) % 1 < SECOND_WIND.chance;
+      if (wind) plan = plan.map((p) => ({ ...p, drain: p.drain * SECOND_WIND.cost, aim: p.aim * SECOND_WIND.cost }));
+    }
     else {
       if (LAST_PART_ONLY.includes(tactic)) rest = rest.slice(-1);
       plan = rest.map((p) => ({ part: p, ...TACTICS[tactic!], need: 0 }));
@@ -531,9 +537,7 @@ export function orderAthlete(race: Race, name: string, given: Order, now: number
     let worked = true;
     if (gamble) {
       const fresh = legsAt(events, now).get(name)! >= LEGS_LOW;
-      // Another draw for the last push than for an attack earlier in the lap
-      const luck = tactic === "Attack" ? draw.luck[i][lap - 1] : 1 - draw.luck[i][lap - 1];
-      worked = luck <= (fresh ? gamble.fresh : gamble.heavy);
+      worked = 1 - draw.luck[i][lap - 1] <= (fresh ? gamble.fresh : gamble.heavy);
       if (!worked) plan = plan.map((p) => ({ ...p, speed: gamble.fail }));
     }
     const at = plan[0].part, done = at === part ? Math.max(0, (now - ski[part].tStart) / ski[part].segmentSeconds) : 0;
@@ -547,9 +551,9 @@ export function orderAthlete(race: Race, name: string, given: Order, now: number
     // How it went shows at the end of the lap; if the pace is too much for them, a call follows
     // after the first split. One a lap.
     const end = ski[part].checkpointIndex + LAP_PARTS - ski[part].part;
-    const hurts = (tactic === "Stay with" || tactic === "Catch") && plan.slice(1).some((p) => p.need > STRAIN);
+    const hurts = !wind && (tactic === "Stay with" || tactic === "Catch") && plan.slice(1).some((p) => p.need > STRAIN);
     engine.moves = [...(engine.moves ?? []).filter((m) => !(m.name === name && m.k === end)), {
-      name, tactic, target: given.target ?? "", label: given.label ?? tactic, k: end, worked, strain: hurts ? ski[part].checkpointIndex : null,
+      name, tactic, target: given.target ?? "", label: given.label ?? tactic, k: end, worked, strain: hurts ? ski[part].checkpointIndex : null, wind: wind ? ski[part].checkpointIndex : null,
     }];
     tactic = undefined;
   });
