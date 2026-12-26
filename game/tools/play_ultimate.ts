@@ -3,7 +3,7 @@
 import { setSeed } from "../src/core/rng.ts";
 import type { Gender } from "../src/core/types.ts";
 import { count, mean, round, sum } from "../src/core/util.ts";
-import { baseOf, bestFirst, canUpgrade, mine, overall, priceOf, squadOf, upgradeCard, upgradesOf, wagesOf } from "../src/ultimate/cards.ts";
+import { baseOf, bestFirst, buyout, canUpgrade, mine, overall, priceOf, squadOf, upgradeCard, upgradesOf, wagesOf } from "../src/ultimate/cards.ts";
 import { DEADLINE, SQUAD, WEEKENDS } from "../src/ultimate/clubs.ts";
 import { buyPack, cantSign, openStored, PACKS, sellCard, signCard, tryout } from "../src/ultimate/packs.ts";
 import { finishWeekend, firstWeekend, newUltimate, release, starters, startSeason } from "../src/ultimate/season.ts";
@@ -22,7 +22,8 @@ function deal(): void {
   for (const n of bestFirst(st, st.open!.left)) {
     const g = baseOf(st, n).gender, team = bestFirst(st, squadOf(st, st.me, g)), worst = team.at(-1)!, need = team.length < SQUAD.most;
     if (!need && overall(st, n) > overall(st, worst) + 2) {
-      release(st, worst);
+      const cost = buyout(st, worst);
+      if (st.coins > cost + 100) { st.coins -= cost; release(st, worst); }
     }
     if ((need || overall(st, n) > overall(st, worst) + 2) && !cantSign(st, n, 2)) signCard(st, n, 2); else sellCard(st, n);
   }
