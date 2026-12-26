@@ -3,13 +3,14 @@ import type { Career, Person, Setback } from "../career/types.ts";
 import { isUnseen, potentialRange, unseenRange } from "../career/potential.ts";
 import { TIRED_BELOW } from "../career/training.ts";
 import { moodWord } from "../career/mood.ts";
-import { clamp, level, mean, range, round, sortBy, unique } from "../core/util.ts";
+import { clamp, level, mean, range, realNation, round, sortBy, unique } from "../core/util.ts";
 import type { TargetState } from "../race/live.ts";
 import { windLevel } from "../race/wind.ts";
 import { cls, type Html, html } from "./html.ts";
+import { flagFile } from "./theme.ts";
 
 export const flag = (nation: string | null | undefined, height = 16): Html | null =>
-  nation ? html`<img src="CountryFlags/${nation}.png" height="${height}" title="${nation}" alt="${nation}" class="flag">` : null;
+  nation ? html`<img src="${flagFile(nation)}" height="${height}" title="${realNation(nation)}" alt="${realNation(nation)}" class="flag">` : null;
 
 declare global {
   // Names of the portraits there are, from the page
@@ -26,7 +27,7 @@ export const button = (label: string | Html, action: string, style = "", more = 
 // ---- Ratings -----------------------------------------------------------------
 
 const TIERS = ["gray", "bronze", "silver", "gold", "plat"];
-const badge = (value: number, text: string | number, more = "") => html`<span class="${cls(`rating rating--${TIERS[level(value, [60, 70, 80, 90])]}`, more)}">${text}</span>`;
+const badge = (value: number, text: string | number, more = "") => html`<span class="${cls(`rating rating--${TIERS[level(round(value), [60, 70, 80, 90])]}`, more)}">${text}</span>`;
 /** A rating on a background that says how good it is. */
 export const ratingBadge = (value: number | null | undefined): Html => value == null ? badge(0, "\u2013") : badge(value, round(value));
 export const unknownBadge = (): Html => html`<span class="rating rating--unknown" aria-label="Not known yet">?</span>`;
@@ -63,7 +64,7 @@ export const skillChips = (values: Record<string, number>): Html =>
 
 // ---- How athletes are --------------------------------------------------------
 
-export const energyColor = (energy: number): string => energy >= TIRED_BELOW ? "var(--green)" : energy >= TIRED_BELOW / 2 ? "var(--yellow)" : "var(--red)";
+export const energyColor = (energy: number): string => round(energy) >= TIRED_BELOW ? "var(--green)" : round(energy) >= TIRED_BELOW / 2 ? "var(--yellow)" : "var(--red)";
 /** Current form; nothing when it's normal. */
 export function formArrow(form: number): Html | null {
   if (Math.abs(form) < 1.2) return null;

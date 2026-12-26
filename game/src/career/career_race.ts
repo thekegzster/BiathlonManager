@@ -14,6 +14,7 @@ import { applyVenue } from "../race/venues.ts";
 import { settleGroups, useStartGroups } from "../race/weather.ts";
 import { CHAMPS, ensureWeather, JUNIOR, juniorWeek, nextPendingRace, pendingRaces, raceInfo, raceKey, raceWeather, seasonWeeks, SERIES } from "./calendar.ts";
 import { coachGroups, runsJob } from "./coach_jobs.ts";
+import { HOST_PLACES, isHost } from "./hosting.ts";
 import { raceComebacks } from "./comebacks.ts";
 import { awayNow, raceMoods, relayPromise } from "./mood.ts";
 import { settleObjectives } from "./objectives.ts";
@@ -64,7 +65,7 @@ export function careerPools(st: Career, info: RaceInfo, open = false, team = own
     }
     const names = athletes.map((a) => a.fullName);
     // Everyone who isn't in the practice squad can be picked for the championships, best first
-    const squad = key ? st.squads[g][key] : without(names, ...resting);
+    const host = isHost(st, info), squad = host ? [...st.squads[g].wc, ...st.squads[g].ibu] : key ? st.squads[g][key] : without(names, ...resting);
     // Places in a mass start belong to athletes, not nations
     if (qualified) {
       athletes = athletes.filter((a) => qualified.has(a.fullName));
@@ -72,6 +73,8 @@ export function careerPools(st: Career, info: RaceInfo, open = false, team = own
       continue;
     }
     let spots = !key ? champsSpots(ownSpots(st, g)) : key === "wc" ? ownSpots(st, g) : key === "junior" ? JUNIOR_SPOTS : IBU_SPOTS;
+    // The host is never alone at the start
+    if (host) spots = Math.max(spots, HOST_PLACES);
     // A single World Cup place is for one athlete, not a relay team
     if (key === "wc" && relay && spots === 1) spots = 0;
     let cap = spots === 0 ? 0 : legs?.find(([x]) => x === g)![1] ?? spots;
@@ -100,7 +103,7 @@ export function autoPicks(st: Career, info: RaceInfo, pools: Pools["pools"]): Cu
   const busy = new Set(busyAthletes(st, info)), relay = isTeamRace(info.race_type), key = squadFor(info.series);
   const spared = relay ? relayPromise(st, info, "no_relay") : undefined, anchor = relay ? relayPromise(st, info, "anchor") : undefined;
   return (Object.entries(pools) as [Gender, Pool][]).flatMap(([g, pool]) => {
-    const inSquad = (a: Current) => key === null || st.squads[g][key].includes(a.fullName);
+    const inSquad = (a: Current) => key === null || st.squads[g][key].includes(a.fullName) || (isHost(st, info) && st.squads[g].ibu.includes(a.fullName));
     const entry = pool.athletes.filter((a) => !st.squads[g].practice.includes(a.fullName) && (info.race_type === "PU" || (!busy.has(a.fullName) && (relay || inSquad(a)))));
     const shape = (a: Current) => round(a.overall_rating) - 8 * tiredness(a.energy) - 1.5 * (a.setback?.cost ?? 0), is = (yes: boolean) => yes ? 0 : 1;
     const team = sortBy(entry, (a) => is(a.fullName !== spared), (a) => is(a.fullName === anchor), (a) => is(inSquad(a)), (a) => -shape(a), (a) => a.fullName).slice(0, pool.cap);
@@ -296,7 +299,7 @@ export function recordRace(st: Career, results: Result[], info: RaceInfo, starte
 /** Does the player have anyone for this race? */
 export function canEnter(st: Career, info: RaceInfo, team?: Current[]): boolean {
   const genders = info.gender === "X" ? GENDERS : [info.gender];
-  if (info.series === "World Cup" && genders.every((g) => ownSpots(st, g) === 0)) return false;
+  if (info.series === "World Cup" && !isHost(st, info) && genders.every((g) => ownSpots(st, g) === 0)) return false;
   if ((info.series === "IBU Cup" || info.series === JUNIOR) && !isTeamRace(info.race_type) && !st.squads[info.gender as Gender][squadFor(info.series)!].length) return false;
   return Object.values(careerPools(st, info, false, team)?.pools ?? {}).some((p) => p.cap > 0);
 }

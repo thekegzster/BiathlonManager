@@ -1,6 +1,6 @@
 // The parts of the race screen that move by themselves: the map, the whole range and the finish
 // line. The game says about twice a second where everyone is; in between they ski on.
-import { flagColors } from "./theme.ts";
+import { flagColors, flagFile } from "./theme.ts";
 import { clamp } from "../core/util.ts";
 import { MATS, type FinishRun } from "../race/live.ts";
 import { cls, type Html, html } from "./html.ts";
@@ -125,7 +125,7 @@ export function updateMap(path: string, flags: MapFlag[]): void {
       const el = document.createElement("div");
       el.className = "map-marker";
       el.innerHTML = '<img alt=""><span></span>';
-      el.querySelector("img")!.src = `CountryFlags/${f.nation}.png`;
+      el.querySelector("img")!.src = flagFile(f.nation);
       holder.append(el);
       m = { ...f, el, tag: el.querySelector("span")!, goal: f.x, speed: 0, spot: 0, px: 0, py: 0 };
       markers.set(f.id, m);
@@ -179,7 +179,7 @@ export function rangeScreen(title: string, wind: Html, mats: MatNow[]): Html {
     const m = on.get(i);
     return html`<div class="${m ? cls("mat is-taken", `is-${m.stance}`, m.own && "is-own", m.bib) : "mat"}" ${m && html`data-do="view_athlete" data-name="${m.who}"`}><div class="mat__number">${i}</div><div class="mat__name">${m?.name}</div>
       <div class="mat__board">${(m?.dots ?? NO_DOTS).map((d) => html`<span class="${d}"></span>`)}</div><div class="mat__spares">${m && m.spares !== null && range(3).map((k) => html`<i class="${cls("spare", k < m.spares! && "is-left")}"></i>`)}</div>
-      <div class="mat__lane"></div><div class="mat__place">${STANDING}${PRONE}</div><div class="mat__mat"><img alt="" src="${m ? `CountryFlags/${m.nation}.png` : ""}"><span class="mat__rank">${m?.place}</span></div></div>`;
+      <div class="mat__lane"></div><div class="mat__place">${STANDING}${PRONE}</div><div class="mat__mat"><img alt="" src="${m ? flagFile(m.nation) : ""}"><span class="mat__rank">${m?.place}</span></div></div>`;
   };
   const half = MATS / 2;
   return html`<div class="range-screen" id="range_screen"><svg class="svg-defs" width="0" height="0" aria-hidden="true"><linearGradient id="bib_both"><stop offset="50%" stop-color="#facc15"/><stop offset="50%" stop-color="#dc2626"/></linearGradient></svg>
@@ -201,6 +201,7 @@ const any = <T>(list: T[]) => list[Math.floor(Math.random() * list.length)];
 
 /** Rows of people, and flags of the country the race is in. `home`: the player's; more flags, and coats in its colours. */
 export function crowd(country: string, home: boolean): Html {
+  if (!country) return html``;
   const coats = ["#33415a", "#4a3b4d", "#2f4a4c", "#5a4a3c", "#3d4663", "#59404a", "#6a7384", "#27344a", ...home ? [...flagColors(country), ...flagColors(country)].map((c) => `color-mix(in srgb, ${c} 72%, #1c2636)`) : []], skin = ["#e3c1a4", "#cfa685", "#a97c5b", "#ecd0b8", "#7d5a42"], hats = ["#c9d2dd", "#7e8ca3", "#a34b4b", "#3f5f86", "#d8c27a", "#39465c"];
   const rows = range(4).map((row) => {
     const groups: Html[][] = [[], [], [], []];
@@ -210,7 +211,7 @@ export function crowd(country: string, home: boolean): Html {
     }
     return groups.map((g, k) => html`<g class="fans fans--${k}">${g}</g>`);
   });
-  const many = home ? 34 : 15, flags = range(many).map((f) => html`<div class="crowd-flag" style="left:${2 + f * 97 / many + Math.random() * 3}%;bottom:${18 + Math.random() * 50}%;--beat:${-Math.random() * 2}s;--size:${26 + Math.random() * 14}px"><img alt="" src="CountryFlags/${country}.png"></div>`);
+  const many = home ? 34 : 15, flags = range(many).map((f) => html`<div class="crowd-flag" style="left:${2 + f * 97 / many + Math.random() * 3}%;bottom:${18 + Math.random() * 50}%;--beat:${-Math.random() * 2}s;--size:${26 + Math.random() * 14}px"><img alt="" src="${flagFile(country)}"></div>`);
   return html`<svg viewBox="0 0 1000 150" preserveAspectRatio="xMidYMax slice">${rows}</svg>${flags}`;
 }
 export const finishScreen = (title: string, people: Html, board: Html): Html => html`<div class="finish-screen" id="finish_screen">
@@ -264,7 +265,7 @@ export function updateLine(all: Runner[], t: number): void {
     el.dataset.do = "view_athlete";
     el.dataset.name = r.who;
     el.innerHTML = `<div class="finisher__tag"><b></b><img alt=""><span></span></div>${SKIER}`;
-    el.querySelector("img")!.src = `CountryFlags/${r.nation}.png`;
+    el.querySelector("img")!.src = flagFile(r.nation);
     el.querySelector("span")!.textContent = r.name;
     el.querySelector("svg")!.style.setProperty("--beat", `${-Math.random()}s`);
     track.append(el);

@@ -1,7 +1,7 @@
 // Career mode in the colours of the player's nation: [main, accent, flag]. `main` fills the HQ
 // header and buttons, `accent` marks the player's own team in text, and `flag` is a thin stripe.
 // Accents stay clear of plain red, green and yellow, which mean something in the game.
-import { round } from "../core/util.ts";
+import { realNation, round } from "../core/util.ts";
 
 const NATION_COLORS: Record<string, [string, string, string[]]> = {
   ARG: ["#2b74ad", "#93ccf2", ["#74acdf", "#ffffff", "#74acdf"]],
@@ -71,5 +71,6 @@ export function nationTheme(nation: string): Record<string, string> {
     "--bg-hover": tint("#1c212b", 0.13), "--bg-active": tint("#1c212b", 0.26), "--border": tint("#2a303b", 0.12), "--border-light": tint("#3a414e", 0.14),
   };
 }
+export const flagFile = (nation: string): string => `CountryFlags/${realNation(nation)}.png`;
 /** The colours of a flag, for race suits. */
-export const flagColors = (nation: string): string[] => NATION_COLORS[nation]?.[2] ?? ["#7d8a9c", "#ffffff"];
+export const flagColors = (nation: string): string[] => NATION_COLORS[realNation(nation)]?.[2] ?? ["#7d8a9c", "#ffffff"];

@@ -1,6 +1,7 @@
 // A full-screen scene that is drawn many times a second: the canvas, the frame around it and
 // everything the shooting and the sprint have in common. The game waits while one is open.
 import { type Html, html, morph } from "./html.ts";
+import { inSummer } from "./race_state.ts";
 
 export interface Stage {
   draw: CanvasRenderingContext2D;
@@ -63,6 +64,11 @@ export function hint(kind: string, text: string): Html | false {
   return seen <= 4 && html`<div class="stage__hint">${text}</div>`;
 }
 export const hintSeen = (kind: string): void => localStorage.setItem(`biathlon-hint-${kind}`, String(+(localStorage.getItem(`biathlon-hint-${kind}`) ?? 0) + 1));
+
+const WINTER = { verge: [226, 234, 242], track: [[246, 249, 252], [239, 244, 249]], line: "rgba(60,110,165,0.45)", groove: "rgba(150,172,192,0.25)", bank: "#dfe7ee", range: ["#cfdae4", "#eef3f7", "#ffffff"] };
+const SUMMER: typeof WINTER = { verge: [104, 139, 84], track: [[112, 119, 127], [106, 113, 121]], line: "rgba(240,243,246,0.6)", groove: "rgba(60,66,74,0.3)", bank: "#7d9a5e", range: ["#587746", "#6b8c54", "#7c9d62"] };
+/** The colours of the ground: snow, or grass and asphalt where they are on roller skis. */
+export const groundColors = (): typeof WINTER => inSummer() ? SUMMER : WINTER;
 
 /** Numbers that look random but are the same every time. */
 export const scatter = (i: number): number => { const x = Math.sin(i * 127.1 + 11.7) * 43758.5453; return x - Math.floor(x); };

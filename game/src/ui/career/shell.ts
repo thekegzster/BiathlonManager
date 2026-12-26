@@ -7,6 +7,7 @@ import { eventGoals, goalsStatus } from "../../career/goals.ts";
 import { givenObjectives } from "../../career/objectives.ts";
 import { scoutingWaits } from "../../career/scouting.ts";
 import { openJobs } from "../../career/staff.ts";
+import { mail, tell } from "../../career/inbox.ts";
 import { DEPARTMENTS } from "../../career/budget.ts";
 import { inSummer } from "../../career/summer.ts";
 import { inPreseason, needsPlayer, nextWeek, rememberWeek, seasonOver, startSeason, stopsAdvance, weekNews } from "../../career/season.ts";
@@ -15,19 +16,19 @@ import type { Career, CheerLine, RaceInfo, Series } from "../../career/types.ts"
 import { raceTitle } from "../../race/formats.ts";
 import { addScreen, afterRender, app, career, dialog, go, notify, on, render, working } from "../app.ts";
 import { cls, type Html, html } from "../html.ts";
-import { flag, setbackChip } from "../parts.ts";
+import { flag } from "../parts.ts";
 import { afterRace } from "../race.ts";
 import { save } from "../saves.ts";
 import { biathletes } from "./biathletes.ts";
 import { calendar, drawGlobe, followWeek } from "./calendar.ts";
 import { hq } from "./hq.ts";
 import { scouting } from "./scouting.ts";
-import { goalLine, medalTableView, nav, objectiveLine, openTab, type Tab } from "./shared.ts";
+import { goalLine, medalTableView, nav, openTab, type Tab } from "./shared.ts";
 import { staff, staffWaits } from "./staff.ts";
 import { results, standings } from "./tables.ts";
 import { myTeam, training } from "./team.ts";
 import { prepareRace } from "./team_select.ts";
-import { recordNews, trophies } from "./trophies.ts";
+import { trophies } from "./trophies.ts";
 
 const TABS: Record<Tab, { title: string; draw: (st: Career) => Html }> = {
   HQ: { title: "Headquarters", draw: hq }, "My Team": { title: "My Team", draw: myTeam }, Training: { title: "Training", draw: training }, Scouting: { title: "Scouting", draw: scouting }, Staff: { title: "Staff & Budget", draw: staff }, Calendar: { title: "Season Calendar", draw: calendar },
@@ -38,7 +39,7 @@ addScreen("career", () => {
   const item = (tab: Tab, more: Html | false = false) => html`<button class="${cls("career-nav-item", tab === nav.tab && "active")}" data-do="career_tab" data-tab="${tab}">${tab}${more}</button>`;
   return html`<div class="career-shell"><div class="career-sidebar"><div class="career-sidebar__header"><div class="career-sidebar__save"><div class="shiny-html-output">${flag(st.nation, 13)}<span>${st.meta.player_name}</span></div></div><div class="career-sidebar__season">Season ${st.season}</div>
         <div class="career-sidebar__week"><div class="career-sidebar__week-val">${camps ? "Summer" : before ? "Preseason" : html`<div class="career-sidebar__week-label">Week</div>${st.week} / ${seasonWeeks(st)}`}</div></div></div>
-      <div class="career-nav">${item("HQ")}${item("My Team")}${item("Training")}${item("Scouting", scoutingWaits(st) && html`<span class="shiny-html-output"><span class="nav-dot" role="img" aria-label="Scouts are waiting"></span></span>`)}${item("Staff", staffWaits(st) && html`<span class="shiny-html-output"><span class="nav-dot" role="img" aria-label="Something to decide"></span></span>`)}<div class="career-nav-divider"></div>
+      <div class="career-nav">${item("HQ", nav.tab !== "HQ" && !before && mail(st).length > 0 && html`<span class="shiny-html-output"><span class="nav-dot" role="img" aria-label="News"></span></span>`)}${item("My Team")}${item("Training")}${item("Scouting", scoutingWaits(st) && html`<span class="shiny-html-output"><span class="nav-dot" role="img" aria-label="Scouts are waiting"></span></span>`)}${item("Staff", staffWaits(st) && html`<span class="shiny-html-output"><span class="nav-dot" role="img" aria-label="Something to decide"></span></span>`)}<div class="career-nav-divider"></div>
         ${item("Calendar")}${item("Standings")}${item("Results")}${item("Biathletes")}${item("Career")}</div>
       <div class="career-sidebar__actions">${side("home", "\u2190 Home", "bm-btn--ghost")}<div id="sidebar_play">${camps ? side("summer_skip", "Skip Summer \u00bb") : before ? side("advance", "Start Season \u2192", "bm-btn--primary") : html`${nav.tab !== "HQ" && side("advance", "Advance \u2192", "bm-btn--primary")}${side("simulate_week", "Simulate Week")}`}</div>${side("career_save", "Save")}${side("settings", "Settings", "bm-btn--ghost")}</div></div>
     <div class="career-content"><div class="career-content__topbar"><div class="career-content__title">${nav.tab === "HQ" && before ? camps ? "Summer" : "Preseason" : title}</div></div><div class="career-content__body" data-key="${nav.tab} ${nav.athlete}">${draw(st)}</div></div></div>`;
@@ -63,10 +64,10 @@ let known: { career: Career; season: number; records: number; goals: Set<string>
 export function cheer(st: Career, quiet = false, more: CheerLine[] = []): void {
   const done = goalsStatus(st).filter((g) => g.done && g.kind === "finishes"), met = givenObjectives(st).filter((g) => g.level === "challenge"), happy = [...more, ...comebackStatus(st).filter((g) => g.done)];
   if (!quiet && known?.career === st && known.season === st.season) {
-    for (const r of st.records.slice(known.records)) notify(recordNews(r), "message", 10);
-    for (const g of done) if (!known.goals.has(lineOf(g))) notify(goalLine(g, "goal--news"), "message", 10);
-    for (const g of met) if (!known.met.has(lineOf(g))) notify(objectiveLine({ ...g, done: true }, true), "message", 10);
-    for (const g of happy) if (!known.happy.has(g.from)) notify(goalLine(g, "goal--news"), "message", 10);
+    for (const r of st.records.slice(known.records)) tell(st, { kind: "record", record: r });
+    for (const g of done) if (!known.goals.has(lineOf(g))) tell(st, { kind: "goal", goal: g });
+    for (const g of met) if (!known.met.has(lineOf(g))) tell(st, { kind: "challenge", goal: g });
+    for (const g of happy) if (!known.happy.has(g.from)) tell(st, { kind: "goal", goal: g });
   }
   known = { career: st, season: st.season, records: st.records.length, goals: new Set(done.map(lineOf)), met: new Set(met.map(lineOf)), happy: new Set(happy.map((g) => g.from)) };
 }
@@ -111,13 +112,13 @@ async function moveOn(st: Career, stop: (st: Career) => boolean): Promise<void> 
   followWeek(st);
   const news = weekNews(st, before);
   cheer(st, false, news.cheered);
-  for (const { name, text } of news.words) notify(html`<b>${name}</b> \u201c${text}\u201d`, "warning", 10);
-  if (st.team_life.moment) openTab("HQ");
+  for (const { name, text } of news.words) tell(st, { kind: st.scouting.skier?.athlete.fullName === name ? "skier" : "word", who: name, text });
+  if (st.team_life.moment || news.words.length) openTab("HQ");
   const until = weeksToChamps(st);
   if (until === 0 || until === -2) champsDialog(st, until === -2);
-  if (news.starsOut.length) notify(html`${news.starsOut.map((a) => html`<div>${flag(a.nation, 12)} ${a.fullName} ${setbackChip(a.setback)}</div>`)}`, "message", 8);
-  if (news.setbacks.size) notify(html`${[...news.setbacks].map(([what, who]) => html`<div><b>${what}</b> ${who.join(", ")}</div>`)}`, "warning", 8);
-  if (news.up.length + news.rest.length) notify(html`<b>${jobCoach(st, "squads")?.name}</b>${news.up.length > 0 && html`<div>World Cup: ${news.up.join(", ")}</div>`}${news.rest.length > 0 && html`<div>Resting: ${news.rest.join(", ")}</div>`}`, "message", 8);
+  if (news.starsOut.length) tell(st, { kind: "stars", who: news.starsOut });
+  if (news.setbacks.size) tell(st, { kind: "hurt", lines: [...news.setbacks] });
+  if (news.up.length + news.rest.length) tell(st, { kind: "squads", coach: jobCoach(st, "squads")?.name ?? "", up: news.up, rest: news.rest });
 }
 /** Goes on with something that takes a while, then shows and saves what came out. */
 const then = (work: (st: Career) => Promise<void>) => (): void => {

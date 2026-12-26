@@ -24,8 +24,8 @@ const RIVALS_FOLLOW = 0.35; // share of other nations' athletes who start when t
 
 export const hasStartGroups = (raceType: string): boolean => ["SP", "IN", "SI"].includes(raceType);
 
-export function drawWeather(): Weather {
-  const steps = [0, 0.25, 0.5, 0.75], odds = [0.25, 0.35, 0.25, 0.15];
+export function drawWeather(windy = false): Weather {
+  const steps = [0, 0.25, 0.5, 0.75], odds = windy ? [0.05, 0.25, 0.4, 0.3] : [0.25, 0.35, 0.25, 0.15];
   // The wind of the whole day, or one that picks up or drops during the race
   const usual = pickOne(steps, odds);
   let wind = [usual, usual, usual];

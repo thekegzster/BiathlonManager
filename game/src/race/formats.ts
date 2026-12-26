@@ -25,6 +25,7 @@ export const FORMATS: Record<RaceType, RaceFormat> = {
   PU: format(2.5, 2, 5, PPSS, 25),
   MS: format(3, 2.5, 5, PPSS, 25),
   M6: format(3, 2.5, 5, PPSS, 25),
+  SS: format(1.8, 1.8, 5, PPSS, 13),
   RL: format(2.5, 2, 3, PS, 25, 3),
   MX: format(2.5, 2, 3, PS, 25, 3),
   SMX: format(1.5, 1.5, 2, PS, 13, 3),
@@ -34,7 +35,7 @@ export const FORMATS: Record<RaceType, RaceFormat> = {
 // standing shooting, only the last one has another lap to the finish. Laps by turn:
 export const SMX_TURNS = [2, 2, 2, 3];
 
-export const isMassStart = (type: string): boolean => type === "MS" || type === "M6";
+export const isMassStart = (type: string): boolean => type === "MS" || type === "M6" || type === "SS";
 /** Relays are scored by nation instead of by athlete. */
 export const isTeamRace = (type: string): boolean => type === "RL" || type === "MX" || type === "SMX";
 /** Largest field allowed. */
@@ -49,7 +50,7 @@ export function relayLegs(type: string, gender: Gender = "M"): [Gender, number][
 
 export const RACE_LABELS: Record<string, string> = {
   IN: "Individual", SI: "Short Individual", SP: "Sprint", PU: "Pursuit", SPPU: "Sprint & Pursuit", MS: "Mass Start",
-  M6: "Mass Start 60", RL: "Relay", MX: "Mixed Relay", SMX: "Single Mixed Relay",
+  M6: "Mass Start 60", SS: "Super Sprint", RL: "Relay", MX: "Mixed Relay", SMX: "Single Mixed Relay",
 };
 export const raceLabel = (type: string): string => RACE_LABELS[type] ?? type;
 /** For example "Men's Sprint"; mixed relays already say so in their name. */

@@ -12,7 +12,7 @@ import { projectedEnergy } from "./career_race.ts";
 import { anyOf, away, base, type Context, energy, form, type Found, moment, momentContext, mood, option, perhaps, swap, weakest } from "./moments.ts";
 import { awayNow } from "./mood.ts";
 import { firstName } from "./names.ts";
-import { potentialRange } from "./potential.ts";
+import { impression } from "./potential.ts";
 import { holdTryout, raceSeen, regionMap, watchRace } from "./scouting.ts";
 import { atLevel, skillLevel } from "./staff.ts";
 import { arrangeSquads, GENDERS, IBU_READY, isJunior, ownPlaces, ownTeam, squadNames, squadOf } from "./squads.ts";
@@ -161,7 +161,7 @@ export function coachClicks(st: Career, engine: Engine, name: string): { clickX:
 
 /** What the scout thinks of the prospects seen so far: where they could end up, and a little less for those who hardly have a sure place in that guess yet. */
 const scoutOpinion = (st: Career) => st.scouting.prospects.filter((p) => p.fullName in st.looks).map((p) => (
-  { fullName: p.fullName, gender: p.gender, region: p.region, looks: st.looks[p.fullName], worth: mean(potentialRange(st, p) ?? [0]) - 4 / (1 + st.looks[p.fullName]) }
+  { fullName: p.fullName, gender: p.gender, region: p.region, looks: st.looks[p.fullName], worth: mean(impression(st, p)) - 4 / (1 + st.looks[p.fullName]) }
 ));
 type Opinion = ReturnType<typeof scoutOpinion>;
 const topOfBoth = (from: Opinion, n: number): Opinion => GENDERS.flatMap((g) => top(from.filter((o) => o.gender === g), n, (o) => o.worth));

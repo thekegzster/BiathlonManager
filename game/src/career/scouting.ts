@@ -13,7 +13,7 @@ import { atLevel, skillLevel } from "./staff.ts";
 import { runsJob, scoutWeek } from "./coach_jobs.ts";
 import { seasonWeeks } from "./calendar.ts";
 import { juniorName } from "./names.ts";
-import { growAge, growthLeft, growthShare, lookAt, TRYOUT_LOOKS } from "./potential.ts";
+import { growAge, growthDrawn, growthLeft, growthShare, lookAt, TRYOUT_LOOKS } from "./potential.ts";
 import { skierWaits, updateSkier } from "./recruits.ts";
 import { GENDERS, isJunior, ownTeam, realSize } from "./squads.ts";
 import { getDev, HIT_PER_POINT, OVR_WEIGHTS, SKILLS, SPEED_PER_POINT } from "./training.ts";
@@ -39,6 +39,7 @@ const AGE_SHARE = [17, 18, 18, 17, 14, 7, 4, 3, 2]; // of the prospects in a cou
 export const AGE_NEW = [60, 13, 8, 6, 5, 3, 2, 2, 1]; // of those who start each year
 const AGE_STOPS = [0.05, 0.06, 0.08, 0.14, 0.4, 0.4, 0.4, 0.5, 1]; // who stop after a year at that age
 const PROSPECT_SPREAD = 6, PEAK_SPREAD = 7;
+const PEAK_USUAL = 84; // and few will be much better than this one day
 const PROSPECT_BEST = 70; // hardly any prospect starts out better than this
 export const NATIONAL_FINAL = "National Final";
 export const TRYOUT_KM = 3;
@@ -103,8 +104,8 @@ export function makeProspects(nation: string, g: Gender, ages: number[], boost: 
     const usual = juniorLevel(nation, g) + (Array.isArray(boost) ? boost[i] : boost) + interpolate([17, 19, 21, 25], [-6, 0, 4.5, 7], young);
     const drawn = usual + normal(0, PROSPECT_SPREAD), target = Math.max(18, drawn > PROSPECT_BEST ? PROSPECT_BEST + (drawn - PROSPECT_BEST) * 0.35 : drawn);
     // Being good early says only a little about how good someone will be
-    const peak = usual + 0.55 * (target - usual) + growthLeft(young) + normal(0, PEAK_SPREAD);
-    const potential = Math.min(98, Math.max(target + exponential(1 / 2), peak > 90 ? 90 + (peak - 90) * 0.6 : peak));
+    const peak = target + growthDrawn(Math.max(1, 0.45 * (usual - target) + growthLeft(young) + normal(0, PEAK_SPREAD)));
+    const potential = Math.min(98, Math.max(target + exponential(1 / 2), peak > PEAK_USUAL ? PEAK_USUAL + (peak - PEAK_USUAL) * 0.6 : peak));
     const born = pickOne(sortBy(byGender[g], (a) => Math.abs(a.overall_rating - target)).slice(0, 8));
     const points = { ski: normal(0, 3), prone: normal(0, 4), stand: normal(0, 4) };
     const off = (target - born.overall_rating - sum(SKILLS.map((s) => points[s] * OVR_WEIGHTS[s]))) / sum(Object.values(OVR_WEIGHTS));
@@ -208,12 +209,12 @@ function localRace(prospects: Prospect[], wind: string, form = DAY_FORM.local): 
   });
 }
 
-/** Who starts in a region this week, by chance. Those who raced when a scout was there last are more likely to sit this one out. */
+/** Who starts in a region this week, by chance. Those who raced when a scout was there last are more likely to sit this one out, and those on the shortlist to start. */
 function raceStarters(st: Career, region: string): Prospect[] {
   const s = st.scouting, seen = new Set(s.races.findLast((r) => r.region === region)?.results.map((r) => r.fullName));
   return GENDERS.flatMap((g) => {
     const here = s.prospects.filter((p) => p.region === region && p.gender === g);
-    return pickSome(here, regionStarters(st.nation), here.map((p) => seen.has(p.fullName) ? 0.3 : 1));
+    return pickSome(here, regionStarters(st.nation), here.map((p) => s.starred.includes(p.fullName) ? 3 : seen.has(p.fullName) ? 0.3 : 1));
   });
 }
 
@@ -242,6 +243,7 @@ export function nationalFinal(st: Career): void {
     return asked.filter((_, i) => there[i] || i < 3).map((x) => x.p);
   });
   s.races.push({ season: s.season ?? st.season, week: null, region: NATIONAL_FINAL, wind: "Calm", results: localRace(invited, "Calm", DAY_FORM.final) });
+  lookAt(st, invited.map((p) => p.fullName));
 }
 
 export type SeenResult = LocalResult & { race: string; season: number; week: number | null; wind: string };

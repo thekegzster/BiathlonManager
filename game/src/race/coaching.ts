@@ -88,6 +88,7 @@ const SAID = {
   company: ["Easier with two", "We could work together", "Fine by me"],
   strong: ["I've got plenty left", "Let me go", "I feel good, I'll use it"],
   even: ["I know my speed", "I'll find my rhythm", "No stress"],
+  globe: ["This is the one I have to beat", "The globe is right there", "I can't let them go now"],
   rival: ["Let me have this one", "Not behind that one again", "I've waited for this"],
   risk: ["I know it's too fast. Let me try", "I don't care if it hurts", "I'll be shaking. Still worth it"],
   tired: ["I need to look after my legs", "Let me recover a bit", "I'll take it easy for now"],
@@ -97,12 +98,12 @@ const TIRED = -0.05, FRESH = 0.1;
 /** Their own race: they look after their legs, and use what is left once the shooting is done. */
 export const ownPace = (spare: number, lap: number, laps: number): string => spare < TIRED ? "Save" : spare > FRESH && lap === laps ? "Push" : "Steady";
 
-/** Who the coach can send them with. `spare`: see athleteFeeling(). `rival`: who they want to beat. */
-export function situation(events: Events, name: string, t: number, firstWins: boolean, kind: Call["kind"] = "pace", target = "", spare = 0, rival = ""): Situation {
-  const now = around(events, name, t, firstWins, kind, target, spare, rival);
+/** Who the coach can send them with. `spare`: see athleteFeeling(). `rival`: who they want to beat; `globe`: for a globe, not for old times' sake. */
+export function situation(events: Events, name: string, t: number, firstWins: boolean, kind: Call["kind"] = "pace", target = "", spare = 0, rival = "", globe = false): Situation {
+  const now = around(events, name, t, firstWins, kind, target, spare, rival, globe);
   return { ...now, choices: now.choices.map((x) => x.who && x.who.fullName === rival ? { ...x, rival: true } : x) };
 }
-function around(events: Events, name: string, t: number, firstWins: boolean, kind: Call["kind"], target: string, spare: number, rival: string): Situation {
+function around(events: Events, name: string, t: number, firstWins: boolean, kind: Call["kind"], target: string, spare: number, rival: string, globe: boolean): Situation {
   const coming = events.filter((e) => e.fullName === name && e.checkpointType !== "SHOOT" && e.tEnd > t);
   const ski = coming.filter((e) => e.lap === coming[0].lap && e.startOffset === coming[0].startOffset), seconds = sum(ski.map((e) => e.segmentSeconds));
   const { lap, laps } = ski[0], nearby = othersAround(events, name, t, true);
@@ -135,7 +136,7 @@ function around(events: Events, name: string, t: number, firstWins: boolean, kin
     return { id: `${tactic} ${who.id}`, label: `${verb} ${who.name}`, tactic, target: who.id, who, seen: seen(who), said: say(said, who.id), usual: false };
   };
   /** What they say about going after their rival: they want to, but they know what it takes. */
-  const wants = (cost: Cost) => say(["much", "shaky", "hard"].includes(judge(cost, rival)) ? "risk" : "rival", rival);
+  const wants = (cost: Cost) => say(["much", "shaky", "hard"].includes(judge(cost, rival)) ? "risk" : globe ? "globe" : "rival", rival);
   /** Their rival, if there is something to win: close ahead, or right there. */
   const rivalHere = (): Choice | null => {
     const who = rival ? nearby.find((x) => x.fullName === rival && x.ahead >= -GROUP_GAP && x.ahead <= CATCH_RANGE) : undefined;

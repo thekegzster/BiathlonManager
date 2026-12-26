@@ -5,7 +5,7 @@
 import type { Gender } from "../core/types.ts";
 import { chance, pickOne, pickSome, shuffle } from "../core/rng.ts";
 import { range, unique } from "../core/util.ts";
-import { type Venue, venue, venues } from "../race/venues.ts";
+import { courseOf, type Venue, venue, venues } from "../race/venues.ts";
 import { drawWeather, hasStartGroups, type Weather } from "../race/weather.ts";
 import type { Calendar, CalendarRace, Career, RaceInfo, Series, Stop } from "./types.ts";
 
@@ -103,15 +103,26 @@ const race = (stop: Stop, week: number, race_no: number, race_type: string, gend
   { series: stop.series, round: stop.round, week, venue_id: stop.venue_id, venue: stop.name, country: stop.country, level: stop.level, race_no, race_type, gender }
 );
 
-export function newCalendar(season: number): Calendar {
+/** The winner of a bid gets one of the rounds: its own if it has one, otherwise one in the middle of the season. */
+function giveRound(wc: Stop[], ibu: Stop[], host: string): void {
+  if (wc.some((s) => s.venue_id === host)) return;
+  const at = pickOne(wc.filter((s) => s.round > 1 && s.round < ROUNDS && !["USA", "CAN"].includes(s.country))).round - 1, old = venue(wc[at].venue_id)!;
+  // The one that loses its round takes the place in the IBU Cup, if there is one
+  ibu.forEach((s, i) => { if (s.venue_id === host) ibu[i] = stopAt("IBU Cup", s.round, old); });
+  wc[at] = stopAt("World Cup", at + 1, venue(host)!);
+}
+
+/** `given`: the venue that won the bid for a World Cup. */
+export function newCalendar(season: number, given?: string): Calendar {
   const { wc, ibu } = drawStops();
+  if (given) giveRound(wc, ibu, given);
   const weekOf = (round: number) => round > CHAMPS_AFTER ? round + CHAMPS_WEEKS : round;
   const tour = (stops: Stop[], massStart: string) => drawProgramme(massStart).flatMap((events, i) =>
     events.flatMap((type): [string, Gender | "X"][] => type === "MX" || type === "SMX" ? [[type, "X"]] : [[type, "M"], [type, "W"]])
       .map(([type, g], no) => race(stops[i], weekOf(i + 1), no + 1, type, g)));
 
   const free = venues.filter((v) => v.level === "WRL" && !wc.some((s) => s.venue_id === v.venue_id));
-  const host = stopAt(CHAMPS, CHAMPS_ROUND, venue(CHAMPS_HOSTS[season]) ?? pickOne(free));
+  const host = stopAt(CHAMPS, CHAMPS_ROUND, venue(CHAMPS_HOSTS[season] ?? "") ?? pickOne(free));
   const champs = CHAMPS_PROGRAMME.map(([week, type, g], i) => race(host, CHAMPS_AFTER + week, i + 1, type, g));
 
   const races = [...tour(wc, "MS"), ...tour(ibu, "M6"), ...champs];
@@ -169,5 +180,5 @@ export function nextPendingRace(st: Career): RaceInfo | null {
 
 export const raceWeather = (st: Career, info: RaceInfo): Weather | null => hasStartGroups(info.race_type) ? st.calendar.weather[raceKey(info)] ?? null : null;
 export function ensureWeather(st: Career, info: RaceInfo): void {
-  if (hasStartGroups(info.race_type)) st.calendar.weather[raceKey(info)] ??= drawWeather();
+  if (hasStartGroups(info.race_type)) st.calendar.weather[raceKey(info)] ??= drawWeather(courseOf(info.venue_id) === "range");
 }

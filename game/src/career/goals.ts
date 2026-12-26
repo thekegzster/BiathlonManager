@@ -18,6 +18,7 @@ import { FORMATS } from "../race/formats.ts";
 import { venue } from "../race/venues.ts";
 import { GOAL_PAY } from "./budget.ts";
 import { CHAMPS, CHAMPS_ROUND, champsName, JUNIOR, nextRaceNo } from "./calendar.ts";
+import { isHost, ownWorldCup } from "./hosting.ts";
 import { hopedMedals, onWarning, standingOf, warningGoal } from "./job.ts";
 import { makeObjectives } from "./objectives.ts";
 import { type Finish, type Season, seasonOutlook } from "./outlook.ts";
@@ -32,6 +33,8 @@ const YOUNG_AGE = 22;
 const GROWTH_AIM = 0.015; // less chance for every point the team has grown...
 const LOWEST_AIM = 0.12; // ...but never below this
 const SHOTS_NEEDED = 60;
+const HOST_AIM = 0.2, HOST_PAY = 3;
+const HOST_LIMITS: [number, number] = [0.08, 0.35];
 
 // ---- Measuring ---------------------------------------------------------------
 
@@ -161,6 +164,7 @@ export function goalIdeas(st: Career, outlook: Season, limits = GOAL_RANGE, aim?
     ];
   };
   let home = events.filter((e) => e.country === nation);
+  if (home.some((e) => isHost(st, e))) home = home.filter((e) => isHost(st, e));
   if (home.some((e) => e.series === main)) home = home.filter((e) => e.series === main);
   const classic = events.filter((e) => ["OSL", "ANT", "RUH", "OBE", "HOC"].includes(e.venue_id) && e.series === main && e.country !== nation);
 
@@ -227,6 +231,8 @@ export function makeGoals(st: Career): void {
   let goals = [nationsGoal(st, outlook), ...pickGoal(ideas.champs, last)];
   // The home race always counts for something. Without one, somebody else has a wish
   goals.push(...pickGoal(ideas.home.length ? ideas.home : other, last));
+  // The federation paid for a World Cup at home and wants to see something there
+  if (ownWorldCup(st)) goals.push(...pickGoal(goalIdeas(st, outlook, HOST_LIMITS, HOST_AIM).home.filter((g) => isHost(st, { series: g.series!, round: g.round! }) && !goals.some((x) => x.label === g.label))).map((g) => ({ ...g, topic: "host", from: "Federation", pay: HOST_PAY })));
   // Small teams may have too few ideas of the right difficulty in one part
   const all = [...ideas.team, ...ideas.champs, ...ideas.home, ...ideas.other, ...ideas.team, ...goals.length < 3 ? bestPlaces(st, outlook) : []];
   while (goals.length < 3) {

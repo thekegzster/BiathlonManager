@@ -10,7 +10,7 @@ import { on, render } from "../app.ts";
 import { cls, type Html, html } from "../html.ts";
 import { flag, medalClass, textTabs } from "../parts.ts";
 import { updateGlobe } from "./globe.js";
-import { press } from "./shared.ts";
+import { press, shortName } from "./shared.ts";
 
 const view = { series: "World Cup", round: {} as Record<string, number> };
 /** The calendar follows the season: it opens at this week's round. */
@@ -34,7 +34,7 @@ function raceName({ race_type, gender }: CalendarRace): string {
 /** The best placed: an athlete, or a nation in a relay. `place`: show where they came instead of their flag. */
 function finisher(r: Result | undefined, place = false): Html {
   if (!r) return html`<span class="cal-race__who">\u2013</span>`;
-  return html`<span class="cal-race__who">${place ? html`<b class="${cls("cal-race__place", r.rank <= 3 && `is-${medalClass(r.rank)}`)}">${ordinal(r.rank)}</b>` : flag(r.nation, 13)}<span class="cal-race__person">${"fullName" in r ? r.fullName : r.nation}</span></span>`;
+  return html`<span class="cal-race__who">${place ? html`<b class="${cls("cal-race__place", r.rank <= 3 && `is-${medalClass(r.rank)}`)}">${ordinal(r.rank)}</b>` : flag(r.nation, 13)}<span class="cal-race__person">${"fullName" in r ? shortName(r.fullName) : r.nation}</span></span>`;
 }
 export function calendar(st: Career): Html {
   const stops = stopsOf(st), at = stops.find((s) => s.round === (view.round[view.series] ?? 1)) ?? stops[0], zoom = (by: number, sign: string, label: string) => html`<button type="button" data-globe-zoom="${by}" aria-label="${label}">${sign}</button>`;

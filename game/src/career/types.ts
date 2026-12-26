@@ -1,5 +1,6 @@
 // What a career consists of. A save is this object as JSON.
 import type { Athlete, Gender, Nation } from "../core/types.ts";
+import type { Course } from "../race/home_venues.ts";
 import type { Weather } from "../race/weather.ts";
 import type { Result, SoloResult } from "../race/results.ts";
 
@@ -8,7 +9,7 @@ export type Skills = Record<Skill, number>;
 export type Plan = Skill | "rest";
 export type Squad = "wc" | "ibu" | "junior" | "practice";
 export type Squads = Record<Squad, string[]>;
-export type Series = "World Cup" | "IBU Cup" | "Championships" | "Junior Cup";
+export type Series = "World Cup" | "IBU Cup" | "Championships" | "Junior Cup" | "Summer";
 export type Department = "ski_coach" | "shooting_coach" | "medical" | "wax" | "juniors" | "squad";
 /** Everyone who is hired by name. */
 export type CoachJob = Exclude<Department, "squad">;
@@ -248,6 +249,17 @@ export interface TeamLife {
   cheered: CheerLine[];
   news: { name: string; text: string }[];
 }
+/** Something the player should see. */
+export type News =
+  | { kind: "word" | "skier"; who: string; text: string }
+  | { kind: "hurt"; lines: [string, string[]][] }
+  | { kind: "stars"; who: { fullName: string; nation: string; setback: Setback }[] }
+  | { kind: "squads"; coach: string; up: string[]; rest: string[] }
+  | { kind: "goal"; goal: Partial<Goal> & Partial<Status> & { from: string; label: string } }
+  | { kind: "challenge"; goal: Objective & Partial<Status> }
+  | { kind: "record"; record: NewRecord }
+  | { kind: "host"; nation: string; venue: string; season: number; won: boolean };
+export type Mail = News & { id: number; week: number };
 export interface CheerLine extends Status {
   from: string;
   face: string;
@@ -289,12 +301,12 @@ export interface Alumnus {
 }
 export interface Sponsor {
   brand: string;
-  kind: "safe" | "target" | "bold";
-  /** Now, and with the next budget if the goal is reached. */
+  /** With this budget. */
   pay: number;
-  bonus: number;
-  goal: Goal | null;
-  done?: boolean;
+  /** What they hope for; the pay of each comes with the next budget if it is reached. */
+  goals: Goal[];
+  /** Which ones were, once the season is over. */
+  done?: boolean[];
 }
 /** How a nation's skis ran in a race. */
 export interface SkiDay {
@@ -380,8 +392,13 @@ export interface SummerNote {
   up: number;
   hurt?: boolean;
 }
+/** `better`: places won or lost against what their rating says. */
+export interface SummerRace {
+  gender: Gender;
+  results: (SoloResult & { better: number })[];
+}
 export interface Summer {
-  /** The month, from 0; past the last one it is time to race. */
+  /** The month, from 0; past the last one comes the race. */
   stop: number;
   stops: { kind: string; venue: string; places: number }[][];
   /** Who goes to the two camps of this month. */
@@ -389,7 +406,24 @@ export interface Summer {
   notes: Record<string, SummerNote[]>;
   /** Somebody who would love to go to one of them. */
   wish: { name: string; camp: number; text: string } | null;
-  race: { gender: Gender; results: (SoloResult & { better: number })[] }[] | null;
+  /** The festival between the camps, from the second season on. */
+  loop?: { racers: string[]; race: SummerRace[]; over?: boolean };
+  /** Those the player coaches in the scrimmage, once the camps are over. */
+  coached?: string[];
+  /** The scrimmage, as far as it has been raced. */
+  race: SummerRace[] | null;
+}
+/** The World Cup rounds that go to the winner of a bid; see hosting.ts. */
+export interface Hosting {
+  /** Bids lost in a row. */
+  lost: number;
+  bid?: { nation: string; step: number; pay: number; chance: number };
+  rivals?: { season: number; nations: string[] };
+  /** Decided, for the season after this one. */
+  next?: { nation: string; venue_id: string };
+  now?: { nation: string; venue_id: string; round: number; course?: Course };
+  /** Money for a bid that was lost. */
+  back?: { nation: string; pay: number };
 }
 export interface OffSeason {
   summer?: Summer;
@@ -512,6 +546,8 @@ export interface Career {
   scouting: Scouting;
   /** How closely the scouts have looked, by athlete. */
   looks: Record<string, number>;
+  /** Missing in careers from when the potential of the own team was known from the start. */
+  slow_looks?: boolean;
   /** Athletes who joined as juniors, with the races they have started since. */
   unseen: Record<string, number>;
   /** Second nationality, by athlete. */
@@ -521,8 +557,11 @@ export interface Career {
   /** By athlete of the player. */
   rivals: Record<string, Rival>;
   team_life: TeamLife;
+  /** News the player hasn't acknowledged yet. */
+  inbox: Mail[];
   moments_seen: Record<string, number>;
   offseason: OffSeason | null;
+  hosting?: Hosting;
   job: Job;
   record: SeasonRecord[];
   found: { fullName: string; nation: string; gender: string; season: number }[];

@@ -84,6 +84,13 @@ const GLOBE_TYPES: Record<string, string[]> = { Sprint: ["SP"], Pursuit: ["PU"],
 function pointsTable(races: Result[][]): Standing[] {
   return races.reduce<Standing[]>((table, r) => addToStandings(table, r), []);
 }
+/** The small globe a race counts for, and its table so far. */
+export function globeTable(st: Career, info: RaceInfo): { globe: string; types: string[]; table: Standing[] } | null {
+  const found = Object.entries(GLOBE_TYPES).find(([, types]) => types.includes(info.race_type));
+  if (!found) return null;
+  const [globe, types] = found;
+  return { globe, types, table: pointsTable(racesOf(st.history).filter((r) => r.series === "World Cup" && types.includes(r.race_type) && r.gender === info.gender).map((r) => r.results)) };
+}
 export interface Bibs {
   yellow: string | null;
   red: string | null;

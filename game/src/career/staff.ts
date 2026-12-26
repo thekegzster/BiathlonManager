@@ -3,7 +3,7 @@
 // worse over the years. Other nations only have levels (budget.ts).
 import type { Gender } from "../core/types.ts";
 import { chance, normal, pickOne, shuffle, uniform } from "../core/rng.ts";
-import { clamp, count, interpolate, mapValues, mean, range, round, sortBy, toggle, without } from "../core/util.ts";
+import { clamp, count, hash, interpolate, mapValues, mean, range, round, sortBy, toggle, without } from "../core/util.ts";
 import { athletes as real } from "../core/data.ts";
 import { AVERAGE_LEVEL, budgetLeft, COACH_GAIN, COACH_JOBS, levelPrice, MEDICAL_RISK, setSquadLevel, teamLevels } from "./budget.ts";
 import { changeMood, getMood } from "./mood.ts";
@@ -86,13 +86,6 @@ const BOND_START = 50;
 const bondKey = (st: Career, job: PupilJob, name: string) => `${st.staff[job]?.name}|${name}`;
 export const isPupil = (st: Career, job: PupilJob, name: string): boolean => !!st.staff[job] && !!st.pupils[job]?.includes(name);
 export const bond = (st: Career, job: PupilJob, name: string): number => st.bonds[bondKey(st, job, name)] ?? BOND_START;
-/** Between 0 and 1, always the same for a text. */
-export function hash(text: string): number {
-  let h = 2166136261;
-  for (const c of text) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
-  h = Math.imul(h ^ (h >>> 15), 2246822507);
-  return ((h ^ (h >>> 13)) >>> 0) / 4294967296;
-}
 /** Starts or stops working with someone in person. */
 export function setPupil(st: Career, job: PupilJob, name: string): void {
   const now = (st.pupils[job] ?? []).filter((n) => squadNames(st).includes(n));

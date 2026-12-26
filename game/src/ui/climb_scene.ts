@@ -7,11 +7,12 @@ import { aimNow, LAP_PARTS, legsAt, type Race } from "../race/simulate.ts";
 import { snowAt } from "../race/weather.ts";
 import { cls, html, type Html } from "./html.ts";
 import { flag } from "./parts.ts";
+import { crowded } from "./race_state.ts";
 import { settings } from "./settings.ts";
 import { ownSkis, skier } from "./skier.ts";
 import { loop, play } from "./sound.ts";
-import { forest, hint, hintSeen, openStage, scatter, sky, snowfall, type Stage } from "./stage.ts";
-import { flagColors } from "./theme.ts";
+import { forest, groundColors, hint, hintSeen, openStage, scatter, sky, snowfall, type Stage } from "./stage.ts";
+import { flagColors, flagFile } from "./theme.ts";
 
 /** Someone to compare with: how many seconds they are ahead at the bottom and at the top, if the player's athlete just skis. */
 interface Other {
@@ -62,8 +63,8 @@ const grade = (steep: number) => 0.03 + 0.2 * steep;
 
 /** `done`: what it changed, and the seconds it took; null if the athlete skied it alone. */
 export function climbYourself(f: Hill, done: (climb: { result: ClimbResult; seconds: number; cracked: boolean } | null) => void): void {
-  const c = newClimb(f.venue, f.seconds, f.legs, f.aim, settings.level), wind = loop(500, 0.06), crowd = loop(950, f.home ? 0.09 : 0.055), long = f.seconds * f.speed;
-  const images = new Map([...f.others.filter((o) => o.near), f].map((r) => { const i = new Image(); i.src = `CountryFlags/${r.nation}.png`; return [r.nation, i]; }));
+  const c = newClimb(f.venue, f.seconds, f.legs, f.aim, settings.level), wind = loop(500, 0.06), crowd = loop(950, !crowded() ? 0 : f.home ? 0.09 : 0.055), long = f.seconds * f.speed;
+  const images = new Map([...f.others.filter((o) => o.near), f].map((r) => { const i = new Image(); i.src = flagFile(r.nation); return [r.nation, i]; }));
   let ready = -READY, over = 0, push = false, side: "left" | "right" = "left", stroke = 0, plant = 0, beat = 0, breath = 0, left = false;
   hintSeen("climb");
 
@@ -92,7 +93,7 @@ export function climbYourself(f: Hill, done: (climb: { result: ClimbResult; seco
       if (c.cracks > before) play("slip");
       if (top) {
         over = 0.001;
-        play("cheer", f.home ? 1 : 0.5);
+        if (crowded()) play("cheer", f.home ? 1 : 0.5);
       }
     }
     // The harder they go, the quicker the strokes, the heart and the breath
@@ -132,7 +133,7 @@ export function climbYourself(f: Hill, done: (climb: { result: ClimbResult; seco
   const bpm = () => 148 + 44 * c.heart;
 
   function picture(stage: Stage): void {
-    const { draw: g, width: w, height: h } = stage, gone = Math.min(long, c.done * f.speed) + (over ? over * f.speed * 0.5 : 0), snow = f.snow >= 0.3, here = grade(steepAt(c.shape, gone / long));
+    const { draw: g, width: w, height: h } = stage, gone = Math.min(long, c.done * f.speed) + (over ? over * f.speed * 0.5 : 0), snow = f.snow >= 0.3, land = groundColors(), people = crowded(), here = grade(steepAt(c.shape, gone / long));
     const bob = Math.sin(clamp(stroke, 0, 1) * Math.PI) * 0.05, lean = (side === "left" ? -1 : 1) * plant * c.effort, f0 = h * 0.95, cx = w / 2 - lean * w * 0.01;
     // Looking up the hill: the steeper it is here, the higher the eyes go
     const horizon = h * 0.43 + bob * 50, tilt = here * 0.22;
@@ -161,15 +162,16 @@ export function climbYourself(f: Hill, done: (climb: { result: ClimbResult; seco
       const a = at(-4, z), b = at(4, z), d = at(4, far.z), e = at(-4, far.z);
       // The hill itself; steep stretches lie in the shade
       const light = 1 - 0.13 * steep;
-      g.fillStyle = `rgb(${226 * light},${234 * light},${242 * light})`;
+      const shade = ([r, gr, b]: number[]) => `rgb(${r * light},${gr * light},${b * light})`;
+      g.fillStyle = shade(land.verge);
       g.fillRect(0, e.y, w, h - e.y);
-      g.fillStyle = mark % 2 ? `rgb(${246 * light},${249 * light},${252 * light})` : `rgb(${239 * light},${244 * light},${249 * light})`;
+      g.fillStyle = shade(land.track[mark % 2]);
       g.beginPath();
       for (const p of [a, b, d, e]) g.lineTo(p.x, p.y);
       g.fill();
       for (const x of [-4.1, 4.1]) {
         const p = at(x, z), q = at(x, far.z);
-        g.strokeStyle = "rgba(60,110,165,0.45)";
+        g.strokeStyle = land.line;
         g.lineWidth = Math.max(1, p.k * 0.05);
         g.beginPath();
         g.moveTo(p.x, p.y);
@@ -180,7 +182,7 @@ export function climbYourself(f: Hill, done: (climb: { result: ClimbResult; seco
         const id = mark * 2 + (way > 0 ? 1 : 0);
         // Trees where it is quiet, people where it hurts
         if (scatter(id + 70) < 0.55) tree(g, at(way * (9.5 + 9 * scatter(id)), Math.max(z, 2)), 5 + 4 * scatter(id + 9), snow);
-        if (steep > 0.5 || gone + near.z > long - 12) {
+        if (people && (steep > 0.5 || gone + near.z > long - 12)) {
           for (let row = 1; row >= 0; row--) if (scatter(id * 3 + row) < 0.85) fan(g, at(way * (4.9 + row * 0.95 + 0.3 * scatter(id + row)), Math.max(z, 1.4), Math.max(0, Math.sin(cheer + 9 * scatter(id + row))) * 0.16), id + row * 501, banner);
         }
       }
