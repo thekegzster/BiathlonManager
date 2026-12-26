@@ -55,7 +55,7 @@ export const TACTICS: Record<string, Effect> = {
   "Settle for the place": effect(0, 0, 0),
 };
 /** What a way to ski means on this course. */
-export const effectOf = (tactic: string, course: Terrain | undefined): Effect => {
+const effectOf = (tactic: string, course: Terrain | undefined): Effect => {
   const { speed, drain, aim } = TACTICS[tactic];
   return effect(speedOn(course, speed), drainOn(course, drain), aimOn(course, aim));
 };
@@ -104,7 +104,7 @@ export const CLICK = 0.2; // one click on the sights
 export const STANCE_SCALE: Record<Stance, number> = { prone: 1, stand: 0.6 }; // the standing target is bigger
 const COACHED_MISSES = 0.65; // makes up for the wind and for sights that are not quite right
 
-// With a plan athletes look after their sights: they click away most of the wind, and what was wrong last time
+// When the player shoots, athletes look after the sights: they click away most of the wind, and what was wrong last time
 const SELF_WIND = 0.45;
 const SELF_SIGHT = 0.45;
 const SELF_MISSES = 0.84;
@@ -135,7 +135,7 @@ export interface Orders {
   own?: (OwnShots | null)[][];
   /** Shootings of the player's athletes that they do like everybody else, sights and wind included. */
   alone?: boolean[][];
-  /** 1 for shootings of the player's athletes that go by the plan: they click their sights. */
+  /** 1 for shootings the player does, or left to them at the mat: the athlete clicks the sights. */
   self?: number[][];
 }
 /** What the player shot: seconds for each shot, and where the bullets landed in target radii. */
@@ -145,8 +145,9 @@ export interface OwnShots {
   y: number[];
 }
 interface Stage {
-  /** Chance to hit, by athlete. */
+  /** Chance to hit, and shooting speed (rating), by athlete. */
   pHit: number[];
+  quick: number[];
   /** By athlete and shot, spare rounds included. */
   times: number[][];
   luck: number[][];
@@ -301,7 +302,7 @@ export function drawField(all: Map<string, Athlete>, raceType: RaceType, names: 
     athletes: field.map(({ fullName, nation, gender }) => ({ fullName, nation, gender })),
     lapSec: table(n, format.laps, (i) => format.skiKm[field[i].gender] / Math.max(0.1, normal(speed[i], 0.5)) * 3600),
     stages: format.shoots.map((stance) => ({
-      pHit: field.map((a) => a[stance] ?? 0),
+      pHit: field.map((a) => a[stance] ?? 0), quick: field.map((a) => a.shoot_speed_rating),
       times: table(n, shots, (i, shot) => shotTime(field[i], stance, shot)),
       luck: table(n, shots, random),
       angle: table(n, shots, () => uniform(0, 2 * Math.PI)),
@@ -418,7 +419,7 @@ function buildField(draw: Draw, offsets: number[], engine: Engine, fresh?: numbe
 }
 
 /** Legs at the start of the next turn, for athletes with this much left after their last. */
-export const BREAK_BETWEEN = (left: number) => 1 - (1 - left) * (1 - TURN_RECOVER);
+const BREAK_BETWEEN = (left: number) => 1 - (1 - left) * (1 - TURN_RECOVER);
 
 /** Works out all events of a race. */
 export function buildRace(engine: Engine): Race {
@@ -624,17 +625,10 @@ export function orderAthlete(race: Race, name: string, given: Order, now: number
   return next;
 }
 
-type Rows = "speed" | "drain" | "aim" | "shoot" | "self";
-/** Changes the orders of one athlete, turn by turn, and works the race out again. */
-export function reorder(race: Race, name: string, change: (draw: Draw, turn: number, edit: (what: Rows, value: (old: number, j: number) => number) => void) => void): Race {
-  const draws = race.engine.draws.map((old, turn) => {
-    const i = old ? old.athletes.findIndex((a) => a.fullName === name) : -1;
-    if (!old || i < 0) return old;
-    const draw: Draw = { ...old, orders: { ...old.orders } };
-    change(draw, turn, (what, value) => {
-      draw.orders[what] = (draw.orders[what] ?? table(draw.athletes.length, draw.stages.length, () => 0)).map((row, x) => x === i ? row.map(value) : row);
-    });
-    return draw;
+/** The player shoots at this shooting: the athlete has clicked away most of the wind, and what was wrong last time. */
+export function ownSights(race: Race, name: string, leg: number | undefined, lap: number): Race {
+  const at = (leg ?? 1) - 1, draws = race.engine.draws.map((draw, turn) => !draw || turn !== at ? draw : {
+    ...draw, orders: { ...draw.orders, self: draw.athletes.map((a, i) => draw.stages.map((_, k) => a.fullName === name && k === lap - 1 ? 1 : draw.orders.self?.[i][k] ?? 0)) },
   });
   return buildRace({ ...race.engine, draws });
 }
@@ -677,6 +671,8 @@ export interface ShotPlan {
   wind: number;
   /** How hard they skied to get here: 0 is a steady race, from -1 (fresh) to 2 (empty). */
   strain: number;
+  /** Rating for shooting speed. */
+  quick: number;
   spares: number;
   /** For each shot of the athlete alone. */
   times: number[];
@@ -689,7 +685,7 @@ export function shotPlan({ events, engine }: Race, name: string, now: number): S
   const draw = engine.draws[(event.leg ?? 1) - 1]!, i = draw.athletes.findIndex((a) => a.fullName === name), k = event.lap - 1, stage = draw.stages[k];
   const { pMiss, offX, offY, style, now: wind, aim } = conditions(draw, engine, i, k, event.tStart, event.startOffset, event.legs, breathOf(draw, i, event.lap), true), strain = clamp(3 * (aim - 1), -1, 2);
   return {
-    event, prone: FORMATS[draw.raceType].shoots[k] === "prone", pMiss: clamp(pMiss, 0.01, 0.95), offX, offY, wind, strain, spares: FORMATS[draw.raceType].spares,
+    event, prone: FORMATS[draw.raceType].shoots[k] === "prone", pMiss: clamp(pMiss, 0.01, 0.95), offX, offY, wind, strain, quick: stage.quick[i], spares: FORMATS[draw.raceType].spares,
     times: stage.times[i].map((t) => Math.max(t * STYLE_TIME[style], MIN_SHOT_SEC)), luck: stage.luck[i], angle: stage.angle[i],
   };
 }

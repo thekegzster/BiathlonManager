@@ -32,6 +32,8 @@ const GROUP = 0.1, GROUP_MAX = 0.25;
 const AFTER_SHOT = 1.5; // extra sway right after a shot
 // The sight calms down for those who take their time, less so when they came in out of breath
 const RESTLESS = 1.3, CALM = 0.8, CALM_STRAIN = 0.16, CALM_SEC = 3.2;
+// After a shot, and on the mat, a fast shooter has the sight quiet again long before a slow one
+const SETTLE_SEC = 1.15, USUAL_SPEED = 70, SPEED_STEP = 45;
 const LONG_HOLD = 0.05; // extra sway for every second of waiting too long...
 const LONG_AFTER = 9; // ...after this many
 
@@ -50,19 +52,21 @@ export interface Rifle {
   pulse: number;
   /** Seconds between two shots of this athlete. */
   rhythm: number;
+  /** How long the sight takes to calm down, 1 for a usual shooter. */
+  settle: number;
   phase: number[];
 }
 export function takeRifle(plan: ShotPlan, rules: LevelRules, random = Math.random): Rifle {
   const between = plan.times.slice(1, 5);
   return {
     plan, rules, size: rules.sway * sigma(plan.pMiss), pulse: 158 + 13 * plan.strain + (plan.prone ? 0 : 5),
-    rhythm: clamp(between.reduce((a, b) => a + b, 0) / between.length, 1.4, 4), phase: Array.from({ length: 6 }, () => 2 * Math.PI * random()),
+    rhythm: clamp(between.reduce((a, b) => a + b, 0) / between.length, 1.4, 4), settle: Math.exp((USUAL_SPEED - plan.quick) / SPEED_STEP), phase: Array.from({ length: 6 }, () => 2 * Math.PI * random()),
   };
 }
 /** Where the sight has wandered to, on top of where the player holds it. `t`: seconds on the mat, `since`: since the last shot. */
-export function swayAt({ size, rules, pulse, rhythm, phase: p, plan }: Rifle, t: number, since: number): Point {
+export function swayAt({ size, rules, pulse, settle, phase: p, plan }: Rifle, t: number, since: number): Point {
   const calm = Math.min(RESTLESS, CALM + CALM_STRAIN * Math.max(0, plan.strain));
-  const grow = size * (calm + (RESTLESS - calm) * Math.exp(-since / CALM_SEC) + AFTER_SHOT * Math.exp(-since / (0.42 * rhythm)) + LONG_HOLD * clamp(since - LONG_AFTER, 0, 10)), w = 2 * Math.PI * rules.speed;
+  const grow = size * (calm + (RESTLESS - calm) * Math.exp(-since / (CALM_SEC * settle)) + AFTER_SHOT * Math.exp(-since / (SETTLE_SEC * settle)) + LONG_HOLD * clamp(since - LONG_AFTER, 0, 10)), w = 2 * Math.PI * rules.speed;
   // Slow drift, breathing up and down, and a nudge with every heartbeat
   const beat = (t * pulse / 60) % 1, nudge = Math.exp(-beat / 0.09) * (1 - Math.exp(-beat / 0.02));
   const wide = plan.prone ? 1 : 1.3;

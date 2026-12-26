@@ -14,10 +14,7 @@ import { type Call, climbCalls, coachCalls, type FinishRun, finishRuns, leadersS
 import { moveStory, type Standing } from "../race/coaching.ts";
 import { type Race, type RaceEvent, runRace, type SeedLine } from "../race/simulate.ts";
 import { applyVenue, isSummerVenue, venue } from "../race/venues.ts";
-import { usualPlaces } from "../race/big_moments.ts";
-import { followThePlan, type Pace, type Plan, type RaceStyle, usualPlan } from "../race/plan.ts";
 import { app, career } from "./app.ts";
-import { settings } from "./settings.ts";
 import type { Wish } from "../career/rivals.ts";
 import { activeRival } from "../career/rivals.ts";
 import type { ByHand } from "./record.ts";
@@ -32,6 +29,10 @@ export interface LeagueRace {
   group?: string[];
   bibs: { yellow: string | null; red: string | null };
 }
+
+/** How hard they ski on their own, and what the buttons call it. */
+export const PACE_WORDS = { Save: "Recover", Steady: "Hold", Push: "Attack" };
+export type Pace = keyof typeof PACE_WORDS;
 
 export interface RaceNow {
   /** The place in the calendar of a career race. */
@@ -66,17 +67,8 @@ export interface RaceNow {
   clicks: Map<string, { x: number; y: number }>;
   /** The player's athletes who do everything themselves. */
   auto: Set<string>;
-  /** By athlete: the plan for the race; empty when the player is asked about everything. */
-  plans: Map<string, Plan>;
-  /** The race style picked for each before the start. */
-  styles: Map<string, RaceStyle>;
-  /** How often the race has stopped for a big moment, and what was asked once already. */
-  stops: number;
-  asked: Set<string>;
-  /** The place everyone could expect here. */
-  usual: Map<string, number>;
   /** By athlete: the order that counts now, for their card. */
-  given: Map<string, { label: string; until: number; pace?: Pace }>;
+  given: Map<string, { label: string; until: number; pace?: Pace; chosen?: boolean }>;
   /** By athlete: what the coach said last about skiing. */
   standing: Map<string, Standing>;
   /** Athlete next to the startlist. */
@@ -91,7 +83,7 @@ export interface RaceNow {
 }
 const empty = (): RaceNow => ({
   career: null, league: null, race_type: "IN", gender: "M", venue_id: "OST", nation: "", roster: [], seed: null, picks: null, race: null, tab: "Setup", view: "race",
-  time: 0, running: false, speed: "auto", pace: 1, answered: new Set(), calls: [], taken: new Map(), byHand: [], climbed: new Set(), wishes: new Map(), clicks: new Map(), auto: new Set(), plans: new Map(), styles: new Map(), stops: 0, asked: new Set(), usual: new Map(), given: new Map(), standing: new Map(), viewer: "",
+  time: 0, running: false, speed: "auto", pace: 1, answered: new Set(), calls: [], taken: new Map(), byHand: [], climbed: new Set(), wishes: new Map(), clicks: new Map(), auto: new Set(), given: new Map(), standing: new Map(), viewer: "",
   drawer: false, drawerTab: "startlist", over: null, checkpoint: "live", focus: { k: 1, name: "" }, focusSince: -Infinity,
 });
 export let now: RaceNow = empty();
@@ -193,13 +185,5 @@ export function startRace(): void {
   loadRace(runRace(applyVenue(field, now.venue_id), now.race_type as RaceType, now.roster, {
     seed: now.seed, coached: now.nation, weather: now.career ? raceWeather(career(), now.career) : null, course: terrainOf(now.venue_id),
   }));
-  if (settings.plans) {
-    for (const name of new Set(now.race!.engine.draws.flatMap((d) => d ? d.athletes.filter((_, i) => d.mine[i]).map((a) => a.fullName) : []))) {
-      const plan = usualPlan(now.race!, name);
-      now.plans.set(name, plan);
-      now.race = followThePlan(now.race!, name, plan, 0);
-    }
-    now.usual = usualPlaces(now.race!.events, (n) => findAthlete(n)?.overall_rating ?? 60);
-  }
   now.tab = "Race";
 }

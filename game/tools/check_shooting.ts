@@ -15,7 +15,8 @@ const HANDS: Record<Level, { delay: number; pull: number; shake: number; calm: n
 const DT = 1 / 60;
 const EASIER = -0.025; // how much more often than the athletes alone quick players should hit; taking the time brings more
 
-function shootFive(plan: ShotPlan, level: Level): { hits: number; seconds: number } {
+/** `every`: seconds between shots, looking right or not. */
+function shootFive(plan: ShotPlan, level: Level, every?: number): { hits: number; seconds: number } {
   const rifle = takeRifle(plan, LEVELS[level]), hand = HANDS[level], hold: Point = { x: 0, y: 0 }, seen: Point[] = [];
   let t = 0, since = 0, hits = 0, shot = 0;
   while (shot < 5) {
@@ -27,7 +28,7 @@ function shootFive(plan: ShotPlan, level: Level): { hits: number; seconds: numbe
     hold.y += (-saw.y * hand.pull + normal(0, hand.shake) * 4 * rifle.size) * DT;
     // They fire when it looks right, and get impatient
     const good = rifle.size * (hand.calm * 4) * (0.4 + 0.45 * since / rifle.rhythm);
-    if (since > Math.max(0.9, 0.75 * rifle.rhythm) && Math.hypot(saw.x, saw.y) < good) {
+    if (every ? since >= every : since > Math.max(0.9, 0.75 * rifle.rhythm) && Math.hypot(saw.x, saw.y) < good) {
       if (isHit(bullet(rifle, shot, at))) hits++;
       shot++;
       since = 0;
@@ -79,6 +80,13 @@ for (const level of LEVEL_KEYS) {
   line(level, (all) => rate(all, level));
   // The wrong hands: what a level is like for others
   console.log("   ", LEVEL_KEYS.map((hands) => { const own = HANDS[level]; HANDS[level] = HANDS[hands]; const r = rate(usual.slice(0, 500), level); HANDS[level] = own; return `${hands} hands ${percent(r)}`; }).join("  "), " five shots in", mean(usual.slice(0, 300).map((p) => shootFive(p, level).seconds)).toFixed(1), "s, athletes", mean(usual.slice(0, 300).map((p) => sum(p.times.slice(1, 5)) * 1.25)).toFixed(1), "s");
+}
+
+// What shooting speed is worth to a player in a hurry
+for (const [name, from, to] of [["slow (up to 55)", 0, 55], ["usual (65-78)", 65, 78], ["fast (from 90)", 90, 100]] as const) {
+  // As accurate as each other, so that only the speed differs
+  const all = usual.filter((p) => p.quick >= from && p.quick <= to).slice(0, 300).map((p) => ({ ...p, pMiss: 0.18 }));
+  for (const level of ["amateur", "professional"] as Level[]) console.log(name.padEnd(16), level.padEnd(13), "hits with a shot every", [1.4, 2, 3, 4.5, 6].map((s) => `${s} s: ${percent(mean(all.map((p) => shootFive(p, level, s).hits)) / 5)}`).join("  "), " in their own time", percent(rate(all, level)), "in", mean(all.map((p) => shootFive(p, level).seconds)).toFixed(1), "s");
 }
 
 // ---- The sprint --------------------------------------------------------------

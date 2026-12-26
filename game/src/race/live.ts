@@ -165,8 +165,6 @@ export interface Call {
   lap: number;
   /** Climbs: only one of the team is asked for each of these. */
   slot?: string;
-  /** The legs are far from what the plan needs: ease off, or give more. */
-  legs?: "short" | "plenty";
 }
 const call = (e: RaceEvent, kind: Call["kind"], at: number, title: string, note = "", target = ""): Call => (
   { key: [e.fullName, kind, e.lap, round(e.startOffset)].join("|"), name: e.fullName, kind, at, title, note, target, lap: e.lap }
