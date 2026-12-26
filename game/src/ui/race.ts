@@ -12,7 +12,7 @@ import { clamp, formatHMS, formatMS, formatTenths, groupBy, ordinal, range, roun
 import { aimWord, type Choice, othersAround, type Situation, situation, stillWith, worthAsking } from "../race/coaching.ts";
 import { CLIMB_ON_MAP } from "../race/climb.ts";
 import { raceTitle } from "../race/formats.ts";
-import { type Call, CALL_LEAD, aimedAt, autoSpeed, checkpointName, coursePositions, type FinishBoard, finishBoard, focusCheckpoint, hangTime, lapMargin, latestPlaces, leaderboardAt, livePlaces, nextStop, type OnRange, type Place, rangeNow, rivalsToFollow, RANGE_AT, statusAt, targetStates,  } from "../race/live.ts";
+import { type Shoot, type Call, CALL_LEAD, aimedAt, autoSpeed, checkpointName, coursePositions, type FinishBoard, finishBoard, focusCheckpoint, hangTime, lapMargin, latestPlaces, leaderboardAt, livePlaces, nextStop, type OnRange, type Place, rangeNow, rivalsToFollow, RANGE_AT, statusAt, targetStates,  } from "../race/live.ts";
 import { lappedBy } from "../race/lapping.ts";
 import { computeResults, type Result, type SoloResult, spares, sprintTop60 } from "../race/results.ts";
 import { aimNow, athleteFeeling, CLICK, LAP_PARTS, leaveAlone, type Order, orderAthlete, ownSights, type RaceEvent, shotPlan, STANCE_SCALE, STYLES, zeroShots } from "../race/simulate.ts";
@@ -107,6 +107,13 @@ function hear(from: number, to: number): void {
   }
 }
 const board = () => now.career ? sponsorName(career()) : "";
+/** Who lies next to them where the first across the line wins: those they race against, or came in with. Whoever was there first has the mat on the left. */
+function besideOn(own: RaceEvent): Shoot[] {
+  if (!firstWins()) return [];
+  const foes = foesHere(), here = derived().shoots.filter((s) => s.checkpointIndex === own.checkpointIndex && s.fullName !== own.fullName && (s.nation !== now.nation || now.auto.has(s.fullName)) && s.tStart < own.tStart + 15 && s.shootEnd > own.tStart + 8);
+  const near = sortBy(here, (s) => Math.abs(s.tStart - own.tStart) - (foes.has(s.fullName) || s.nation === now.league?.against ? 10 : 0)).slice(0, 2);
+  return sortBy(near, (s) => s.tStart);
+}
 function atTheMat(name: string, at: number): void {
   now.taken.delete(name);
   now.time = Math.max(now.time, at);
@@ -114,7 +121,7 @@ function atTheMat(name: string, at: number): void {
   render();
   const plan = shotPlan(now.race!, name, at)!, race = homeRace();
   shootYourself(plan, { nation: now.nation, snow: snowAt(now.race!.engine, at), board: board(), home: atHome(),
-    watched: (t) => crowdWatches(race, t, name) === name, others: (from, to) => crowdShots(race, from, to, name).map((s) => s.hit) }, (shots, hits) => {
+    beside: besideOn(plan.event), watched: (t) => crowdWatches(race, t, name) === name, others: (from, to) => crowdShots(race, from, to, name).map((s) => s.hit) }, (shots, hits) => {
     if (hits.length) {
       const shot = { name, prone: plan.prone, hits };
       noteShots(settings.level, shot);

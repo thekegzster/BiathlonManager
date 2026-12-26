@@ -1,6 +1,6 @@
 // The card of an athlete, and what opens when it is clicked.
 import { ordinal, round, surname } from "../../core/util.ts";
-import { baseOf, buyout, canUpgrade, cardOf, chemistryOf, clubOf, CONTRACTS, isHot, nextUpgrade, SKILLS, squadOf, type Upgrade, upgradeCard, UPGRADES, upgradesOf, wageDeal } from "../../ultimate/cards.ts";
+import { baseOf, canUpgrade, cardOf, chemistryOf, clubOf, CONTRACTS, isHot, nextUpgrade, SKILLS, squadOf, type Upgrade, upgradeCard, UPGRADES, upgradesOf, wageDeal } from "../../ultimate/cards.ts";
 import { SQUAD, STYLES } from "../../ultimate/clubs.ts";
 import { ranking } from "../../ultimate/goals.ts";
 import { cantBorrow, lendable, loanWage } from "../../ultimate/loans.ts";
@@ -10,7 +10,7 @@ import { release } from "../../ultimate/season.ts";
 import { ultimateStats } from "../../ultimate/stats.ts";
 import { tradesOpen } from "../../ultimate/trades.ts";
 import type { Skill, Ultimate } from "../../ultimate/types.ts";
-import { app, dialog, notify, on, ultimate } from "../app.ts";
+import { app, dialog, on, ultimate } from "../app.ts";
 import { percentText } from "../athlete.ts";
 import { cls, type Html, html } from "../html.ts";
 import { bust, button, energyColor, flag, headshot } from "../parts.ts";
@@ -39,7 +39,7 @@ function details(st: Ultimate, name: string): Html {
     ${up && html`<div class="ucard-page__part"><h3>Upgrade</h3><div class="ult-choices">${(Object.keys(UPGRADES) as Upgrade[]).map((u) => html`<button type="button" class="ult-choice" data-do="ult_upgrade" data-name="${name}" data-what="${u}"><b>+${UPGRADES[u].by}</b>${UPGRADES[u].label}</button>`)}</div></div>`}
     ${c.loan && html`<div class="ucard-page__part">${button("Send back", "ult_send_back", "bm-btn--sm bm-btn--ghost", html`data-name="${name}"`)}</div>`}
     ${lendable(st).includes(name) && !cantBorrow(st, name) && html`<div class="ucard-page__part">${button(html`Borrow until the summer ${money(loanWage(st, name))}`, "ult_borrow", "bm-btn--primary", html`data-name="${name}"`)}</div>`}
-    ${own && !c.loan && html`<div class="ucard-page__part">${firing === name ? html`<span class="ucard-page__sure">Let ${surname(name)} go for ${money(buyout(st, name))}?</span> ${button("Yes", "ult_release", "bm-btn--sm bm-btn--danger", html`data-name="${name}"`)} ${button("No", "ult_keep", "bm-btn--sm")}` : !few && button("Release", "ult_fire", "bm-btn--sm bm-btn--ghost", html`data-name="${name}"`)}</div>`}
+    ${own && !c.loan && html`<div class="ucard-page__part">${firing === name ? html`<span class="ucard-page__sure">Let ${surname(name)} go? You get nothing for it.</span> ${button("Yes", "ult_release", "bm-btn--sm bm-btn--danger", html`data-name="${name}"`)} ${button("No", "ult_keep", "bm-btn--sm")}` : !few && button("Release", "ult_fire", "bm-btn--sm bm-btn--ghost", html`data-name="${name}"`)}</div>`}
     ${club && !own && html`<div class="ucard-page__part"><p>${STYLES[club.style].label}</p>${tradesOpen(st) && button("Make an offer", "trade_for", "bm-btn--primary", html`data-name="${name}"`)}</div>`}</div></div>`;
 }
 /** One to three seasons, and what each costs. */
@@ -56,10 +56,6 @@ on({
   ult_fire({ name }) { firing = name; },
   ult_keep() { firing = ""; },
   ult_release: change((st, { name }) => {
-    const cost = buyout(st, name);
-    if (cost > Math.max(0, st.coins)) return notify("Not enough coins", "warning");
-    st.coins -= cost;
-    st.book.releases = (st.book.releases ?? 0) - cost;
     release(st, name);
     app.modal = null;
   }),

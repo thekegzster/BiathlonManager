@@ -7,7 +7,7 @@ import { clamp, count, mapValues, round, sortBy, sum, unique } from "../core/uti
 import { hasNames, juniorName } from "../career/names.ts";
 import { shiftRatings } from "../career/scouting.ts";
 import { tiredness } from "../career/training.ts";
-import { SQUAD, WAGE_LIMIT, WEEKENDS } from "./clubs.ts";
+import { WAGE_LIMIT, WEEKENDS } from "./clubs.ts";
 import type { Card, Club, League, Skill, Ultimate } from "./types.ts";
 
 export const SKILLS: Skill[] = ["ski", "prone", "stand", "speed"];
@@ -93,12 +93,6 @@ export function valueOf(st: Ultimate, name: string): number {
 }
 /** Selling the rights to a new card nobody has a place for. */
 export const quickSale = (st: Ultimate, name: string): number => round(0.16 * priceOf(overall(st, name)));
-/** Ending a contract early. */
-export const buyout = (st: Ultimate, name: string): number => {
-  const c = st.cards[name];
-  if (squadOf(st, c.club!, baseOf(st, name).gender).length > SQUAD.most) return 0; // from before squads were smaller
-  return round(c.wage * (Math.max(0, WEEKENDS + 1 - st.weekend) * 0.5 + Math.max(0, c.until - st.season) * WEEKENDS * 0.35));
-};
 
 // ---- Upgrades ----------------------------------------------------------------
 

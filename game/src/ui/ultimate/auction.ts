@@ -1,8 +1,8 @@
 // The summer auction: marking who to bid for, then one lot after the other.
-import { count, surname } from "../../core/util.ts";
+import { count, sortBy, surname } from "../../core/util.ts";
 import { baseOf, clubOf, overall, squadOf, wageDeal, wageFor, wageLimit, wagesOf } from "../../ultimate/cards.ts";
 import { SQUAD } from "../../ultimate/clubs.ts";
-import { answer, bid, cantTake, lotsNow, nextBid, pass, runOn, signFor, stepOf, stillIn } from "../../ultimate/market.ts";
+import { answer, bid, cantTake, lotsForMe, nextBid, pass, runOn, signFor, stepOf, stillIn } from "../../ultimate/market.ts";
 import type { Ultimate } from "../../ultimate/types.ts";
 import { afterRender, app, notify, on, render, ultimate } from "../app.ts";
 import { cls, type Html, html } from "../html.ts";
@@ -20,13 +20,13 @@ const lot = (st: Ultimate, n: string): Html => {
   return html`<div class="${cls("ult-row", on && "is-chosen", from === st.me && "is-own")}" data-key="${n}"><button type="button" class="ult-row__main" aria-pressed="${String(on)}" data-do="auction_mark" data-name="${n}"><span class="auction__tick" aria-hidden="true"></span>${ratingBadge(overall(st, n))}${flag(baseOf(st, n).nation, 12)}<span class="ult-row__name">${n}</span>${flag(from, 18)}<span class="auction__wage">${wageFor(overall(st, n))}</span><span class="auction__start">${money(start)}</span></button><button type="button" class="ult-row__look" data-do="ult_card" data-name="${n}" aria-label="Look at ${n}">i</button></div>`;
 };
 function choosing(st: Ultimate): Html {
-  const m = st.market!, all = lotsNow(st), marked = m.marked.length;
-  return html`<div class="auction__head"><div><h2>${m.round === 1 ? "First round" : "Second round"}</h2><p>${m.round === 1 ? "Mark everybody you want to bid for. The best come up first." : "Nobody bought these. They now start at half the price."}</p></div>${sums(st)}${button(marked ? `Start bidding for ${marked} \u2192` : m.round === 1 ? "Skip this round \u2192" : "End the auction \u2192", "auction_start", "bm-btn--primary bm-btn--lg")}</div>
+  const m = st.market!, all = lotsForMe(st), marked = m.marked.length;
+  return html`<div class="auction__head"><div><h2>${m.round === 1 ? "First round" : "Second round"}</h2><p>${m.round === 1 ? "They would like to race for you. Mark everybody you want to bid for." : "Still without a club, and open to joining you. They now start at half the price."}</p></div>${sums(st)}${button(marked ? `Start bidding for ${marked} \u2192` : m.round === 1 ? "Skip this round \u2192" : "End the auction \u2192", "auction_start", "bm-btn--primary bm-btn--lg")}</div>
     <div class="auction__lists">${(["M", "W"] as const).map((g) => html`<section><header><b>${g === "M" ? "Men" : "Women"}</b><span>Wage</span><span>Starts at</span></header>${all.filter((n) => baseOf(st, n).gender === g).map((n) => lot(st, n))}</section>`)}</div>`;
 }
-/** Who went where, the player's own business first. */
-function soldList(st: Ultimate, names?: number): Html | false {
-  const m = st.market!, sold = m.sold.filter((x) => x.from === st.me || x.to === st.me).concat(m.sold.filter((x) => x.from !== st.me && x.to !== st.me)).slice(0, names);
+/** Who went where: the player's own business, then the dearest. */
+function soldList(st: Ultimate, others = 9): Html | false {
+  const m = st.market!, sold = m.sold.filter((x) => x.from === st.me || x.to === st.me).concat(sortBy(m.sold.filter((x) => x.from !== st.me && x.to !== st.me), (x) => -x.price).slice(0, others));
   return sold.length > 0 && html`<div class="auction__sold">${sold.map((x) => html`<div class="${cls(x.to === st.me && "is-mine")}" data-key="${x.name}">${ratingBadge(overall(st, x.name))}<span>${x.name}</span>${flag(x.from, 18)}<i>\u2192</i>${flag(x.to, 18)}${money(x.price)}</div>`)}</div>`;
 }
 function bidding(st: Ultimate): Html {
@@ -66,7 +66,7 @@ afterRender(() => {
 });
 on({
   auction_mark({ name }) {
-    const st = ultimate(), m = st.market!, why = m.marked.includes(name) ? null : cantTake(st, name);
+    const st = ultimate(), m = st.market!, why = m.marked.includes(name) || !lotsForMe(st).includes(name) ? null : cantTake(st, name);
     if (why) return notify(why.startsWith("You already") ? `${why}. Let somebody go in your squad first.` : why, "warning");
     m.marked = m.marked.includes(name) ? m.marked.filter((n) => n !== name) : [...m.marked, name];
   },

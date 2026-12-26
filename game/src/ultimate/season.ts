@@ -17,6 +17,7 @@ import { alive, bookRace, cupOf, duelOf, duelPrize, fieldOf, goingOn, GROUP_NAME
 import { checkMilestones, drawGoals, drawTasks, goalNow, ranking, taskDone } from "./goals.ts";
 import { isClean, legsOf } from "./legs.ts";
 import { borrowed, drawLoans, sendBack } from "./loans.ts";
+import { sheetFor } from "./sheets.ts";
 import { finishMarket, openMarket } from "./market.ts";
 import { freeAgents } from "./packs.ts";
 import { clubTrades, makeOffers } from "./trades.ts";
@@ -39,7 +40,7 @@ export const hostOf = (st: Ultimate, weekend = st.weekend): Club | undefined => 
 // ---- Who races ---------------------------------------------------------------
 
 /** How a coach sees them today: tired athletes look weaker. */
-const ready = (st: Ultimate, name: string) => overall(st, name) - 12 * tiredness(st.cards[name].energy);
+export const ready = (st: Ultimate, name: string) => overall(st, name) - 12 * tiredness(st.cards[name].energy);
 export const starters = (st: Ultimate, club: string, g: Gender, n = STARTERS): string[] => sortBy(squadOf(st, club, g), (x) => -ready(st, x), (x) => x).slice(0, n);
 export const lineupFor = (st: Ultimate, g: Gender): string[] => starters(st, st.me, g);
 export const legsFor = (r: { type: string; gender: string }): [Gender, number][] => relayLegs(r.type, r.gender === "X" ? "M" : r.gender as Gender);
@@ -57,7 +58,9 @@ const athletesOf = (st: Ultimate, clubs: string[]) => clubs.flatMap((code) => { 
 export function setupRace(st: Ultimate, league: League, r: Slot, picks?: string[]): RaceSetup {
   const clubs = fieldOf(st, league, r), place = placesOf(st, league), field = athletesOf(st, clubs), who = new Map(field.map((a) => [a.fullName, a]));
   const roster = buildRelayStartlist(clubs.flatMap((c) => usualPicks(st, r, c)).map((n) => who.get(n)!), r.type, legsFor(r)[0][0], clubs.map((nation) => ({ nation, rank: place.get(nation)! })));
-  return { field, roster: picks && clubs.includes(st.me) ? setRelayTeam(roster, st.me, picks.map((n) => who.get(n)!)) : roster, seed: null, venue: st.venues[st.weekend - 1], type: r.type };
+  const sheet = clubs.includes(st.me) ? sheetFor(st, r) : null, team = (from: Starter[], club: string, names: string[]) => setRelayTeam(from, club, names.map((n) => who.get(n)!));
+  const facing = sheet ? team(roster, sheet.club, sheet.real) : roster;
+  return { field, roster: picks && clubs.includes(st.me) ? team(facing, st.me, picks) : facing, seed: null, venue: st.venues[st.weekend - 1], type: r.type };
 }
 export function simulate(s: RaceSetup, coached = ""): Race {
   return runRace(applyVenue(s.field, s.venue), s.type, s.roster, { seed: s.seed, coached, course: terrainOf(s.venue) });

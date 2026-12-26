@@ -1,12 +1,13 @@
 // The summer auction: everybody whose contract has run out, from all 24 clubs, in two rounds. The
 // highest fee wins; the wage goes by how good they are. Lots come up one after the other, the best
-// first. Whoever nobody wants starts at a lower price in the second round.
-import { chance, pickOne, uniform } from "../core/rng.ts";
-import { count, round, sortBy } from "../core/util.ts";
+// first. The player only deals with those who want to join. Whoever nobody wants starts at a lower price in the second round.
+import { chance, normal, pickOne, uniform } from "../core/rng.ts";
+import { clamp, count, mean, round, sortBy } from "../core/util.ts";
 import { baseOf, bestFirst, CONTRACTS, clubOf, leagueOf, overall, priceOf, squadOf, wageDeal, wageFor, wageLimit, wagesOf } from "./cards.ts";
 import { CLUBS_PER_LEAGUE, MOVES, SQUAD } from "./clubs.ts";
-import { placesOf } from "./cup.ts";
+import { cupOf, placesOf, reached } from "./cup.ts";
 import { release } from "./season.ts";
+import type { Gender } from "../core/types.ts";
 import type { League, Market, Ultimate } from "./types.ts";
 
 const START = [0, 0.4, 0.2]; // share of the usual price the bidding starts at, by round
@@ -32,6 +33,24 @@ export function openMarket(st: Ultimate): void {
   m.marked = Object.keys(m.lots).filter((n) => m.lots[n].from === st.me);
 }
 export const lotsNow = (st: Ultimate): string[] => bestFirst(st, Object.keys(st.market?.lots ?? {}));
+const KEEN = [0, 7, 5]; // men and women from other clubs who are interested, by round
+/** Who would like to join: athletes about as good as the team, better ones after a good season, and those from the club's country. Everybody whose contract with the player ran out would stay. */
+function whoIsKeen(st: Ultimate): string[] {
+  const m = st.market!, me = clubOf(st, st.me), names = Object.keys(m.lots), was = m.keen ?? [], run = 2 * clamp(reached(cupOf(st, me.league), st.me), 0, 3) + (m.leagues[st.me] === "wc" ? 2 : 0);
+  return (["M", "W"] as Gender[]).flatMap((g) => {
+    const all = names.filter((n) => baseOf(st, n).gender === g), own = all.filter((n) => m.lots[n].from === st.me), team = bestFirst(st, [...squadOf(st, st.me, g), ...own]).slice(0, 4);
+    const goal = (team.length ? mean(team.map((n) => overall(st, n))) : 60) + run;
+    const pull = new Map(all.map((n) => { const off = overall(st, n) - goal; return [n, -Math.abs(off) / (off > 0 ? 6 : 8) + (baseOf(st, n).nation === me.country ? 1 : 0) + (was.includes(n) ? 9 : 0) + normal(0, 0.6)]; }));
+    return [...own, ...sortBy(all.filter((n) => !own.includes(n)), (n) => -pull.get(n)!).slice(0, KEEN[m.round])];
+  });
+}
+/** The lots the player can bid for, the best first. */
+export function lotsForMe(st: Ultimate): string[] {
+  const m = st.market!;
+  if (m.round > 2) return [];
+  m.keen ??= whoIsKeen(st);
+  return bestFirst(st, m.keen.filter((n) => n in m.lots));
+}
 export const stepOf = (price: number): number => price < 200 ? 10 : price < 500 ? 25 : price < 1200 ? 50 : price < 3000 ? 100 : 250;
 /** The next bid that can be made for the lot that is up. */
 export const nextBid = (st: Ultimate): number => { const l = st.market!.live!; return l.leader ? l.price + stepOf(l.price) : l.price; };
@@ -93,6 +112,7 @@ export function runOn(st: Ultimate): void {
   m.marked = [];
   m.round++;
   if (m.round === 2) for (const [n, lot] of Object.entries(m.lots)) lot.start = tens(START[2] * priceOf(overall(st, n)));
+  if (m.round === 2) m.keen = whoIsKeen(st);
   if (m.round > 2 || !Object.keys(m.lots).length) Object.assign(m, { round: 3, lots: {} });
 }
 /** Clubs that would still go higher. */

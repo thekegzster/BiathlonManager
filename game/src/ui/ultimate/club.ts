@@ -4,7 +4,7 @@ import { bestFirst, canUpgrade, clubOf, mine, overall, squadOf, type Upgrade, UP
 import { LEAGUES, STYLES, WEEKENDS } from "../../ultimate/clubs.ts";
 import { cupOf, placesOf, stageOf } from "../../ultimate/cup.ts";
 import { goalNow } from "../../ultimate/goals.ts";
-import { lotsNow } from "../../ultimate/market.ts";
+import { lotsForMe } from "../../ultimate/market.ts";
 import type { Goal, Ultimate } from "../../ultimate/types.ts";
 import { app, dialog } from "../app.ts";
 import { cls, type Html, html } from "../html.ts";
@@ -18,9 +18,9 @@ const goalRow = (g: Goal, now = "") => html`<div class="${cls("ult-goal", g.done
 
 const ENDED: Record<string, string> = { Winner: "Champions!", Final: "Second in the final", Third: "Third place", Fourth: "Fourth place", "Quarter-final": "Out in the quarter-finals", Groups: "Out after the groups" };
 function summer(st: Ultimate): Html {
-  const p = st.past.at(-1)!, m = st.market!, lots = lotsNow(st), own = lots.filter((n) => m.lots[n].from === st.me).length, open = m.round < 3;
+  const p = st.past.at(-1)!, m = st.market!, lots = lotsForMe(st), own = lots.filter((n) => m.lots[n].from === st.me).length, open = m.round < 3;
   return html`<div class="hq-week"><div class="hq-event"><div><div class="hq-event__venue">${p.moved === "up" ? "Promoted!" : p.moved === "down" ? "Relegated" : ENDED[p.cup?.run ?? ""] ?? `Season ${p.season} is over`}</div><div class="hq-event__name"><span>${ordinal(p.place)} in the ${LEAGUES[p.league]}</span></div>
-      ${open ? html`<p class="cup-goal">${own ? `${plural(own, "contract")} of yours ran out. ` : ""}${lots.length} athletes are up for auction.</p><button type="button" class="hq-go" data-do="ult_open_tab" data-tab="Auction">To the auction<span>\u2192</span></button><button type="button" class="ult-skip" data-do="ult_next_season">Start season ${st.season + 1}</button>`
+      ${open ? html`<p class="cup-goal">${own ? `${plural(own, "contract")} of yours ran out. ` : ""}${plural(lots.length - own, "athlete")} from other clubs would like to join you.</p><button type="button" class="hq-go" data-do="ult_open_tab" data-tab="Auction">To the auction<span>\u2192</span></button><button type="button" class="ult-skip" data-do="ult_next_season">Start season ${st.season + 1}</button>`
         : html`<button type="button" class="hq-go" data-do="ult_next_season">Start season ${st.season + 1}<span>\u2192</span></button>`}</div>
     <div class="ult-honours">${(["wc", "ibu"] as const).map((l) => html`<div>${flag(p.champions[l], 60)}<b>${clubOf(st, p.champions[l]).name}</b><span>${LEAGUES[l]} champions</span></div>`)}${p.stars.map((n) => html`<div>${ratingBadge(overall(st, n))}<b>${n}</b><span>Best of the ${LEAGUES[p.league]}</span></div>`)}</div></div></div>`;
 }

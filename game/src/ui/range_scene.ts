@@ -2,9 +2,9 @@
 // bullets land; here it gets a picture, a sound and a trigger.
 import { formatHMS, sum, surname } from "../core/util.ts";
 import { aloneShot, bullet, isHit, LEVELS, type Point, swayAt, takeRifle } from "../race/aiming.ts";
-import { aimedAt } from "../race/live.ts";
+import { aimedAt, type Shoot, targetStates } from "../race/live.ts";
 import { MIN_SHOT_SEC, type OwnShots, RELOAD_SEC, type ShotPlan } from "../race/simulate.ts";
-import { html } from "./html.ts";
+import { cls, html } from "./html.ts";
 import { DOTS, flag, PRONE_RING, spareRounds, sparesLeft, windFlag } from "./parts.ts";
 import { drawReload, lowered, RELOAD_SOUNDS, ROUND_TAKEN } from "./reload.ts";
 import { crowded } from "./race_state.ts";
@@ -23,12 +23,16 @@ export interface About {
   /** Whether the home crowd is with this athlete at that time of the race, and what else it sees happen from one time to another. */
   watched?: (t: number) => boolean;
   others?: (from: number, to: number) => boolean[];
+  /** Rivals on the mats to the left and right, two at most, as they really shoot. */
+  beside?: Shoot[];
 }
 export function shootYourself(plan: ShotPlan, about: About, done: (shots: OwnShots, byHand: boolean[]) => void): void {
   let mine = 0; // shots by the player; the athlete may take over
   const { event, prone } = plan, rifle = takeRifle(plan, LEVELS[settings.level]), shots: OwnShots = { times: [], x: [], y: [] }, hits: boolean[] = [];
   const arrive = Math.max(MIN_SHOT_SEC, plan.times[0] - rifle.rhythm);
   let live = -LIE_DOWN, since = -LIE_DOWN, kick = 0, flash = 0, finished = 0, wait = 0, beats = 0, target = 0, slide = 0, hold: Point = { x: 0.5, y: -1.6 }, origin: Point | null = null, at: Point = { x: 9, y: 9 }, heard = event.tStart;
+  const beside = about.beside ?? [];
+  let race = event.tStart; // the race clock
   let asking = false, waited = 0; // whether the player really wants to stop; the race stands still meanwhile
   const wind = loop(430, 0.03 + 0.16 * Math.abs(plan.wind)), murmur = loop(620, !crowded() ? 0 : about.home ? 0.07 : 0.035);
   hintSeen("shoot");
@@ -156,8 +160,18 @@ export function shootYourself(plan: ShotPlan, about: About, done: (shots: OwnSho
       c.fillRect(0, 0, w, h);
     }
     const total = sum(shots.times), clock = event.tStart + total + (finished ? 0 : live < 0 ? arrive * (1 + live / LIE_DOWN) : passed());
+    race = Math.max(race, clock);
     // The others go on shooting; while the athlete lies down the clock runs too fast to listen
     if (clock > heard) {
+      if (live >= 0 && !finished) for (const e of beside) {
+        let shot = e.tStart;
+        e.shotTimes!.forEach((s, i) => {
+          shot += s;
+          if (shot <= heard || shot > clock) return;
+          play("shot", 0.16);
+          play(e.shotHits![i] ? "hit" : "miss", 0.3);
+        });
+      }
       if (live >= 0 && !finished) for (const hit of about.others?.(heard, clock) ?? []) play(hit ? "roar" : "groan", 0.7);
       heard = clock;
     }
@@ -168,6 +182,7 @@ export function shootYourself(plan: ShotPlan, about: About, done: (shots: OwnSho
         const mine = aimedAt(hits).flatMap((t, k) => t === i ? [hits[k]] : []);
         return html`<span class="${mine.includes(true) ? DOTS.hit : mine.length ? DOTS.miss : DOTS.pending}"></span>`;
       })}${plan.spares > 0 && spareRounds(sparesLeft(hits.length) - (!finished && hits.length >= 5 && reload() >= ROUND_TAKEN ? 1 : 0))}</div><div class="stage__wind">${windFlag(plan.wind)}</div>
+      ${beside.map((e, i) => race >= e.tStart && html`<div class="${cls("stage__rival", i ? "is-right" : "is-left", race > e.shootEnd + 1 && "is-gone")}">${flag(e.nation, 20)}<b>${surname(e.fullName)}</b><div>${targetStates(e, race).map((t) => html`<span class="${DOTS[t]}"></span>`)}</div></div>`)}
       ${live < 0.6 && !hits.length && hint("shoot", "Move the mouse to aim, click to shoot")}${finished > 0 && html`<div class="stage__result"><b>${missed === 0 ? "Clean" : `${5 - missed} / 5`}</b><span>${total.toFixed(1)} s</span></div>`}
       ${!finished && !asking && html`<button type="button" class="stage__leave" data-range="ask">Let them ${hits.length ? "finish" : "shoot"}</button>`}
       ${asking && html`<div class="stage__ask"><div role="alertdialog" aria-label="Are you sure?"><b>Are you sure?</b><span>${surname(event.fullName)} takes ${hits.length ? "the shots that are left" : "all the shots"}.</span>
@@ -209,16 +224,18 @@ export function shootYourself(plan: ShotPlan, about: About, done: (shots: OwnSho
       c.strokeStyle = "#a9b6c2";
       c.lineWidth = Math.max(1, size * 0.04);
       c.strokeRect(left, y - size * 1.62, wide, size * 3.24);
-      const board = about.board && box === 0;
+      const board = about.board && box === 0, rival = box ? beside[box < 0 ? 0 : 1] : undefined, there = rival && race >= rival.tStart && race < rival.shootEnd + 1 ? rival : undefined, theirs = rival && race >= rival.tStart ? targetStates(rival, race) : null;
       c.fillStyle = board ? "#17325c" : "#2f3a46";
       c.fillRect(left, y - size * 2.55, wide, size * 0.8);
       c.fillStyle = "#fff";
       c.font = `700 ${size * 0.5}px Inter, "Segoe UI", sans-serif`;
-      c.textAlign = "center";
+      // The name of a rival is at the end of the board that can be seen from here
+      const aside = there ? box * (wide / 2 - size * 0.6) : 0;
+      c.textAlign = there ? box < 0 ? "right" : "left" : "center";
       c.textBaseline = "middle";
-      c.fillText(board ? about.board.toUpperCase() : String(event.checkpointIndex % 9 + 11 + box), left + wide / 2, y - size * 2.13);
+      c.fillText(board ? about.board.toUpperCase() : there ? `${there.nation} ${surname(there.fullName).toUpperCase()}` : String(event.checkpointIndex % 9 + 11 + box), left + wide / 2 - aside, y - size * 2.13);
       for (let i = 0; i < 5; i++) {
-        const px = left + size * 1.7 + i * gap, own = box === 0 ? aimedAt(hits).flatMap((at, k) => at === i ? [k] : []) : [], down = own.some((k) => hits[k]);
+        const px = left + size * 1.7 + i * gap, own = box === 0 ? aimedAt(hits).flatMap((at, k) => at === i ? [k] : []) : [], down = own.some((k) => hits[k]) || theirs?.[i] === "hit";
         c.beginPath();
         c.arc(px, y, radius * black, 0, 7);
         c.fillStyle = down ? "#f1f4f7" : "#0c0f13";
