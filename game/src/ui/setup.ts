@@ -9,6 +9,7 @@ import { addScreen, go, notify, on, render } from "./app.ts";
 import { draggable } from "./drag.ts";
 import { cls, type Html, html } from "./html.ts";
 import { button, flag, formArrow, headshot, nationButtons, ratingBadge, searchBox, setbackChip, skillChips } from "./parts.ts";
+import { peekDot } from "./peek.ts";
 import { asCurrent, findAthlete, loadRace, newRace, now, raceAthletes, startRace } from "./race_state.ts";
 
 // ---- Choosing a team ---------------------------------------------------------
@@ -102,7 +103,7 @@ on({
   quick_venue(_, el) { now.venue_id = (el as HTMLSelectElement).value; },
   new_field() { build(); },
   change_team() { go("team"); },
-  pick_athlete({ name }) { toggleAthlete(name); },
+  pick_athlete({ name }, el) { if (el.ariaDisabled !== "true") toggleAthlete(name); },
   remove_athlete({ name }) {
     if (own().includes(name)) return toggleAthlete(name);
     now.roster = now.roster.filter((s) => s.fullName !== name).map((s, i) => ({ ...s, order: i + 1 }));
@@ -151,7 +152,8 @@ function myTeam(): Html {
   return html`<div class="pick-head"><h4>My Team</h4>${!fixed && html`<span>${taken.length} / ${Math.min(room(), squad.length)}</span>`}</div>
     ${places().map(([g, n]) => {
       const rows = squad.filter((a) => a.gender === g), full = count(rows, (a) => start.has(a.fullName)) >= n;
-      const pick = (a: Athlete) => html`<button type="button" data-key="${a.fullName}" class="${cls("pick", start.has(a.fullName) && "is-picked")}" data-name="${a.fullName}" data-do="pick_athlete" ${(fixed || (full && !start.has(a.fullName))) && html`disabled`}><span class="pick__no">${start.get(a.fullName)}</span><span class="pick__name">${a.fullName}</span>${ratingBadge(a.overall_rating)}</button>`;
+      const off = (a: Athlete) => fixed || (full && !start.has(a.fullName));
+      const pick = (a: Athlete) => html`<button type="button" data-key="${a.fullName}" class="${cls("pick", start.has(a.fullName) && "is-picked", off(a) && "is-off")}" data-name="${a.fullName}" data-do="pick_athlete" aria-disabled="${String(off(a))}"><span class="pick__no">${start.get(a.fullName)}</span><span class="pick__name">${a.fullName}</span>${peekDot(a.fullName, !fixed)}${ratingBadge(a.overall_rating)}</button>`;
       // A relay team stands on top in running order, to be dragged around
       const team = relay ? sortBy(rows.filter((a) => start.has(a.fullName)), (a) => start.get(a.fullName)) : [];
       return html`${mixed && html`<div class="pick-group">${g === "W" ? "Women" : "Men"}</div>`}${relay && html`<div class="${fixed ? "pick-team" : "pick-team pick-order"}">${team.map(pick)}</div>`}${without(rows, ...team).map(pick)}`;

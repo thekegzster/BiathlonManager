@@ -1,9 +1,12 @@
 // The real athletes and nations, from data/*.json.
 import type { Athlete, Gender, Nation } from "./types.ts";
+import { hash } from "./util.ts";
 import athletesJson from "../../data/athletes.json" with { type: "json" };
 import nationsJson from "../../data/nations.json" with { type: "json" };
 
-export const athletes = athletesJson as Athlete[];
+/** Nobody knows how old some of the newcomers are: 20 to 26, always the same for a name. */
+export const newcomerAge = (name: string): number => 20 + Math.floor(7 * hash(`${name}age`));
+export const athletes = (athletesJson as Athlete[]).map((a) => ({ ...a, age: a.age ?? newcomerAge(a.fullName) }));
 export const nations = nationsJson as Nation[];
 
 const byName = new Map(athletes.map((a) => [a.fullName, a]));

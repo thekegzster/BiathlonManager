@@ -20,6 +20,7 @@ import { count, mean, round, sortBy, sum, top } from "../../core/util.ts";
 import { addScreen, career, go, on } from "../app.ts";
 import { cls, type Html, html } from "../html.ts";
 import { flag, headshot, moodFace, overallBadge, potentialBadge, ratingBadge, skillChips } from "../parts.ts";
+import { peekDot } from "../peek.ts";
 import { save } from "../saves.ts";
 import { ownRanks, trustBar } from "./hq.ts";
 import { squadRow } from "./staff.ts";
@@ -81,7 +82,7 @@ function review(st: Career): Html {
   const before = new Map(ownAthletes(st).map((a) => [a.fullName, a.overall_rating])), better = ownTeam(st).filter((a) => round(a.overall_rating) > round(before.get(a.fullName)!) && !isUnseen(st, a.fullName));
   const soFar = seasonSoFar(st, true), met = Object.keys(st.objectives).flatMap((n) => objectivesStatus(st, n, soFar)).filter((g) => g.level === "challenge" && (g.given || g.done));
   return html`<div class="season-grid">${panel("Crystal Globes", html`<div class="champions">${champion("M")}${champion("W")}</div>`, lines, cup ? line(cup.nation, cup.nation, "Nations Cup", cup.nation === nation) : html``)}
-    <div>${federationPanel(st)}${st.calendar.championships && panel(champsName(st.season), medalTableView(seasonMedals(st), nation, 5))}${panel("Your Goals", [...goalsStatus(st), ...st.sponsor?.goal ? [goalStatus(st.sponsor.goal, st)] : []].map((g) => goalLine(g)))}
+    <div>${federationPanel(st)}${st.calendar.championships && panel(champsName(st.season), medalTableView(seasonMedals(st), nation, 5))}${panel("Your Goals", [...goalsStatus(st), ...(st.sponsor?.goals ?? []).map((g) => goalStatus(g, st))].map((g) => goalLine(g)))}
       ${met.length > 0 && panel("Challenges Met", met.map((g) => objectiveLine({ ...g, done: true }, true)))}
       ${panel("Your Season", html`<div class="sp-medals">${medal("gold", "Gold", count(ranks, (r) => r === 1))}${medal("silver", "Silver", count(ranks, (r) => r === 2))}${medal("bronze", "Bronze", count(ranks, (r) => r === 3))}${medal("top10", "Top 10", count(ranks, (r) => r <= 10))}</div>`)}
       ${better.length > 0 && panel("Most Improved", top(better, 4, (a) => a.overall_rating - before.get(a.fullName)!).map((a) => line(nation, a.fullName, `${round(before.get(a.fullName)!)} \u2192 ${round(a.overall_rating)}`)))}</div></div>`;
@@ -135,7 +136,7 @@ function leavingCard(st: Career, l: Leaving): Html {
   const { fullName: name, answer } = l, stays = !!answer && answer in OFFERS, a = ownAthletes(st).find((x) => x.fullName === name)!;
   const text = !answer ? l.quote : stays ? OFFERS[answer].yes : answer === "go" ? "Thank you for all of it. I'll miss the snow." : "Thank you. But I've made up my mind.";
   const offer = (key: string, label: Html | string, style = "", off = false) => html`<button type="button" class="hq-moment__option ${style}" data-do="team_offer" data-name="${name}" data-value="${key}" ${off && html`disabled`}>${label}</button>`;
-  return talk(name, name, html`<span class="hq-moment__name">${name}</span><span class="leaving__age">${a.age}</span>${overallBadge(st, name, a.overall_rating)}${moodFace(getMood(st, name))}`, text, null, answer ? stays ? "Stays" : "Stops" : null,
+  return talk(name, name, html`<span class="hq-moment__name">${name}</span><span class="leaving__age">${a.age}</span>${peekDot(name)}${overallBadge(st, name, a.overall_rating)}${moodFace(getMood(st, name))}`, text, null, answer ? stays ? "Stays" : "Stops" : null,
     html`${Object.entries(OFFERS).map(([key, o]) => offer(key, html`${o.label}${key === "pay" && coins(OFFER_PAY)}`, "", key === "pay" && !canPay(st)))}${offer("go", "Let them go", "leaving__go")}`);
 }
 /** An athlete of another team who would rather race for the player's nation. */
@@ -156,7 +157,7 @@ function teamDay(st: Career): Html {
   const squads = nextSquads(st, g), places = ownPlaces(st, g), size = allOf(squads).length, limit = teamLimit(st, g);
   const ownRow = (a: Person) => {
     const name = a.fullName, gone = team.released.includes(name);
-    return html`<div class="${cls("day-row", (gone || stops.includes(name)) && "is-gone")}">${overallBadge(st, name, a.overall_rating)}<span class="day-row__name">${name}<span class="scout-age">${a.age}</span></span>${potentialBadge(st, a)}
+    return html`<div class="${cls("day-row", (gone || stops.includes(name)) && "is-gone")}">${overallBadge(st, name, a.overall_rating)}<span class="day-row__name">${name}<span class="scout-age">${a.age}</span></span>${peekDot(name)}${potentialBadge(st, a)}
       ${stops.includes(name) ? html`<span class="day-row__note">Stops</span>` : undecided.includes(name) ? html`<span class="day-row__note">Undecided</span>` : press("team_release", name, "day-btn", gone ? "Keep" : "Let go", html`aria-pressed="${String(gone)}"`)}</div>`;
   };
   const prospectRow = (a: Person) => {

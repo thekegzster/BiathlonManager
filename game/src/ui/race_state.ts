@@ -60,12 +60,13 @@ export interface RaceNow {
   over: "range" | "finish" | null;
   checkpoint: "live" | number;
   focus: { k: number; name: string };
-  focusAge: number;
+  /** When the live standings moved on to it. */
+  focusSince: number;
 }
 const empty = (): RaceNow => ({
   career: null, race_type: "IN", gender: "M", venue_id: "OST", nation: "", roster: [], seed: null, picks: null, race: null, tab: "Setup", view: "race",
   time: 0, running: false, speed: "auto", pace: 1, answered: new Set(), calls: [], taken: new Map(), byHand: [], climbed: new Set(), wishes: new Map(), clicks: new Map(), given: new Map(), standing: new Map(), viewer: "", biathlete: "", typed: "",
-  drawer: false, drawerTab: "startlist", over: null, checkpoint: "live", focus: { k: 1, name: "" }, focusAge: Infinity,
+  drawer: false, drawerTab: "startlist", over: null, checkpoint: "live", focus: { k: 1, name: "" }, focusSince: -Infinity,
 });
 export let now: RaceNow = empty();
 /** The race is in the player's own country. */
@@ -120,7 +121,7 @@ export function derived(): Derived {
   const rivals = [...groupBy(events.filter((e) => e.nation !== nation), (e) => e.id)].map(([id, own]) => ({ id, rating: mean([...new Set(own.map((e) => e.fullName))].map((n) => rating.get(n) ?? 60)) }));
   const favourites = top(rivals, wins ? 10 : 6, (r) => r.rating).map((r) => r.id);
   const out: Derived = {
-    shoots, leaders: leadersShooting(shoots, nation, wins), calls: [...coachCalls(race, nation), ...sprintCalls(race, nation), ...climbCalls(race, nation, wins)], runs: finishRuns(events, nation, wins), favourites,
+    shoots, leaders: leadersShooting(shoots, nation, wins), calls: [...coachCalls(race, nation), ...sprintCalls(race, nation, wins), ...climbCalls(race, nation, wins)], runs: finishRuns(events, nation, wins), favourites,
     story: sortBy([...moveStory(race, nation), ...raceStory(events, nation, favourites.slice(0, 3), wins)], (l) => l.t), end: events.reduce((m, e) => Math.max(m, e.tEnd), 0),
   };
   known.set(race, out);

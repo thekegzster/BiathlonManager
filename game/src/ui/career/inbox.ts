@@ -1,0 +1,34 @@
+// The news at the top of HQ. Every line stays until the player says they have seen it.
+import { acknowledge, mail } from "../../career/inbox.ts";
+import type { Career, Mail } from "../../career/types.ts";
+import { on } from "../app.ts";
+import { type Html, html } from "../html.ts";
+import { flag, setbackChip } from "../parts.ts";
+import { peekDot } from "../peek.ts";
+import { change, goalLine, objectiveLine, openTab, picture, press } from "./shared.ts";
+import { recordNews } from "./trophies.ts";
+
+function content(st: Career, m: Mail): Html {
+  const says = (who: string, more: Html | string, text: string) => html`${picture({ face: who })}<div class="mail__text"><div class="mail__who">${who}${more}</div><div class="mail__said">\u201c${text}\u201d</div></div>`;
+  const list = (title: string, lines: Html[]) => html`<div class="mail__text"><div class="mail__who">${title}</div><div class="mail__lines">${lines}</div></div>`;
+  switch (m.kind) {
+    case "word": return says(m.who, st.world.athletes.some((a) => a.fullName === m.who && a.nation === st.nation) ? peekDot(m.who) : "", m.text);
+    case "skier": return says(m.who, html`<span>Cross-country skier</span>`, m.text);
+    case "hurt": return list("Your team", m.lines.map(([what, who]) => html`<div><b>${what}</b> ${who.join(", ")}</div>`));
+    case "stars": return list("Out", m.who.map((a) => html`<div>${flag(a.nation, 12)} ${a.fullName} ${setbackChip(a.setback)}</div>`));
+    case "squads": return list(m.coach, [...m.up.length ? [html`<div><b>World Cup</b> ${m.up.join(", ")}</div>`] : [], ...m.rest.length ? [html`<div><b>Resting</b> ${m.rest.join(", ")}</div>`] : []]);
+    case "goal": return goalLine(m.goal, "goal--news");
+    case "challenge": return objectiveLine({ ...m.goal, done: true }, true);
+    case "record": return recordNews(m.record);
+  }
+}
+export function inbox(st: Career): Html | false {
+  const all = mail(st);
+  return all.length > 0 && html`<section class="mail-list" aria-label="News">${all.map((m) => html`<div class="mail ${m.kind === "skier" && "is-offer"}" data-key="${m.id}">${content(st, m)}
+    <div class="mail__do">${m.kind === "skier" && press("mail_scouting", "", "mail__btn is-main", "Meet them")}${press("mail_seen", m.id, "mail__btn", "Got it")}</div></div>`)}
+    ${all.length > 2 && html`<div class="mail-list__all">${press("mail_seen", "all", "mail__btn", "Got it all")}</div>`}</section>`;
+}
+on({
+  mail_seen: change((st, id) => acknowledge(st, id === "all" ? null : +id)),
+  mail_scouting() { openTab("Scouting"); },
+});

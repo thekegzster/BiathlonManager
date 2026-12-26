@@ -1,4 +1,6 @@
 // Every sound is made here, out of noise and tones; there are no sound files.
+import { CALL_RATE, type Call, crowdCall } from "./crowd_call.ts";
+
 let ctx: AudioContext | null = null, out: GainNode | null = null, song: GainNode | null = null, volume = 0.6, songVolume = 0.6, noise: AudioBuffer | null = null;
 /** Where the sound that is being made goes: straight out, or through something that makes it quieter. */
 let target: AudioNode;
@@ -31,6 +33,7 @@ function open(): Audio {
   song = ctx.createGain();
   music.connect(tone).connect(song).connect(ctx.destination);
   tone.connect(room).connect(wet).connect(song);
+  setTimeout(gather, 300);
   return { ctx, music, tone };
 }
 /** Everything that plays; null when it is all turned off. */
@@ -64,6 +67,31 @@ function burst(type: BiquadFilterType, frequency: number, loud: number, seconds:
   from.start(at, Math.random());
   from.stop(at + attack + seconds + 0.05);
 }
+const calls: Record<Call, AudioBuffer[]> = { eyy: [], ahh: [] }, last: Record<Call, number> = { eyy: -1, ahh: -1 };
+const CALLS = 4;
+/** Makes the crowd ready a voice at a time, so that nothing on screen has to wait for it. */
+function gather(call: Call = "eyy", making = crowdCall(call)): void {
+  const made = making.next();
+  if (!made.done) return void setTimeout(gather, 8, call, making);
+  const buffer = ctx!.createBuffer(2, made.value[0].length, CALL_RATE);
+  made.value.forEach((x, i) => buffer.copyToChannel(x as Float32Array<ArrayBuffer>, i));
+  calls[call].push(buffer);
+  if (calls.ahh.length < CALLS) gather(call === "eyy" ? "ahh" : "eyy");
+}
+/** The crowd calls out, never twice in a row the same way. */
+function shout(call: Call, loud: number): void {
+  const all = calls[call];
+  if (!all.length) return;
+  const from = ctx!.createBufferSource(), gain = ctx!.createGain();
+  let i = Math.floor(Math.random() * all.length);
+  if (i === last[call]) i = (i + 1) % all.length;
+  last[call] = i;
+  from.buffer = all[i];
+  from.playbackRate.value = 0.96 + 0.08 * Math.random();
+  gain.gain.value = loud;
+  from.connect(gain).connect(target);
+  from.start();
+}
 function tone(frequency: number, loud: number, seconds: number, wait = 0, to = frequency, type: OscillatorType = "sine"): void {
   const at = ctx!.currentTime + wait, from = ctx!.createOscillator(), gain = ctx!.createGain();
   from.type = type;
@@ -92,9 +120,9 @@ const SOUNDS = {
   power() { burst("bandpass", 2300, 0.22, 0.3, 0, 0.05); tone(90, 0.16, 0.1, 0, 60); },
   slip() { burst("bandpass", 700, 0.28, 0.2, 0, 0.02); },
   cheer() { burst("bandpass", 1050, 0.4, 2.6, 0, 0.35); burst("bandpass", 1900, 0.16, 2.1, 0.1, 0.4); },
-  /** What a home crowd does at every hit. */
-  roar() { burst("bandpass", 820, 0.22, 0.7, 0.15, 0.12); },
-  groan() { burst("bandpass", 420, 0.22, 0.9, 0.12, 0.15); },
+  /** What a home crowd does at every hit, and at every miss. */
+  roar() { shout("eyy", 0.6); },
+  groan() { shout("ahh", 0.35); },
   purr() { for (let i = 0; i < 16; i++) tone(48 + 6 * (i % 2), 0.16, 0.05, i * 0.075); },
   tap() { tone(520, 0.035, 0.05, 0, 400); },
   /** Somebody waits for the coach. */

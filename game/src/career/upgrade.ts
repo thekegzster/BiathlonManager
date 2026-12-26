@@ -1,14 +1,68 @@
 // Careers saved by an older version get what has been added since.
+import { newcomerAge } from "../core/data.ts";
 import { pickOne } from "../core/rng.ts";
-import { COACH_JOBS, levelPrice, SPONSOR_PAY } from "./budget.ts";
+import { budgetLeft, COACH_JOBS, levelPrice, SPONSOR_PAY } from "./budget.ts";
 import { makeSponsors } from "./goals.ts";
+import { lookAt, withPotential } from "./potential.ts";
+import { ensureRoots } from "./recruits.ts";
 import { SAVE_VERSION } from "./season.ts";
 import { BRANDS } from "./sponsors.ts";
 import { ensureStaff, fillMarket, newCoach, openMarket } from "./staff.ts";
-import type { Career, Coach } from "./types.ts";
+import { newWish } from "./summer.ts";
+import type { Career, Coach, Goal, Sponsor } from "./types.ts";
+
+/** The coaches once knew their own team from the first day. In a running career they keep what they could have learned by now. */
+function slowLooks(st: Career): void {
+  if (st.slow_looks) return;
+  const learned = Math.min(4, 5 * (st.season - 2026) + 0.8 * st.week);
+  lookAt(st, st.world.athletes.filter((a) => a.nation === st.nation).map((a) => a.fullName), learned);
+  st.slow_looks = true;
+}
+
+/** Athletes once blamed their shooting in summer, no matter how they had shot. */
+function honestWish(st: Career): void {
+  const s = st.offseason?.summer;
+  if (s?.wish && s.stop < s.stops.length && /cost me last winter\. Let me|on the mat|long year|three years|stronger from up/.test(s.wish.text) && !s.wish.text.startsWith("Standing")) s.wish = newWish(st, s);
+}
+
+/** Some athletes had no age, and as little left to grow as someone of 27. */
+function knownAges(st: Career): void {
+  st.world.athletes = st.world.athletes.map((a) => {
+    if (a.age !== null) return a;
+    const b = withPotential({ ...a, age: newcomerAge(a.fullName) + st.season - 2026 });
+    return { ...b, guess: a.guess, potential: Math.max(a.potential, b.potential) };
+  });
+}
+
+/** Sponsors once had one goal at most, and some paid a lot for it. */
+function twoGoals(st: Career): void {
+  const now = (s: Sponsor): Sponsor => {
+    if (s.goals) return s;
+    const { brand, pay, goal, done } = s as Omit<Sponsor, "done"> & { goal: Goal | null; done?: boolean };
+    return { brand, pay, goals: goal ? [{ ...goal, pay: Math.min(5, goal.pay) }] : [], ...goal && done !== undefined && { done: [done] } };
+  };
+  const old = st.offseason?.sponsors ?? [], again = old.some((s) => !s.goals) && !st.offseason!.team && !st.job.talks;
+  if (st.sponsor) st.sponsor = now(st.sponsor);
+  if (!st.offseason?.sponsors) return;
+  st.offseason.sponsors = old.map(now);
+  const before = { sponsor: st.sponsor, sponsors: st.offseason.sponsors, pay: st.money.income.Sponsor };
+  if (!again) return;
+  makeSponsors(st);
+  if (budgetLeft(st) >= 0) return;
+  // The money is spent already, so they keep what they had
+  Object.assign(st, { sponsor: before.sponsor });
+  st.offseason.sponsors = before.sponsors;
+  st.money.income.Sponsor = before.pay;
+}
 
 export function upgrade(st: Career): Career {
   st.rivals ??= {};
+  st.inbox ??= [];
+  ensureRoots(st);
+  twoGoals(st);
+  knownAges(st);
+  slowLooks(st);
+  honestWish(st);
   if (st.meta.version >= SAVE_VERSION) {
     fillMarket(st);
     return st;
@@ -24,7 +78,7 @@ export function upgrade(st: Career): Career {
   }
   ensureStaff(st);
   st.money.income.Sponsor = SPONSOR_PAY;
-  st.sponsor = { brand: pickOne(Object.keys(BRANDS)), kind: "safe", pay: SPONSOR_PAY, bonus: 0, goal: null };
+  st.sponsor = { brand: pickOne(Object.keys(BRANDS)), pay: SPONSOR_PAY, goals: [] };
   if (st.offseason) {
     const { coach_offer } = st.offseason;
     st.offseason.sponsors = [st.sponsor];

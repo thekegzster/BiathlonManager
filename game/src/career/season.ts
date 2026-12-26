@@ -15,9 +15,9 @@ import { nextMoment } from "./moments.ts";
 import { newTeamLife, weeklyMoods } from "./mood.ts";
 import { challengePay, settleObjectives } from "./objectives.ts";
 import { newPeaks } from "./peaks.ts";
-import { withPotential } from "./potential.ts";
+import { watchTeam, withPotential } from "./potential.ts";
 import { summerRivals, weeklyRivals } from "./rivals.ts";
-import { ensureRoots } from "./recruits.ts";
+import { ensureRoots, skierWaits } from "./recruits.ts";
 import { ensureScouting, newScouting, scoutingWaits } from "./scouting.ts";
 import { noSquads, settleSquads } from "./squads.ts";
 import { newSummer, skipSummer } from "./summer.ts";
@@ -40,7 +40,7 @@ export function newCareer(saveName: string, playerName: string, nation: string):
     nation, season, week: 0, squads: { M: noSquads(), W: noSquads() }, devs: {}, plans: {},
     world: { athletes: athletes.map(withPotential), nations: nations.map((n) => ({ ...n })) }, calendar: newCalendar(season),
     history: { races: [], results: {} }, standings: {}, previous_standings: {}, medals: [], goals: null, objectives: {}, last_topics: [], first_strength: null,
-    budgets: {}, money: { income: {}, saved: 0 }, staff: {}, pupils: {}, bonds: {}, alumni: [], sponsor: null, skis: { today: null, past: [] }, jobs: {}, scouting: newScouting(), looks: {}, unseen: {}, roots: {}, peaks: {}, rivals: {},
+    budgets: {}, money: { income: {}, saved: 0 }, staff: {}, pupils: {}, bonds: {}, alumni: [], sponsor: null, skis: { today: null, past: [] }, jobs: {}, scouting: newScouting(), looks: {}, slow_looks: true, unseen: {}, roots: {}, peaks: {}, rivals: {}, inbox: [],
     team_life: newTeamLife(), moments_seen: {},
     offseason: { first: true, moves: [], retired: [], stars: [], juniors: [], team: null, coaches: {}, coach_offer: null, coach_left: [], sponsors: [] },
     job: { trust: 0, until: 0, extra: 0, name: 0 }, record: [], found: [], stayed: {}, past_seasons: {}, careers: [], records: [],
@@ -58,7 +58,7 @@ export function newCareer(saveName: string, playerName: string, nation: string):
   st.job = newJob(st);
   st.first_strength = teamStrength(st);
   makeGoals(st);
-  st.offseason!.summer = newSummer(st);
+  st.offseason!.summer = newSummer(st, 1); // a short one to begin with
   return st;
 }
 
@@ -67,6 +67,7 @@ export const inPreseason = (st: Career): boolean => !!st.offseason && !st.offsea
 export function startSeason(st: Career): void {
   skipSummer(st);
   st.offseason = null;
+  st.inbox = [];
   summerRivals(st);
   st.money.saved = budgetLeft(st);
   settleSquads(st);
@@ -80,6 +81,7 @@ export function startSeason(st: Career): void {
 /** One week later: training, moods, what the coaches do and what comes up. */
 export function nextWeek(st: Career): void {
   trainingWeek(st);
+  watchTeam(st);
   st.week++;
   restComebacks(st);
   st.team_life.cheered.push(...comebackStatus(st).filter((g) => g.done));
@@ -91,7 +93,7 @@ export function nextWeek(st: Career): void {
   ensureScouting(st);
 }
 /** Something in this week is for the player to decide or to see. */
-export const needsPlayer = (st: Career): boolean => !!st.team_life.moment || [0, -2].includes(weeksToChamps(st));
+export const needsPlayer = (st: Career): boolean => !!st.team_life.moment || (skierWaits(st) && st.scouting.skier!.week === st.week) || [0, -2].includes(weeksToChamps(st));
 /** Weeks without a race of their own pass by themselves when a coach runs the training. */
 export const stopsAdvance = (st: Career): boolean => !runsJob(st, "training") || !!nextOwnRace(st) || scoutingWaits(st);
 export const seasonOver = (st: Career): boolean => st.week >= seasonWeeks(st);
@@ -140,7 +142,7 @@ export function finishSeason(st: Career): void {
   st.record.push(seasonRecord(st));
   st.careers.push(...playedSeason(st));
   st.last_topics = goals.map((g) => g.topic);
-  if (st.sponsor?.goal) st.sponsor.done = goalStatus(st.sponsor.goal, st).done;
+  if (st.sponsor) st.sponsor.done = st.sponsor.goals.map((g) => goalStatus(g, st).done);
   openTalks(st);
   st.past_seasons[st.season] = { globes: seasonGlobes(st), goals, history: st.history };
   st.job.goal_pay = sum(goals.map((g) => g.done ? g.pay : 0));

@@ -8,7 +8,7 @@ import { seasonBudgets, support } from "./budget.ts";
 import { newCalendar } from "./calendar.ts";
 import { MOOD_START, moodRetirement, newTeamLife } from "./mood.ts";
 import { newPeaks } from "./peaks.ts";
-import { growAge, growthShare, lateBloom, lookAt, markUnseen, raisedPotential } from "./potential.ts";
+import { growAge, growthShare, lateBloom, lookAt, markUnseen, raisedPotential, withinReach } from "./potential.ts";
 import { ensureRoots, findGuest } from "./recruits.ts";
 import { growProspects, leaveSport, nameProspects, shiftRatings } from "./scouting.ts";
 import { rememberAlumni, staffSummer } from "./staff.ts";
@@ -61,8 +61,8 @@ function steadyLevel(team: Person[]): <T extends Person>(a: T) => T {
   }));
   return (a) => {
     const by = change[a.gender](a.overall_rating), out = shiftRatings(a, { ski: by, prone: by, stand: by });
-    // What somebody can become stays the same
-    return { ...out, potential: Math.max(out.potential, out.overall_rating) };
+    // What somebody can become stays the same, until they are too old to get there
+    return { ...out, potential: withinReach(out) };
   };
 }
 

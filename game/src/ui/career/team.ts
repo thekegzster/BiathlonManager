@@ -14,6 +14,7 @@ import { app, career, on } from "../app.ts";
 import { draggable } from "../drag.ts";
 import { cls, type Html, html, morph } from "../html.ts";
 import { energyColor, flag, formArrow, headshot, moodFace, overallBadge, potentialBadge, ratingBadge, setbackChip, skillRatings, tabs, unknownBadge } from "../parts.ts";
+import { peekDot } from "../peek.ts";
 import { save } from "../saves.ts";
 import { change, coachStrip, jobSwitch, numberOf, objectiveLine } from "./shared.ts";
 
@@ -28,7 +29,7 @@ function withInitials(name: string): string {
 const cardName = (name: string) => name.length <= 14 || !name.includes(" ") ? name : html`<span class="name-full">${name}</span><span class="name-short">${withInitials(name)}</span>`;
 /** Someone ill or injured has that across the card. */
 const card = (st: Career, a: Current) => html`<div class="rank-list-item" data-key="${a.fullName}" data-name="${a.fullName}"><div class="mt-card" data-name="${a.fullName}" tabindex="0" role="button" aria-label="${a.fullName}" data-do="athlete">
-  <div class="mt-card__top">${overallBadge(st, a.fullName, a.overall_rating)}<div class="mt-card__name">${cardName(a.fullName)}</div><span class="peek-btn" data-name="${a.fullName}" tabindex="0" role="button" aria-label="Quick look at ${a.fullName}" data-do="peek">i</span>${moodFace(a.mood)}</div>
+  <div class="mt-card__top">${overallBadge(st, a.fullName, a.overall_rating)}<div class="mt-card__name">${cardName(a.fullName)}</div>${peekDot(a.fullName)}${moodFace(a.mood)}</div>
   ${a.setback && html`<div class="mt-ill mt-ill--${a.setback.level}"><span>${a.setback.name}</span><span>${numberOf(a.setback.weeks, "week")}</span></div>`}</div></div>`;
 export function myTeam(st: Career): Html {
   const team = new Map(ownTeam(st).map((a) => [a.fullName, a]));
@@ -40,9 +41,8 @@ export function myTeam(st: Career): Html {
         return html`<div class="rank-list-container column_${i + 1}"><div class="rank-list-title">${SQUADS[key]}<span class="${cls("mt-count", names.length > places[key] && "is-over")}">${names.length}${Number.isFinite(places[key]) && ` / ${places[key]}`}</span></div>
           <div class="rank-list" data-squad="${key}" data-gender="${g}">${names.map((n) => card(st, team.get(n)!))}</div></div>`;
       })}</div></div>`;
-  })}</div></div><div class="peek" id="mt_peek" data-own></div></div>`;
+  })}</div></div></div>`;
 }
-on({ peek() {} });
 
 draggable({
   item: ".mt-bucket .rank-list-item",
@@ -55,43 +55,6 @@ draggable({
   },
 });
 
-// ---- A quick look: opens beside the "i" while the mouse is on it ----------------
-
-function peekCard(st: Career, a: Current): Html {
-  const photo = headshot(a.fullName), stats = seasonStats(st, a), g = a.gender.toLowerCase(), fact = (label: string, value: string | number) => html`<div><span>${label}</span><b>${value}</b></div>`;
-  const ranks = Object.entries({ "World Cup": st.standings[`world_cup_${g}`], "IBU Cup": st.standings[`ibu_cup_${g}`], "Junior Cup": juniorStandings(st, a.gender) }).flatMap(([series, table]) => {
-    const mine = table?.find((s) => s.fullName === a.fullName);
-    return mine ? [html`<div class="peek__rank"><span>${series}</span><span class="peek__pts">${mine.points} pts</span><b>${ordinal(mine.rank)}</b></div>`] : [];
-  });
-  return html`<div class="peek__card"><div class="peek__head">${photo ? html`<img class="peek__photo" src="${photo}" alt="">` : html`<div class="peek__photo">${a.fullName[0]}</div>`}
-      <div><div class="peek__name">${a.fullName}</div><div class="peek__from">${flag(a.nation, 14)}${a.nation}${a.age !== null && html`<span>Age ${a.age}</span>`}</div>${setbackChip(a.setback)}</div>${overallBadge(st, a.fullName, a.overall_rating)}</div>
-    <div class="peek__ranks">${ranks.length ? ranks : html`<div class="peek__rank"><span>Ranking</span><b>\u2013</b></div>`}</div>${skillRatings(a, false, !isUnseen(st, a.fullName))}<div class="peek__rank peek__potential"><span>Potential</span>${potentialBadge(st, a)}</div>
-    <div class="peek__facts">${fact("Prone hits", percentText(stats.prone))}${fact("Standing hits", percentText(stats.stand))}${fact("Energy", round(a.energy))}</div>
-    <div class="peek__goal">${objectivesStatus(st, a.fullName, seasonSoFar(st, true)).filter((o) => o.level === "challenge").map((o) => objectiveLine(o))}</div></div>`;
-}
-let peeked: HTMLElement | null = null;
-function openPeek(e: Event): void {
-  const at = (e.target as Element).closest?.<HTMLElement>(".peek-btn"), box = document.getElementById("mt_peek");
-  if (!at || at === peeked || !box || !app.career) return;
-  const a = ownTeam(app.career).find((a) => a.fullName === at.dataset.name);
-  if (!a) return;
-  peeked = at;
-  morph(box, peekCard(app.career, a));
-  const { left, right, top } = at.getBoundingClientRect(), w = box.offsetWidth, h = box.offsetHeight;
-  box.style.left = `${right + 10 + w > innerWidth - 8 ? Math.max(8, left - 10 - w) : right + 10}px`;
-  box.style.top = `${Math.max(8, Math.min(top - 24, innerHeight - h - 8))}px`;
-  box.classList.add("is-on");
-}
-function closePeek(): void {
-  if (!peeked) return;
-  peeked = null;
-  document.getElementById("mt_peek")?.classList.remove("is-on");
-}
-document.addEventListener("mouseover", openPeek);
-document.addEventListener("focusin", openPeek);
-document.addEventListener("mouseout", (e) => { if (peeked && !peeked.contains(e.relatedTarget as Node | null)) closePeek(); });
-for (const what of ["focusout", "pointerdown", "scroll"]) document.addEventListener(what, closePeek, true);
-
 // ---- Training ----------------------------------------------------------------
 
 let shown: Gender = "M";
@@ -100,7 +63,7 @@ export function training(st: Career): Html {
   const projected = projectedEnergy(st), team = sortBy(ownTeam(st).filter((a) => a.gender === shown), (a) => -knownRating(st, a));
   const row = (a: Current) => {
     const after = round(projected[a.fullName] ?? a.energy), known = !isUnseen(st, a.fullName);
-    return html`<div class="${cls("tr-row", a.out && "is-out")}"><div class="tr-name">${moodFace(a.mood)}<span>${a.fullName}</span>${setbackChip(a.setback)}</div><div class="tr-num tr-num--dim">${a.age ?? "\u2013"}</div><div class="tr-num">${overallBadge(st, a.fullName, a.overall_rating)}</div>
+    return html`<div class="${cls("tr-row", a.out && "is-out")}"><div class="tr-name">${moodFace(a.mood)}<span class="tr-open" role="button" tabindex="0" data-do="athlete" data-name="${a.fullName}">${a.fullName}</span>${peekDot(a.fullName)}${setbackChip(a.setback)}</div><div class="tr-num tr-num--dim">${a.age ?? "\u2013"}</div><div class="tr-num">${overallBadge(st, a.fullName, a.overall_rating)}</div>
       ${SKILLS.map((s) => html`<div class="tr-num tr-skill">${known ? ratingBadge(a[`${s}_rating`]) : unknownBadge()}${formArrow(a[`${s}_form`])}</div>`)}
       <div class="tr-energy"><span class="tr-energy__now" style="color:${energyColor(a.energy)}">${round(a.energy)}</span><span class="tr-energy__after" style="color:${energyColor(after)}">\u2192 ${after}</span></div>${planButtons(a.fullName, getPlan(st, a.fullName), "", a.out)}</div>`;
   };

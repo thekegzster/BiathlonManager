@@ -12,17 +12,19 @@ import { inSummer } from "../../career/summer.ts";
 import { inPreseason } from "../../career/season.ts";
 import { GENDERS, ownSpots, ownTeam, SQUAD_KEYS, squadNames, SQUADS } from "../../career/squads.ts";
 import { medalTable, racesOf, seasonMedals } from "../../career/standings.ts";
-import type { CalendarRace, Career, Series } from "../../career/types.ts";
+import type { CalendarRace, Career, CheerLine, Series } from "../../career/types.ts";
 import { KEEP_PLACE, PROMOTION_PLACE } from "../../career/world.ts";
 import { TIRED_BELOW } from "../../career/training.ts";
 import type { Gender } from "../../core/types.ts";
-import { count, ordinal, round, sortBy, unique } from "../../core/util.ts";
+import { count, groupBy, ordinal, round, sortBy, unique } from "../../core/util.ts";
 import { raceLabel, raceTitle } from "../../race/formats.ts";
 import { venue } from "../../race/venues.ts";
 import { on } from "../app.ts";
 import { cls, type Html, html } from "../html.ts";
 import { flag, formArrow, medalClass, moodFace, setbackChip } from "../parts.ts";
+import { peekDot } from "../peek.ts";
 import { duel } from "../rivals.ts";
+import { inbox } from "./inbox.ts";
 import { preseason } from "./preseason.ts";
 import { summer } from "./summer.ts";
 import { change, goalLine, medalDot, medalTableView, numberOf, picture, press, section, shortName } from "./shared.ts";
@@ -30,8 +32,8 @@ import { change, goalLine, medalDot, medalTableView, numberOf, picture, press, s
 export function hq(st: Career): Html {
   if (inSummer(st)) return summer(st);
   if (inPreseason(st)) return html`<div class="hq">${week(st)}</div>${preseason(st)}`;
-  return html`<div class="hq">${moment(st)}${week(st)}<div class="hq__below">${section("Squad", squad(st), "hq-squad")}
-    <div class="hq__side">${federation(st)}${rivals(st)}${standings(st)}${section("Goals", html`${[...comebackStatus(st), ...goalsStatus(st), ...st.sponsor?.goal ? [goalStatus(st.sponsor.goal, st)] : []].map((g) => goalLine(g))}${record(st)}`)}${latest(st)}</div></div></div>`;
+  return html`<div class="hq">${moment(st)}${inbox(st)}${week(st)}<div class="hq__below">${section("Squad", squad(st), "hq-squad")}
+    <div class="hq__side">${federation(st)}${rivals(st)}${standings(st)}${section("Goals", html`${wishes(comebackStatus(st))}${[...goalsStatus(st), ...(st.sponsor?.goals ?? []).map((g) => goalStatus(g, st))].map((g) => goalLine(g))}${record(st)}`)}${latest(st)}</div></div></div>`;
 }
 const athlete = (name: string, style: string, content: (Html | string | false | null)[]) => html`<button type="button" class="${style}" data-do="athlete" data-name="${name}">${content}</button>`;
 
@@ -85,7 +87,7 @@ function programme(st: Career, races: CalendarRace[], coming: boolean): Html {
 function moment(st: Career): Html | false {
   const m = st.team_life.moment;
   if (!m || !st.world.athletes.some((a) => a.fullName === m.who && a.nation === st.nation)) return false;
-  const coach = m.coach && st.staff[m.coach], name = (n: string, style = "") => html`${athlete(n, `hq-moment__name ${style}`, [n])}${moodFace(getMood(st, n))}`;
+  const coach = m.coach && st.staff[m.coach], name = (n: string, style = "") => html`${athlete(n, `hq-moment__name ${style}`, [n])}${peekDot(n)}${moodFace(getMood(st, n))}`;
   return html`<section class="${cls("hq-moment", m.reply && "is-answered")}" aria-live="polite">${picture({ face: m.who })}<div class="hq-moment__talk">
       ${coach && html`<div class="hq-moment__who is-coach">${flag(coach.nation, 13)}<span>${coach.name}</span><span class="coach__trait">${DEPARTMENTS[m.coach!]}</span></div>`}
       <div class="hq-moment__who">${name(m.who)}${m.other && name(m.other, "is-other")}</div><div class="hq-moment__text">\u201c${m.reply ?? m.text}\u201d</div></div>
@@ -100,7 +102,7 @@ function squad(st: Career): Html {
   if (!squadNames(st).length) return html`<div class="hq-none">Pick your squad in My Team</div>`;
   const row = (name: string) => {
     const a = team.get(name)!;
-    return athlete(name, cls("hq-athlete", a.energy < TIRED_BELOW && (a.energy >= TIRED_BELOW / 2 ? "is-tired" : "is-spent")), [moodFace(a.mood), html`<span class="hq-athlete__name">${name}</span>`, formArrow(a.form), setbackChip(a.setback),
+    return athlete(name, cls("hq-athlete", a.energy < TIRED_BELOW && (a.energy >= TIRED_BELOW / 2 ? "is-tired" : "is-spent")), [moodFace(a.mood), html`<span class="hq-athlete__name">${name}</span>`, peekDot(name), formArrow(a.form), setbackChip(a.setback),
       gone.includes(name) && html`<span class="setback setback--1">Away</span>`, html`<span class="hq-athlete__energy">${round(a.energy)}</span>`]);
   };
   return html`<div class="hq-squad__cols">${GENDERS.map((g) => html`<div><h3>${g === "M" ? "Men" : "Women"}</h3>${SQUAD_KEYS.map((key) => {
@@ -146,6 +148,12 @@ export const ownRanks = (st: Career, series: readonly string[] = SERIES.filter((
 function record(st: Career): Html | false {
   const ranks = ownRanks(st), n = (limit: number) => count(ranks, (r) => r <= limit);
   return ranks.length > 0 && html`<div class="hq-record">${numberOf(n(1), "win")}, ${numberOf(n(3), "podium")}, ${numberOf(n(10), "top 10")} this season</div>`;
+}
+/** What unhappy athletes want this week. Those who want the same share a line. */
+function wishes(all: CheerLine[]): Html[] {
+  const wish = (g: CheerLine) => `${g.label}${g.missed}`, state = (g: CheerLine) => g.done ? "reached" : g.missed ? "missed" : "";
+  return [...groupBy(all, wish).values()].map((same) => same.length < 2 ? goalLine(same[0]) : html`<div class="${cls("goal goal--shared", same[0].missed && "is-missed")}"><div class="goal__text"><div class="goal__label">${same[0].label}</div>
+    <div class="goal__faces">${same.map((g) => html`<button type="button" class="${cls("goal__who", g.done && "is-done")}" data-do="athlete" data-name="${g.from}" title="${g.from}" aria-label="${[g.from, state(g)].filter(Boolean).join(", ")}">${picture(g)}</button>`)}</div></div>${moodFace(90)}</div>`);
 }
 /** The last race: its podium and the player's best. */
 function latest(st: Career): Html | false {

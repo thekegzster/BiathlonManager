@@ -7,7 +7,7 @@ import { binomial, exponential, pickOne } from "../core/rng.ts";
 import { clamp, count, mapValues, round, sum, unique } from "../core/util.ts";
 import { juniorMedals, medalTable, seasonGlobes, seasonMedals } from "./standings.ts";
 import { GENDERS, settleSquads, SQUAD_LEVELS, teamFits } from "./squads.ts";
-import type { Career, CoachJob, Department, Levels } from "./types.ts";
+import type { Career, CoachJob, Department, Levels, Sponsor } from "./types.ts";
 
 export const AVERAGE_LEVEL = 2;
 export const MAX_LEVEL = 4; // the nth level costs n
@@ -123,11 +123,14 @@ export const rivalPay = (st: Career, nation: string): { goals: number; challenge
   { goals: GOAL_PAY * binomial(4, 1 / 3), challenges: binomial(count(st.world.athletes, (a) => a.nation === nation), 0.07) }
 );
 
+/** What the goals of the sponsor brought in. */
+const sponsorBonus = (s: Sponsor | null): number => s ? sum(s.goals.map((g, i) => s.done?.[i] ? g.pay : 0)) : 0;
+
 /** After a season. */
 export function seasonBudgets(st: Career, goals: number, challenges: number, before: Nation[], now: Nation[]): void {
   const medals = medalTable(seasonMedals(st)), globes = seasonGlobes(st), young = juniorMedals(st);
   const income = Object.fromEntries(unique(now.map((n) => n.nat)).map((nation) => [nation, seasonIncome(now, nation, {
-    ...(nation === st.nation ? { goals, challenges, sponsor: st.sponsor?.done ? st.sponsor.bonus : 0 } : rivalPay(st, nation)),
+    ...(nation === st.nation ? { goals, challenges, sponsor: sponsorBonus(st.sponsor) } : rivalPay(st, nation)),
     medals: medals.find((m) => m.nation === nation)?.total, globes: count(globes, (g) => g.nation === nation), juniors: count(young, (n) => n === nation),
     movedUp: count(now, (n) => n.nat === nation && n.wc_spots > 0 && before.find((b) => b.nat === nation && b.gender === n.gender)?.wc_spots === 0),
   })]));

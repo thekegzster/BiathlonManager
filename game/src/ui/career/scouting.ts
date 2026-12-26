@@ -21,7 +21,9 @@ export function scouting(st: Career): Html {
   // Another career, another country
   if (view.career !== st) Object.assign(view, { career: st, region: null, prospect: null, race: 0 });
   const region = view.region ?? Object.keys(st.scouting.events)[0] ?? null, prospect = st.scouting.prospects.some((p) => p.fullName === view.prospect) ? view.prospect : null;
-  return html`<div class="scout"><div><div>${map(st, region)}</div><div>${skier(st)}${shortlist(st)}</div></div><div class="scout-panel">${prospect ? prospectPanel(st, prospect) : region && regionPanel(st, region)}</div></div>`;
+  // Next to the map while there is nothing else to read there, otherwise below it
+  const beside = !prospect && !st.scouting.races.some((r) => r.region === region);
+  return html`<div class="scout"><div><div>${map(st, region)}</div><div>${skier(st)}${!beside && shortlist(st)}</div></div><div class="scout-panel">${prospect ? prospectPanel(st, prospect) : region && regionPanel(st, region)}${beside && html`<div>${shortlist(st)}</div>`}</div></div>`;
 }
 on({
   scout_region({ value }) { Object.assign(view, { region: value, prospect: null, race: 0 }); },
