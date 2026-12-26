@@ -6,7 +6,7 @@ import { sum } from "../core/util.ts";
 import { firstBudgets, budgetLeft } from "./budget.ts";
 import { newCalendar, seasonWeeks, weeksToChamps } from "./calendar.ts";
 import { nextOwnRace } from "./career_race.ts";
-import { runCoaches, runsJob, scoutWeek, squadChanges } from "./coach_jobs.ts";
+import { runCoaches, runsJob, scoutWeek, setJob, squadChanges } from "./coach_jobs.ts";
 import { comebackStatus, restComebacks, setComebacks } from "./comebacks.ts";
 import { goalsStatus, goalStatus, makeGoals, teamStrength } from "./goals.ts";
 import { playedSeason } from "./history.ts";
@@ -25,7 +25,7 @@ import { newSummer, skipSummer } from "./summer.ts";
 import { ensureStaff, openMarket } from "./staff.ts";
 import { seasonGlobes } from "./standings.ts";
 import { closeTeamDay, firstJuniors, teamReady } from "./team_day.ts";
-import { trainingWeek } from "./training.ts";
+import { getDev, TIRED_BELOW, trainingWeek } from "./training.ts";
 import type { Career, CheerLine, Setback, Squads } from "./types.ts";
 import type { Gender } from "../core/types.ts";
 import { squadNames } from "./squads.ts";
@@ -93,6 +93,24 @@ export function nextWeek(st: Career): void {
   nextMoment(st);
   setComebacks(st);
   ensureScouting(st);
+}
+/**
+ * Weeks that go by on the way to a race the player has chosen. The ski coach looks after the training
+ * for that long, or the tired rest if there is none. Nobody holds it against the player that they
+ * couldn't be asked.
+ */
+export async function passWeeks(st: Career, until: number, races: () => Promise<void>): Promise<void> {
+  const { training } = st.jobs, plans = { ...st.plans };
+  if (!training && st.week < until) setJob(st, "training", true);
+  while (st.week < until) {
+    await races();
+    st.team_life.moment = null;
+    if (!runsJob(st, "training")) for (const n of squadNames(st)) st.plans[n] = getDev(st, n).energy < TIRED_BELOW + 10 ? "rest" : plans[n] ?? "rest";
+    nextWeek(st);
+  }
+  if (training) return;
+  st.jobs.training = training;
+  st.plans = plans;
 }
 /** Something in this week is for the player to decide or to see. */
 export const needsPlayer = (st: Career): boolean => !!st.team_life.moment || (skierWaits(st) && st.scouting.skier!.week === st.week) || [0, -2].includes(weeksToChamps(st));

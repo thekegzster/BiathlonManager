@@ -6,7 +6,7 @@ import { flagColors } from "./theme.ts";
 export const suitOf = (nation: string): string[] => sortBy(flagColors(nation), (c) => c === "#ffffff" ? 1 : 0);
 
 /** Somebody else, from behind. `k`: pixels a metre. */
-export function skier(c: CanvasRenderingContext2D, p: { x: number; y: number; k: number }, r: { name: string; nation: string }, t: number, image?: HTMLImageElement): void {
+export function skier(c: CanvasRenderingContext2D, p: { x: number; y: number; k: number }, r: { name: string; nation: string }, t: number, image?: HTMLImageElement, tag?: { text: string; color: string }): void {
   const k = p.k, [suit, trim] = suitOf(r.nation), swing = Math.sin(t * 5.2 + r.name.length), x = p.x + swing * k * 0.12, y = p.y;
   c.lineCap = "round";
   const line = (color: string, wide: number, ...at: [number, number][]) => {
@@ -48,6 +48,10 @@ export function skier(c: CanvasRenderingContext2D, p: { x: number; y: number; k:
   c.textBaseline = "alphabetic";
   c.strokeText(r.name, x, top - high * 0.6);
   c.fillText(r.name, x, top - high * 0.6);
+  if (!tag?.text) return;
+  c.fillStyle = tag.color;
+  c.strokeText(tag.text, x, top - high * 1.6);
+  c.fillText(tag.text, x, top - high * 1.6);
 }
 
 /** The athlete's own skis and poles. `at`: how far into the stroke they are; `plant`: 1 when the poles have just hit the snow. */

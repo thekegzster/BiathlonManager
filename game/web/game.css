@@ -106,17 +106,25 @@ select.form-control option { background: var(--bg-panel); color: var(--text); }
 .climb-hill__line { fill: none; stroke: #dfe7f0; stroke-width: 2.5; }
 .climb-hill__other { fill: #93a3b5; }
 .climb-hill__me { fill: #e9c14b; stroke: #11161d; stroke-width: 2; }
-.climb-heart { display: grid; grid-template-columns: 24px 42px 1fr; align-items: center; gap: 10px; }
-.climb-heart svg { width: 24px; fill: #e2463f; }
-.climb-heart b { font-size: 21px; line-height: 1; }
-.climb-heart__bar { height: 16px; border-radius: 5px; overflow: hidden; background: linear-gradient(90deg, #2b3542 82%, #6d2622 82%); }
-.climb-heart__bar i { display: block; height: 100%; background: linear-gradient(90deg, #35a06c 0 55%, #e3b23c 78%, #e2463f 92%); background-size: 374px 100%; }
-.climb-heart.is-cracked .climb-heart__bar i { background: #e2463f; }
-.climb-push { display: flex; justify-content: space-between; align-items: center; font-size: 14px; }
-.climb-key { padding: 5px 16px; font-weight: 700; border: 2px solid rgba(255, 255, 255, 0.3); border-radius: 7px; }
+.climb-push { display: flex; align-items: center; gap: 22px; }
+.climb-key { position: relative; flex: 1; padding: 9px 16px; overflow: hidden; text-align: center; font-size: 17px; border: 2px solid rgba(255, 255, 255, 0.3); border-radius: 7px; }
+.climb-key i { position: absolute; inset: 0 auto 0 0; background: rgba(255, 255, 255, 0.16); }
+.climb-key b { position: relative; }
+.climb-key.is-now { border-color: #e9c14b; }
+.climb-key.is-now i { background: rgba(233, 193, 75, 0.45); }
 .climb-key.is-down { color: #1a1405; background: #e9c14b; border-color: #e9c14b; }
-.climb-shelter { font-weight: 600; color: #a9d6f5; }
-.climb-cracked b { color: #ff8b83; }
+.climb-key.is-empty:not(.is-down) { opacity: 0.4; }
+.climb-left { display: flex; gap: 7px; }
+.climb-left i { width: 15px; height: 26px; border-radius: 4px; background: rgba(255, 255, 255, 0.14); transform: skewX(-14deg); }
+.climb-left i.is-left { background: #e9c14b; }
+.climb-rival { display: grid; grid-template-columns: 22px 1fr auto; column-gap: 8px; width: 210px; border-left: 3px solid transparent; }
+.climb-rival i { grid-column: 2 / 4; font-size: 13px; font-style: normal; font-weight: 600; }
+.climb-rival.is-going { background: rgba(110, 82, 10, 0.85); border-left-color: #ffd84d; }
+.climb-rival.is-gone { opacity: 0.55; }
+.climb-news { left: 50%; top: 14%; transform: translateX(-50%); padding: 9px 24px; font-size: 27px; font-weight: 800; white-space: nowrap; background: rgba(8, 12, 18, 0.72); border-radius: 8px; animation: stage-in 0.15s; }
+.climb-news.is-warning, .climb-news.is-faded, .climb-news.is-empty { font-size: 20px; font-weight: 600; }
+.climb-news.is-attack { color: #1a1405; background: #ffd84d; }
+.climb-news.is-dropped { color: #7fd6a4; }
 
 /* Staff & Budget */
 .staff { max-width: 1340px; }
@@ -151,19 +159,30 @@ select.form-control option { background: var(--bg-panel); color: var(--text); }
 .term .coins { font-size: 15px; }
 .term:hover:enabled, .term:focus-visible { border-color: var(--accent); color: var(--text); }
 .term:disabled { opacity: 0.35; cursor: default; }
-.pupils { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 11px 0 13px; border-top: 1px solid var(--border); }
-.pupils__label { margin-right: 4px; font-size: 13px; color: var(--text-muted); }
-.pupil, .pupil-choice { display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px 4px 4px; font-size: 13.5px; color: var(--text); background: var(--bg-panel); border: 1px solid var(--border-light); border-radius: 20px; }
-.pupil .goal__picture, .pupil-choice .goal__picture { width: 26px; height: 26px; }
-.pupil .mood, .pupil-choice .mood { width: 18px; height: 18px; }
-.pupil.is-empty { padding: 7px 14px; color: var(--text-muted); background: none; border-style: dashed; }
-.pupil:hover, .pupil:focus-visible, .pupil-choice:hover, .pupil-choice:focus-visible { border-color: var(--accent); }
-.pupil-modal .modal-dialog { width: 460px; }
-.pupil-list { display: grid; gap: 6px; max-height: 60vh; overflow-y: auto; }
-.pupil-choice { width: 100%; border-radius: 6px; padding: 6px 12px 6px 8px; }
+.pupils { padding: 11px 0 14px; border-top: 1px solid var(--border); }
+.pupils__head { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 9px; font-size: 13px; color: var(--text-muted); }
+.attention.is-full { color: var(--green); }
+.attention.is-less { color: var(--yellow); }
+.attention.is-thin { color: var(--red); }
+.pupils__places { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.pupil, .pupil-choice { display: flex; align-items: center; gap: 7px; min-width: 0; font-size: 13px; text-align: left; color: var(--text); background: var(--bg-panel); border: 1px solid var(--border-light); border-radius: 6px; }
+.pupil { height: 38px; padding: 0 8px 0 5px; }
+.pupil .goal__picture, .pupil-choice .goal__picture { width: 26px; height: 26px; font-size: 12px; }
+.pupil .mood, .pupil-choice .mood { flex: none; width: 18px; height: 18px; }
+.pupil__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pupil.is-empty { justify-content: center; font-size: 17px; color: var(--text-dim); background: none; border-style: dashed; }
+.pupil.is-empty.is-less { border-color: color-mix(in srgb, var(--yellow) 45%, transparent); }
+.pupil.is-empty.is-thin { border-color: color-mix(in srgb, var(--red) 45%, transparent); }
+.pupil:hover, .pupil:focus-visible, .pupil-choice:hover:enabled, .pupil-choice:focus-visible, .pupil.is-empty:hover { border-color: var(--accent); }
+.pupil-modal .modal-dialog { width: min(800px, calc(100vw - 24px)); }
+.pupil-list { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; max-height: 60vh; overflow-y: auto; }
+.pupil-list > div { display: grid; gap: 6px; align-content: start; min-width: 0; }
+.pupil-choice { width: 100%; padding: 6px 10px 6px 8px; }
+.pupil-choice.is-picked { border-color: var(--accent); background: var(--bg-active); }
+.pupil-choice:disabled { opacity: 0.4; }
 .pupil-choice i { font-style: normal; color: var(--text-muted); }
-.pupil-choice > span:nth-child(2) { flex: 1; text-align: left; }
 .pupil-choice > .rating { flex: none; }
+@container (max-width: 680px) { .pupils__places { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .money__left { display: flex; align-items: center; justify-content: space-between; padding-bottom: 12px; font-size: 14px; color: var(--text-muted); border-bottom: 1px solid var(--border); }
 .money__left .coins { font-size: 28px; font-weight: 800; }
 .money__left .coins::before { width: 14px; height: 14px; }
@@ -509,3 +528,23 @@ select.form-control option { background: var(--bg-panel); color: var(--text); }
 .tour .bm-btn--ghost:focus { color: var(--text); }
 .tour__at { margin-left: auto; padding-right: 6px; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--text-dim); }
 @media (prefers-reduced-motion: reduce) { .tour__card { animation: none; } }
+
+/* Skipping to a race */
+.cal-jump { grid-column: 3; justify-self: end; display: inline-flex; gap: 6px; padding: 2px 0; font-size: 13px; color: var(--text-dim); background: none; border: 0; }
+.cal-jump:hover, .cal-jump:focus-visible { color: var(--text); }
+.hq-race__line.is-later .hq-race__best { font-size: 12px; font-weight: 600; color: var(--text-muted); opacity: 0; }
+.hq-race__line.is-later:hover .hq-race__best, .hq-race__line.is-later:focus-visible .hq-race__best { opacity: 1; }
+.hq .hq-race__line.is-later:hover, .hq .hq-race__line.is-later:focus-visible { color: #fff; background: rgba(255,255,255,0.1); }
+
+/* Places on the skis and on the range, next to the result */
+.bm-results-ath-ranks { display: flex; gap: 14px; margin-top: 3px; font-size: 12px; color: var(--text-dim); }
+.bm-results-ath-ranks b { font-weight: 600; color: var(--text); }
+
+/* Athletes who do everything themselves */
+.ath-auto { align-self: center; flex: none; padding: 1px 8px; font-size: 11px; font-weight: 600; color: var(--text-dim); background: none; border: 1px solid var(--border-light); border-radius: 10px; }
+.ath-auto:hover { color: var(--text); }
+.ath-auto[aria-pressed="true"] { color: var(--bg-deep, #0d1220); background: var(--text-muted); border-color: var(--text-muted); }
+.ath-line.is-auto .ath-line__name { color: var(--text); }
+
+/* A click on the startlist opens the athlete */
+.bm-athrow[data-do], .relay-card__athlete { cursor: pointer; }

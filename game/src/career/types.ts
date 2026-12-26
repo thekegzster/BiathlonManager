@@ -207,6 +207,7 @@ export type Consequence =
   | { do: "later"; weeks: number; who: string; text: string; effects: Consequence[] }
   | ({ do: "promise" } & Promised)
   | { do: "farewell" | "staying"; name: string }
+  | { do: "pupil"; name: string; job: PupilJob }
   | { do: "money"; by: number }
   | { do: "chance"; p: number; yes: Consequence[]; no: Consequence[]; reply_yes: string; reply_no: string };
 export interface Promised {

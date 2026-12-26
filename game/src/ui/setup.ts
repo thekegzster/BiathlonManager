@@ -167,7 +167,7 @@ function shape(name: string): Html | false {
 /** A relay startlist: one card per team, three to a row like the start grid. */
 const relayCards = () => html`<div class="bm-startlist-cards relay-grid">${sortBy([...groupBy(now.roster, (s) => s.team_order!)], ([bib]) => bib).map(([bib, team]) => html`<div class="${cls("relay-card", team[0].nation === now.nation && "is-own")}" data-key="${team[0].nation}">
   <div class="relay-card__head"><span class="relay-card__bib">${bib}</span>${flag(team[0].nation, 40)}<span class="relay-card__nation">${team[0].nation}</span></div>
-  ${sortBy(team, (s) => s.leg).map((s) => html`<div class="relay-card__athlete" data-twice="open_biathlete" data-name="${s.fullName}"><span class="relay-card__leg">${s.leg}</span><span class="relay-card__name">${s.fullName}${shape(s.fullName)}</span>${ratingBadge(findAthlete(s.fullName)?.overall_rating)}</div>`)}</div>`)}</div>`;
+  ${sortBy(team, (s) => s.leg).map((s) => html`<div class="relay-card__athlete" role="button" tabindex="0" data-do="open_biathlete" data-name="${s.fullName}"><span class="relay-card__leg">${s.leg}</span><span class="relay-card__name">${s.fullName}${shape(s.fullName)}</span>${ratingBadge(findAthlete(s.fullName)?.overall_rating)}</div>`)}</div>`)}</div>`;
 
 function startlistCards(): Html {
   if (!now.roster.length) return html`<div class="bm-empty">The startlist is empty.</div>`;
@@ -175,7 +175,7 @@ function startlistCards(): Html {
   const times = new Map(now.seed?.map((s) => [s.fullName, s.race_seconds])), first = Math.min(...times.values()), all = new Map(raceAthletes().map((a) => [a.fullName, a]));
   return html`<div class="bm-startlist-cards">${now.roster.map((s) => {
     const a = all.get(s.fullName)!;
-    return html`<div class="${cls("bm-athrow", s.nation === now.nation && "is-highlight")}" data-key="${s.fullName}" data-twice="open_biathlete" data-name="${s.fullName}"><div class="bm-athrow__left"><span class="bm-athrow__bib">${s.order}</span><div class="bm-athrow__flag">${flag(s.nation, 18)}</div>
+    return html`<div class="${cls("bm-athrow", s.nation === now.nation && "is-highlight")}" data-key="${s.fullName}" role="button" tabindex="0" data-do="open_biathlete" data-name="${s.fullName}"><div class="bm-athrow__left"><span class="bm-athrow__bib">${s.order}</span><div class="bm-athrow__flag">${flag(s.nation, 18)}</div>
       <div class="bm-athrow__namewrap"><div class="bm-athrow__name">${s.fullName}${shape(s.fullName)}</div><div class="bm-athrow__sub">${s.nation}</div></div></div>
       <div class="bm-athrow__right">${now.seed && html`<span class="bm-pill">${formatGap(s.order, times.get(s.fullName)! - first)}</span>`}${skillChips({ Ski: a.ski_rating, Shoot: a.shoot_accuracy_rating, Speed: a.shoot_speed_rating })}${ratingBadge(a.overall_rating)}
         ${!now.career && html`<button class="bm-athrow__remove" type="button" title="Remove from startlist" data-do="remove_athlete" data-name="${s.fullName}">\u00d7</button>`}</div></div>`;

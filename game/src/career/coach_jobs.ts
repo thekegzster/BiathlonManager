@@ -14,7 +14,7 @@ import { awayNow } from "./mood.ts";
 import { firstName } from "./names.ts";
 import { impression } from "./potential.ts";
 import { holdTryout, raceSeen, regionMap, watchRace } from "./scouting.ts";
-import { atLevel, skillLevel } from "./staff.ts";
+import { ATTENTION, atLevel, isPupil, PUPILS, pupilsOf, skillLevel } from "./staff.ts";
 import { arrangeSquads, GENDERS, IBU_READY, isJunior, ownPlaces, ownTeam, squadNames, squadOf } from "./squads.ts";
 import { SKILLS, TIRED_BELOW } from "./training.ts";
 import type { Career, Coach, CoachJob, Current, Duty, Moment, Plan, RaceInfo, Skill, Squads } from "./types.ts";
@@ -231,12 +231,13 @@ const COACH_QUESTIONS: Record<string, (ctx: Context) => Found> = {
       option("Give them the start", `You should have seen ${name}'s face.`, swap(a.fullName, out), mood(a.fullName, 8), base(a.fullName, 0.4)),
       option("Too early", "Next year, then.", mood(a.fullName, -3, "You think I'm too young for the World Cup.")), out);
   },
-  /** A gamble in training. */
+  /** A gamble in training, and the start of working closely together. */
   hard_block(ctx) {
-    if ([0, 1].includes(ctx.toChamps) || ctx.left < 2) return null;
-    const a = anyOf(ctx.fit.filter((a) => ["wc", "ibu"].includes(a.squad) && a.energy >= 70 && a.age <= 28))?.fullName;
-    return a ? moment(a, `I'd like to try a much harder programme with ${firstName(a)}. It could be a big step, or too much.`,
-      option("Try it", "", perhaps(0.6, [base(a, 0.9), energy(a, -18)], [form(a, -2), energy(a, -26)], "I haven't seen anyone work like that.", "That was too much. My fault.")),
+    const { st } = ctx, group = pupilsOf(st, "ski_coach").length;
+    if ([0, 1].includes(ctx.toChamps) || ctx.left < 2 || group >= PUPILS) return null;
+    const a = anyOf(ctx.fit.filter((a) => ["wc", "ibu"].includes(a.squad) && a.energy >= 70 && a.age <= 28 && !isPupil(st, "ski_coach", a.fullName) && !(a.fullName in st.unseen)))?.fullName;
+    return a ? moment(a, `I'd like to work closely with ${firstName(a)} on a much harder ski programme. ${group >= ATTENTION[0].upTo ? "The others would get less of my time." : "It could be a big step, or too much."}`,
+      option("Work closely together", "", { do: "pupil", name: a, job: "ski_coach" }, perhaps(0.6, [base(a, 0.9), energy(a, -18)], [form(a, -2), energy(a, -26)], "I haven't seen anyone work like that.", "That was too much. My fault.")),
       option("Keep it steady", "Step by step, then.", form(a, 0.5))) : null;
   },
 };

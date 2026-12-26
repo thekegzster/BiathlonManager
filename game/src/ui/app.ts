@@ -1,6 +1,5 @@
 // What is on screen, and what a click does. Elements say it in their attributes: data-do="name"
-// for a click, data-change for an input, data-twice for a double click. The function gets the other
-// data- attributes.
+// for a click, data-change for an input. The function gets the other data- attributes.
 import type { Career } from "../career/types.ts";
 import { type Html, html, morph } from "./html.ts";
 import { nationTheme } from "./theme.ts";
@@ -102,7 +101,6 @@ export function listen(): void {
     const el = closest(e, "do");
     if (el && !(el as HTMLButtonElement).disabled) act(el.dataset.do, el, e);
   });
-  document.addEventListener("dblclick", (e) => { const el = closest(e, "twice"); if (el) act(el.dataset.twice, el, e); });
   document.addEventListener("change", (e) => { const el = closest(e, "change"); if (el) act(el.dataset.change, el, e); });
   document.addEventListener("input", (e) => { const el = closest(e, "input"); if (el) act(el.dataset.input, el, e); });
   document.addEventListener("keydown", (e) => {

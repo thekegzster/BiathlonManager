@@ -45,7 +45,10 @@ const COACH_QUITS = 0.35; // after a season without a single goal
 const FORMER = 0.45; // chance for a former athlete among those who want a job
 const WANTS_TO_STAY = 0.4; // chance that someone who stops wants to work for the team
 const OLD = 64;
-export const PUPILS = 2; // athletes one coach can work with in person
+/** Athletes one coach works with in person: up to four get their full attention, and with every step after that there is less for each. */
+export const ATTENTION = [{ upTo: 4, share: 1, label: "Full attention" }, { upTo: 6, share: 0.75, label: "A little less for each" }, { upTo: 8, share: 0.4, label: "Stretched thin" }];
+export const PUPILS = ATTENTION.at(-1)!.upTo;
+const CLOSE_GAIN = [0.1, 0.32]; // faster progress with their full attention: without any bond, and more with the best
 
 // ---- How good they are -------------------------------------------------------
 
@@ -69,12 +72,12 @@ export const levelCare = (team: Levels): Care => (
   { gain: (skill) => 1 + COACH_GAIN * above(team[skill === "ski" ? "ski_coach" : "shooting_coach"]), risk: 1 - MEDICAL_RISK * above(team.medical), recovery: 0.1 * above(team.medical) }
 );
 export function careOf(st: Career): Care {
-  const { staff } = st, careful = 0.75 ** count(Object.values(staff), (c) => c.trait === "careful");
+  const { staff } = st, share = { ski_coach: attention(pupilsOf(st, "ski_coach").length).share, shooting_coach: attention(pupilsOf(st, "shooting_coach").length).share }, careful = 0.75 ** count(Object.values(staff), (c) => c.trait === "careful");
   return {
     gain(skill, a) {
       const job = skill === "ski" ? "ski_coach" : "shooting_coach", coach = staff[job], teaching = skillLevel(coach, "teaching");
       const level = (a.age ?? 27) <= 23 ? (teaching + skillLevel(coach, "juniors")) / 2 : teaching;
-      return (1 + COACH_GAIN * above(level)) * (isPupil(st, job, a.fullName) ? 1.15 + 0.4 * bond(st, job, a.fullName) / 100 : 1);
+      return (1 + COACH_GAIN * above(level)) * (isPupil(st, job, a.fullName) ? 1 + share[job] * (CLOSE_GAIN[0] + CLOSE_GAIN[1] * bond(st, job, a.fullName) / 100) : 1);
     },
     risk: (1 - MEDICAL_RISK * above(skillLevel(staff.medical, "prevention"))) * careful, recovery: 0.1 * above(skillLevel(staff.medical, "recovery")),
   };
@@ -86,9 +89,15 @@ const BOND_START = 50;
 const bondKey = (st: Career, job: PupilJob, name: string) => `${st.staff[job]?.name}|${name}`;
 export const isPupil = (st: Career, job: PupilJob, name: string): boolean => !!st.staff[job] && !!st.pupils[job]?.includes(name);
 export const bond = (st: Career, job: PupilJob, name: string): number => st.bonds[bondKey(st, job, name)] ?? BOND_START;
+/** Who is still in the team of those a coach works with. */
+export function pupilsOf(st: Career, job: PupilJob): string[] {
+  const names = st.pupils[job], team = names?.length ? squadNames(st) : [];
+  return names?.filter((n) => team.includes(n)) ?? [];
+}
+export const attention = (pupils: number) => ATTENTION.find((a) => pupils <= a.upTo) ?? ATTENTION.at(-1)!;
 /** Starts or stops working with someone in person. */
 export function setPupil(st: Career, job: PupilJob, name: string): void {
-  const now = (st.pupils[job] ?? []).filter((n) => squadNames(st).includes(n));
+  const now = pupilsOf(st, job);
   if (st.staff[job] && (now.includes(name) || now.length < PUPILS)) st.pupils[job] = toggle(now, name);
 }
 

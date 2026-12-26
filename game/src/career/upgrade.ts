@@ -1,4 +1,5 @@
 // Careers saved by an older version get what has been added since.
+import { mendRaces } from "./scouting.ts";
 import { newcomerAge } from "../core/data.ts";
 import { pickOne } from "../core/rng.ts";
 import { budgetLeft, COACH_JOBS, levelPrice, SPONSOR_PAY } from "./budget.ts";
@@ -63,6 +64,7 @@ export function upgrade(st: Career): Career {
   knownAges(st);
   slowLooks(st);
   honestWish(st);
+  if (st.scouting) mendRaces(st.scouting);
   if (st.meta.version >= SAVE_VERSION) {
     fillMarket(st);
     return st;

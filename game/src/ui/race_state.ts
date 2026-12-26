@@ -11,7 +11,7 @@ import { groupBy, mean, sortBy, top } from "../core/util.ts";
 import { isMassStart, isTeamRace } from "../race/formats.ts";
 import { type Call, climbCalls, coachCalls, type FinishRun, finishRuns, leadersShooting, raceStory, sprintCalls, type Shoot, shootings, type Span, type Story } from "../race/live.ts";
 import { moveStory, type Standing } from "../race/coaching.ts";
-import { type Race, runRace, type SeedLine } from "../race/simulate.ts";
+import { type Race, type RaceEvent, runRace, type SeedLine } from "../race/simulate.ts";
 import { applyVenue, isSummerVenue, venue } from "../race/venues.ts";
 import { career } from "./app.ts";
 import type { Wish } from "../career/rivals.ts";
@@ -30,7 +30,7 @@ export interface RaceNow {
   /** Athletes chosen for a quick race; null = automatic. */
   picks: string[] | null;
   race: Race | null;
-  tab: "Setup" | "Race" | "Biathlete";
+  tab: "Setup" | "Race";
   view: "race" | "results";
   /** Race time in seconds. */
   time: number;
@@ -48,14 +48,14 @@ export interface RaceNow {
   /** What the coach said to those who want to go after their rival. */
   wishes: Map<string, Wish>;
   clicks: Map<string, { x: number; y: number }>;
+  /** The player's athletes who do everything themselves. */
+  auto: Set<string>;
   /** By athlete: the order that counts now, for their card. */
   given: Map<string, { label: string; until: number }>;
   /** By athlete: what the coach said last about skiing. */
   standing: Map<string, Standing>;
-  /** Athlete next to the startlist, and on their own tab. */
+  /** Athlete next to the startlist. */
   viewer: string;
-  biathlete: string;
-  typed: string;
   drawer: boolean;
   drawerTab: "startlist" | "athlete";
   over: "range" | "finish" | null;
@@ -66,7 +66,7 @@ export interface RaceNow {
 }
 const empty = (): RaceNow => ({
   career: null, race_type: "IN", gender: "M", venue_id: "OST", nation: "", roster: [], seed: null, picks: null, race: null, tab: "Setup", view: "race",
-  time: 0, running: false, speed: "auto", pace: 1, answered: new Set(), calls: [], taken: new Map(), byHand: [], climbed: new Set(), wishes: new Map(), clicks: new Map(), given: new Map(), standing: new Map(), viewer: "", biathlete: "", typed: "",
+  time: 0, running: false, speed: "auto", pace: 1, answered: new Set(), calls: [], taken: new Map(), byHand: [], climbed: new Set(), wishes: new Map(), clicks: new Map(), auto: new Set(), given: new Map(), standing: new Map(), viewer: "",
   drawer: false, drawerTab: "startlist", over: null, checkpoint: "live", focus: { k: 1, name: "" }, focusSince: -Infinity,
 });
 export let now: RaceNow = empty();
@@ -80,8 +80,8 @@ export const newRace = (from: Partial<RaceNow>): void => { now = { ...empty(), .
 
 /** Loads a simulated race and rewinds the clock. */
 export function loadRace(race: Race | null): void {
-  const { career, race_type, gender, venue_id, nation, roster, seed, picks, tab, biathlete, speed } = now;
-  now = { ...empty(), career, race_type, gender, venue_id, nation, roster, seed, picks, tab, biathlete, speed, race };
+  const { career, race_type, gender, venue_id, nation, roster, seed, picks, tab, speed } = now;
+  now = { ...empty(), career, race_type, gender, venue_id, nation, roster, seed, picks, tab, speed, race };
 }
 
 // ---- About the race ----------------------------------------------------------
@@ -125,6 +125,8 @@ export const rivalHere = (name: string): string => globeFoe(name) || ownRival(na
 
 /** What follows from the events of the race; worked out again only when they change. */
 export interface Derived {
+  /** Without the player's athletes on auto: what the clock slows down for. */
+  watched: { events: RaceEvent[]; shoots: Shoot[] };
   shoots: Shoot[];
   leaders: Span[];
   calls: Call[];
@@ -137,11 +139,13 @@ const known = new WeakMap<Race, Derived>();
 export function derived(): Derived {
   const race = now.race!, found = known.get(race);
   if (found) return found;
-  const { events } = race, { nation } = now, wins = firstWins(), shoots = shootings(events, wins), rating = new Map(raceAthletes().map((a) => [a.fullName, a.overall_rating]));
+  const { events } = race, { nation, auto } = now, wins = firstWins(), shoots = shootings(events, wins), rating = new Map(raceAthletes().map((a) => [a.fullName, a.overall_rating]));
   const rivals = [...groupBy(events.filter((e) => e.nation !== nation), (e) => e.id)].map(([id, own]) => ({ id, rating: mean([...new Set(own.map((e) => e.fullName))].map((n) => rating.get(n) ?? 60)) }));
   const favourites = top(rivals, wins ? 10 : 6, (r) => r.rating).map((r) => r.id);
+  const watched = { events: events.filter((e) => !auto.has(e.fullName)), shoots: shoots.filter((s) => !auto.has(s.fullName)) };
   const out: Derived = {
-    shoots, leaders: leadersShooting(shoots, nation, wins), calls: [...coachCalls(race, nation), ...sprintCalls(race, nation, wins), ...climbCalls(race, nation, wins)], runs: finishRuns(events, nation, wins), favourites,
+    watched, shoots, leaders: leadersShooting(watched.shoots, nation, wins), runs: finishRuns(events, nation, wins, auto), favourites,
+    calls: [...coachCalls(race, nation), ...sprintCalls(race, nation, wins), ...climbCalls(race, nation, wins, auto)].filter((c) => !auto.has(c.name)),
     story: sortBy([...moveStory(race, nation), ...raceStory(events, nation, favourites.slice(0, 3), wins)], (l) => l.t), end: events.reduce((m, e) => Math.max(m, e.tEnd), 0),
   };
   known.set(race, out);

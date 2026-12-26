@@ -25,6 +25,7 @@ import { cls, type Html, html } from "../html.ts";
 import { flag, formArrow, medalClass, moodFace, setbackChip } from "../parts.ts";
 import { peekDot } from "../peek.ts";
 import { duel } from "../rivals.ts";
+import { canJump } from "./jump.ts";
 import { inbox } from "./inbox.ts";
 import { preseason } from "./preseason.ts";
 import { summer } from "./summer.ts";
@@ -70,7 +71,7 @@ function countdown(st: Career, series: Series): Html | false {
 }
 /** The races of an event, one column per kind of race: how the player's team did, or that it's next. */
 function programme(st: Career, races: CalendarRace[], coming: boolean): Html {
-  const next = coming ? null : nextOwnRace(st, [races[0].series]);
+  const next = coming ? null : nextOwnRace(st, [races[0].series]), team = ownTeam(st);
   return html`<div class="hq-programme">${unique(races.map((r) => r.race_type)).map((type) => html`<div class="hq-race"><div class="hq-race__type">${raceLabel(type)}</div>
     ${races.filter((r) => r.race_type === type).map((r) => {
       const who = html`<span>${{ M: "Men", W: "Women", X: "Teams" }[r.gender]}</span>`, key = raceKey(raceInfo(r)), results = st.history.results[key];
@@ -78,7 +79,7 @@ function programme(st: Career, races: CalendarRace[], coming: boolean): Html {
         const best = results.find((x) => x.nation === st.nation)?.rank;
         return press("open_race", key, "hq-race__line is-run", [who, html`<span class="${cls("hq-race__best", !!best && best <= 3 && `is-${medalClass(best)}`)}">${best ? ordinal(best) : "\u2013"}</span>`]);
       }
-      return next && key === raceKey(next) ? press("own_race", r.series, "hq-race__line is-next", [who, html`<span class="hq-race__best">Next</span>`]) : html`<div class="hq-race__line">${who}</div>`;
+      return next && key === raceKey(next) ? press("own_race", r.series, "hq-race__line is-next", [who, html`<span class="hq-race__best">Next</span>`]) : canJump(st, r, team) ? press("jump_race", key, "hq-race__line is-later", [who, html`<span class="hq-race__best">Skip to</span>`]) : html`<div class="hq-race__line">${who}</div>`;
     })}</div>`)}</div>`;
 }
 

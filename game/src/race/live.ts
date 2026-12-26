@@ -199,23 +199,27 @@ export function sprintCalls({ events }: Race, nation: string, firstWins: boolean
   });
 }
 
+/** Rivals this many seconds ahead or behind at the bottom of the climb make it a duel. */
+const HILL_COMPANY = { ahead: 4, behind: 2.5 };
 /**
- * The big climb, where it matters: twice in a race, in the middle and on the last lap, for the one
- * of the player's athletes who has the most to win there.
+ * The big climb, where it matters: twice in a race, around the middle and on the last lap, for the
+ * one of the player's athletes with rivals close by who has the most to win there.
  */
-export function climbCalls({ events }: Race, nation: string, firstWins: boolean): Call[] {
-  const at = events.filter((e) => e.checkpointType !== "SHOOT" && e.part === CLIMB_PART && !e.lapped), before = groupBy(events, (e) => e.checkpointIndex);
-  const laps = sortBy([...groupBy(at, (e) => `${e.leg ?? 1}|${e.lap}`)], ([, here]) => here[0].checkpointIndex);
-  return unique([Math.floor(0.55 * laps.length), laps.length - 1]).flatMap((i) => {
-    if (!laps[i]) return [];
-    const [slot, here] = laps[i], ranked = here.filter((e) => e.nation === nation).flatMap((e) => {
+export function climbCalls({ events }: Race, nation: string, firstWins: boolean, alone: ReadonlySet<string>): Call[] {
+  const at = events.filter((e) => e.checkpointType !== "SHOOT" && e.part === CLIMB_PART && !e.lapped).map((e) => ({ e, foot: climbTime(e).at })), before = groupBy(events, (e) => e.checkpointIndex);
+  const laps = sortBy([...groupBy(at, (x) => `${x.e.leg ?? 1}|${x.e.lap}`).values()], (here) => here[0].e.checkpointIndex), last = laps.length - 1, middle = 0.55 * laps.length;
+  const offer = (here: typeof at, slot: string): Call[] => {
+    const ranked = here.filter(({ e }) => e.nation === nation && !alone.has(e.fullName)).flatMap(({ e, foot }) => {
+      if (!at.some((x) => x.e.nation !== nation && foot - x.foot < HILL_COMPANY.ahead && x.foot - foot < HILL_COMPANY.behind)) return [];
       const then = before.get(e.checkpointIndex - 1)!, me = then.find((x) => x.id === e.id), place = me ? count(then, (x) => x.raceTime < me.raceTime) + 1 : Infinity;
-      const company = !!me && then.some((x) => x !== me && Math.abs(x.tEnd - me.tEnd) <= 8);
-      return place <= (firstWins ? 30 : 20) && (company || !firstWins) ? [{ e, place }] : [];
+      return place <= 40 ? [{ e, foot, place }] : [];
     });
     const [best] = sortBy(ranked, (x) => x.place);
-    return best ? [{ ...call(best.e, "climb", climbTime(best.e).at, "The big climb"), slot }] : [];
-  });
+    return best ? [{ ...call(best.e, "climb", best.foot, "The big climb"), slot }] : [];
+  };
+  // Without company in the middle of the race, the lap closest to it
+  const between = sortBy(laps.slice(1, last), (here) => Math.abs(laps.indexOf(here) - Math.floor(middle)));
+  return [...between.map((here) => offer(here, "middle")).find((c) => c.length) ?? [], ...last >= 0 ? offer(laps[last], "last") : []];
 }
 
 /** Halfway round the last lap of every athlete; in a close fight for a medal it says so. */
@@ -485,7 +489,7 @@ export interface FinishRun {
   key: boolean;
 }
 
-export function finishRuns(events: Events, nation: string, firstWins: boolean): FinishRun[] {
+export function finishRuns(events: Events, nation: string, firstWins: boolean, alone: ReadonlySet<string>): FinishRun[] {
   const runs = sortBy(events.filter((e) => e.isFinish), (e) => e.tEnd), relay = isRelay(events);
   const usual = median(runs.map((e) => e.segmentSeconds)), names = shortNames(runs.map((e) => e.fullName)), used = [-Infinity, -Infinity, -Infinity];
   return runs.map((e, i) => {
@@ -497,7 +501,7 @@ export function finishRuns(events: Events, nation: string, firstWins: boolean): 
     const own = e.nation === nation;
     return {
       id: `${e.fullName} ${e.checkpointIndex}`, who: e.fullName, name: relay ? e.nation : names.get(e.fullName)!, nation: e.nation, own, fin: e.tEnd,
-      speed: clamp(usual / e.segmentSeconds, 0.85, 1.15), lane: lane + 1, place, key: own || (firstWins && place <= (relay ? 4 : 10)),
+      speed: clamp(usual / e.segmentSeconds, 0.85, 1.15), lane: lane + 1, place, key: (own && !alone.has(e.fullName)) || (firstWins && place <= (relay ? 4 : 10)),
     };
   });
 }

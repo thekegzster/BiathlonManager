@@ -1,6 +1,6 @@
 // Final results: the table of everyone, and how the player's nation did.
 import type { RaceEvent } from "../race/simulate.ts";
-import { groupBy, formatHMS, formatMS, sortBy, sum, toggle, unique } from "../core/util.ts";
+import { count, groupBy, formatHMS, formatMS, ordinal, sortBy, sum, toggle, unique } from "../core/util.ts";
 import { isTeamRace, raceLabel, raceTitle } from "../race/formats.ts";
 import { type Result, type SoloResult, spares, type TeamResult } from "../race/results.ts";
 import { venue } from "../race/venues.ts";
@@ -59,14 +59,18 @@ function teamPanel(results: Result[], events: RaceEvent[], type: string, nation:
       ${legs.map(([leg, own]) => {
         const misses = sum(own.map((e) => e.misses ?? 0));
         return html`<div class="bm-results-leg-row"><div class="bm-results-leg-num">L${leg}</div><div class="bm-results-leg-name">${own[0].fullName}</div>
-          <div class="${cls("bm-results-leg-shoot", misses > 0 && "miss")}">${misses}+${sum(own.map(spares))}</div><div class="bm-results-leg-time">${own.some((e) => e.isFinish) ? formatMS(sum(own.map((e) => e.segmentSeconds))) : "LAP"}</div></div>`;
+          <div class="bm-results-leg-shoot">${misses}+${sum(own.map(spares))}</div><div class="bm-results-leg-time">${own.some((e) => e.isFinish) ? formatMS(sum(own.map((e) => e.segmentSeconds))) : "LAP"}</div></div>`;
       })}</div>`);
   }
   if (!mine.length) return section("Athletes", nothing(`No ${nation} athletes in results.`));
+  const all = (results as SoloResult[]).filter((r) => r.ski_seconds != null), home = new Set(all.map((r) => r.fullName)), skied = all.map((r) => r.ski_seconds!);
+  // On the range, with the penalties for the misses
+  const range = new Map([...groupBy(events.filter((e) => e.checkpointType === "SHOOT" && home.has(e.fullName)), (e) => e.fullName)].map(([n, own]) => [n, sum(own.map((e) => e.segmentSeconds))]));
+  const place = (times: number[], own: number) => ordinal(1 + count(times, (t) => t < own));
   return section("Athletes", html`<div class="bm-results-ath-list">${(mine as SoloResult[]).map((r) => html`<div class="bm-results-ath-card"><div class="${cls("bm-results-ath-rank", medalClass(r.rank))}">#${r.rank}</div>
     <div class="bm-results-ath-info"><div class="bm-results-ath-name">${r.fullName}</div><div class="bm-results-ath-meta">
       ${r.race_seconds != null && html`<span class="bm-results-ath-time">${formatHMS(r.race_seconds).replace(/^00:/, "")}</span><span class="bm-results-ath-sep">\u00b7</span>`}
-      <span class="${r.total_misses > 0 ? "bm-shoot-miss" : "bm-shoot-clean"}">${r.shooting}  (${missesText(r.total_misses)})</span></div></div><div class="bm-results-ath-gap">${r.gap}</div></div>`)}</div>`);
+      <span class="bm-results-ath-time">${r.shooting}</span></div>${r.ski_seconds != null && range.has(r.fullName) && html`<div class="bm-results-ath-ranks"><span>Ski <b>${place(skied, r.ski_seconds)}</b></span><span>Shooting <b>${place([...range.values()], range.get(r.fullName)!)}</b></span></div>`}</div><div class="bm-results-ath-gap">${r.gap}</div></div>`)}</div>`);
 }
 
 /** The whole screen. */
