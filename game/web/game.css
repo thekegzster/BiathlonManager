@@ -484,3 +484,21 @@ select.form-control option { background: var(--bg-panel); color: var(--text); }
 .chase__up.is-down { color: var(--red); }
 .chase__won, .chase__line b { text-align: right; }
 .stake { margin-top: 3px; font-size: 13px; font-weight: 600; color: var(--yellow); }
+
+/* The tutorial of a new career */
+.tour { position: fixed; z-index: 2000; inset: 0; }
+.tour__dim { position: absolute; inset: 0; width: 100%; height: 100%; }
+.tour__dim path { fill: rgba(4, 6, 10, 0.72); }
+.tour__card { position: absolute; width: min(400px, calc(100vw - 16px)); padding: 18px 18px 14px; background: var(--bg-panel); border: 1px solid var(--border-light); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); animation: tour-in 0.2s ease-out; }
+@keyframes tour-in { from { opacity: 0; transform: translateY(6px); } }
+.tour__who { display: flex; gap: 14px; }
+.tour__who .goal__picture { width: 56px; height: 56px; font-size: 20px; }
+.tour__name { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 600; color: var(--text-muted); }
+.tour__text { margin-top: 4px; font-size: 16px; font-weight: 600; line-height: 1.4; color: var(--text); }
+.tour__go { display: flex; align-items: center; gap: 8px; margin-top: 16px; }
+.tour__skip { padding: 6px 0; font-size: 13px; color: var(--text-muted); background: none; border: 0; cursor: pointer; }
+.tour__skip:hover, .tour__skip:focus-visible { color: var(--text); text-decoration: underline; }
+.bm-btn--primary:focus, .bm-btn--danger:focus { color: #fff; }
+.tour .bm-btn--ghost:focus { color: var(--text); }
+.tour__at { margin-left: auto; padding-right: 6px; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--text-dim); }
+@media (prefers-reduced-motion: reduce) { .tour__card { animation: none; } }

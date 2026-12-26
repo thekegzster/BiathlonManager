@@ -32,7 +32,8 @@ const practice = () => html`<div class="setting" role="group" aria-label="Practi
 const record = () => { const text = recordAt(settings.level); return !!text && html`<div class="setting__record"><span>Your hits in races</span><b>${text}</b></div>`; };
 const body = () => html`<div class="settings">${choice("Difficulty", "level", LEVEL_KEYS.map((l) => [l, LEVELS[l].label]))}${record()}${practice()}${choice("Shooting", "shoot", WHO)}${choice("Big climb", "climb", WHO)}${choice("Final sprint", "sprint", WHO)}
   ${choice("Sound", "sound", LOUD)}${choice("Music", "music", LOUD)}
-  <div class="setting"><span class="setting__label">Full screen</span><div class="setting__options"><button type="button" class="${cls("setting__option", !!document.fullscreenElement && "is-picked")}" data-do="full_screen">${document.fullscreenElement ? "On" : "Off"}</button></div></div></div>`;
+  <div class="setting"><span class="setting__label">Full screen</span><div class="setting__options"><button type="button" class="${cls("setting__option", !!document.fullscreenElement && "is-picked")}" data-do="full_screen">${document.fullscreenElement ? "On" : "Off"}</button></div></div>
+  ${app.screen === "career" && html`<div class="setting"><span class="setting__label">Tutorial</span><div class="setting__options"><button type="button" class="setting__option" data-do="tour_start">Show again</button></div></div>`}</div>`;
 export const settingsButton = (): Html => html`<button type="button" class="settings-button" data-do="settings" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2.4"/><circle cx="8" cy="17" r="2.4"/></svg></button>`;
 
 on({
