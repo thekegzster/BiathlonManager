@@ -3,7 +3,7 @@
 import { clamp } from "../core/util.ts";
 import { windAt } from "../race/wind.ts";
 import { app } from "./app.ts";
-import { atHome, crowded, now } from "./race_state.ts";
+import { atHome, crowded, now, racing } from "./race_state.ts";
 import { type Audio, audio, crackle, loop, play } from "./sound.ts";
 import { stageOpen } from "./stage.ts";
 
@@ -77,7 +77,7 @@ function listen(): void {
     around.wind = around.crowd = null;
     return;
   }
-  const stage = stageOpen(), cabin = !!document.querySelector(".shack"), race = !stage && !!now.race && now.tab === "Race" && now.view === "race" && ["quick", "career_race"].includes(app.screen);
+  const stage = stageOpen(), cabin = !!document.querySelector(".shack"), race = !stage && racing();
   const t = a.ctx.currentTime;
   // In a race the music steps back; at the range and on the last metres there is none
   a.music.gain.setTargetAtTime(stage ? 0 : race ? 0.4 : cabin ? 0.6 : 1, t, stage ? 0.4 : 1.5);

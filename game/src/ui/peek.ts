@@ -8,6 +8,9 @@ import { juniorStandings } from "../career/standings.ts";
 import type { Career, Current } from "../career/types.ts";
 import type { Athlete } from "../core/types.ts";
 import { ordinal, round, sortBy } from "../core/util.ts";
+import { cardOf } from "../ultimate/cards.ts";
+import { ranking } from "../ultimate/goals.ts";
+import { leagueName } from "../ultimate/season.ts";
 import { afterRender, app, on } from "./app.ts";
 import { percentText, seasonStats } from "./athlete.ts";
 import { objectiveLine } from "./career/shared.ts";
@@ -23,6 +26,10 @@ on({ peek() {} });
 const rank = (label: string, points: number | null | undefined, place: number) => html`<div class="peek__rank"><span>${label}</span><span class="peek__pts">${points != null && `${points} pts`}</span><b>${ordinal(place)}</b></div>`;
 /** Where they are in the standings; before the first races, where they finished last time. */
 function ranks(st: Career | null, a: Athlete): Html[] {
+  if (app.ultimate) {
+    const own = ranking(app.ultimate, a.gender).find((l) => l.name === a.fullName);
+    return own ? [rank(leagueName(app.ultimate), own.points, own.place)] : [];
+  }
   const g = a.gender.toLowerCase();
   const now = st ? Object.entries({ "World Cup": st.standings[`world_cup_${g}`], "IBU Cup": st.standings[`ibu_cup_${g}`], "Junior Cup": juniorStandings(st, a.gender) }).flatMap(([series, table]) => {
     const mine = table?.find((s) => s.fullName === a.fullName);
@@ -32,7 +39,7 @@ function ranks(st: Career | null, a: Athlete): Html[] {
   const last = lastSeason(st, a.fullName);
   return last ? ([["World Cup", "wc"], ["IBU Cup", "ibu"]] as const).flatMap(([series, key]) => last[`${key}_place`] ? [rank(`${series} ${last.season}`, last[`${key}_points`], last[`${key}_place`]!)] : []) : [];
 }
-const lastSeason = (st: Career | null, name: string) => (st ? careerHistory(st, name) : sortBy(REAL_SEASONS.filter((s) => s.fullName === name), (s) => -s.season))[0];
+const lastSeason = (st: Career | null, name: string) => app.ultimate ? undefined : (st ? careerHistory(st, name) : sortBy(REAL_SEASONS.filter((s) => s.fullName === name), (s) => -s.season))[0];
 
 function peekCard(st: Career | null, a: Athlete & Partial<Current>): Html {
   const photo = headshot(a.fullName), stats = seasonStats(st, a), places = ranks(st, a), fact = (label: string, value: string | number) => html`<div><span>${label}</span><b>${value}</b></div>`;
@@ -50,7 +57,7 @@ let at: HTMLElement | null = null, box: HTMLElement | null = null;
 function open(e: Event): void {
   const dot = (e.target as Element).closest?.<HTMLElement>(".peek-btn");
   if (!dot || dot === at) return;
-  const { name, quick } = dot.dataset, st = quick ? null : app.career, a = st ? ownTeam(st).find((a) => a.fullName === name) : findAthlete(name!);
+  const { name, quick } = dot.dataset, st = quick ? null : app.career, a = app.ultimate ? cardOf(app.ultimate, name!) : st ? ownTeam(st).find((a) => a.fullName === name) : findAthlete(name!);
   if (!a) return;
   if (!box) {
     box = document.createElement("div");

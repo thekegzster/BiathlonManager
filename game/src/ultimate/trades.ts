@@ -1,0 +1,132 @@
+// Trades. Every club looks at a deal in its own way: what it gets against what it gives, by its
+// style and by what its squad needs.
+import { chance, pickOne, pickSome, shuffle, uniform } from "../core/rng.ts";
+import { round, sortBy, sum } from "../core/util.ts";
+import { baseOf, clubOf, mine, overall, squadOf, valueOf, wagesOf } from "./cards.ts";
+import { DEADLINE, SQUAD, WAGE_LIMIT, WEEKENDS } from "./clubs.ts";
+import { say } from "./season.ts";
+import type { Deal, Offer, Ultimate } from "./types.ts";
+
+export const tradesOpen = (st: Ultimate): boolean => st.weekend <= DEADLINE || st.weekend > WEEKENDS;
+export const PATIENCE = 3; // proposals a club listens to on a weekend
+const MARGIN = { spender: 1.02, young: 1.08, bargain: 1.2, loyal: 1.08, steady: 1.12 };
+
+const isYoung = (st: Ultimate, n: string) => (baseOf(st, n).age ?? 27) < 24;
+/** What a card is worth to a club that gets it, or has it. */
+function worth(st: Ultimate, club: string, name: string, has: boolean): number {
+  const c = clubOf(st, club), rating = overall(st, name), team = squadOf(st, club, baseOf(st, name).gender).filter((n) => n !== name), better = team.filter((n) => overall(st, n) >= rating).length;
+  let x = valueOf(st, name);
+  if (c.style === "spender") x *= rating >= 80 ? 1.2 : 0.8;
+  if (c.style === "young") x *= isYoung(st, name) ? 1.35 : 0.9;
+  if (c.style === "loyal") x *= baseOf(st, name).nation === c.country ? 1.35 : 0.92;
+  if (c.style === "bargain") x *= has ? 1.05 : 0.95;
+  // A starter for them, or one more for the bench; nobody gives away their best for nothing
+  return x * (has ? better < 2 ? 1.18 : 1 : better < 2 ? 1.05 : better < 4 ? 0.85 : 0.45);
+}
+const pile = (xs: number[]) => sum([...xs].sort((a, b) => b - a).map((x, i) => x * [1, 0.6, 0.35][i])); // three small ones don't make a star
+/** What the other club gets against what it gives; 1 or more is fair for them. */
+export function fairness(st: Ultimate, d: Deal): number {
+  const get = pile(d.mine.map((n) => worth(st, d.club, n, false))) + Math.max(0, d.coins), give = sum(d.theirs.map((n) => worth(st, d.club, n, true))) + 1.3 * Math.max(0, -d.coins);
+  return get / Math.max(1, give) / MARGIN[clubOf(st, d.club).style];
+}
+/** Rules both clubs have to keep to; null when all is well. */
+export function broken(st: Ultimate, d: Deal): string | null {
+  const own = mine(st), club = clubOf(st, d.club);
+  if (!d.theirs.length && !d.mine.length) return "Nothing to trade";
+  if (d.mine.some((n) => st.cards[n]?.club !== st.me) || d.theirs.some((n) => st.cards[n]?.club !== d.club)) return "Somebody has left in the meantime";
+  if (d.coins > Math.max(0, st.coins)) return "You don't have the coins";
+  if (-d.coins > club.coins) return `They only have ${round(club.coins)} coins`;
+  for (const g of ["M", "W"] as const) {
+    const mineIn = d.theirs.filter((n) => baseOf(st, n).gender === g).length, mineOut = d.mine.filter((n) => baseOf(st, n).gender === g).length, change = mineIn - mineOut, who = g === "M" ? "men" : "women";
+    if (change > 0 && squadOf(st, st.me, g).length + change > SQUAD.most) return `You can't have more than ${SQUAD.most} ${who}`;
+    if (change < 0 && squadOf(st, st.me, g).length + change < SQUAD.least) return `You need at least ${SQUAD.least} ${who}`;
+    if (change > 0 && squadOf(st, d.club, g).length - change < SQUAD.least) return `They need at least ${SQUAD.least} ${who}`;
+    if (change < 0 && squadOf(st, d.club, g).length - change > SQUAD.most) return `They have no room for more ${who}`;
+  }
+  const wages = (names: string[]) => sum(names.map((n) => st.cards[n].wage)), after = wagesOf(st, st.me) + wages(d.theirs) - wages(d.mine);
+  if (after > WAGE_LIMIT[own.league] && after > wagesOf(st, st.me)) return "Over your wage limit";
+  const theirs = wagesOf(st, d.club) + wages(d.mine) - wages(d.theirs);
+  if (theirs > 1.1 * WAGE_LIMIT[club.league] && theirs > wagesOf(st, d.club)) return "Over their wage limit";
+  return null;
+}
+/** To another club. In another league they start without points. */
+function move(st: Ultimate, name: string, to: string, since: number): void {
+  if (clubOf(st, st.cards[name].club!).league !== clubOf(st, to).league) delete st.solo[name];
+  Object.assign(st.cards[name], { club: to, since, ask: undefined });
+}
+function change(st: Ultimate, d: Deal): void {
+  const season = st.weekend > WEEKENDS ? st.season + 1 : st.season;
+  for (const [names, to] of [[d.theirs, st.me], [d.mine, d.club]] as const) for (const n of names) move(st, n, to, season);
+  st.coins -= d.coins;
+  clubOf(st, d.club).coins += d.coins;
+  st.book.trades = (st.book.trades ?? 0) - d.coins;
+  st.count.trades++;
+  st.dealt.push(d.club);
+  st.offers = st.offers.filter((o) => o.club !== d.club && ![...o.mine, ...o.theirs].some((n) => d.mine.includes(n) || d.theirs.includes(n)));
+  const list = (names: string[]) => names.join(", ") || "coins";
+  say(st, `${clubOf(st, d.club).name}: ${list(d.theirs)} for ${list(d.mine)}`, d.club);
+}
+export type Answer = "yes" | "close" | "far" | "no" | "done";
+export function propose(st: Ultimate, d: Deal): Answer {
+  if ((st.asked[d.club] ?? 0) >= PATIENCE || st.dealt.includes(d.club)) return "done";
+  if (broken(st, d) || !tradesOpen(st)) return "no";
+  const fair = fairness(st, d);
+  if (fair >= 1) {
+    change(st, d);
+    return "yes";
+  }
+  st.asked[d.club] = (st.asked[d.club] ?? 0) + 1;
+  return fair > 0.85 ? "close" : fair > 0.55 ? "far" : "no";
+}
+
+// ---- Offers to the player ----------------------------------------------------
+
+const LINES = {
+  spender: ["We like this one. Name me a reason to say no.", "Money isn't the problem. Think about it."], young: ["We're building something. This one fits.", "The future belongs with us."],
+  bargain: ["A small deal between friends.", "I shouldn't even offer this much."], loyal: ["This one belongs with us.", "Our fans have been asking."], steady: ["A fair deal for both of us.", "It makes sense. Look at it."],
+};
+const LAST_DAYS = ["The window closes on Sunday. Now or never.", "Last chance. My phone is on all night."];
+/** Something a club would do, for one of the player's athletes. */
+function offerFrom(st: Ultimate, club: string): Offer | null {
+  const c = clubOf(st, club), own = squadOf(st, st.me).filter((n) => st.cards[n].until > st.season || st.weekend <= WEEKENDS), wanted = sortBy(own, (n) => -worth(st, club, n, false) / valueOf(st, n) - uniform(0, 0.35)).slice(0, 3);
+  if (!wanted.length) return null;
+  const want = pickOne(wanted), pay = worth(st, club, want, false) / MARGIN[c.style], g = baseOf(st, want).gender, lack = squadOf(st, st.me, g).length <= SQUAD.least;
+  const back = shuffle(squadOf(st, club).filter((n) => worth(st, club, n, true) <= pay * 0.98 && (!lack || baseOf(st, n).gender === g))), first = back.find((n) => worth(st, club, n, true) > pay * 0.6) ?? (lack ? back[0] : undefined);
+  const theirs = first && (lack || chance(0.75)) ? [first] : [], rest = pay - sum(theirs.map((n) => worth(st, club, n, true))), coins = -Math.max(0, 10 * Math.floor(Math.min(rest / 1.3 * uniform(0.75, 1), c.coins * 0.8) / 10));
+  if (!theirs.length && -coins < 0.4 * valueOf(st, want)) return null;
+  const d: Offer = { id: st.count.next++, club, theirs, mine: [want], coins, text: pickOne(st.weekend === DEADLINE ? LAST_DAYS : LINES[c.style]) };
+  return broken(st, d) ? null : d;
+}
+export function makeOffers(st: Ultimate): void {
+  st.offers = [];
+  if (!tradesOpen(st)) return;
+  const n = st.weekend === DEADLINE ? 3 : chance(0.75) ? chance(0.3) ? 2 : 1 : 0;
+  for (const c of pickSome(st.clubs.filter((c) => c.code !== st.me), 12)) {
+    if (st.offers.length >= n) break;
+    const o = offerFrom(st, c.code);
+    if (o && !st.offers.some((x) => x.mine[0] === o.mine[0])) st.offers.push(o);
+  }
+}
+export function acceptOffer(st: Ultimate, id: number): string | null {
+  const o = st.offers.find((x) => x.id === id);
+  if (!o) return "The offer is gone";
+  const why = broken(st, o);
+  if (!why) change(st, o);
+  return why;
+}
+
+/** Clubs deal with each other, too: most of all just before the deadline. */
+export function clubTrades(st: Ultimate): void {
+  if (!tradesOpen(st)) return;
+  for (let i = 0; i < (st.weekend === DEADLINE ? 4 : 1); i++) {
+    const [a, b] = pickSome(st.clubs.filter((c) => c.code !== st.me), 2), mineOf = shuffle(squadOf(st, a.code));
+    for (const x of mineOf.slice(0, 5)) {
+      const y = squadOf(st, b.code).find((n) => baseOf(st, n).gender === baseOf(st, x).gender && Math.abs(valueOf(st, n) / valueOf(st, x) - 1) < 0.15);
+      if (!y) continue;
+      move(st, x, b.code, st.season);
+      move(st, y, a.code, st.season);
+      say(st, `${x} to ${b.name}, ${y} to ${a.name}`, a.code);
+      break;
+    }
+  }
+}

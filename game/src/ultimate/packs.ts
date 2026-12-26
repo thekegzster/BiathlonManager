@@ -1,0 +1,96 @@
+// Packs: who is inside, and signing them. Only athletes without a club can be in one.
+import { pickOne, random, shuffle, uniform } from "../core/rng.ts";
+import type { Gender } from "../core/types.ts";
+import { level, round } from "../core/util.ts";
+import { baseOf, juniorRating, makeJunior, mine, newCard, overall, quickSale, squadOf, wageDeal, wageFor, wagesOf } from "./cards.ts";
+import { SQUAD, WAGE_LIMIT } from "./clubs.ts";
+import type { PackKind, Ultimate } from "./types.ts";
+
+export const TIERS = ["gray", "bronze", "silver", "gold", "plat"] as const;
+export const tierOf = (rating: number): number => level(round(rating), [60, 70, 80, 90]);
+/** `odds` of each tier for a card; one card is at least of the tier `sure`. */
+export const PACKS: Record<PackKind, { label: string; price: number; cards: number; odds: number[]; sure: number; about: string }> = {
+  starter: { label: "Starter Pack", price: 0, cards: 4, odds: [0.78, 0.19, 0.03, 0, 0], sure: 0, about: "2 men, 2 women" },
+  standard: { label: "Standard Pack", price: 600, cards: 3, odds: [0.6, 0.32, 0.075, 0.005, 0], sure: 0, about: "Mostly newcomers" },
+  rare: { label: "Rare Pack", price: 2600, cards: 3, odds: [0, 0.52, 0.4, 0.075, 0.005], sure: 2, about: "At least one 70+" },
+  ultimate: { label: "Ultimate Pack", price: 9500, cards: 3, odds: [0, 0, 0.55, 0.35, 0.1], sure: 3, about: "At least one 80+" },
+};
+export const freeAgents = (st: Ultimate): string[] => Object.keys(st.cards).filter((n) => !st.cards[n].club);
+
+/** Somebody free of a tier; the next lower one if there is nobody. New juniors fill the lowest. */
+function draw(st: Ultimate, tier: number, g: Gender, not: string[]): string {
+  for (let t = tier; t >= 0; t--) {
+    const here = freeAgents(st).filter((n) => !not.includes(n) && baseOf(st, n).gender === g && tierOf(overall(st, n)) === t);
+    // The best of a tier are the rarest
+    if (here.length > (t === 0 ? 5 : 0)) return pickOne(here, here.map((n) => 0.87 ** (overall(st, n) % 10)));
+  }
+  return makeJunior(st, g, Math.min(59, juniorRating()));
+}
+export function openPack(st: Ultimate, kind: PackKind): void {
+  const { cards, odds, sure } = PACKS[kind], out: string[] = [], sexes: Gender[] = kind === "starter" ? ["M", "W", "M", "W"] : shuffle<Gender>(["M", "W", pickOne<Gender>(["M", "W"])]);
+  for (let i = 0; i < cards; i++) {
+    let roll = random(), tier = odds.findIndex((p) => (roll -= p) < 0);
+    if (tier < 0) tier = 0;
+    out.push(draw(st, i === cards - 1 && !out.some((n) => tierOf(overall(st, n)) >= sure) ? Math.max(tier, sure) : tier, sexes[i], out));
+  }
+  // The best one comes last
+  out.sort((a, b) => overall(st, a) - overall(st, b));
+  st.open = { kind, cards: out, left: [...out] };
+  st.count.packs++;
+}
+export function buyPack(st: Ultimate, kind: PackKind): boolean {
+  const { price } = PACKS[kind];
+  if (st.coins < price || st.open) return false;
+  st.coins -= price;
+  st.book.packs = (st.book.packs ?? 0) - price;
+  openPack(st, kind);
+  return true;
+}
+export function openStored(st: Ultimate, kind: PackKind): void {
+  const i = st.packs.indexOf(kind);
+  if (i < 0 || st.open) return;
+  st.packs.splice(i, 1);
+  openPack(st, kind);
+}
+
+/** The last season of a contract signed now; in the summer it starts with the next one. */
+export const contractEnd = (st: Ultimate, seasons: number): number => st.season + seasons - (st.weekend > 6 ? 0 : 1);
+/** Why somebody can't be signed; null when it works. */
+export function cantSign(st: Ultimate, name: string, seasons: number): string | null {
+  const g = baseOf(st, name).gender, club = mine(st), wage = wageDeal(wageFor(overall(st, name)), seasons);
+  if (squadOf(st, st.me, g).length >= SQUAD.most) return `You already have ${SQUAD.most} ${g === "M" ? "men" : "women"}`;
+  if (wagesOf(st, st.me) + wage > WAGE_LIMIT[club.league]) return "Over the wage limit";
+  return null;
+}
+const take = (st: Ultimate, name: string) => {
+  if (!st.open) return;
+  st.open.left = st.open.left.filter((n) => n !== name);
+};
+export function signCard(st: Ultimate, name: string, seasons: number): boolean {
+  if (!st.open?.left.includes(name) || cantSign(st, name, seasons)) return false;
+  const old = st.cards[name];
+  st.cards[name] = { ...newCard(st.me, st.weekend > 6 ? st.season + 1 : st.season, contractEnd(st, seasons), wageDeal(wageFor(overall(st, name)), seasons)), up: old.up, xp: old.xp, hot: old.hot };
+  st.count.signed++;
+  take(st, name);
+  return true;
+}
+/** Sells the rights; they stay without a club. */
+export function sellCard(st: Ultimate, name: string): number {
+  if (!st.open?.left.includes(name)) return 0;
+  const coins = quickSale(st, name);
+  st.coins += coins;
+  st.book.sales = (st.book.sales ?? 0) + coins;
+  take(st, name);
+  return coins;
+}
+
+export const TRYOUT = 120;
+/** For a team without enough athletes: somebody from around here who wants to race. */
+export function tryout(st: Ultimate, g: Gender): string | null {
+  if (st.coins < TRYOUT && squadOf(st, st.me, g).length >= SQUAD.least) return null;
+  const name = makeJunior(st, g, uniform(40, 50));
+  st.coins -= TRYOUT;
+  st.book.packs = (st.book.packs ?? 0) - TRYOUT;
+  st.cards[name] = newCard(st.me, st.season, contractEnd(st, 1), wageFor(overall(st, name)));
+  return name;
+}

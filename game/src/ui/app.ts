@@ -1,19 +1,23 @@
 // What is on screen, and what a click does. Elements say it in their attributes: data-do="name"
 // for a click, data-change for an input. The function gets the other data- attributes.
 import type { Career } from "../career/types.ts";
+import type { Ultimate } from "../ultimate/types.ts";
 import { type Html, html, morph } from "./html.ts";
 import { nationTheme } from "./theme.ts";
 
-export type ScreenName = "home" | "team" | "quick" | "career_setup" | "career" | "team_select" | "career_race" | "season";
+export type ScreenName = "home" | "team" | "quick" | "career_setup" | "career" | "team_select" | "career_race" | "season" | "ult_new" | "ultimate" | "ult_team" | "ult_race";
 export const app = {
   screen: "home" as ScreenName,
   career: null as Career | null,
+  /** An Ultimate Team; never open together with a career. */
+  ultimate: null as Ultimate | null,
   /** Nation whose colours are on, if there is no career yet. */
   nation: null as string | null,
   modal: null as (() => Html) | null,
 };
 /** The career, where there has to be one. */
 export const career = (): Career => app.career!;
+export const ultimate = (): Ultimate => app.ultimate!;
 
 type Data = Record<string, string>;
 export type Action = (data: Data, el: HTMLElement, e: Event) => void;
@@ -58,7 +62,7 @@ export async function working<T extends { share: number }>(title: string, steps:
 // ---- Drawing -----------------------------------------------------------------
 
 export function render(): void {
-  const nation = app.screen.startsWith("career") || ["team_select", "season"].includes(app.screen) ? app.career?.nation ?? app.nation : null, root = document.documentElement;
+  const nation = app.screen.startsWith("ult") ? app.ultimate?.me ?? app.nation : app.screen.startsWith("career") || ["team_select", "season"].includes(app.screen) ? app.career?.nation ?? app.nation : null, root = document.documentElement;
   if (root.dataset.nation !== (nation ?? "")) {
     root.dataset.nation = nation ?? "";
     root.removeAttribute("style");

@@ -4,7 +4,7 @@ import { count, groupBy, formatHMS, formatMS, ordinal, sortBy, sum, toggle, uniq
 import { isTeamRace, raceLabel, raceTitle } from "../race/formats.ts";
 import { type Result, type SoloResult, spares, type TeamResult } from "../race/results.ts";
 import { venue } from "../race/venues.ts";
-import { on } from "./app.ts";
+import { app, on } from "./app.ts";
 import { cls, type Html, html } from "./html.ts";
 import { flag, headshot, medalClass, missesText, type Row, table } from "./parts.ts";
 
@@ -30,13 +30,13 @@ export function podium(results: Result[], nation: string): Html {
 /** `pick`: what a click on an athlete does. */
 export function resultsTable(results: Result[], nation: string, pick?: string): Html {
   if (!results.length) return html``;
-  const bibs = results.some((r) => r.bib), columns = (...names: string[]) => names.filter((n) => bibs || n !== "Bib"); // older saves don't have them
+  const place = app.ultimate ? "Club" : "Country", bibs = results.some((r) => r.bib), columns = (...names: string[]) => names.filter((n) => bibs || n !== "Bib"); // older saves don't have them
   if (!isTeamResult(results[0])) {
-    return table(columns("Rank", "Bib", "Country", "Name", "Shooting", "Total Misses", "Gap"), (results as SoloResult[]).map((r): Row => ({
+    return table(columns("Rank", "Bib", place, "Name", "Shooting", "Total Misses", "Gap"), (results as SoloResult[]).map((r): Row => ({
       cells: [r.rank, ...bibs ? [r.bib ?? ""] : [], flag(r.nation), r.fullName, r.shooting, r.total_misses, r.gap], highlight: r.nation === nation, style: pick && "is-link", more: pick ? html`data-do="${pick}" data-name="${r.fullName}"` : undefined,
     })), bibs ? "has-bibs" : "");
   }
-  return html`<div class="dataTables_wrapper"><table class="${cls("display dataTable relay-results", bibs && "has-bibs")}"><thead><tr>${columns("Rank", "Bib", "Country", "Team", "PL+ER", "Gap").map((c) => html`<th>${c}</th>`)}</tr></thead><tbody>
+  return html`<div class="dataTables_wrapper"><table class="${cls("display dataTable relay-results", bibs && "has-bibs")}"><thead><tr>${columns("Rank", "Bib", place, "Team", "PL+ER", "Gap").map((c) => html`<th>${c}</th>`)}</tr></thead><tbody>
     ${(results as TeamResult[]).map((r) => {
       const shown = open.includes(r.nation);
       return html`<tr data-key="${r.nation}" class="${cls(r.nation === nation && "highlight-row", shown && "is-open")}" data-do="results_team" data-nation="${r.nation}"><td>${r.rank}</td>${bibs && html`<td>${r.bib}</td>`}<td>${flag(r.nation)}</td>

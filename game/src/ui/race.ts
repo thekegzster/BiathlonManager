@@ -13,7 +13,7 @@ import { CLIMB_FROM, CLIMB_ON_MAP, CLIMB_PART } from "../race/climb.ts";
 import { raceTitle } from "../race/formats.ts";
 import { type Call, CALL_LEAD, aimedAt, autoSpeed, checkpointName, coursePositions, type FinishBoard, finishBoard, focusCheckpoint, hangTime, lapMargin, latestPlaces, leaderboardAt, livePlaces, nextStop, type OnRange, type Place, rangeNow, rivalsToFollow, RANGE_AT, statusAt, targetStates,  } from "../race/live.ts";
 import { lappedBy } from "../race/lapping.ts";
-import { computeResults, type SoloResult, spares, sprintTop60 } from "../race/results.ts";
+import { computeResults, type Result, type SoloResult, spares, sprintTop60 } from "../race/results.ts";
 import { aimNow, athleteFeeling, CLICK, LAP_PARTS, leaveAlone, type Order, orderAthlete, shotPlan, STANCE_SCALE, STYLES, zeroShots } from "../race/simulate.ts";
 import { pursuitRoster } from "../race/startlists.ts";
 import { coursePath, venue } from "../race/venues.ts";
@@ -24,7 +24,7 @@ import { athletePanel } from "./athlete.ts";
 import { climbYourself, hillOf } from "./climb_scene.ts";
 import { cls, type Html, html } from "./html.ts";
 import { button, DOTS, flag, headshot, missesText, PRONE_RING, spareRounds, sparesLeft, table, tabs, windFlag } from "./parts.ts";
-import { atHome, bibs, chasesHere, crowded, derived, findAthlete, firstWins, globeFoe, inSummer, isPursuit, isTeam, newRace, rivalHere, now, raceAthletes, startRace } from "./race_state.ts";
+import { atHome, bibs, chasesHere, crowded, derived, findAthlete, firstWins, globeFoe, hostCountry, inSummer, isPursuit, isQuick, isTeam, newRace, racing, rivalHere, now, raceAthletes, startRace } from "./race_state.ts";
 import { finishOf } from "./practice.ts";
 import { noteCareerShots, noteShots } from "./record.ts";
 import { shootYourself } from "./range_scene.ts";
@@ -75,7 +75,7 @@ setInterval(() => {
   if (isOver()) finish();
   render();
 }, TICK_MS);
-const homeRace = (): HomeRace => ({ events: events(), shoots: derived().shoots, country: venue(now.venue_id)!.country, rating: (name) => findAthlete(name)?.overall_rating ?? 0 });
+const homeRace = (): HomeRace => ({ events: events(), shoots: derived().shoots, country: hostCountry(), rating: (name) => findAthlete(name)?.overall_rating ?? 0 });
 let called = 0; // when the crowd last reacted
 /** The crowd at a shot; one call at a time. */
 function react(hit: boolean): void {
@@ -195,7 +195,7 @@ on({
 // The space bar stops and starts the race; not at a call, where it would answer for the player
 document.addEventListener("keydown", (e) => {
   const el = document.activeElement as HTMLElement | null;
-  if (e.key !== " " || e.repeat || !now.race || now.tab !== "Race" || now.view !== "race" || !["quick", "career_race"].includes(app.screen)) return;
+  if (e.key !== " " || e.repeat || !racing()) return;
   if (app.modal || stageOpen() || now.calls.length || el?.matches("input, select, textarea")) return;
   e.preventDefault();
   el?.blur(); // the button clicked last would be pressed as well
@@ -567,7 +567,7 @@ function boardHtml(board: FinishBoard | null): Html {
 let people: { home: string; html: Html } | null = null, shownUntil = 0;
 /** The browser is one tick behind, and so is the board: times show when they cross the line. */
 function finishLine(): Html {
-  const { country, name } = venue(now.venue_id)!;
+  const { name } = venue(now.venue_id)!, country = hostCountry();
   const home = country + atHome();
   if (people?.home !== home) people = { home, html: crowd(country, atHome()) };
   return finishScreen(`${name} finish`, people.html, boardHtml(finishBoard(events(), Math.min(now.time, shownUntil), now.nation)));
@@ -611,7 +611,7 @@ function raceTab(): Html {
           : html`<div class="bm-bio bm-bio--compact">${viewed ? athletePanel(viewed, app.career, events(), t) : html`<div class="bio-wrap"><div class="bio-empty">No athlete selected</div></div>`}</div>`)}</div></div></div></div></div>`;
 }
 afterRender(() => {
-  if (!now.race || now.tab !== "Race" || now.view !== "race" || !["quick", "career_race"].includes(app.screen)) return;
+  if (!racing()) return;
   mapFlags(rivalsToFollow(events(), now.nation, derived().favourites, firstWins(), now.time));
   if (now.over === "finish") {
     const leaders = bibs();
@@ -624,7 +624,7 @@ afterRender(() => {
 
 const results = () => computeResults(now.race!, now.race_type, isPursuit());
 /** Sprint & Pursuit: the sprint is done and the pursuit hasn't been run yet. */
-const pursuitNext = () => !now.career && quick.type === "SPPU" && !now.seed;
+const pursuitNext = () => isQuick() && quick.type === "SPPU" && !now.seed;
 on({
   show_results() {
     now.view = "results";
@@ -639,6 +639,7 @@ on({
   },
   finish_race() {
     closeTeams();
+    if (now.league) return leagueDone(results(), unique(events().map((e) => e.fullName)));
     if (!now.career) { now.view = "race"; return; }
     if (inSummer()) storeSummerRace(career(), now.career.gender as Gender, results() as SoloResult[]);
     else recordRace(career(), results(), now.career, unique(events().map((e) => e.fullName)), new Map([...now.wishes].filter(([n]) => !globeFoe(n))));
@@ -661,10 +662,14 @@ let raceDone = () => go("career");
 /** Where a career goes on after a race. */
 export const afterRace = (f: () => void): void => { raceDone = f; };
 
-function screen(top: Html): Html {
+let leagueDone: (results: Result[], people: string[]) => void = () => {};
+/** Where the Ultimate league goes on after a race. */
+export const afterLeagueRace = (f: typeof leagueDone): void => { leagueDone = f; };
+
+export function screen(top: Html): Html {
   if (now.view === "results") {
     return html`<div class="mode-shell">${resultsScreen(now, results(), events(), html`<button type="button" class="bm-btn" data-do="back_to_race">\u2190 Back to Race</button>
-      ${pursuitNext() ? html`<button type="button" class="bm-btn bm-btn--primary" data-do="next_race">Start Pursuit \u2192</button>` : html`<button type="button" class="bm-btn bm-btn--primary" data-do="finish_race">${now.career ? "Finish & Save" : "Done"}</button>`}`)}</div>`;
+      ${pursuitNext() ? html`<button type="button" class="bm-btn bm-btn--primary" data-do="next_race">Start Pursuit \u2192</button>` : html`<button type="button" class="bm-btn bm-btn--primary" data-do="finish_race">${isQuick() ? "Done" : "Finish & Save"}</button>`}`)}</div>`;
   }
   return html`<div class="mode-shell"><div class="mode-topbar">${top}</div><div class="tabbable">${now.race && tabs(["Setup", "Race"], now.tab, "race_tab")}<div class="tab-content"><div class="tab-pane active" data-key="${now.tab}">${now.tab === "Race" && now.race ? raceTab() : setupTab()}</div></div></div></div>`;
 }

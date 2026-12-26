@@ -13,14 +13,22 @@ import { type Call, climbCalls, coachCalls, type FinishRun, finishRuns, leadersS
 import { moveStory, type Standing } from "../race/coaching.ts";
 import { type Race, type RaceEvent, runRace, type SeedLine } from "../race/simulate.ts";
 import { applyVenue, isSummerVenue, venue } from "../race/venues.ts";
-import { career } from "./app.ts";
+import { app, career } from "./app.ts";
 import type { Wish } from "../career/rivals.ts";
 import { activeRival } from "../career/rivals.ts";
 import type { ByHand } from "./record.ts";
 
+/** A race of the Ultimate league: who is in it, and whose fans are there. */
+export interface LeagueRace {
+  field: Athlete[];
+  host: string;
+  bibs: { yellow: string | null; red: string | null };
+}
+
 export interface RaceNow {
   /** The place in the calendar of a career race. */
   career: RaceInfo | null;
+  league: LeagueRace | null;
   race_type: string;
   gender: Gender | "X";
   venue_id: string;
@@ -65,7 +73,7 @@ export interface RaceNow {
   focusSince: number;
 }
 const empty = (): RaceNow => ({
-  career: null, race_type: "IN", gender: "M", venue_id: "OST", nation: "", roster: [], seed: null, picks: null, race: null, tab: "Setup", view: "race",
+  career: null, league: null, race_type: "IN", gender: "M", venue_id: "OST", nation: "", roster: [], seed: null, picks: null, race: null, tab: "Setup", view: "race",
   time: 0, running: false, speed: "auto", pace: 1, answered: new Set(), calls: [], taken: new Map(), byHand: [], climbed: new Set(), wishes: new Map(), clicks: new Map(), auto: new Set(), given: new Map(), standing: new Map(), viewer: "",
   drawer: false, drawerTab: "startlist", over: null, checkpoint: "live", focus: { k: 1, name: "" }, focusSince: -Infinity,
 });
@@ -73,15 +81,21 @@ export let now: RaceNow = empty();
 /** On roller skis, before the season. */
 export const inSummer = (): boolean => isSummerVenue(now.venue_id);
 /** The race is in the player's own country. */
-export const atHome = (): boolean => venue(now.venue_id)?.country === now.nation;
+export const atHome = (): boolean => hostCountry() === now.nation;
+/** The country or club most of the crowd is for. */
+export const hostCountry = (): string => now.league?.host ?? venue(now.venue_id)!.country;
+/** Nothing around it: the player sets up everything. */
+export const isQuick = (): boolean => !now.career && !now.league;
 /** Nobody watches a team scrimmage. */
 export const crowded = (): boolean => !!venue(now.venue_id)?.country;
 export const newRace = (from: Partial<RaceNow>): void => { now = { ...empty(), ...from }; };
 
+/** A race is on screen, running or stopped. */
+export const racing = (): boolean => !!now.race && now.tab === "Race" && now.view === "race" && ["quick", "career_race", "ult_race"].includes(app.screen);
 /** Loads a simulated race and rewinds the clock. */
 export function loadRace(race: Race | null): void {
-  const { career, race_type, gender, venue_id, nation, roster, seed, picks, tab, speed } = now;
-  now = { ...empty(), career, race_type, gender, venue_id, nation, roster, seed, picks, tab, speed, race };
+  const { career, league, race_type, gender, venue_id, nation, roster, seed, picks, tab, speed } = now;
+  now = { ...empty(), career, league, race_type, gender, venue_id, nation, roster, seed, picks, tab, speed, race };
 }
 
 // ---- About the race ----------------------------------------------------------
@@ -94,7 +108,7 @@ export const firstWins = (): boolean => isTeam() || isPursuit() || isMassStart(n
 let pool: { key: unknown; all: Athlete[] } | null = null;
 /** Athletes in the race on screen; in a career at their current level. */
 export function raceAthletes(): Athlete[] {
-  if (!now.career) return athletes;
+  if (!now.career) return now.league?.field ?? athletes;
   const st = career();
   if (pool?.key !== now) pool = { key: now, all: currentAthletes(st, st.world.athletes) };
   return pool.all;
@@ -152,13 +166,13 @@ export function derived(): Derived {
   return out;
 }
 /** Who wears a leader's bib in this race. */
-export const bibs = () => now.career && !isTeam() && !inSummer() ? leaderBibs(career(), now.career) : null;
+export const bibs = () => now.league && !isTeam() ? now.league.bibs : now.career && !isTeam() && !inSummer() ? leaderBibs(career(), now.career) : null;
 
 /** Simulates the race with the startlist as it is, ready to be watched. */
 export function startRace(): void {
   // In a team scrimmage only some of the team are the player's to coach
   const as = new Map(now.roster.map((s) => [s.fullName, s.nation]));
-  const field = now.career ? raceField(career(), now.career).map((a) => ({ ...a, nation: as.get(a.fullName) ?? a.nation })) : athletes;
+  const field = now.career ? raceField(career(), now.career).map((a) => ({ ...a, nation: as.get(a.fullName) ?? a.nation })) : now.league?.field ?? athletes;
   loadRace(runRace(applyVenue(field, now.venue_id), now.race_type as RaceType, now.roster, {
     seed: now.seed, coached: now.nation, weather: now.career ? raceWeather(career(), now.career) : null,
   }));

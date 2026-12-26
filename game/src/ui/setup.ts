@@ -10,7 +10,7 @@ import { draggable } from "./drag.ts";
 import { cls, type Html, html } from "./html.ts";
 import { button, flag, formArrow, headshot, nationButtons, ratingBadge, searchBox, setbackChip, skillChips } from "./parts.ts";
 import { peekDot } from "./peek.ts";
-import { asCurrent, findAthlete, loadRace, newRace, now, raceAthletes, startRace } from "./race_state.ts";
+import { asCurrent, findAthlete, isQuick, loadRace, newRace, now, raceAthletes, startRace } from "./race_state.ts";
 
 // ---- Choosing a team ---------------------------------------------------------
 
@@ -121,7 +121,7 @@ on({
   },
   race_go() {
     if (!now.roster.length) return;
-    if (!now.career) {
+    if (isQuick()) {
       const needed = isTeamRace(now.race_type) ? room() : 1;
       if (own().length < needed) return notify(needed > 1 ? `Pick ${needed} athletes for the relay.` : "Pick at least one athlete.", "warning", 3);
       if (quick.type === "SPPU") {
@@ -147,7 +147,7 @@ draggable({
 // ---- On screen ---------------------------------------------------------------
 
 function myTeam(): Html {
-  const relay = isTeamRace(now.race_type), start = new Map(now.roster.map((s) => [s.fullName, relay ? s.leg! : s.order])), fixed = !!now.career;
+  const relay = isTeamRace(now.race_type), start = new Map(now.roster.map((s) => [s.fullName, relay ? s.leg! : s.order])), fixed = !isQuick();
   const squad = bestFirst(eligible().filter((a) => a.nation === now.nation && (!fixed || start.has(a.fullName)))), mixed = now.gender === "X", taken = squad.filter((a) => start.has(a.fullName));
   return html`<div class="pick-head"><h4>My Team</h4>${!fixed && html`<span>${taken.length} / ${Math.min(room(), squad.length)}</span>`}</div>
     ${places().map(([g, n]) => {
@@ -178,7 +178,7 @@ function startlistCards(): Html {
     return html`<div class="${cls("bm-athrow", s.nation === now.nation && "is-highlight")}" data-key="${s.fullName}" role="button" tabindex="0" data-do="open_biathlete" data-name="${s.fullName}"><div class="bm-athrow__left"><span class="bm-athrow__bib">${s.order}</span><div class="bm-athrow__flag">${flag(s.nation, 18)}</div>
       <div class="bm-athrow__namewrap"><div class="bm-athrow__name">${s.fullName}${shape(s.fullName)}</div><div class="bm-athrow__sub">${s.nation}</div></div></div>
       <div class="bm-athrow__right">${now.seed && html`<span class="bm-pill">${formatGap(s.order, times.get(s.fullName)! - first)}</span>`}${skillChips({ Ski: a.ski_rating, Shoot: a.shoot_accuracy_rating, Speed: a.shoot_speed_rating })}${ratingBadge(a.overall_rating)}
-        ${!now.career && html`<button class="bm-athrow__remove" type="button" title="Remove from startlist" data-do="remove_athlete" data-name="${s.fullName}">\u00d7</button>`}</div></div>`;
+        ${isQuick() && html`<button class="bm-athrow__remove" type="button" title="Remove from startlist" data-do="remove_athlete" data-name="${s.fullName}">\u00d7</button>`}</div></div>`;
   })}</div>`;
 }
 
@@ -189,10 +189,10 @@ export function setupTab(): Html {
   const types = RACE_TYPES.filter((t) => !isTeamRace(t) || canRunRelay(now.nation, t as RaceType, quick.gender!)), there = new Set(now.roster.map((s) => s.fullName));
   const opponents = () => sortBy(eligible().filter((a) => a.nation !== now.nation && !there.has(a.fullName)), (a) => a.nation, (a) => a.fullName).map((a) => ({ name: `${a.fullName}`, label: `${a.nation} ${a.fullName}` }));
   return html`<div class="setup-shell"><div class="setup-sidebar-panel">
-      ${!now.career && html`<div class="setup-team">${flag(now.nation, 22)}<div class="setup-team__name">${now.gender === "X" ? now.nation : teamName(now.gender, now.nation)}</div>${button("Change", "change_team", "bm-btn--sm")}</div>
+      ${isQuick() && html`<div class="setup-team">${flag(now.nation, 22)}<div class="setup-team__name">${now.gender === "X" ? now.nation : teamName(now.gender, now.nation)}</div>${button("Change", "change_team", "bm-btn--sm")}</div>
         <h4>Race Type</h4><div class="form-group"><select class="form-control" data-change="quick_type">${choices(types.map((t) => [t, RACE_LABELS[t]]), quick.type)}</select></div>
         <h4>Venue</h4><div class="form-group"><select class="form-control" data-change="quick_venue">${choices(venues.map((v) => [v.venue_id, `${v.name}  (${v.country})`]), now.venue_id)}</select></div>`}
       <button type="button" class="bm-btn bm-btn--primary" style="width:100%;" data-do="race_go">Continue \u2192</button><hr><div id="my_team">${myTeam()}</div></div>
-    <div class="setup-main-panel"><div class="startlist-bar"><h4>Startlist</h4>${!now.career && html`<div class="startlist-bar__tools">
+    <div class="setup-main-panel"><div class="startlist-bar"><h4>Startlist</h4>${isQuick() && html`<div class="startlist-bar__tools">
         ${!isTeamRace(now.race_type) && searchBox("add_opponent", "Add an opponent", typed, typed ? opponents() : [])}${button("New Field", "new_field", "bm-btn--sm")}</div>`}</div>${startlistCards()}</div></div>`;
 }

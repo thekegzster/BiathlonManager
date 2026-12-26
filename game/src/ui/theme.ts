@@ -2,6 +2,7 @@
 // header and buttons, `accent` marks the player's own team in text, and `flag` is a thin stripe.
 // Accents stay clear of plain red, green and yellow, which mean something in the game.
 import { realNation, round } from "../core/util.ts";
+import { crest } from "./crest.ts";
 
 const NATION_COLORS: Record<string, [string, string, string[]]> = {
   ARG: ["#2b74ad", "#93ccf2", ["#74acdf", "#ffffff", "#74acdf"]],
@@ -59,10 +60,28 @@ function mix(a: string, b: string, share: number): string {
   return "#" + channels(a).map((x, i) => Math.round(x * share + base[i] * (1 - share)).toString(16).padStart(2, "0")).join("");
 }
 
-/** CSS variables for a nation; none keeps the usual look. */
+// Made-up clubs take the place of a nation in the Ultimate Team: a crest for a flag
+interface Colored {
+  code: string;
+  colors: [string, string];
+  symbol: string;
+}
+const clubs = new Map<string, { crest: string; colors: string[]; main: string; accent: string }>();
+const light = (color: string) => { const [r, g, b] = channels(color); return (0.3 * r + 0.59 * g + 0.11 * b) / 255; };
+export function useClubs(all: Colored[]): void {
+  clubs.clear();
+  for (const c of all) {
+    // Buttons with white text need a dark enough colour, text a light one
+    const strong = c.colors.find((x) => light(x) < 0.62 && light(x) > 0.1) ?? c.colors[0], main = light(strong) > 0.42 ? mix(strong, "#000000", 0.42 / light(strong)) : strong;
+    clubs.set(c.code, { crest: `data:image/svg+xml,${encodeURIComponent(crest(c))}`, colors: c.colors, main, accent: mix(strong, "#ffffff", 0.42) });
+  }
+}
+
+/** CSS variables for a nation or a club; none keeps the usual look. */
 export function nationTheme(nation: string): Record<string, string> {
-  if (!NATION_COLORS[nation]) return {};
-  const [main, accent, flag] = NATION_COLORS[nation], tint = (base: string, share: number) => mix(main, base, share), edge = (i: number) => round(100 * i / flag.length, 1);
+  const club = clubs.get(nation);
+  if (!NATION_COLORS[nation] && !club) return {};
+  const [main, accent, flag] = club ? [club.main, club.accent, club.colors] : NATION_COLORS[nation], tint = (base: string, share: number) => mix(main, base, share), edge = (i: number) => round(100 * i / flag.length, 1);
   return {
     "--accent": accent, "--accent-dark": main, "--nation": tint("#0b0f18", 0.62),
     "--nation-stripe": `linear-gradient(90deg, ${flag.map((c, i) => `${c} ${edge(i)}% ${edge(i + 1)}%`).join(", ")})`,
@@ -71,6 +90,6 @@ export function nationTheme(nation: string): Record<string, string> {
     "--bg-hover": tint("#1c212b", 0.13), "--bg-active": tint("#1c212b", 0.26), "--border": tint("#2a303b", 0.12), "--border-light": tint("#3a414e", 0.14),
   };
 }
-export const flagFile = (nation: string): string => `CountryFlags/${realNation(nation)}.png`;
+export const flagFile = (nation: string): string => clubs.get(nation)?.crest ?? `CountryFlags/${realNation(nation)}.png`;
 /** The colours of a flag, for race suits. */
-export const flagColors = (nation: string): string[] => NATION_COLORS[realNation(nation)]?.[2] ?? ["#7d8a9c", "#ffffff"];
+export const flagColors = (nation: string): string[] => clubs.get(nation)?.colors ?? NATION_COLORS[realNation(nation)]?.[2] ?? ["#7d8a9c", "#ffffff"];
