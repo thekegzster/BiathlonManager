@@ -34,6 +34,7 @@ export function broken(st: Ultimate, d: Deal): string | null {
   const own = mine(st), club = clubOf(st, d.club);
   if (!d.theirs.length && !d.mine.length) return "Nothing to trade";
   if (d.mine.some((n) => st.cards[n]?.club !== st.me) || d.theirs.some((n) => st.cards[n]?.club !== d.club)) return "Somebody has left in the meantime";
+  if ([...d.mine, ...d.theirs].some((n) => st.cards[n].loan)) return "Nobody can trade an athlete on loan";
   if (d.coins > Math.max(0, st.coins)) return "You don't have the coins";
   if (-d.coins > club.coins) return `They only have ${round(club.coins)} coins`;
   for (const g of ["M", "W"] as const) {
@@ -66,6 +67,18 @@ function change(st: Ultimate, d: Deal): void {
   const list = (names: string[]) => names.join(", ") || "coins";
   say(st, `${clubOf(st, d.club).name}: ${list(d.theirs)} for ${list(d.mine)}`, d.club);
 }
+/** What it would take for them to say yes, in coins from the player; null when coins don't help. */
+export function priceFor(st: Ultimate, d: Deal): number | null {
+  const more = (coins: number) => ({ ...d, coins }), from = 10 * Math.ceil(d.coins / 10);
+  for (let coins = from; coins <= from + 4000; coins += 10) if (fairness(st, more(coins)) >= 1) return broken(st, more(coins)) ? null : coins;
+  return null;
+}
+/** The price they named themselves. */
+export function agree(st: Ultimate, d: Deal): boolean {
+  if (st.dealt.includes(d.club) || !tradesOpen(st) || broken(st, d) || fairness(st, d) < 1) return false;
+  change(st, d);
+  return true;
+}
 export type Answer = "yes" | "close" | "far" | "no" | "done";
 export function propose(st: Ultimate, d: Deal): Answer {
   if ((st.asked[d.club] ?? 0) >= PATIENCE || st.dealt.includes(d.club)) return "done";
@@ -88,7 +101,7 @@ const LINES = {
 const LAST_DAYS = ["The window closes on Sunday. Now or never.", "Last chance. My phone is on all night."];
 /** Something a club would do, for one of the player's athletes. */
 function offerFrom(st: Ultimate, club: string): Offer | null {
-  const c = clubOf(st, club), own = squadOf(st, st.me).filter((n) => st.cards[n].until > st.season || st.weekend <= WEEKENDS), wanted = sortBy(own, (n) => -worth(st, club, n, false) / valueOf(st, n) - uniform(0, 0.35)).slice(0, 3);
+  const c = clubOf(st, club), own = squadOf(st, st.me).filter((n) => !st.cards[n].loan).filter((n) => st.cards[n].until > st.season || st.weekend <= WEEKENDS), wanted = sortBy(own, (n) => -worth(st, club, n, false) / valueOf(st, n) - uniform(0, 0.35)).slice(0, 3);
   if (!wanted.length) return null;
   const want = pickOne(wanted), pay = worth(st, club, want, false) / MARGIN[c.style], g = baseOf(st, want).gender, lack = squadOf(st, st.me, g).length <= SQUAD.least;
   const back = shuffle(squadOf(st, club).filter((n) => worth(st, club, n, true) <= pay * 0.98 && (!lack || baseOf(st, n).gender === g))), first = back.find((n) => worth(st, club, n, true) > pay * 0.6) ?? (lack ? back[0] : undefined);
@@ -97,14 +110,26 @@ function offerFrom(st: Ultimate, club: string): Offer | null {
   const d: Offer = { id: st.count.next++, club, theirs, mine: [want], coins, text: pickOne(st.weekend === DEADLINE ? LAST_DAYS : LINES[c.style]) };
   return broken(st, d) ? null : d;
 }
+const PITCH = ["We have too many good ones. You don't.", "Not racing enough here. With you, that changes.", "You could use this one. We could use the money."];
+/** An athlete of theirs who would start for the player, for coins and maybe somebody in return. */
+function pitchFrom(st: Ultimate, club: string): Offer | null {
+  const c = clubOf(st, club), g = pickOne(["M", "W"] as const), own = sortBy(squadOf(st, st.me, g).filter((n) => !st.cards[n].loan), (n) => -overall(st, n)), need = own[2] ? overall(st, own[2]) : 0;
+  const [first] = shuffle(squadOf(st, club, g).filter((n) => !st.cards[n].loan && overall(st, n) > need + 1 && overall(st, n) < need + 14 && valueOf(st, n) < 1.5 * st.coins + 600));
+  if (!first) return null;
+  const price = worth(st, club, first, true) * MARGIN[c.style], swap = chance(0.6) ? shuffle(own.slice(2)).find((n) => worth(st, club, n, false) < price) : undefined;
+  const d: Offer = { id: st.count.next++, club, theirs: [first], mine: swap ? [swap] : [], coins: 0, text: pickOne(PITCH) }, coins = priceFor(st, d);
+  if (coins === null) return null;
+  d.coins = coins;
+  return broken(st, d) ? null : d;
+}
 export function makeOffers(st: Ultimate): void {
   st.offers = [];
   if (!tradesOpen(st)) return;
-  const n = st.weekend === DEADLINE ? 3 : chance(0.75) ? chance(0.3) ? 2 : 1 : 0;
+  const n = st.weekend === DEADLINE ? 3 : chance(0.65) ? chance(0.25) ? 2 : 1 : 0;
   for (const c of pickSome(st.clubs.filter((c) => c.code !== st.me), 12)) {
     if (st.offers.length >= n) break;
-    const o = offerFrom(st, c.code);
-    if (o && !st.offers.some((x) => x.mine[0] === o.mine[0])) st.offers.push(o);
+    const o = chance(0.4) ? pitchFrom(st, c.code) : offerFrom(st, c.code);
+    if (o && !st.offers.some((x) => [...x.mine, ...x.theirs].some((n) => o.mine.includes(n) || o.theirs.includes(n)))) st.offers.push(o);
   }
 }
 export function acceptOffer(st: Ultimate, id: number): string | null {

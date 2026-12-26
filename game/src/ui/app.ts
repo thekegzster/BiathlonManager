@@ -41,6 +41,8 @@ export function go(screen: ScreenName): void {
 let notes: { text: string | Html; type: string; id: number }[] = [], noteId = 0;
 export function notify(text: string | Html, type: "message" | "warning" | "error" = "message", seconds = 4): void {
   const id = ++noteId;
+  // The same thing twice is said once, for longer
+  if (typeof text === "string") notes = notes.filter((n) => n.text !== text);
   notes.push({ text, type, id });
   setTimeout(() => { notes = notes.filter((n) => n.id !== id); render(); }, seconds * 1000);
 }
@@ -49,14 +51,15 @@ let busy: { title: string; detail: string; share: number } | null = null;
 /** Goes through `steps` and shows how far it is, without freezing the page. */
 export async function working<T extends { share: number }>(title: string, steps: Iterable<T>, detail: (step: T) => string): Promise<void> {
   let last = 0;
-  for (const step of steps) {
-    if (performance.now() - last < 40) continue;
-    busy = { title, detail: detail(step), share: step.share };
-    render();
-    await new Promise((done) => setTimeout(done));
-    last = performance.now();
-  }
-  busy = null;
+  try {
+    for (const step of steps) {
+      if (performance.now() - last < 40) continue;
+      busy = { title, detail: detail(step), share: step.share };
+      render();
+      await new Promise((done) => setTimeout(done));
+      last = performance.now();
+    }
+  } finally { busy = null; }
 }
 
 // ---- Drawing -----------------------------------------------------------------
@@ -72,7 +75,7 @@ export function render(): void {
     ${app.modal && html`<div class="modal-backdrop in"></div>${app.modal()}`}
     ${busy && html`<div class="busy"><div class="shiny-notification"><div class="shiny-progress-notification"><div class="progress"><div class="progress-bar" style="width:${100 * busy.share}%"></div></div>
       <div class="progress-text"><span class="progress-message">${busy.title}</span><span class="progress-detail">${busy.detail}</span></div></div></div></div>`}
-    <div class="notes">${notes.map((n) => html`<div class="shiny-notification shiny-notification-${n.type}" data-key="${n.id}">${n.text}</div>`)}</div>`);
+    <div class="notes">${notes.map((n) => html`<div class="shiny-notification shiny-notification-${n.type}" data-key="${n.id}" data-do="note_close" data-id="${n.id}">${n.text}</div>`)}</div>`);
   for (const f of after) f();
 }
 
@@ -83,7 +86,9 @@ export const dialog = (title: string, body: Html, footer: Html, kind = "menu-mod
 );
 on({
   modal_close() { app.modal = null; },
-  modal_outside(_, el, e) { if (el.dataset.easy === "1" && !(e.target as Element).closest(".modal-content")) app.modal = null; },
+  // Only a press that also began next to the dialog: selecting text may end outside
+  modal_outside(_, el, e) { if (el.dataset.easy === "1" && [e.target as Element, pressed].every((x) => !x?.closest(".modal-content"))) app.modal = null; },
+  note_close({ id }) { notes = notes.filter((n) => n.id !== +id); },
 });
 
 // ---- Listening ---------------------------------------------------------------
@@ -100,7 +105,10 @@ export function press(name: string): void {
   render();
 }
 const closest = (e: Event, what: string) => (e.target as Element | null)?.closest?.<HTMLElement>(`[data-${what}]`);
+/** Where the mouse went down. */
+let pressed: Element | null = null;
 export function listen(): void {
+  document.addEventListener("pointerdown", (e) => { pressed = e.target as Element; }, true);
   document.addEventListener("click", (e) => {
     const el = closest(e, "do");
     if (el && !(el as HTMLButtonElement).disabled) act(el.dataset.do, el, e);
@@ -109,7 +117,10 @@ export function listen(): void {
   document.addEventListener("input", (e) => { const el = closest(e, "input"); if (el) act(el.dataset.input, el, e); });
   document.addEventListener("keydown", (e) => {
     const el = e.target as HTMLElement;
-    if (e.key === "Enter" && el.dataset.do && el.getAttribute("role") === "button") act(el.dataset.do, el, e);
+    if ((e.key === "Enter" || e.key === " ") && el.dataset.do && el.getAttribute("role") === "button") {
+      e.preventDefault();
+      act(el.dataset.do, el, e);
+    }
     if (e.key === "Enter" && el.dataset.enter) act(el.dataset.enter, el, e);
     if (e.key === "Escape" && app.modal && document.querySelector('.modal[data-easy="1"]')) { app.modal = null; render(); }
   });

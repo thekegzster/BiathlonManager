@@ -1,5 +1,5 @@
 // Packs: who is inside, and signing them. Only athletes without a club can be in one.
-import { pickOne, random, shuffle, uniform } from "../core/rng.ts";
+import { chance, pickOne, random, shuffle, uniform } from "../core/rng.ts";
 import type { Gender } from "../core/types.ts";
 import { level, round } from "../core/util.ts";
 import { baseOf, juniorRating, makeJunior, mine, newCard, overall, quickSale, squadOf, wageDeal, wageFor, wagesOf } from "./cards.ts";
@@ -10,19 +10,23 @@ export const TIERS = ["gray", "bronze", "silver", "gold", "plat"] as const;
 export const tierOf = (rating: number): number => level(round(rating), [60, 70, 80, 90]);
 /** `odds` of each tier for a card; one card is at least of the tier `sure`. */
 export const PACKS: Record<PackKind, { label: string; price: number; cards: number; odds: number[]; sure: number; about: string }> = {
-  starter: { label: "Starter Pack", price: 0, cards: 4, odds: [0.78, 0.19, 0.03, 0, 0], sure: 0, about: "2 men, 2 women" },
+  starter: { label: "Starter Pack", price: 0, cards: 4, odds: [0.817, 0.1775, 0.0055, 0, 0], sure: 0, about: "2 men, 2 women" },
   standard: { label: "Standard Pack", price: 600, cards: 3, odds: [0.6, 0.32, 0.075, 0.005, 0], sure: 0, about: "Mostly newcomers" },
   rare: { label: "Rare Pack", price: 2600, cards: 3, odds: [0, 0.52, 0.4, 0.075, 0.005], sure: 2, about: "At least one 70+" },
   ultimate: { label: "Ultimate Pack", price: 9500, cards: 3, odds: [0, 0, 0.55, 0.35, 0.1], sure: 3, about: "At least one 80+" },
 };
 export const freeAgents = (st: Ultimate): string[] => Object.keys(st.cards).filter((n) => !st.cards[n].club);
 
+const LOCAL_JUNIOR = 0.05;
+const AT_HOME = 2; // athletes from the club's own country turn up this much more often
 /** Somebody free of a tier; the next lower one if there is nobody. New juniors fill the lowest. */
 function draw(st: Ultimate, tier: number, g: Gender, not: string[]): string {
+  const { country } = mine(st);
+  if (tier === 0 && chance(LOCAL_JUNIOR)) return makeJunior(st, g, Math.min(59, juniorRating()), country);
   for (let t = tier; t >= 0; t--) {
     const here = freeAgents(st).filter((n) => !not.includes(n) && baseOf(st, n).gender === g && tierOf(overall(st, n)) === t);
     // The best of a tier are the rarest
-    if (here.length > (t === 0 ? 5 : 0)) return pickOne(here, here.map((n) => 0.87 ** (overall(st, n) % 10)));
+    if (here.length > (t === 0 ? 5 : 0)) return pickOne(here, here.map((n) => (baseOf(st, n).nation === country ? AT_HOME : 1) * 0.87 ** (overall(st, n) % 10)));
   }
   return makeJunior(st, g, Math.min(59, juniorRating()));
 }
@@ -32,6 +36,15 @@ export function openPack(st: Ultimate, kind: PackKind): void {
     let roll = random(), tier = odds.findIndex((p) => (roll -= p) < 0);
     if (tier < 0) tier = 0;
     out.push(draw(st, i === cards - 1 && !out.some((n) => tierOf(overall(st, n)) >= sure) ? Math.max(tier, sure) : tier, sexes[i], out));
+  }
+  if (kind === "starter") {
+    // Every new team gets a bronze: the last pack makes up for the others
+    const isBronze = (n: string) => tierOf(overall(st, n)) === 1;
+    if (!st.bronze && !st.packs.includes("starter") && !out.some(isBronze)) {
+      const i = pickOne([0, 1, 2, 3].filter((i) => tierOf(overall(st, out[i])) === 0));
+      out[i] = draw(st, 1, sexes[i], out);
+    }
+    st.bronze ||= out.some(isBronze);
   }
   // The best one comes last
   out.sort((a, b) => overall(st, a) - overall(st, b));

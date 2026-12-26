@@ -40,6 +40,8 @@ export interface Card {
   energy: number;
   /** What they ask for to stay, once they have been asked. */
   ask?: { season: number; wage: number };
+  /** Only here until the summer: their own club, and what they have there. */
+  loan?: { from: string; wage: number; since: number };
 }
 export interface Line {
   points: number;
@@ -75,12 +77,29 @@ export interface Deal {
 export interface Offer extends Deal {
   id: number;
   text: string;
+  /** The player has been asked about it. */
+  seen?: boolean;
 }
 export interface News {
   season: number;
   weekend: number;
   text: string;
   club?: string;
+}
+/** Two clubs of a cup round; the gap in seconds, null when somebody was lapped. */
+export interface Tie {
+  a: string;
+  b: string;
+  winner?: string;
+  gap?: number | null;
+}
+export interface Cup {
+  rounds: Tie[][];
+  /** Clubs that start in the second round. */
+  byes: string[];
+  /** Where the latest round is, and how it ended. */
+  venue: string;
+  results?: Result[];
 }
 export interface SeasonPast {
   season: number;
@@ -91,6 +110,8 @@ export interface SeasonPast {
   champions: Record<League, string>;
   stars: string[];
   moved: "up" | "down" | null;
+  /** Who won the cup, and how far the player came. */
+  cup?: { winner: string; run: string };
   best: string;
 }
 export interface Report {
@@ -123,6 +144,8 @@ export interface Ultimate {
   packs: PackKind[];
   /** A pack on the table: cards that still have to be signed or sold. */
   open: { kind: PackKind; cards: string[]; left: string[] } | null;
+  /** A starter pack had a bronze in it. */
+  bronze?: boolean;
   table: Record<string, number>;
   solo: Record<string, Line>;
   /** Club points and athletes' points of this weekend. */
@@ -131,6 +154,10 @@ export interface Ultimate {
   races: Raced[];
   /** Of the other league: the whole results of this weekend, the podiums of earlier ones. */
   elsewhere: Raced[];
+  cup?: Cup;
+  /** Who can be borrowed this season, and the last season somebody was. */
+  loans?: string[];
+  loaned?: number;
   goals: Goal[];
   tasks: Goal[];
   milestones: string[];

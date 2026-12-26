@@ -1,7 +1,7 @@
 // What the live race screen shows at a moment in time: who is where on the course, the
 // coaching calls, how fast the clock runs, the standings that matter and the live feed.
 import { PACK_REACH, REACH, SPRINT_SEC } from "./aiming.ts";
-import { CLIMB_PART, climbTime } from "./climb.ts";
+import { climbTime, hasClimb } from "./climb.ts";
 import { clamp, count, formatMS, groupBy, interpolate, median, ordinal, round, sortBy, sum, surname, unique } from "../core/util.ts";
 import type { Starter } from "../core/types.ts";
 import { FOLLOW } from "./follow.ts";
@@ -165,6 +165,8 @@ export interface Call {
   lap: number;
   /** Climbs: only one of the team is asked for each of these. */
   slot?: string;
+  /** The legs are far from what the plan needs: ease off, or give more. */
+  legs?: "short" | "plenty";
 }
 const call = (e: RaceEvent, kind: Call["kind"], at: number, title: string, note = "", target = ""): Call => (
   { key: [e.fullName, kind, e.lap, round(e.startOffset)].join("|"), name: e.fullName, kind, at, title, note, target, lap: e.lap }
@@ -209,8 +211,8 @@ const HILL_COMPANY = { ahead: 4, behind: 2.5 };
  * The big climb, where it matters: twice in a race, around the middle and on the last lap, for the
  * one of the player's athletes with rivals close by who has the most to win there.
  */
-export function climbCalls({ events }: Race, nation: string, firstWins: boolean, alone: ReadonlySet<string>): Call[] {
-  const at = events.filter((e) => e.checkpointType !== "SHOOT" && e.part === CLIMB_PART && !e.lapped).map((e) => ({ e, foot: climbTime(e).at })), before = groupBy(events, (e) => e.checkpointIndex);
+export function climbCalls({ events, engine }: Race, nation: string, firstWins: boolean, alone: ReadonlySet<string>): Call[] {
+  const at = events.filter((e) => hasClimb(e, engine.course) && !e.lapped).map((e) => ({ e, foot: climbTime(e, engine.course).at })), before = groupBy(events, (e) => e.checkpointIndex);
   const laps = sortBy([...groupBy(at, (x) => `${x.e.leg ?? 1}|${x.e.lap}`).values()], (here) => here[0].e.checkpointIndex), last = laps.length - 1, middle = 0.55 * laps.length;
   const offer = (here: typeof at, slot: string): Call[] => {
     const ranked = here.filter(({ e }) => e.nation === nation && !alone.has(e.fullName)).flatMap(({ e, foot }) => {

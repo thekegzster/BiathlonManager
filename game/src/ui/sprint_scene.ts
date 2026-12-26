@@ -87,11 +87,11 @@ export function sprintYourself(f: Finish, done: (gain: number) => void): void {
     else if (!over && glide(s, dt)) finish(clamp(gained(s), -3, 3));
     push *= Math.exp(-dt * 3);
     plant *= Math.exp(-dt * 4.5);
-    crowd(1 + 3.5 * (1 - s.left / s.all));
+    crowd?.(1 + 3.5 * (1 - s.left / s.all));
     picture(stage);
     if (over && (over += dt) > SHOW_RESULT) {
-      crowd(null);
-      wind(null);
+      crowd?.(null);
+      wind?.(null);
       stage.close();
       done(clamp(gained(s), -3, 3));
     }

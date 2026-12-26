@@ -5,9 +5,10 @@ import { count, formatGap, groupBy, sortBy, sum, without } from "../core/util.ts
 import { fieldCap, isTeamRace, RACE_LABELS, relayLegs } from "../race/formats.ts";
 import { canRunRelay, IBU_SPOTS, quickGender, quickStartlist } from "../race/startlists.ts";
 import { addScreen, go, notify, on, render } from "./app.ts";
+import { courseTraits } from "./course.ts";
 import { draggable } from "./drag.ts";
 import { cls, type Html, html } from "./html.ts";
-import { button, flag, formArrow, headshot, nationButtons, ratingBadge, searchBox, setbackChip, skillChips } from "./parts.ts";
+import { bust, button, flag, formArrow, headshot, nationButtons, ratingBadge, searchBox, setbackChip, skillChips, withInitials } from "./parts.ts";
 import { peekDot } from "./peek.ts";
 import { asCurrent, findAthlete, isQuick, loadRace, newRace, now, raceAthletes, startRace } from "./race_state.ts";
 import { venuePicker } from "./venue_picker.ts";
@@ -23,7 +24,7 @@ const teamName = (g: string, nation: string) => `${nation} ${g === "M" ? "Men" :
 /** One athlete where a team or a nation is chosen. */
 export function squadCard(a: Athlete): Html {
   const face = headshot(a.fullName);
-  return html`<div class="bm-squad__card" data-key="${a.fullName}">${face ? html`<img class="bm-squad__photo" src="${face}" alt="" loading="lazy">` : html`<div class="bm-squad__photo"></div>`}
+  return html`<div class="bm-squad__card" data-key="${a.fullName}">${face ? html`<img class="bm-squad__photo" src="${face}" alt="" loading="lazy">` : bust(a.nation, a.gender, "bm-squad__photo")}
     <div class="bm-squad__info"><div class="bm-squad__name">${a.fullName}</div>${skillChips({ Ski: a.ski_rating, Shoot: a.shoot_accuracy_rating, Speed: a.shoot_speed_rating })}</div>${ratingBadge(a.overall_rating)}</div>`;
 }
 
@@ -153,7 +154,7 @@ function myTeam(): Html {
     ${places().map(([g, n]) => {
       const rows = squad.filter((a) => a.gender === g), full = count(rows, (a) => start.has(a.fullName)) >= n;
       const off = (a: Athlete) => fixed || (full && !start.has(a.fullName));
-      const pick = (a: Athlete) => html`<button type="button" data-key="${a.fullName}" class="${cls("pick", start.has(a.fullName) && "is-picked", off(a) && "is-off")}" data-name="${a.fullName}" data-do="pick_athlete" aria-disabled="${String(off(a))}"><span class="pick__no">${start.get(a.fullName)}</span><span class="pick__name">${a.fullName}</span>${peekDot(a.fullName, !fixed)}${ratingBadge(a.overall_rating)}</button>`;
+      const pick = (a: Athlete) => html`<button type="button" data-key="${a.fullName}" class="${cls("pick", start.has(a.fullName) && "is-picked", off(a) && "is-off")}" data-name="${a.fullName}" data-do="pick_athlete" aria-disabled="${String(off(a))}"><span class="pick__no">${start.get(a.fullName)}</span><span class="pick__name" title="${a.fullName}">${a.fullName.length > 16 ? withInitials(a.fullName, 17) : a.fullName}</span>${peekDot(a.fullName, !fixed)}${ratingBadge(a.overall_rating)}</button>`;
       // A relay team stands on top in running order, to be dragged around
       const team = relay ? sortBy(rows.filter((a) => start.has(a.fullName)), (a) => start.get(a.fullName)) : [];
       return html`${mixed && html`<div class="pick-group">${g === "W" ? "Women" : "Men"}</div>`}${relay && html`<div class="${fixed ? "pick-team" : "pick-team pick-order"}">${team.map(pick)}</div>`}${without(rows, ...team).map(pick)}`;
@@ -191,7 +192,7 @@ export function setupTab(): Html {
   return html`<div class="setup-shell"><div class="setup-sidebar-panel">
       ${isQuick() && html`<div class="setup-team">${flag(now.nation, 22)}<div class="setup-team__name">${now.gender === "X" ? now.nation : teamName(now.gender, now.nation)}</div>${button("Change", "change_team", "bm-btn--sm")}</div>
         <h4>Race Type</h4><div class="form-group"><select class="form-control" data-change="quick_type">${choices(types.map((t) => [t, RACE_LABELS[t]]), quick.type)}</select></div>
-        <h4>Venue</h4><div class="form-group">${venuePicker("quick_venue", now.venue_id)}</div>`}
+        <h4>Venue</h4><div class="form-group">${venuePicker("quick_venue", now.venue_id)}</div>${courseTraits(now.venue_id)}`}
       <button type="button" class="bm-btn bm-btn--primary" style="width:100%;" data-do="race_go">Continue \u2192</button><hr><div id="my_team">${myTeam()}</div></div>
     <div class="setup-main-panel"><div class="startlist-bar"><h4>Startlist</h4>${isQuick() && html`<div class="startlist-bar__tools">
         ${!isTeamRace(now.race_type) && searchBox("add_opponent", "Add an opponent", typed, typed ? opponents() : [])}${button("New Field", "new_field", "bm-btn--sm")}</div>`}</div>${startlistCards()}</div></div>`;

@@ -1,4 +1,5 @@
 // Before a race: pick the athletes, choose when they start, then race it live or simulate it.
+import { courseTraits } from "../course.ts";
 import { ensureWeather, eventTitle, raceWeather } from "../../career/calendar.ts";
 import { autoPicks, careerPools, careerStartlist, type Pools, recordRace, simulateCareerRace } from "../../career/career_race.ts";
 import { coachGroups, readsSky, runsJob } from "../../career/coach_jobs.ts";
@@ -64,7 +65,7 @@ addScreen("team_select", () => {
   return html`<div class="mode-shell"><div class="mode-topbar"><div class="mode-topbar__left">${top("team_back", "\u2190 Back")}</div><div class="mode-topbar__center"><div class="bm-topbar__title">${v.name}  \u2014  ${title}</div></div>
       <div class="mode-topbar__right">${top("team_simulate", "Simulate")}${top("team_race", "Full Race \u2192")}</div></div>
     <div style="flex:1; overflow:hidden; padding:16px; display:flex; flex-direction:column;"><div class="bm-teamselect">
-      <div class="bm-teamselect__raceinfo"><div class="bm-teamselect__raceinfo-flag">${flag(v.country, 28)}</div><div class="bm-teamselect__raceinfo-text"><div class="bm-teamselect__raceinfo-venue">${v.name}</div><div class="bm-teamselect__raceinfo-meta">${eventTitle(info, st.season)}  \u2022  ${title}</div></div></div>
+      <div class="bm-teamselect__raceinfo"><div class="bm-teamselect__raceinfo-flag">${flag(v.country, 28)}</div><div class="bm-teamselect__raceinfo-text"><div class="bm-teamselect__raceinfo-venue">${v.name}</div><div class="bm-teamselect__raceinfo-meta">${eventTitle(info, st.season)}  \u2022  ${title}</div>${courseTraits(v.venue_id)}</div></div>
       ${weather && html`<div>${jobSwitch(st, "groups", true)}${forecast(weather, groups(st))}</div>`}
       <div class="bm-teamselect__top"><div class="bm-teamselect__hint">${hint(info, all[0].cap)}</div><div class="bm-teamselect__count">${total}</div></div>
       ${all.length > 1 ? html`<div class="bm-teamselect__split">${all.map((p) => html`<div class="bm-teamselect__split-col"><div class="bm-teamselect__split-label">${p.g === "W" ? "\u2640 Women" : "\u2642 Men"}</div>${list(st, p.g, p.athletes)}</div>`)}</div>`

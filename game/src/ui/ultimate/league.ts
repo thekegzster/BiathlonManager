@@ -11,9 +11,10 @@ import { on } from "../app.ts";
 import { cls, type Html, html } from "../html.ts";
 import { flag, ratingBadge, table, textTabs } from "../parts.ts";
 import { podium, resultsTable } from "../results.ts";
-import { flow, reward } from "./shared.ts";
+import { cupTab } from "./cup.ts";
+import { flow, openTab, reward } from "./shared.ts";
 
-const VIEWS = ["Clubs", "Men", "Women", "Results", "Season"] as const;
+const VIEWS = ["Clubs", "Men", "Women", "Results", "Season", "Cup"] as const;
 const look = { league: "" as League | "", view: "Clubs" as typeof VIEWS[number], race: "" };
 const keyOf = (r: { weekend: number; slot: number }) => `${r.weekend}-${r.slot}`;
 
@@ -38,22 +39,22 @@ const season = (st: Ultimate) => html`<div class="ult-season">${st.venues.map((i
 })}</div>`;
 export function league(st: Ultimate): Html {
   const l = look.league || mine(st).league;
-  return html`<div class="ult-league">${textTabs(["wc", "ibu"], l, "league_pick", "ult-tabs is-big", LEAGUES)}${textTabs(VIEWS, look.view, "league_view", "ult-tabs")}
-    ${look.view === "Clubs" ? clubs(st, l) : look.view === "Results" ? results(st, l) : look.view === "Season" ? season(st) : people(st, l, look.view === "Men" ? "M" : "W")}</div>`;
+  return html`<div class="ult-league">${look.view !== "Cup" && textTabs(["wc", "ibu"], l, "league_pick", "ult-tabs is-big", LEAGUES)}${textTabs(VIEWS, look.view, "league_view", "ult-tabs")}
+    ${look.view === "Clubs" ? clubs(st, l) : look.view === "Results" ? results(st, l) : look.view === "Season" ? season(st) : look.view === "Cup" ? cupTab(st) : people(st, l, look.view === "Men" ? "M" : "W")}</div>`;
 }
 on({
   league_pick(_, el) { look.league = (el as HTMLInputElement).value as League; look.race = ""; },
   league_view(_, el) { look.view = (el as HTMLInputElement).value as typeof look.view; },
   league_race({ race }) { look.race = race; },
-  league_open({ view }) { look.league = ""; look.view = view as typeof look.view; },
+  league_open({ view }) { look.league = ""; look.view = view as typeof look.view; openTab("League"); },
 });
 export const forgetLeague = (): void => { Object.assign(look, { league: "", view: "Clubs", race: "" }); };
 
-const BOOK: Record<string, string> = { prizes: "Prizes", goals: "Goals", sales: "Sold cards", trades: "Trades", wages: "Wages", packs: "Packs and tryouts", releases: "Releases" };
+const BOOK: Record<string, string> = { prizes: "Prizes", goals: "Goals", sales: "Sold cards", trades: "Trades", cup: "Cup", wages: "Wages", packs: "Packs and tryouts", releases: "Releases" };
 export function history(st: Ultimate): Html {
   const stars = sortBy(Object.values(st.totals), (l) => -l.points).slice(0, 10), lines = Object.entries(BOOK).filter(([k]) => st.book[k]);
   return html`<div class="ult-history"><div><h2 class="ult-title">Milestones</h2>${MILESTONES.map((m) => html`<div class="${cls("ult-goal", st.milestones.includes(m.id) && "is-done")}"><span class="ult-goal__text">${m.text}</span>${reward(m)}</div>`)}</div>
-    <div><h2 class="ult-title">Seasons</h2>${st.past.length ? table(["Season", "League", "Place", "Points", "Best athlete", ""], [...st.past].reverse().map((p) => ({ cells: [p.season, LEAGUES[p.league], p.place, p.points, p.best, p.moved === "up" ? "Promoted" : p.moved === "down" ? "Relegated" : ""] })), "ult-table") : html`<p class="hq-none">Your first season</p>`}
-      <h2 class="ult-title">Best athletes of the club</h2>${stars.length ? table(["Name", "Points", "Wins", "Podiums"], stars.map((l) => ({ cells: [l.name, l.points, l.wins, l.podiums] })), "ult-table") : html`<p class="hq-none">Nobody has raced yet</p>`}
+    <div><h2 class="ult-title">Seasons</h2>${st.past.length ? table(["Season", "League", "Place", "Points", "Best athlete", "Cup", ""], [...st.past].reverse().map((p) => ({ cells: [p.season, LEAGUES[p.league], p.place, p.points, p.best, p.cup?.run ?? "", p.moved === "up" ? "Promoted" : p.moved === "down" ? "Relegated" : ""] })), "ult-table") : html`<p class="hq-none">Your first season</p>`}
+      <h2 class="ult-title">Best athletes of the club</h2>${stars.length ? table(["Name", "Points", "Wins", "Podiums"], stars.map((l) => ({ cells: [l.name, l.points, l.wins, l.podiums] })), "ult-table ult-stars") : html`<p class="hq-none">Nobody has raced yet</p>`}
       <h2 class="ult-title">Coins this season</h2><div class="ult-book">${lines.map(([k, label]) => html`<div><span>${label}</span>${flow(st.book[k])}</div>`)}${!lines.length && html`<p class="hq-none">Nothing yet</p>`}</div></div></div>`;
 }

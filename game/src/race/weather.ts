@@ -4,13 +4,16 @@
 import type { Starter } from "../core/types.ts";
 import { chance, pickOne, shuffle } from "../core/rng.ts";
 import { interpolate } from "../core/util.ts";
-import type { Engine } from "./simulate.ts";
+import { type Engine, WIND_ODDS, WIND_STEPS } from "./simulate.ts";
+import { PLAIN, type Terrain } from "./terrain.ts";
 import { WIND_STEP, windAt } from "./wind.ts";
 
 /** One value per start group. Wind is the usual strength from -1 to 1; snow 0 (none), 1 (snow) or 2 (heavy). */
 export interface Conditions {
   wind: number[];
   snow: number[];
+  /** The track gets slower: better to start early. */
+  soft?: boolean;
 }
 export interface Weather extends Conditions {
   says: Conditions & { sure: boolean };
@@ -24,8 +27,8 @@ const RIVALS_FOLLOW = 0.35; // share of other nations' athletes who start when t
 
 export const hasStartGroups = (raceType: string): boolean => ["SP", "IN", "SI"].includes(raceType);
 
-export function drawWeather(windy = false): Weather {
-  const steps = [0, 0.25, 0.5, 0.75], odds = windy ? [0.05, 0.25, 0.4, 0.3] : [0.25, 0.35, 0.25, 0.15];
+export function drawWeather(course: Terrain = PLAIN): Weather {
+  const steps = WIND_STEPS, odds = WIND_ODDS[course.wind];
   // The wind of the whole day, or one that picks up or drops during the race
   const usual = pickOne(steps, odds);
   let wind = [usual, usual, usual];
@@ -38,7 +41,7 @@ export function drawWeather(windy = false): Weather {
     const heavy = pickOne([1, 2], [0.65, 0.35]);
     snow = pickOne([[0, 0, 1], [0, 1, 1], [1, 0, 0], [1, 1, 0], [0, 1, 0], [1, 1, 1]], [3, 2, 2, 2, 1, 1]).map((s) => s * heavy);
   }
-  const side = pickOne([-1, 1]), says = { wind: wind.map((w) => w * side), snow, sure: chance(0.5) };
+  const side = pickOne([-1, 1]), says = { wind: wind.map((w) => w * side), snow, sure: chance(0.5), ...course.soft && { soft: true } };
   // It comes sooner or later than expected, or not at all
   const surprise = (x: number[]) => pickOne([() => [x[0], x[0], x[1]], () => [x[1], x[2], x[2]], () => Array(3).fill(pickOne([x[0], x[2]])) as number[]])();
   const right = chance(FORECAST_RIGHT[says.sure ? "sure" : "unsure"]);
@@ -55,7 +58,7 @@ export const snowAt = (engine: Engine, t: number): number => engine.snow ? windA
 export const snowWord = (level: number): string | null => level >= 1.5 ? "Heavy snow" : level >= 0.4 ? "Snow" : null;
 
 /** How bad the conditions are for each group, in seconds or so. */
-export const weatherCost = (c: Conditions): number[] => c.wind.map((w, i) => 45 * Math.abs(w) + 17 * c.snow[i]);
+export const weatherCost = (c: Conditions): number[] => c.wind.map((w, i) => 45 * Math.abs(w) + 17 * c.snow[i] + (c.soft ? 5 * i : 0));
 
 // ---- Who starts when ---------------------------------------------------------
 

@@ -3,7 +3,7 @@ import { REAL_SEASONS, careerHistory } from "../career/history.ts";
 import { objectivesStatus } from "../career/objectives.ts";
 import { seasonSoFar } from "../career/goals.ts";
 import { isUnseen } from "../career/potential.ts";
-import { ownTeam } from "../career/squads.ts";
+import { currentAthletes } from "../career/training.ts";
 import { juniorStandings } from "../career/standings.ts";
 import type { Career, Current } from "../career/types.ts";
 import type { Athlete } from "../core/types.ts";
@@ -15,13 +15,24 @@ import { afterRender, app, on } from "./app.ts";
 import { percentText, seasonStats } from "./athlete.ts";
 import { objectiveLine } from "./career/shared.ts";
 import { type Html, html, morph } from "./html.ts";
-import { flag, headshot, overallBadge, potentialBadge, setbackChip, skillRatings } from "./parts.ts";
+import { bust, flag, headshot, overallBadge, potentialBadge, setbackChip, skillRatings } from "./parts.ts";
 import { findAthlete } from "./race_state.ts";
 
 /** `quick`: in a race without a career around it. */
 export const peekDot = (name: string, quick = false): Html =>
   html`<span class="peek-btn" data-name="${name}" ${quick && html`data-quick="1"`} tabindex="0" role="button" aria-label="Quick look at ${name}" data-do="peek">i</span>`;
 on({ peek() {} });
+function who(name: string, quick: boolean): Athlete & Partial<Current> | undefined {
+  if (app.ultimate) return name in app.ultimate.cards ? cardOf(app.ultimate, name) : undefined;
+  if (quick || !app.career) return findAthlete(name);
+  const one = app.career.world.athletes.find((a) => a.fullName === name);
+  return one && currentAthletes(app.career, [one])[0];
+}
+/** For names in results, which may be from long ago: nothing for those who have left since. */
+export const nameWithPeek = (name: string, shown = name): Html => {
+  const quick = app.screen === "quick";
+  return html`<span class="peek-name"><span>${shown}</span>${who(name, quick) && peekDot(name, quick)}</span>`;
+};
 
 const rank = (label: string, points: number | null | undefined, place: number) => html`<div class="peek__rank"><span>${label}</span><span class="peek__pts">${points != null && `${points} pts`}</span><b>${ordinal(place)}</b></div>`;
 /** Where they are in the standings; before the first races, where they finished last time. */
@@ -43,21 +54,22 @@ const lastSeason = (st: Career | null, name: string) => app.ultimate ? undefined
 
 function peekCard(st: Career | null, a: Athlete & Partial<Current>): Html {
   const photo = headshot(a.fullName), stats = seasonStats(st, a), places = ranks(st, a), fact = (label: string, value: string | number) => html`<div><span>${label}</span><b>${value}</b></div>`;
+  const own = st && a.nation === st.nation ? st : null; // of rivals, only what anybody can see
   // Nothing shot yet this season: the last one says more
   const last = stats.prone === null && stats.stand === null ? lastSeason(st, a.fullName) : undefined, hits = last ?? stats, when = last ? ` ${last.season}` : "";
-  return html`<div class="peek__card"><div class="peek__head">${photo ? html`<img class="peek__photo" src="${photo}" alt="">` : html`<div class="peek__photo">${a.fullName[0]}</div>`}
+  return html`<div class="peek__card"><div class="peek__head">${photo ? html`<img class="peek__photo" src="${photo}" alt="">` : bust(a.nation, a.gender, "peek__photo")}
       <div><div class="peek__name">${a.fullName}</div><div class="peek__from">${flag(a.nation, 14)}${a.nation}${a.age != null && html`<span>Age ${a.age}</span>`}</div>${setbackChip(a.setback)}</div>${overallBadge(st, a.fullName, a.overall_rating)}</div>
     <div class="peek__ranks">${places.length ? places : html`<div class="peek__rank"><span>Ranking</span><b>\u2013</b></div>`}</div>${skillRatings(a, false, !st || !isUnseen(st, a.fullName))}
-    ${st && html`<div class="peek__rank peek__potential"><span>Potential</span>${potentialBadge(st, a as Current)}</div>`}
-    <div class="peek__facts">${fact(`Prone hits${when}`, percentText(hits.prone))}${fact(`Standing hits${when}`, percentText(hits.stand))}${st && a.energy !== undefined && fact("Energy", round(a.energy))}</div>
-    ${st && html`<div class="peek__goal">${objectivesStatus(st, a.fullName, seasonSoFar(st, true)).filter((o) => o.level === "challenge").map((o) => objectiveLine(o))}</div>`}</div>`;
+    ${own && html`<div class="peek__rank peek__potential"><span>Potential</span>${potentialBadge(own, a as Current)}</div>`}
+    <div class="peek__facts">${fact(`Prone hits${when}`, percentText(hits.prone))}${fact(`Standing hits${when}`, percentText(hits.stand))}${own && a.energy !== undefined && fact("Energy", round(a.energy))}</div>
+    ${own && html`<div class="peek__goal">${objectivesStatus(own, a.fullName, seasonSoFar(own, true)).filter((o) => o.level === "challenge").map((o) => objectiveLine(o))}</div>`}</div>`;
 }
 
 let at: HTMLElement | null = null, box: HTMLElement | null = null;
 function open(e: Event): void {
   const dot = (e.target as Element).closest?.<HTMLElement>(".peek-btn");
   if (!dot || dot === at) return;
-  const { name, quick } = dot.dataset, st = quick ? null : app.career, a = app.ultimate ? cardOf(app.ultimate, name!) : st ? ownTeam(st).find((a) => a.fullName === name) : findAthlete(name!);
+  const { name, quick } = dot.dataset, st = quick ? null : app.career, a = who(name!, !!quick);
   if (!a) return;
   if (!box) {
     box = document.createElement("div");

@@ -1,4 +1,5 @@
 // Running career races: who can start, the startlist, and storing the result.
+import { terrainOf } from "../race/terrain.ts";
 import { noteSkis } from "./wax.ts";
 import type { Athlete, Gender, Starter } from "../core/types.ts";
 import type { RaceType } from "../core/types.ts";
@@ -265,7 +266,7 @@ export function careerStartlist(st: Career, info: RaceInfo, picks: Pick[], seed:
 export function simulateCareerRace(st: Career, info: RaceInfo, picks: Pick[], seed: SeedLine[] | null = null, groups?: Map<string, number>, coached = ""): { race: Race; results: Result[] } {
   ensureWeather(st, info);
   const roster = careerStartlist(st, info, picks, seed, groups);
-  const race = runRace(applyVenue(raceField(st, info), info.venue_id), info.race_type as RaceType, roster, { seed, weather: raceWeather(st, info), coached });
+  const race = runRace(applyVenue(raceField(st, info), info.venue_id), info.race_type as RaceType, roster, { seed, weather: raceWeather(st, info), coached, course: terrainOf(info.venue_id) });
   return { race, results: computeResults(race, info.race_type, !!seed) };
 }
 

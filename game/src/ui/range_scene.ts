@@ -105,8 +105,8 @@ export function shootYourself(plan: ShotPlan, about: About, done: (shots: OwnSho
     slide *= Math.exp(-dt * 11);
     picture(s, dt);
     if (finished && (finished += dt) > SHOW_RESULT) {
-      wind(null);
-      murmur(null);
+      wind?.(null);
+      murmur?.(null);
       s.close();
       done(shots, hits.slice(0, mine));
     }

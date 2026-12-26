@@ -6,16 +6,15 @@ import { chance, uniform } from "../core/rng.ts";
 import { clamp } from "../core/util.ts";
 import type { Level } from "./aiming.ts";
 import type { RaceEvent } from "./simulate.ts";
-import { courseOf } from "./venues.ts";
+import { PLAIN, terrainOf } from "./terrain.ts";
 
-export const CLIMB_PART = 3; // in this quarter of every lap...
-export const CLIMB_FROM = 0.3; // ...from here...
-const CLIMB_SHARE = 0.55; // ...and for at most this much of it
+const CLIMB_SHARE = 0.55; // of its quarter of the lap, at most
 export const CLIMB_ON_MAP = 0.4;
-const CLIMB_SEC = 18;
 
 /** When an athlete is on the climb of this lap: race time and seconds. */
-export const climbTime = (e: RaceEvent): { at: number; seconds: number } => ({ at: e.tStart + CLIMB_FROM * e.segmentSeconds, seconds: Math.min(CLIMB_SEC, CLIMB_SHARE * e.segmentSeconds) });
+export const climbTime = (e: RaceEvent, { climb } = PLAIN): { at: number; seconds: number } => ({ at: e.tStart + climb.from * e.segmentSeconds, seconds: Math.min(climb.seconds, CLIMB_SHARE * e.segmentSeconds) });
+/** The big climb is in this part of the lap. */
+export const hasClimb = (e: RaceEvent, { climb } = PLAIN): boolean => e.checkpointType !== "SHOOT" && e.part === climb.part;
 
 /** Always the same for a venue. */
 function fixed(text: string): (i: number) => number {
@@ -25,9 +24,9 @@ function fixed(text: string): (i: number) => number {
 /** How steep it is from the bottom to the top, from 0 (nearly flat) to 1 (a wall), in equal steps. */
 export function climbShape(venue: string): number[] {
   const luck = fixed(venue), steps = 5, first = luck(0) < 0.5 ? 0 : 1;
-  const course = courseOf(venue);
-  if (course === "climb") return Array.from({ length: steps }, (_, i) => i === 2 ? 0.5 : 0.82 + 0.18 * luck(i + 1));
-  if (course === "flat") return Array.from({ length: steps }, (_, i) => i === 1 + 2 * first ? 0.7 : 0.15 + 0.3 * luck(i + 1));
+  const { hills } = terrainOf(venue);
+  if (hills === 1) return Array.from({ length: steps }, (_, i) => i === 2 ? 0.5 : 0.82 + 0.18 * luck(i + 1));
+  if (hills === -1) return Array.from({ length: steps }, (_, i) => i === 1 + 2 * first ? 0.7 : 0.15 + 0.3 * luck(i + 1));
   // Steep and easier stretches take turns; the last one is always hard
   return Array.from({ length: steps }, (_, i) => i === steps - 1 ? 0.75 + 0.25 * luck(9) : i % 2 === first ? 0.72 + 0.28 * luck(i + 1) : 0.08 + 0.34 * luck(i + 1));
 }

@@ -7,6 +7,8 @@ import { baseOf, bestFirst, buyout, canUpgrade, mine, overall, squadOf, upgradeC
 import { DEADLINE, SQUAD, WEEKENDS } from "../src/ultimate/clubs.ts";
 import { buyPack, cantSign, openStored, PACKS, sellCard, signCard, tryout } from "../src/ultimate/packs.ts";
 import { askFor, finishWeekend, firstWeekend, leaving, newUltimate, placesOf, release, renew, starters, startSeason } from "../src/ultimate/season.ts";
+import { cupRun } from "../src/ultimate/cup.ts";
+import { borrow, cantBorrow, lendable } from "../src/ultimate/loans.ts";
 import { acceptOffer, fairness, propose } from "../src/ultimate/trades.ts";
 import type { Deal, Ultimate } from "../src/ultimate/types.ts";
 import { valueOf } from "../src/ultimate/cards.ts";
@@ -40,6 +42,8 @@ function swap(st: Ultimate): void {
 function manage(): void {
   while (st.packs.length) { openStored(st, st.packs[0]); deal(); }
   for (const n of squadOf(st, st.me)) while (canUpgrade(st.cards[n])) upgradeCard(st.cards[n], "ski");
+  const [help] = lendable(st).filter((n) => !cantBorrow(st, n));
+  if (help) { borrow(st, help); console.log("loan", help, round(overall(st, help)), "team", round(power(st.me))); }
   const reserve = 1.5 * wagesOf(st, st.me), kinds = way === "saver" ? ["ultimate", "rare"] as const : ["rare", "standard"] as const;
   for (const k of kinds) while (st.coins - PACKS[k].price > reserve) { buyPack(st, k); deal(); if (way !== "saver" && k === "standard") break; }
   for (const o of [...st.offers]) if (sum(o.theirs.map((n) => valueOf(st, n))) - o.coins > 1.0 * sum(o.mine.map((n) => valueOf(st, n)))) acceptOffer(st, o.id);
@@ -53,6 +57,7 @@ for (let s = 1; s <= Number(seasons); s++) {
   const began = performance.now(), from = power(st.me);
   let tasks = 0;
   while (st.weekend <= WEEKENDS) { manage(); finishWeekend(st); tasks += st.report!.goals; }
+  console.log("cup", st.past.at(-1)!.cup!.run, "| won by", st.clubs.find((c) => c.code === st.past.at(-1)!.cup!.winner)!.league, st.past.at(-1)!.cup!.winner, "giant", st.milestones.includes("giant"));
   const p = st.past.at(-1)!, wages = wagesOf(st, st.me), team = bestFirst(st, squadOf(st, st.me));
   console.log(`S${s} ${p.league} place ${p.place} ${p.moved ?? ""} team ${round(from, 1)}->${round(power(st.me), 1)} wages ${wages} coins ${round(st.coins)} tasks ${tasks} goals ${st.goals.filter((g) => g.done).length}/4 best ${team.slice(0, 3).map((n) => round(overall(st, n))).join("/")} ups ${round(sum(team.map((n) => upgradesOf(st.cards[n]))))} trades ${st.count.trades} ms ${st.milestones.length} ${JSON.stringify(st.book)} champ ${p.champions.wc} | league ${[...placesOf(st).keys()].map((c) => c + round(power(c))).join(" ")} ${round((performance.now() - began) / 1000)}s`);
   for (const n of sortBy(leaving(st), (n) => -overall(st, n))) if (overall(st, n) >= power(st.me) - 6) renew(st, n, 2, Math.max(1, round(askFor(st, n))));

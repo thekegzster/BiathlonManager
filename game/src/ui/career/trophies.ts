@@ -21,7 +21,7 @@ on({
 
 // ---- The player's career -----------------------------------------------------
 
-const globe = (big: boolean) => html`<svg class="globe" viewBox="0 0 40 52" width="${big ? 64 : 42}" height="${(big ? 64 : 42) * 1.3}" aria-hidden="true"><path class="globe__foot" d="M12 50 H28 L25 44 H15 Z M18 36 H22 L23 44 H17 Z"/><circle class="globe__ball" cx="20" cy="20" r="17"/>
+const globe = (big: boolean) => html`<svg class="trophy-globe" viewBox="0 0 40 52" width="${big ? 64 : 42}" height="${(big ? 64 : 42) * 1.3}" aria-hidden="true"><path class="globe__foot" d="M12 50 H28 L25 44 H15 Z M18 36 H22 L23 44 H17 Z"/><circle class="globe__ball" cx="20" cy="20" r="17"/>
   <path class="globe__cut" d="M20 3 V37 M3 20 H37 M8 8 Q20 16 32 8 M8 32 Q20 24 32 32 M20 3 Q8 20 20 37 M20 3 Q32 20 20 37"/><path class="globe__shine" d="M9 14 Q12 7 19 6"/></svg>`;
 const won = (medals: number[]) => medals.map((n, i) => n > 0 && html`<span>${medalDot(i + 1)}${n}</span>`);
 function yourCareer(st: Career): Html {

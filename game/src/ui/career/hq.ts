@@ -1,4 +1,5 @@
 // Career HQ: this week's races on top, the squad and the season below.
+import { courseTraits } from "../course.ts";
 import { DEPARTMENTS } from "../../career/budget.ts";
 import { CHAMPS, champsName, champsOn, eventName, JUNIOR, raceInfo, raceKey, seasonWeeks, SERIES, weeksToChamps } from "../../career/calendar.ts";
 import { nextOwnRace } from "../../career/career_race.ts";
@@ -23,7 +24,7 @@ import { venue } from "../../race/venues.ts";
 import { on } from "../app.ts";
 import { cls, type Html, html } from "../html.ts";
 import { flag, formArrow, medalClass, moodFace, setbackChip } from "../parts.ts";
-import { peekDot } from "../peek.ts";
+import { nameWithPeek, peekDot } from "../peek.ts";
 import { duel } from "../rivals.ts";
 import { canJump } from "./jump.ts";
 import { inbox } from "./inbox.ts";
@@ -57,7 +58,7 @@ function week(st: Career): Html {
 function event(st: Career, races: CalendarRace[], main: Html | null, coming: boolean): Html {
   const [info] = races, title = (eventName(info, st.season) ?? `${info.series} ${info.round}`) + (coming && !inPreseason(st) ? ", next week" : "");
   return html`<div class="${cls("hq-event", !main && "hq-event--second")}"><div class="hq-event__place"><div class="hq-event__venue">${info.venue}</div>
-      <div class="hq-event__name"><span>${flag(info.country, main ? 15 : 12)}${title}</span>${main && countdown(st, info.series)}${main && !coming && info.series !== CHAMPS && st.peaks[st.nation] === info.round && html`<span class="hq-event__peak">Peak</span>`}${main && isHost(st, info) && html`<span class="hq-event__peak is-home">Your World Cup</span>`}</div>
+      <div class="hq-event__name"><span>${flag(info.country, main ? 15 : 12)}${title}</span>${main && countdown(st, info.series)}${main && !coming && info.series !== CHAMPS && st.peaks[st.nation] === info.round && html`<span class="hq-event__peak">Peak</span>`}${main && isHost(st, info) && html`<span class="hq-event__peak is-home">Your World Cup</span>`}</div>${main && courseTraits(info.venue_id)}
       ${main}${eventGoals(st, info.series, info.round).map((g) => goalLine(g))}</div>${programme(st, races, coming)}</div>`;
 }
 /** The way to the championships, or the medals won there so far. */
@@ -163,6 +164,6 @@ function latest(st: Career): Html | false {
   if (!last) return false;
   const results = st.history.results[last.key], own = results.findIndex((r) => r.nation === st.nation);
   return section(`${raceTitle(last.race_type, last.gender)}, ${venue(last.venue_id)?.name}`, press("open_race", last.key, "hq-latest", results.filter((_, i) => i < 3 || i === own).map((r) => (
-    html`<span class="${cls("hq-line", r.nation === st.nation && "is-mine")}"><span class="hq-line__place">${r.rank}</span>${flag(r.nation, 12)}<span class="hq-line__name">${"fullName" in r ? r.fullName : r.nation}</span><span class="hq-line__right">${r.gap}</span></span>`
+    html`<span class="${cls("hq-line", r.nation === st.nation && "is-mine")}"><span class="hq-line__place">${r.rank}</span>${flag(r.nation, 12)}<span class="hq-line__name">${"fullName" in r ? nameWithPeek(r.fullName) : r.nation}</span><span class="hq-line__right">${r.gap}</span></span>`
   ))));
 }

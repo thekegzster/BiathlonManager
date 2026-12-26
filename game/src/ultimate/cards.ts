@@ -99,7 +99,7 @@ export const buyout = (st: Ultimate, name: string): number => {
 
 export const upgradesOf = (c: Card): number => sum(SKILLS.map((s) => c.up[s] / UPGRADE[s].by));
 export const nextUpgrade = (c: Card): number => 20 + 9 * round(upgradesOf(c));
-export const canUpgrade = (c: Card): boolean => upgradesOf(c) < MOST_UPGRADES && c.xp >= nextUpgrade(c);
+export const canUpgrade = (c: Card): boolean => !c.loan && upgradesOf(c) < MOST_UPGRADES && c.xp >= nextUpgrade(c);
 export function upgradeCard(c: Card, skill: Skill): void {
   if (!canUpgrade(c)) return;
   c.xp -= nextUpgrade(c);
@@ -111,8 +111,9 @@ export function upgradeCard(c: Card, skill: Skill): void {
 const homes = unique(nations.map((n) => n.nat)).filter(hasNames);
 const homeWeight = new Map(homes.map((n) => [n, 2 + count(real, (a) => a.nation === n)]));
 /** A made-up junior of about this strength. */
-export function makeJunior(st: Ultimate, g: Gender, rating: number): string {
-  const near = sortBy(real.filter((a) => a.gender === g), (a) => Math.abs(a.overall_rating - rating)).slice(0, 25), from = pickOne(near), nation = pickOne(homes, homes.map((n) => homeWeight.get(n)!));
+/** `home`: the country they come from; otherwise it is left to chance. */
+export function makeJunior(st: Ultimate, g: Gender, rating: number, home = ""): string {
+  const near = sortBy(real.filter((a) => a.gender === g), (a) => Math.abs(a.overall_rating - rating)).slice(0, 25), from = pickOne(near), nation = homeWeight.has(home) ? home : pickOne(homes, homes.map((n) => homeWeight.get(n)!));
   const taken = new Set([...Object.keys(st.cards), ...realByName.keys()]), fullName = juniorName(nation, g, taken), off = mapValues({ ski: 0, prone: 0, stand: 0 }, () => normal(0, 3));
   const a = shiftRatings({ ...from, fullName, nation, age: pickOne([18, 19, 20, 21, 22]) } as Parameters<typeof shiftRatings>[0], { ski: off.ski + 0.8 * (rating - from.overall_rating), prone: off.prone + (rating - from.overall_rating), stand: off.stand + (rating - from.overall_rating) });
   st.made.push(a);

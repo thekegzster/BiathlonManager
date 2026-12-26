@@ -64,7 +64,7 @@ function compose(a: Audio, busy: boolean): void {
 type Loop = ReturnType<typeof loop>;
 const around: { wind: Loop | null; crowd: Loop | null } = { wind: null, crowd: null };
 function surround(what: keyof typeof around, frequency: number, level: number): void {
-  if (level > 0) (around[what] ??= loop(frequency, 1))(level);
+  if (level > 0) (around[what] ??= loop(frequency, 1))?.(level);
   else if (around[what]) {
     around[what]!(null);
     around[what] = null;
@@ -74,7 +74,8 @@ let begun = false;
 function listen(): void {
   const a = begun ? audio() : null;
   if (!a) {
-    around.wind = around.crowd = null;
+    surround("wind", 0, 0);
+    surround("crowd", 0, 0);
     return;
   }
   const stage = stageOpen(), cabin = !!document.querySelector(".shack"), race = !stage && racing();

@@ -6,6 +6,7 @@ import { clamp, count, ordinal, round, sortBy, sum } from "../core/util.ts";
 import type { Result, SoloResult } from "../race/results.ts";
 import { baseOf, mine, overall, squadOf, upgradesOf } from "./cards.ts";
 import { MOVES } from "./clubs.ts";
+import { beatGiant, cupRun } from "./cup.ts";
 import { lineupFor, placesOf, racesOn, starters } from "./season.ts";
 import type { Goal, League, PackKind, Raced, Ultimate } from "./types.ts";
 
@@ -87,12 +88,14 @@ interface Milestone {
   done: (st: Ultimate) => boolean;
 }
 const ownBest = (st: Ultimate) => Math.max(0, ...st.races.flatMap((r) => r.results.filter((x) => x.nation === st.me).map((x) => 100 - x.rank)));
-const has = (st: Ultimate, rating: number, n = 1) => count(squadOf(st, st.me), (x) => Math.round(overall(st, x)) >= rating) >= n;
+const has = (st: Ultimate, rating: number, n = 1) => count(squadOf(st, st.me), (x) => !st.cards[x].loan && Math.round(overall(st, x)) >= rating) >= n;
 export const MILESTONES: Milestone[] = [
   { id: "top10", text: "First top 10", coins: 250, done: (st) => ownBest(st) >= 90 },
   { id: "podium", text: "First podium", coins: 500, done: (st) => ownBest(st) >= 97 },
   { id: "win", text: "First win", pack: "standard", done: (st) => ownBest(st) >= 99 },
   { id: "relay", text: "Relay on the podium", coins: 600, done: (st) => st.races.some((r) => r.results.some((x) => "legs" in x && x.nation === st.me && x.rank <= 3)) },
+  { id: "giant", text: "Knock a World Cup club out of the cup", coins: 700, done: beatGiant },
+  { id: "cup", text: "Win the cup", coins: 3000, done: (st) => cupRun(st, st.me) === "Winner" },
   { id: "silver", text: "Sign a 70", coins: 300, done: (st) => has(st, 70) },
   { id: "gold", text: "Sign an 80", coins: 600, done: (st) => has(st, 80) },
   { id: "plat", text: "Sign a 90", coins: 1500, done: (st) => has(st, 90) },

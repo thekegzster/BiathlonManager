@@ -2,6 +2,7 @@
 import { nations } from "../../core/data.ts";
 import { venue } from "../../race/venues.ts";
 import { cleanCode, codeFor, COLORS, RIVAL_CLUBS, SYMBOLS } from "../../ultimate/clubs.ts";
+import { drawLoans } from "../../ultimate/loans.ts";
 import { newUltimate } from "../../ultimate/season.ts";
 import type { Ultimate } from "../../ultimate/types.ts";
 import { addScreen, app, dialog, go, notify, on, render } from "../app.ts";
@@ -29,6 +30,7 @@ function open(st: Ultimate): void {
   useClubs(st.clubs);
   forgetTrade();
   forgetLeague();
+  if (st.rival && !st.loans) drawLoans(st); // from before there were loans
   openTab(st.rival ? "Club" : "Packs");
   go("ultimate");
 }

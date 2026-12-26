@@ -2,7 +2,7 @@
 // trees; space attacks, or goes along with whoever does. climb.ts knows what that is worth.
 import { clamp, mean, ordinal, sortBy, surname } from "../core/util.ts";
 import {
-  ATTACKS, attacking, attackNow, canDrop, CLIMB_PART, climbOn, climbResult, type ClimbResult, type ClimbRival, climbRival, climbTime, freshNow, type Look, lookOf, newClimb, rivalAhead, steepAt, steepNow,
+  ATTACKS, attacking, attackNow, canDrop, climbOn, climbResult, type ClimbResult, type ClimbRival, climbRival, climbTime, hasClimb, freshNow, type Look, lookOf, newClimb, rivalAhead, steepAt, steepNow,
 } from "../race/climb.ts";
 import { FORMATS } from "../race/formats.ts";
 import { aimNow, LAP_PARTS, legsAt, type Race } from "../race/simulate.ts";
@@ -42,9 +42,9 @@ export interface Hill {
 }
 /** What the scene needs to know from a race. `time`: when the athlete is at the bottom. */
 export function hillOf(race: Race, name: string, time: number, wins: boolean, venue: string): Hill {
-  const { events, engine } = race, e = events.find((e) => e.fullName === name && e.tStart <= time && e.tEnd > time)!, { seconds } = climbTime(e), left = legsAt(events, time), legs = left.get(name)!;
+  const { events, engine } = race, e = events.find((e) => e.fullName === name && e.tStart <= time && e.tEnd > time)!, { seconds } = climbTime(e, engine.course), left = legsAt(events, time), legs = left.get(name)!;
   const from = (time - e.tStart) / e.segmentSeconds, to = from + seconds / e.segmentSeconds, team = e.leg !== undefined, counts = (r: typeof e) => wins && r.checkpointIndex === e.checkpointIndex;
-  const here = events.filter((r) => r !== e && r.checkpointType !== "SHOOT" && r.part === CLIMB_PART && !r.lapped)
+  const here = events.filter((r) => r !== e && hasClimb(r, engine.course) && !r.lapped)
     .map((r) => ({ r, bottom: time - (r.tStart + from * r.segmentSeconds), top: time + seconds - (r.tStart + to * r.segmentSeconds) })).filter(({ r, bottom }) => counts(r) || Math.abs(bottom) < 30);
   const usual = mean([legs, ...here.filter((x) => Math.abs(x.bottom) < 6).map((x) => left.get(x.r.fullName) ?? legs)]);
   return {
@@ -79,8 +79,8 @@ export function climbYourself(f: Hill, done: (climb: { result: ClimbResult; seco
     end();
   }
   function end(): void {
-    crowd(null);
-    wind(null);
+    crowd?.(null);
+    wind?.(null);
     stage.close();
     const result = climbResult(c);
     done(left ? null : { result, seconds: f.seconds - result.gain, dropped: f.others.filter((o) => o.rival.dropped !== null).map((o) => o.who) });
@@ -128,7 +128,7 @@ export function climbYourself(f: Hill, done: (climb: { result: ClimbResult; seco
       breath = 0;
       play("breathOut", 0.6 + c.heart);
     }
-    crowd(0.8 + 2.4 * steepNow(c));
+    crowd?.(0.8 + 2.4 * steepNow(c));
     picture(stage);
     if (over && (over += dt) > SHOW_RESULT) end();
   }, {
