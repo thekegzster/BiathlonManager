@@ -34,12 +34,12 @@ export interface Card {
   since: number;
   /** Upgrades they have earned, by skill. */
   up: Record<Skill, number>;
+  /** How many upgrades that were. */
+  ups?: number;
   xp: number;
   /** The weekend they have an in-form card for. */
   hot: number;
   energy: number;
-  /** What they ask for to stay, once they have been asked. */
-  ask?: { season: number; wage: number };
   /** Only here until the summer: their own club, and what they have there. */
   loan?: { from: string; wage: number; since: number };
 }
@@ -79,6 +79,8 @@ export interface Offer extends Deal {
   text: string;
   /** The player has been asked about it. */
   seen?: boolean;
+  /** Their answer to a deal of the player's they turned down. */
+  counter?: boolean;
 }
 export interface News {
   season: number;
@@ -86,20 +88,37 @@ export interface News {
   text: string;
   club?: string;
 }
-/** Two clubs of a cup round; the gap in seconds, null when somebody was lapped. */
-export interface Tie {
+/** Two clubs, best of three: who won each race, and by how many seconds (null when somebody was lapped). */
+export interface Duel {
   a: string;
   b: string;
+  races: { type: string; gender: string; winner: string; gap: number | null }[];
   winner?: string;
-  gap?: number | null;
 }
+/** The season of one league, from the draw of the groups on. */
 export interface Cup {
-  rounds: Tie[][];
-  /** Clubs that start in the second round. */
-  byes: string[];
-  /** Where the latest round is, and how it ended. */
-  venue: string;
-  results?: Result[];
+  /** Clubs in the order of the seeding races. */
+  seeds: string[];
+  groups: string[][];
+  /** Group points and races won in the group. */
+  points: Record<string, number>;
+  wins: Record<string, number>;
+  /** Quarter-finals, semi-finals, and the final with the race for third place. */
+  rounds: Duel[][];
+}
+/** The summer auction of everybody whose contract ran out. */
+export interface Market {
+  /** 1 and 2; 3 when it is over. */
+  round: number;
+  /** Whoever is still to be had: the club they were with, and where the bidding starts. */
+  lots: Record<string, { from: string; start: number }>;
+  marked: string[];
+  /** Names still to come in the round that is running. */
+  queue: string[] | null;
+  live?: { name: string; price: number; leader: string | null; limits: Record<string, number>; sold?: boolean };
+  sold: { name: string; from: string; to: string; price: number; round: number }[];
+  /** The league of every club next season. */
+  leagues: Record<string, League>;
 }
 export interface SeasonPast {
   season: number;
@@ -117,12 +136,16 @@ export interface SeasonPast {
 export interface Report {
   weekend: number;
   place: number;
+  /** From sponsors whatever happens, and for the results. */
+  base?: number;
   prize: number;
   home: number;
   wages: number;
   goals: number;
   quote: { club: string; text: string } | null;
   hot: string[];
+  /** What the weekend meant for the season. */
+  headline?: string;
 }
 
 export interface Ultimate {
@@ -131,7 +154,7 @@ export interface Ultimate {
   meta: { save_name: string; player_name: string; last_saved_at: string };
   me: string;
   season: number;
-  /** 1-6; 7 when the season is over. */
+  /** 1 seeding, 2-3 groups, 4-6 knockout; 7 when the season is over. */
   weekend: number;
   /** Races of this weekend that are run. */
   slot: number;
@@ -148,13 +171,14 @@ export interface Ultimate {
   bronze?: boolean;
   table: Record<string, number>;
   solo: Record<string, Line>;
-  /** Club points and athletes' points of this weekend. */
+  /** Club points and athletes' points of this weekend; `table` has those of the seeding races. */
   week: Record<string, number>;
   weekSolo: Record<string, number>;
   races: Raced[];
   /** Of the other league: the whole results of this weekend, the podiums of earlier ones. */
   elsewhere: Raced[];
-  cup?: Cup;
+  cups?: Partial<Record<League, Cup>>;
+  market?: Market;
   /** Who can be borrowed this season, and the last season somebody was. */
   loans?: string[];
   loaned?: number;

@@ -9,7 +9,7 @@ import { type Html, html } from "../html.ts";
 import { save } from "../saves.ts";
 import { play } from "../sound.ts";
 
-export type Tab = "Club" | "Squad" | "Packs" | "Trades" | "League" | "History";
+export type Tab = "Club" | "Squad" | "Packs" | "Trades" | "Auction" | "League" | "History";
 export const nav = { tab: "Club" as Tab };
 export function openTab(tab: Tab): void {
   nav.tab = tab;

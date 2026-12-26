@@ -2,8 +2,8 @@
 import { chance, pickOne, random, shuffle, uniform } from "../core/rng.ts";
 import type { Gender } from "../core/types.ts";
 import { level, round } from "../core/util.ts";
-import { baseOf, juniorRating, makeJunior, mine, newCard, overall, quickSale, squadOf, wageDeal, wageFor, wagesOf } from "./cards.ts";
-import { SQUAD, WAGE_LIMIT } from "./clubs.ts";
+import { baseOf, juniorRating, makeJunior, mine, newCard, overall, quickSale, squadOf, wageDeal, wageFor, wageLimit, wagesOf } from "./cards.ts";
+import { SQUAD } from "./clubs.ts";
 import type { PackKind, Ultimate } from "./types.ts";
 
 export const TIERS = ["gray", "bronze", "silver", "gold", "plat"] as const;
@@ -15,7 +15,7 @@ export const PACKS: Record<PackKind, { label: string; price: number; cards: numb
   rare: { label: "Rare Pack", price: 2600, cards: 3, odds: [0, 0.52, 0.4, 0.075, 0.005], sure: 2, about: "At least one 70+" },
   ultimate: { label: "Ultimate Pack", price: 9500, cards: 3, odds: [0, 0, 0.55, 0.35, 0.1], sure: 3, about: "At least one 80+" },
 };
-export const freeAgents = (st: Ultimate): string[] => Object.keys(st.cards).filter((n) => !st.cards[n].club);
+export const freeAgents = (st: Ultimate): string[] => Object.keys(st.cards).filter((n) => !st.cards[n].club && !st.market?.lots[n]);
 
 const LOCAL_JUNIOR = 0.05;
 const AT_HOME = 2; // athletes from the club's own country turn up this much more often
@@ -70,9 +70,9 @@ export function openStored(st: Ultimate, kind: PackKind): void {
 export const contractEnd = (st: Ultimate, seasons: number): number => st.season + seasons - (st.weekend > 6 ? 0 : 1);
 /** Why somebody can't be signed; null when it works. */
 export function cantSign(st: Ultimate, name: string, seasons: number): string | null {
-  const g = baseOf(st, name).gender, club = mine(st), wage = wageDeal(wageFor(overall(st, name)), seasons);
+  const g = baseOf(st, name).gender, wage = wageDeal(wageFor(overall(st, name)), seasons);
   if (squadOf(st, st.me, g).length >= SQUAD.most) return `You already have ${SQUAD.most} ${g === "M" ? "men" : "women"}`;
-  if (wagesOf(st, st.me) + wage > WAGE_LIMIT[club.league]) return "Over the wage limit";
+  if (wagesOf(st, st.me) + wage > wageLimit(st)) return "Over the wage limit";
   return null;
 }
 const take = (st: Ultimate, name: string) => {
@@ -104,6 +104,6 @@ export function tryout(st: Ultimate, g: Gender): string | null {
   const name = makeJunior(st, g, uniform(40, 50));
   st.coins -= TRYOUT;
   st.book.packs = (st.book.packs ?? 0) - TRYOUT;
-  st.cards[name] = newCard(st.me, st.season, contractEnd(st, 1), wageFor(overall(st, name)));
+  st.cards[name] = newCard(st.me, st.weekend > 6 ? st.season + 1 : st.season, contractEnd(st, 1), wageFor(overall(st, name)));
   return name;
 }

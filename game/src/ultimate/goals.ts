@@ -3,51 +3,57 @@
 import { shuffle } from "../core/rng.ts";
 import type { Gender } from "../core/types.ts";
 import { clamp, count, ordinal, round, sortBy, sum } from "../core/util.ts";
-import type { Result, SoloResult } from "../race/results.ts";
+import { raceTitle } from "../race/formats.ts";
 import { baseOf, mine, overall, squadOf, upgradesOf } from "./cards.ts";
-import { MOVES } from "./clubs.ts";
-import { beatGiant, cupRun } from "./cup.ts";
-import { lineupFor, placesOf, racesOn, starters } from "./season.ts";
+import { alive, clubsIn, cupOf, duelOf, groupOf, inKnockout, other, placesOf, powerOf, racesOn, reached } from "./cup.ts";
+import { isClean, legsOf, teamsOf } from "./legs.ts";
+import { lineupFor, starters } from "./season.ts";
 import type { Goal, League, PackKind, Raced, Ultimate } from "./types.ts";
 
-export const soloOf = (results: Result[]): SoloResult[] => results.filter((r): r is SoloResult => "fullName" in r);
 const sexes: [Gender, string][] = [["M", "men"], ["W", "women"]];
 
 // ---- This weekend ------------------------------------------------------------
 
-/** Where an athlete would finish going by the ratings of everyone who starts in this league. */
-function expected(st: Ultimate, g: Gender): number[] {
-  const field = st.clubs.filter((c) => c.league === mine(st).league).flatMap((c) => starters(st, c.code, g)).map((n) => overall(st, n)).sort((a, b) => b - a);
-  return lineupFor(st, g).map((n) => 1 + count(field, (x) => x > overall(st, n)));
+/** Where the club would finish a relay going by the ratings. */
+const rankNow = (st: Ultimate): number => { const own = powerOf(st, st.me); return 1 + count(clubsIn(st, mine(st).league), (c) => powerOf(st, c) > own); };
+/** Where its best would be among everyone who starts in this league. */
+function expected(st: Ultimate, g: Gender): number {
+  const field = clubsIn(st, mine(st).league).flatMap((c) => starters(st, c, g)).map((n) => overall(st, n));
+  return 1 + count(field, (x) => x > Math.max(0, ...lineupFor(st, g).map((n) => overall(st, n))));
 }
-const ladder = (n: number) => clamp(n <= 3 ? round(n) : n <= 10 ? round(n) : 5 * round(n / 5), 1, 40);
 export function drawTasks(st: Ultimate): Goal[] {
-  const races = racesOn(st.weekend), has = (type: string) => races.some((r) => r.type === type), scale = mine(st).league === "wc" ? 2.6 : 1, pay = (n: number) => 10 * round(n * scale), all: Goal[] = [];
-  for (const [g, who] of sexes) {
-    const [best = 40, second = 40] = expected(st, g).sort((a, b) => a - b), n = ladder(best * 0.75);
-    all.push({ id: `top-${g}`, text: `Top ${n} in a ${who}'s race`.replace("Top 1 ", "Win "), n, who: g, coins: pay(14) });
-    if (second <= 34) all.push({ id: `two-${g}`, text: `Two ${who} in the top ${ladder(second * 0.85)} of one race`, n: ladder(second * 0.85), who: g, coins: pay(16) });
-    if (has("SP")) all.push({ id: `clean-${g}`, text: `Clean shooting in the ${who}'s sprint`, n: 0, who: g, coins: pay(15) });
-    if (has("IN")) all.push({ id: `sharp-${g}`, text: `At most 2 misses in the ${who}'s individual`, n: 2, who: g, coins: pay(15) });
-    const low = sortBy(squadOf(st, st.me, g), (n) => overall(st, n))[0];
-    if (low && best > 8) all.push({ id: `any-${g}`, text: `All your ${who} in the top ${ladder(Math.min(40, Math.max(...expected(st, g), 20) * 0.95))}`, n: ladder(Math.min(40, Math.max(...expected(st, g), 20) * 0.95)), who: g, coins: pay(18) });
+  if (!alive(st, st.me)) return [];
+  const wc = mine(st).league === "wc", pay = (n: number) => 10 * round(n * (wc ? 3.2 : 1.3)), races = racesOn(st.weekend), all: Goal[] = [], rank = rankNow(st);
+  const foe = duelOf(st, st.me), aim = clamp(rank - 2, 1, 9), who = (g: Gender) => g === "M" ? "men" : "women";
+  for (const [g] of sexes) {
+    all.push({ id: `clean-${g}`, text: `A leg without a miss by one of your ${who(g)}`, n: 0, who: g, coins: pay(15) });
+    const n = clamp(round(expected(st, g) / 5 + 1), 1, 5);
+    if (!foe) all.push({ id: `leg-${g}`, text: n === 1 ? `The fastest leg by one of your ${who(g)}` : `One of your ${who(g)} in the top ${n} of a leg`, n, who: g, coins: pay(15) });
   }
-  const place = placesOf(st).get(st.me)!, relay = races.find((r) => ["RL", "MX", "SMX"].includes(r.type));
-  if (relay) all.push({ id: "relay", text: `Top ${clamp(place - 2, 2, 8)} in a relay`, n: clamp(place - 2, 2, 8), coins: pay(16) });
-  all.push({ id: "rival", text: "Score more than your rival", n: 0, who: st.rival, coins: pay(14) }, { id: "clubs", text: `Top ${clamp(place - 2, 1, 8)} club of the weekend`, n: clamp(place - 2, 1, 8), coins: pay(18) });
+  all.push({ id: "loops", text: "A relay without a penalty loop", n: 0, coins: pay(14) });
+  if (foe) all.push({ id: "sweep", text: `Beat ${st.clubs.find((c) => c.code === other(foe, st.me))!.name} 2\u20130`, n: 0, coins: pay(18) }, { id: "opener", text: "Win the first race", n: 0, coins: pay(14) }, { id: "spares", text: "A relay with at most 6 spare rounds", n: 6, coins: pay(14) });
+  else {
+    const r = races[Math.floor(st.weekend * 7 + st.season) % races.length];
+    all.push({ id: `race-${r.slot}`, text: `${aim === 1 ? "Win" : `Top ${aim} in`} the ${raceTitle(r.type, r.gender).toLowerCase()}`, n: aim, coins: pay(16) }, { id: "clubs", text: `Top ${aim} club of the weekend`, n: aim, coins: pay(18) });
+    if (clubsIn(st, mine(st).league).includes(st.rival)) all.push({ id: "rival", text: "Score more than your rival", n: 0, who: st.rival, coins: pay(14) });
+    if (st.weekend > 1) all.push({ id: "group", text: "Win a race in your group", n: 1, coins: pay(15) });
+  }
   // Never two of a kind
   const kinds = new Set<string>();
   return shuffle(all).filter((t) => { const k = t.id.split("-")[0]; return !kinds.has(k) && !!kinds.add(k); }).slice(0, 3);
 }
 /** Whether a task is done after these races. `over`: the weekend is. */
 export function taskDone(st: Ultimate, t: Goal, races: Raced[], over: boolean): boolean {
-  const [kind] = t.id.split("-"), own = races.filter((r) => r.gender === t.who).map((r) => soloOf(r.results).filter((x) => x.nation === st.me)), sheet = (type: string) => races.filter((r) => r.type === type && r.gender === t.who).flatMap((r) => soloOf(r.results).filter((x) => x.nation === st.me && x.race_seconds !== null));
-  if (kind === "top") return own.some((r) => r.some((x) => x.rank <= t.n));
-  if (kind === "two") return own.some((r) => count(r, (x) => x.rank <= t.n) >= 2);
-  if (kind === "any") return own.some((r) => r.length >= 4 && r.every((x) => x.rank <= t.n));
-  if (kind === "clean") return sheet("SP").some((x) => x.total_misses === 0);
-  if (kind === "sharp") return sheet("IN").some((x) => x.total_misses <= t.n);
-  if (kind === "relay") return races.some((r) => r.results.some((x) => "legs" in x && x.nation === st.me && x.rank <= t.n));
+  const [kind, slot] = t.id.split("-"), legs = races.flatMap((r) => legsOf(r.results)).filter((l) => l.nation === st.me && (!t.who || baseOf(st, l.name)?.gender === t.who)), own = races.flatMap((r) => teamsOf(r.results).filter((x) => x.nation === st.me));
+  if (kind === "clean") return legs.some(isClean);
+  if (kind === "leg") return legs.some((l) => l.place <= t.n);
+  if (kind === "loops") return own.some((r) => r.penalty_loops === 0 && r.finish_time_abs !== null);
+  if (kind === "spares") return own.some((r) => r.extra_rounds <= t.n && r.finish_time_abs !== null);
+  if (kind === "race") return races.some((r) => r.slot === +slot && teamsOf(r.results).some((x) => x.nation === st.me && x.rank <= t.n));
+  if (kind === "group") { const cup = cupOf(st, mine(st).league)!, group = cup.groups[groupOf(cup, st.me)]; return races.some((r) => teamsOf(r.results).find((x) => group.includes(x.nation))?.nation === st.me); }
+  const d = duelOf(st, st.me);
+  if (kind === "opener") return d?.races[0]?.winner === st.me;
+  if (kind === "sweep") return d?.winner === st.me && d.races.length === 2;
   if (!over) return false;
   if (kind === "rival") return (st.week[st.me] ?? 0) > (st.week[st.rival] ?? 0);
   return 1 + count(Object.values(st.week), (p) => p > (st.week[st.me] ?? 0)) <= t.n;
@@ -56,27 +62,27 @@ export function taskDone(st: Ultimate, t: Goal, races: Raced[], over: boolean): 
 // ---- This season -------------------------------------------------------------
 
 export function drawGoals(st: Ultimate): Goal[] {
-  const wc = mine(st).league === "wc", scale = wc ? 2.6 : 1, pay = (n: number) => 50 * round(n * scale / 5);
-  const clubs = st.clubs.filter((c) => c.league === mine(st).league), power = (code: string) => sum(sexes.flatMap(([g]) => starters(st, code, g).map((n) => overall(st, n))));
-  const own = power(st.me), rank = 1 + count(clubs, (c) => power(c.code) > own), aim = clamp(rank - 2, 1, 9), best = Math.min(...sexes.flatMap(([g]) => expected(st, g)), 40), podiums = best <= 4 ? 10 : best <= 10 ? 4 : best <= 20 ? 2 : 1;
+  const wc = mine(st).league === "wc", pay = (n: number) => 50 * round(n * (wc ? 3 : 1.2) / 5), rank = rankNow(st), best = Math.min(...sexes.map(([g]) => expected(st, g)));
+  const far = rank === 1 && wc ? 4 : rank <= 2 ? 3 : rank <= 5 ? 2 : 1, podiums = rank <= 2 ? 4 : rank <= 5 ? 2 : 1, star = clamp(best <= 3 ? best : best <= 12 ? round(best * 0.8) : 5 * round(best * 0.8 / 5), 1, 30);
   return [
-    { id: "league", text: aim <= MOVES && !wc ? "Win promotion" : aim === 1 ? "Win the World Cup" : `Finish in the top ${aim}`, n: aim <= MOVES && !wc ? MOVES : aim, coins: pay(70), pack: "standard" },
-    { id: "podiums", text: podiums === 1 ? "A podium" : `${podiums} podiums`, n: podiums, coins: pay(60) },
+    { id: "league", text: far === 4 ? "Win the World Cup" : far === 3 ? wc ? "Reach the final" : "Reach the final and move up" : far === 2 ? "Reach the semi-finals" : "Get out of the group", n: far, coins: pay(70), pack: "standard" },
+    { id: "podiums", text: podiums === 1 ? "A podium in the seeding or the groups" : `${podiums} podiums in the seeding and the groups`, n: podiums, coins: pay(60) },
     { id: "rivalry", text: "Finish ahead of your rival", n: 0, who: st.rival, coins: pay(50) },
-    { id: "star", text: `An athlete in the overall top ${ladder(best * 0.7)}`, n: ladder(best * 0.7), coins: pay(60) },
+    { id: "star", text: star === 1 ? "The best athlete of the season" : `An athlete in the top ${star} of the season`, n: star, coins: pay(60) },
   ];
 }
 export function goalNow(st: Ultimate, g: Goal): { done: boolean; now: string } {
-  const place = placesOf(st);
-  if (g.id === "league") return { done: place.get(st.me)! <= g.n, now: ordinal(place.get(st.me)!) };
-  if (g.id === "rivalry") return { done: place.get(st.me)! < (place.get(g.who!) ?? 99), now: "" };
-  if (g.id === "podiums") { const n = sum(squadPodiums(st)); return { done: n >= g.n, now: `${n} / ${g.n}` }; }
+  if (g.id === "league") return { done: reached(cupOf(st, mine(st).league), st.me) >= g.n, now: "" };
+  if (g.id === "rivalry") { const place = placesOf(st); return { done: place.get(st.me)! < (place.get(g.who!) ?? 99), now: "" }; }
+  if (g.id === "podiums") { const n = podiumsOf(st); return { done: n >= g.n, now: `${n} / ${g.n}` }; }
   const best = Math.min(...sexes.flatMap(([x]) => ranking(st, x).flatMap((l) => st.cards[l.name].club === st.me ? [l.place] : [])), 99);
   return { done: best <= g.n, now: best < 99 ? ordinal(best) : "" };
 }
-const squadPodiums = (st: Ultimate) => st.races.map((r) => count(r.results, (x) => x.nation === st.me && x.rank <= 3));
-/** The overall of the men or women in a league. */
-export const ranking = (st: Ultimate, g: Gender, league: League = mine(st).league) => sortBy(Object.entries(st.solo).filter(([n]) => baseOf(st, n).gender === g && st.clubs.some((c) => c.league === league && c.code === st.cards[n].club)), ([, l]) => -l.points, ([, l]) => -l.wins, ([n]) => n).map(([name, l], i) => ({ name, ...l, place: i + 1 }));
+/** Places in the races with every club in them. */
+const placesIn = (st: Ultimate): number[] => st.races.filter((r) => !inKnockout(r.weekend)).flatMap((r) => r.results.filter((x) => x.nation === st.me).map((x) => x.rank));
+const podiumsOf = (st: Ultimate): number => count(placesIn(st), (p) => p <= 3);
+/** The men or women of a league, by how they did on their legs. */
+export const ranking = (st: Ultimate, g: Gender, league: League = mine(st).league) => sortBy(Object.entries(st.solo).filter(([n]) => baseOf(st, n).gender === g && st.clubs.some((c) => c.league === league && c.code === (st.cards[n].club ?? st.market?.lots[n]?.from))), ([, l]) => -l.points, ([, l]) => -l.wins, ([n]) => n).map(([name, l], i) => ({ name, ...l, place: i + 1 }));
 
 // ---- For good ----------------------------------------------------------------
 
@@ -87,15 +93,16 @@ interface Milestone {
   pack?: PackKind;
   done: (st: Ultimate) => boolean;
 }
-const ownBest = (st: Ultimate) => Math.max(0, ...st.races.flatMap((r) => r.results.filter((x) => x.nation === st.me).map((x) => 100 - x.rank)));
+const ownBest = (st: Ultimate) => Math.min(99, ...placesIn(st));
 const has = (st: Ultimate, rating: number, n = 1) => count(squadOf(st, st.me), (x) => !st.cards[x].loan && Math.round(overall(st, x)) >= rating) >= n;
 export const MILESTONES: Milestone[] = [
-  { id: "top10", text: "First top 10", coins: 250, done: (st) => ownBest(st) >= 90 },
-  { id: "podium", text: "First podium", coins: 500, done: (st) => ownBest(st) >= 97 },
-  { id: "win", text: "First win", pack: "standard", done: (st) => ownBest(st) >= 99 },
-  { id: "relay", text: "Relay on the podium", coins: 600, done: (st) => st.races.some((r) => r.results.some((x) => "legs" in x && x.nation === st.me && x.rank <= 3)) },
-  { id: "giant", text: "Knock a World Cup club out of the cup", coins: 700, done: beatGiant },
-  { id: "cup", text: "Win the cup", coins: 3000, done: (st) => cupRun(st, st.me) === "Winner" },
+  { id: "top5", text: "First top 5", coins: 250, done: (st) => ownBest(st) <= 5 },
+  { id: "podium", text: "First podium", coins: 500, done: (st) => ownBest(st) <= 3 },
+  { id: "win", text: "First win", pack: "standard", done: (st) => ownBest(st) === 1 },
+  { id: "leg", text: "First fastest leg", coins: 300, done: (st) => squadOf(st, st.me).some((n) => (st.solo[n]?.wins ?? 0) > 0) },
+  { id: "group", text: "Get out of the group", coins: 500, done: (st) => reached(cupOf(st, mine(st).league), st.me) >= 1 },
+  { id: "final", text: "Reach a final", coins: 1000, done: (st) => reached(cupOf(st, mine(st).league), st.me) >= 3 },
+  { id: "ibu", text: "Win the IBU Cup", pack: "rare", done: (st) => mine(st).league === "ibu" && reached(cupOf(st, "ibu"), st.me) === 4 },
   { id: "silver", text: "Sign a 70", coins: 300, done: (st) => has(st, 70) },
   { id: "gold", text: "Sign an 80", coins: 600, done: (st) => has(st, 80) },
   { id: "plat", text: "Sign a 90", coins: 1500, done: (st) => has(st, 90) },
@@ -105,7 +112,7 @@ export const MILESTONES: Milestone[] = [
   { id: "grown", text: "Five upgrades on one card", pack: "standard", done: (st) => squadOf(st, st.me).some((n) => upgradesOf(st.cards[n]) >= 5) },
   { id: "eight", text: "Eight athletes rated 70", pack: "standard", done: (st) => has(st, 70, 8) },
   { id: "up", text: "Reach the World Cup", pack: "rare", done: (st) => mine(st).league === "wc" },
-  { id: "wcwin", text: "Win a World Cup race", pack: "rare", done: (st) => mine(st).league === "wc" && ownBest(st) >= 99 },
+  { id: "wcwin", text: "Win a World Cup race", pack: "rare", done: (st) => mine(st).league === "wc" && ownBest(st) === 1 },
   { id: "eighty", text: "Eight athletes rated 80", pack: "rare", done: (st) => has(st, 80, 8) },
   { id: "title", text: "Win the World Cup", pack: "ultimate", done: (st) => st.past.some((p) => p.league === "wc" && p.place === 1) },
 ];

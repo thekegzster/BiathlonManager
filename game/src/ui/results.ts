@@ -6,7 +6,8 @@ import { type Result, type SoloResult, spares, type TeamResult } from "../race/r
 import { venue } from "../race/venues.ts";
 import { app, on } from "./app.ts";
 import { cls, type Html, html } from "./html.ts";
-import { flag, headshot, medalClass, missesText, type Row, table } from "./parts.ts";
+import { flag, headshot, medalClass, missesText, type Row, table, textTabs } from "./parts.ts";
+import { debriefed, debriefOf, debriefTab, debriefView, hasDebrief } from "./debrief.ts";
 import { nameWithPeek } from "./peek.ts";
 
 const isTeamResult = (r: Result): r is TeamResult => "legs" in r;
@@ -52,12 +53,13 @@ function teamPanel(results: Result[], events: RaceEvent[], type: string, nation:
   const section = (title: string, ...parts: Html[]) => html`<div class="bm-results-team-section"><div class="bm-results-section-label">${flag(nation, 12)} ${nation} ${title}</div>${parts}</div>`;
   const nothing = (text: string) => html`<div class="bm-results-team-empty">${text}</div>`;
   const mine = results.filter((r) => r.nation === nation);
+  const back = hasDebrief(events), toDebrief = (id: string) => back && html`role="button" tabindex="0" data-do="debrief" data-id="${id}"`;
   if (isTeamRace(type)) {
     const title = `${raceLabel(type)} Team`, team = mine[0] as TeamResult | undefined;
     if (!team) return section(title, nothing(`${nation} did not finish the relay.`));
     const legs = sortBy([...groupBy(events.filter((e) => e.nation === nation), (e) => e.leg!)], ([leg]) => leg);
-    return section(title, html`<div class="bm-results-relay-header"><div class="${cls("bm-results-team-rank", medalClass(team.rank))}">#${team.rank}</div><div class="bm-results-team-gap">${team.gap}</div>
-      <div class="bm-results-team-shoot">PL+ER: ${team.shooting}</div></div>`, html`<div class="bm-results-leg-table"><div class="bm-results-leg-head"><div>Leg</div><div>Athlete</div><div>Shooting</div><div>Leg Time</div></div>
+    return section(title, html`<div class="${cls("bm-results-relay-header", back && "is-link", back && debriefed() === nation && "is-picked")}" ${toDebrief(nation)}><div class="${cls("bm-results-team-rank", medalClass(team.rank))}">#${team.rank}</div><div class="bm-results-team-gap">${team.gap}</div>
+      <div class="bm-results-team-shoot">PL+ER: ${team.shooting}</div>${back && html`<div class="bm-results-ath-story">${debriefOf(nation)?.headline}</div>`}</div>`, html`<div class="bm-results-leg-table"><div class="bm-results-leg-head"><div>Leg</div><div>Athlete</div><div>Shooting</div><div>Time</div></div>
       ${legs.map(([leg, own]) => {
         const misses = sum(own.map((e) => e.misses ?? 0));
         return html`<div class="bm-results-leg-row"><div class="bm-results-leg-num">L${leg}</div><div class="bm-results-leg-name">${nameWithPeek(own[0].fullName)}</div>
@@ -69,14 +71,17 @@ function teamPanel(results: Result[], events: RaceEvent[], type: string, nation:
   // On the range, with the penalties for the misses
   const range = new Map([...groupBy(events.filter((e) => e.checkpointType === "SHOOT" && home.has(e.fullName)), (e) => e.fullName)].map(([n, own]) => [n, sum(own.map((e) => e.segmentSeconds))]));
   const place = (times: number[], own: number) => ordinal(1 + count(times, (t) => t < own));
-  return section("Athletes", html`<div class="bm-results-ath-list">${(mine as SoloResult[]).map((r) => html`<div class="bm-results-ath-card"><div class="${cls("bm-results-ath-rank", medalClass(r.rank))}">#${r.rank}</div>
+  return section("Athletes", html`<div class="bm-results-ath-list">${(mine as SoloResult[]).map((r) => html`<div class="${cls("bm-results-ath-card", back && "is-link", back && debriefed() === r.fullName && "is-picked")}" ${toDebrief(r.fullName)}><div class="${cls("bm-results-ath-rank", medalClass(r.rank))}">#${r.rank}</div>
     <div class="bm-results-ath-info"><div class="bm-results-ath-name">${nameWithPeek(r.fullName)}</div><div class="bm-results-ath-meta">
       ${r.race_seconds != null && html`<span class="bm-results-ath-time">${formatHMS(r.race_seconds).replace(/^00:/, "")}</span><span class="bm-results-ath-sep">\u00b7</span>`}
-      <span class="bm-results-ath-time">${r.shooting}</span></div>${r.ski_seconds != null && range.has(r.fullName) && html`<div class="bm-results-ath-ranks"><span>Ski <b>${place(skied, r.ski_seconds)}</b></span><span>Shooting <b>${place([...range.values()], range.get(r.fullName)!)}</b></span></div>`}</div><div class="bm-results-ath-gap">${r.gap}</div></div>`)}</div>`);
+      <span class="bm-results-ath-time">${r.shooting}</span></div>${r.ski_seconds != null && range.has(r.fullName) && html`<div class="bm-results-ath-ranks"><span>Ski <b>${place(skied, r.ski_seconds)}</b></span><span>Shooting <b>${place([...range.values()], range.get(r.fullName)!)}</b></span></div>`}${back && html`<div class="bm-results-ath-story">${debriefOf(r.fullName)?.headline}</div>`}</div><div class="bm-results-ath-gap">${r.gap}</div></div>`)}</div>`);
 }
 
 /** The whole screen. */
-export const resultsScreen = (about: { race_type: string; gender: string; venue_id: string; nation: string }, results: Result[], events: RaceEvent[], buttons: Html): Html =>
-  html`<div class="bm-results-screen"><div class="bm-results-header">${resultsTitle(about.race_type, about.gender, about.venue_id)}<div class="bm-results-buttons">${buttons}</div></div>
+export const resultsScreen = (about: { race_type: string; gender: string; venue_id: string; nation: string }, results: Result[], events: RaceEvent[], buttons: Html): Html => {
+  const own = hasDebrief(events) && results.find((r) => r.nation === about.nation);
+  return html`<div class="bm-results-screen"><div class="bm-results-header">${resultsTitle(about.race_type, about.gender, about.venue_id)}<div class="bm-results-buttons">${buttons}</div></div>
     <div class="bm-results-dashboard"><div class="bm-results-team-col">${teamPanel(results, events, about.race_type, about.nation)}</div>
-      <div class="bm-results-full-col">${podium(results, about.nation)}<div class="bm-results-section-label">Full Results</div><div class="bm-results-table-wrap">${resultsTable(results, about.nation)}</div></div></div></div>`;
+      <div class="bm-results-full-col">${own && textTabs(["Results", "Debrief"], debriefTab(), "results_tab", "results-tabs")}${own && debriefTab() === "Debrief" ? debriefView(isTeamResult(own) ? own.nation : own.fullName)
+        : html`${podium(results, about.nation)}<div class="bm-results-table-wrap">${resultsTable(results, about.nation)}</div>`}</div></div></div>`;
+};

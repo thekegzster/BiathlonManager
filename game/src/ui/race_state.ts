@@ -15,7 +15,7 @@ import { moveStory, type Standing } from "../race/coaching.ts";
 import { type Race, type RaceEvent, runRace, type SeedLine } from "../race/simulate.ts";
 import { applyVenue, isSummerVenue, venue } from "../race/venues.ts";
 import { usualPlaces } from "../race/big_moments.ts";
-import { followThePlan, type Plan, usualPlan } from "../race/plan.ts";
+import { followThePlan, type Pace, type Plan, type RaceStyle, usualPlan } from "../race/plan.ts";
 import { app, career } from "./app.ts";
 import { settings } from "./settings.ts";
 import type { Wish } from "../career/rivals.ts";
@@ -28,6 +28,8 @@ export interface LeagueRace {
   host: string;
   /** The club to beat in the cup. */
   against?: string;
+  /** The clubs of the group a race counts for. */
+  group?: string[];
   bibs: { yellow: string | null; red: string | null };
 }
 
@@ -66,13 +68,15 @@ export interface RaceNow {
   auto: Set<string>;
   /** By athlete: the plan for the race; empty when the player is asked about everything. */
   plans: Map<string, Plan>;
+  /** The race style picked for each before the start. */
+  styles: Map<string, RaceStyle>;
   /** How often the race has stopped for a big moment, and what was asked once already. */
   stops: number;
   asked: Set<string>;
   /** The place everyone could expect here. */
   usual: Map<string, number>;
   /** By athlete: the order that counts now, for their card. */
-  given: Map<string, { label: string; until: number }>;
+  given: Map<string, { label: string; until: number; pace?: Pace }>;
   /** By athlete: what the coach said last about skiing. */
   standing: Map<string, Standing>;
   /** Athlete next to the startlist. */
@@ -87,7 +91,7 @@ export interface RaceNow {
 }
 const empty = (): RaceNow => ({
   career: null, league: null, race_type: "IN", gender: "M", venue_id: "OST", nation: "", roster: [], seed: null, picks: null, race: null, tab: "Setup", view: "race",
-  time: 0, running: false, speed: "auto", pace: 1, answered: new Set(), calls: [], taken: new Map(), byHand: [], climbed: new Set(), wishes: new Map(), clicks: new Map(), auto: new Set(), plans: new Map(), stops: 0, asked: new Set(), usual: new Map(), given: new Map(), standing: new Map(), viewer: "",
+  time: 0, running: false, speed: "auto", pace: 1, answered: new Set(), calls: [], taken: new Map(), byHand: [], climbed: new Set(), wishes: new Map(), clicks: new Map(), auto: new Set(), plans: new Map(), styles: new Map(), stops: 0, asked: new Set(), usual: new Map(), given: new Map(), standing: new Map(), viewer: "",
   drawer: false, drawerTab: "startlist", over: null, checkpoint: "live", focus: { k: 1, name: "" }, focusSince: -Infinity,
 });
 export let now: RaceNow = empty();

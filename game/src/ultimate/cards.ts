@@ -7,12 +7,13 @@ import { clamp, count, mapValues, round, sortBy, sum, unique } from "../core/uti
 import { hasNames, juniorName } from "../career/names.ts";
 import { shiftRatings } from "../career/scouting.ts";
 import { tiredness } from "../career/training.ts";
-import { WEEKENDS } from "./clubs.ts";
-import type { Card, Club, Skill, Ultimate } from "./types.ts";
+import { SQUAD, WAGE_LIMIT, WEEKENDS } from "./clubs.ts";
+import type { Card, Club, League, Skill, Ultimate } from "./types.ts";
 
 export const SKILLS: Skill[] = ["ski", "prone", "stand", "speed"];
-/** What one upgrade adds to a rating. */
-export const UPGRADE: Record<Skill, { label: string; by: number }> = { ski: { label: "Skiing", by: 1 }, prone: { label: "Prone", by: 4 }, stand: { label: "Standing", by: 4 }, speed: { label: "Shooting speed", by: 6 } };
+export type Upgrade = "ski" | "shoot" | "speed";
+/** What an upgrade adds, and to which ratings. */
+export const UPGRADES: Record<Upgrade, { label: string; by: number; skills: Skill[] }> = { ski: { label: "Skiing", by: 1, skills: ["ski"] }, shoot: { label: "Shooting", by: 2, skills: ["prone", "stand"] }, speed: { label: "Shooting speed", by: 5, skills: ["speed"] } };
 export const MOST_UPGRADES = 10;
 const HOT = 3; // rating points of an in-form card
 const CHEMISTRY = [0, 0.7, 1.4, 2.2]; // rating points in a race
@@ -54,6 +55,9 @@ export const squadOf = (st: Ultimate, club: string, g?: Gender): string[] =>
 export const bestFirst = (st: Ultimate, names: string[]): string[] => sortBy(names, (n) => -overall(st, n), (n) => n);
 export const clubOf = (st: Ultimate, code: string): Club => st.clubs.find((c) => c.code === code)!;
 export const mine = (st: Ultimate): Club => clubOf(st, st.me);
+/** The league a club races in next: in the summer they have already moved up or down. */
+export const leagueOf = (st: Ultimate, code: string): League => st.market?.leagues[code] ?? clubOf(st, code).league;
+export const wageLimit = (st: Ultimate, code = st.me): number => WAGE_LIMIT[leagueOf(st, code)];
 export const wagesOf = (st: Ultimate, club: string): number => sum(squadOf(st, club).map((n) => st.cards[n].wage));
 
 // ---- Chemistry ---------------------------------------------------------------
@@ -77,9 +81,9 @@ export function chemistryOf(st: Ultimate, club: string): Map<string, number> {
 // ---- Money -------------------------------------------------------------------
 
 /** What an athlete of this rating asks for a weekend. */
-export const wageFor = (rating: number): number => round(10 * 2 ** ((rating - 40) / 10));
-/** What a longer contract does to the wage. */
-export const CONTRACTS = [1.15, 1, 0.9];
+export const wageFor = (rating: number): number => round((1.05 + 0.05 * clamp((rating - 60) / 30, 0, 1)) * 10 * 2 ** ((rating - 40) / 10));
+/** What a longer contract does to the wage: being safe has its price. */
+export const CONTRACTS = [0.96, 1, 1.06];
 export const wageDeal = (ask: number, seasons: number): number => round(ask * CONTRACTS[seasons - 1]);
 /** What a card is worth in coins on the open market. */
 export const priceOf = (rating: number): number => 300 * 1.116 ** (rating - 60);
@@ -92,18 +96,20 @@ export const quickSale = (st: Ultimate, name: string): number => round(0.16 * pr
 /** Ending a contract early. */
 export const buyout = (st: Ultimate, name: string): number => {
   const c = st.cards[name];
+  if (squadOf(st, c.club!, baseOf(st, name).gender).length > SQUAD.most) return 0; // from before squads were smaller
   return round(c.wage * (Math.max(0, WEEKENDS + 1 - st.weekend) * 0.5 + Math.max(0, c.until - st.season) * WEEKENDS * 0.35));
 };
 
 // ---- Upgrades ----------------------------------------------------------------
 
-export const upgradesOf = (c: Card): number => sum(SKILLS.map((s) => c.up[s] / UPGRADE[s].by));
+export const upgradesOf = (c: Card): number => c.ups ?? 0;
 export const nextUpgrade = (c: Card): number => 20 + 9 * round(upgradesOf(c));
 export const canUpgrade = (c: Card): boolean => !c.loan && upgradesOf(c) < MOST_UPGRADES && c.xp >= nextUpgrade(c);
-export function upgradeCard(c: Card, skill: Skill): void {
+export function upgradeCard(c: Card, what: Upgrade): void {
   if (!canUpgrade(c)) return;
   c.xp -= nextUpgrade(c);
-  c.up[skill] += UPGRADE[skill].by;
+  c.ups = upgradesOf(c) + 1;
+  for (const s of UPGRADES[what].skills) c.up[s] += UPGRADES[what].by;
 }
 
 // ---- New faces ---------------------------------------------------------------

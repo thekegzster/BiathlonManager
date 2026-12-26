@@ -3,8 +3,8 @@ import { shuffle } from "../core/rng.ts";
 import type { Gender } from "../core/types.ts";
 import { count, round, sortBy } from "../core/util.ts";
 import { relayLegs } from "../race/formats.ts";
-import { baseOf, bestFirst, clubOf, mine, overall, squadOf, wagesOf } from "./cards.ts";
-import { SQUAD, WAGE_LIMIT, WEEKENDS } from "./clubs.ts";
+import { baseOf, bestFirst, clubOf, mine, overall, squadOf, wageLimit, wagesOf } from "./cards.ts";
+import { SQUAD, WEEKENDS } from "./clubs.ts";
 import { say, STARTERS } from "./season.ts";
 import { tradesOpen } from "./trades.ts";
 import type { Ultimate } from "./types.ts";
@@ -41,7 +41,7 @@ export function cantBorrow(st: Ultimate, name: string): string | null {
   const g = baseOf(st, name).gender;
   if (!lendable(st).includes(name)) return "Not available any more";
   if (squadOf(st, st.me, g).length >= SQUAD.most) return `You already have ${SQUAD.most} ${g === "M" ? "men" : "women"}`;
-  if (wagesOf(st, st.me) + loanWage(st, name) > WAGE_LIMIT[mine(st).league]) return "Over the wage limit";
+  if (wagesOf(st, st.me) + loanWage(st, name) > wageLimit(st)) return "Over the wage limit";
   return null;
 }
 export function borrow(st: Ultimate, name: string): string | null {

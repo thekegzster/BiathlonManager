@@ -1,5 +1,5 @@
-// The plan for a race, made before the start: how hard to ski every lap, how to shoot every stage,
-// and which shootings the player does. It can be changed on the way for whatever is still to come.
+// How an athlete goes about a race when nothing special happens: before the start the player picks a
+// style for each, which says how hard every lap is. The rest is decided on the way.
 import { clamp } from "../core/util.ts";
 import { FORMATS } from "./formats.ts";
 import { BREAK_BETWEEN, effectOf, LAP_PARTS, LEGS_USED, type Race, type RaceEvent, reorder } from "./simulate.ts";
@@ -7,11 +7,11 @@ import { LEGS_TAKEN } from "./terrain.ts";
 
 export const PACES = ["Save", "Steady", "Push"] as const;
 export type Pace = typeof PACES[number];
-export const PACE_WORDS: Record<Pace, string> = { Save: "Easy", Steady: "Normal", Push: "Hard" };
+export const PACE_WORDS: Record<Pace, string> = { Save: "Recover", Steady: "Hold", Push: "Attack" };
 export const SHOOT_WORDS = ["Careful", "Normal", "Fast"]; // -1, 0, 1
 
 /** A lap or a shooting. `turn`: position in the draws of the race; in relays the leg. */
-export type Step = { turn: number; lap: number } & ({ kind: "ski"; pace: Pace } | { kind: "shoot"; prone: boolean; style: number; own: boolean });
+export type Step = { turn: number; lap: number } & ({ kind: "ski"; pace: Pace } | { kind: "shoot"; prone: boolean; style: number });
 export type Plan = Step[];
 
 /** All they do is steady, and what is left goes into the last lap. */
@@ -22,12 +22,24 @@ export function usualPlan({ engine }: Race, name: string): Plan {
     const { shoots } = FORMATS[draw.raceType];
     for (let lap = 1; lap <= draw.laps; lap++) {
       out.push({ kind: "ski", turn, lap, pace: "Steady" });
-      if (lap <= draw.stages.length) out.push({ kind: "shoot", turn, lap, prone: shoots[lap - 1] === "prone", style: 0, own: false });
+      if (lap <= draw.stages.length) out.push({ kind: "shoot", turn, lap, prone: shoots[lap - 1] === "prone", style: 0 });
     }
   });
   const home = out.findLast((s) => s.kind === "ski");
   if (home?.kind === "ski") home.pace = "Push";
   return out;
+}
+
+export const RACE_STYLES = ["Finish strong", "Ski even", "Go out fast"] as const;
+export type RaceStyle = typeof RACE_STYLES[number];
+/** The laps skied that way, turn by turn: which one is worth most depends on the course. */
+export function stylePlan(plan: Plan, style: RaceStyle): Plan {
+  return plan.map((s) => {
+    if (s.kind === "shoot" || style === "Ski even") return s;
+    const laps = plan.filter((x) => x.kind === "ski" && x.turn === s.turn).length;
+    if (style === "Go out fast") return s.lap === 1 ? { ...s, pace: "Push" } : s;
+    return s.lap === 1 ? { ...s, pace: "Save" } : s.lap > laps - 2 ? { ...s, pace: "Push" } : s;
+  });
 }
 
 const eventsOf = (events: readonly RaceEvent[], name: string, s: Step) => events.filter((e) => e.fullName === name && (e.leg ?? s.turn + 1) === s.turn + 1 && e.lap === s.lap && (e.checkpointType === "SHOOT") === (s.kind === "shoot"));
@@ -64,9 +76,4 @@ export function planLegs({ engine }: Race, plan: Plan): number[] {
     out.push(legs);
   });
   return out;
-}
-/** Every lap still to come one step easier or harder; for harder only the last ones. */
-export function shiftPlan(race: Race, name: string, plan: Plan, by: -1 | 1, now: number): Plan {
-  const open = plan.filter((s) => s.kind === "ski" && stepState(race, name, s, now) === "next"), which = new Set(by > 0 ? open.slice(-2) : open);
-  return plan.map((s) => s.kind === "ski" && which.has(s) ? { ...s, pace: PACES[clamp(PACES.indexOf(s.pace) + by, 0, 2)] } : s);
 }

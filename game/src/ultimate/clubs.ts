@@ -2,14 +2,14 @@
 import type { League, Style } from "./types.ts";
 
 export const WEEKENDS = 6;
-/** After this weekend no more trades until the summer. */
-export const DEADLINE = 4;
+/** After this weekend, the last of the groups, no more trades until the summer. */
+export const DEADLINE = 3;
 export const LEAGUES: Record<League, string> = { wc: "World Cup", ibu: "IBU Cup" };
 export const CLUBS_PER_LEAGUE = 12;
 export const MOVES = 2; // clubs that go up and down
 /** The most a club may pay in wages every weekend. */
 export const WAGE_LIMIT: Record<League, number> = { ibu: 1080, wc: 3000 };
-export const SQUAD = { least: 4, most: 8 }; // of each gender
+export const SQUAD = { least: 4, most: 6 }; // of each gender
 
 export const STYLES: Record<Style, { label: string; about: string }> = {
   spender: { label: "Big spenders", about: "Want stars, and pay for them" },

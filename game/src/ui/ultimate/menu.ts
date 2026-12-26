@@ -1,9 +1,9 @@
 // Starting, loading and deleting Ultimate Teams.
 import { nations } from "../../core/data.ts";
 import { venue } from "../../race/venues.ts";
-import { cleanCode, codeFor, COLORS, RIVAL_CLUBS, SYMBOLS } from "../../ultimate/clubs.ts";
-import { drawLoans } from "../../ultimate/loans.ts";
-import { newUltimate } from "../../ultimate/season.ts";
+import { squadOf } from "../../ultimate/cards.ts";
+import { cleanCode, codeFor, COLORS, RIVAL_CLUBS, SQUAD, SYMBOLS } from "../../ultimate/clubs.ts";
+import { newUltimate, renewSave } from "../../ultimate/season.ts";
 import type { Ultimate } from "../../ultimate/types.ts";
 import { addScreen, app, dialog, go, notify, on, render } from "../app.ts";
 import { SYMBOL_PATHS } from "../crest.ts";
@@ -30,9 +30,11 @@ function open(st: Ultimate): void {
   useClubs(st.clubs);
   forgetTrade();
   forgetLeague();
-  if (st.rival && !st.loans) drawLoans(st); // from before there were loans
+  const again = renewSave(st);
   openTab(st.rival ? "Club" : "Packs");
   go("ultimate");
+  // From before there were groups and a knockout
+  if (again) show("A new kind of season", html`<p>Season ${st.season} starts again: four seeding races, groups of four, then a knockout. Every race is a relay. Your athletes and coins stay.</p>${(["M", "W"] as const).some((g) => squadOf(st, st.me, g).length > SQUAD.most) && html`<p>Squads are now ${SQUAD.most} men and ${SQUAD.most} women. Letting the others go costs nothing.</p>`}`, ghost("Continue", "modal_close", "bm-btn--primary"));
 }
 async function loadMenu(): Promise<void> {
   saves = await listUltimates();

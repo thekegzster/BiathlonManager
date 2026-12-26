@@ -1,6 +1,6 @@
 // Buying and opening packs.
-import { baseOf, bestFirst, mine, overall, quickSale, squadOf, wageFor, wagesOf } from "../../ultimate/cards.ts";
-import { SQUAD, WAGE_LIMIT } from "../../ultimate/clubs.ts";
+import { baseOf, bestFirst, overall, quickSale, squadOf, wageFor, wageLimit, wagesOf } from "../../ultimate/cards.ts";
+import { SQUAD } from "../../ultimate/clubs.ts";
 import { buyPack, cantSign, openStored, PACKS, sellCard, signCard, tierOf } from "../../ultimate/packs.ts";
 import { firstWeekend } from "../../ultimate/season.ts";
 import type { PackKind, Ultimate } from "../../ultimate/types.ts";
@@ -42,7 +42,7 @@ const team = (st: Ultimate) => html`<div class="ult-compare">${(["M", "W"] as co
 
 export function packs(st: Ultimate): Html {
   forget(st);
-  const wages = html`<div class="ult-sums"><div><b>${wagesOf(st, st.me)}</b> / ${WAGE_LIMIT[mine(st).league]} in wages every weekend</div></div>`;
+  const wages = html`<div class="ult-sums"><div><b>${wagesOf(st, st.me)}</b> / ${wageLimit(st)} in wages every weekend</div></div>`;
   if (st.open) return html`${opening(st)}${wages}${squadOf(st, st.me).length > 0 && team(st)}`;
   return html`${st.packs.length > 0 && html`<h2 class="ult-title">Yours to open</h2><div class="pack-shelf">${unique(st.packs).map((k) => html`<button type="button" class="pack-item is-own" data-key="own ${k}" data-do="pack_open" data-kind="${k}">${packArt(k)}<span class="pack-item__name">${PACKS[k].label}</span><span class="pack-item__about">${count(st.packs, (x) => x === k)} waiting</span></button>`)}</div>`}
     ${!st.packs.includes("starter") && html`<h2 class="ult-title">Shop</h2><div class="pack-shelf">${(["standard", "rare", "ultimate"] as const).map((k) => {

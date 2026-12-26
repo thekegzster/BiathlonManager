@@ -2,8 +2,8 @@
 // style and by what its squad needs.
 import { chance, pickOne, pickSome, shuffle, uniform } from "../core/rng.ts";
 import { round, sortBy, sum } from "../core/util.ts";
-import { baseOf, clubOf, mine, overall, squadOf, valueOf, wagesOf } from "./cards.ts";
-import { DEADLINE, SQUAD, WAGE_LIMIT, WEEKENDS } from "./clubs.ts";
+import { baseOf, clubOf, overall, squadOf, valueOf, wageLimit, wagesOf } from "./cards.ts";
+import { DEADLINE, SQUAD, WEEKENDS } from "./clubs.ts";
 import { say } from "./season.ts";
 import type { Deal, Offer, Ultimate } from "./types.ts";
 
@@ -31,7 +31,7 @@ export function fairness(st: Ultimate, d: Deal): number {
 }
 /** Rules both clubs have to keep to; null when all is well. */
 export function broken(st: Ultimate, d: Deal): string | null {
-  const own = mine(st), club = clubOf(st, d.club);
+  const club = clubOf(st, d.club);
   if (!d.theirs.length && !d.mine.length) return "Nothing to trade";
   if (d.mine.some((n) => st.cards[n]?.club !== st.me) || d.theirs.some((n) => st.cards[n]?.club !== d.club)) return "Somebody has left in the meantime";
   if ([...d.mine, ...d.theirs].some((n) => st.cards[n].loan)) return "Nobody can trade an athlete on loan";
@@ -45,15 +45,15 @@ export function broken(st: Ultimate, d: Deal): string | null {
     if (change < 0 && squadOf(st, d.club, g).length - change > SQUAD.most) return `They have no room for more ${who}`;
   }
   const wages = (names: string[]) => sum(names.map((n) => st.cards[n].wage)), after = wagesOf(st, st.me) + wages(d.theirs) - wages(d.mine);
-  if (after > WAGE_LIMIT[own.league] && after > wagesOf(st, st.me)) return "Over your wage limit";
+  if (after > wageLimit(st) && after > wagesOf(st, st.me)) return "Over your wage limit";
   const theirs = wagesOf(st, d.club) + wages(d.mine) - wages(d.theirs);
-  if (theirs > 1.1 * WAGE_LIMIT[club.league] && theirs > wagesOf(st, d.club)) return "Over their wage limit";
+  if (theirs > 1.1 * wageLimit(st, d.club) && theirs > wagesOf(st, d.club)) return "Over their wage limit";
   return null;
 }
 /** To another club. In another league they start without points. */
 function move(st: Ultimate, name: string, to: string, since: number): void {
   if (clubOf(st, st.cards[name].club!).league !== clubOf(st, to).league) delete st.solo[name];
-  Object.assign(st.cards[name], { club: to, since, ask: undefined });
+  Object.assign(st.cards[name], { club: to, since });
 }
 function change(st: Ultimate, d: Deal): void {
   const season = st.weekend > WEEKENDS ? st.season + 1 : st.season;
@@ -90,6 +90,39 @@ export function propose(st: Ultimate, d: Deal): Answer {
   }
   st.asked[d.club] = (st.asked[d.club] ?? 0) + 1;
   return fair > 0.85 ? "close" : fair > 0.55 ? "far" : "no";
+}
+
+const COUNTERS = { close: 0.65, far: 0.6, no: 0.5 }; // how often they come back with something else
+const OTHER_IDEA = ["How about this instead?", "Not that. But this I would do.", "Let me turn it around."], CHEEKY = ["You called me, so I pick.", "That's my price. Take it or leave it.", "Cheeky? Maybe. Think about it."];
+/** What they would do instead of a deal they turned down: other athletes, and coins to go with it. Always good for them, and often better than fair. */
+export function counterTo(st: Ultimate, d: Deal, said: Answer): Offer | null {
+  if (said === "yes" || said === "done" || !chance(COUNTERS[said])) return null;
+  const free = (club: string) => squadOf(st, club).filter((n) => !st.cards[n].loan), swap = (names: string[], out: string, by: string) => names.map((n) => n === out ? by : n);
+  const own = free(st.me).filter((n) => !d.mine.includes(n)), wanted = sortBy(own, (n) => -worth(st, d.club, n, false) / valueOf(st, n) - uniform(0, 0.4)).slice(0, 6), ideas: Deal[] = [];
+  for (const n of wanted) {
+    for (const out of d.mine) if (baseOf(st, out).gender === baseOf(st, n).gender) ideas.push({ ...d, mine: swap(d.mine, out, n) });
+    if (d.theirs.length && d.mine.length < 3) ideas.push({ ...d, mine: [...d.mine, n] });
+  }
+  for (const out of d.theirs) {
+    for (const n of shuffle(free(d.club).filter((n) => !d.theirs.includes(n) && baseOf(st, n).gender === baseOf(st, out).gender && Math.abs(overall(st, n) - overall(st, out)) < 9)).slice(0, 3)) ideas.push({ ...d, theirs: swap(d.theirs, out, n) });
+  }
+  const cheeky = chance(0.4), goal = cheeky ? uniform(1.15, 1.5) : uniform(1, 1.08), total = (names: string[]) => sum(names.map((n) => valueOf(st, n))), found: Deal[] = [];
+  for (const idea of shuffle(ideas)) {
+    // The least that is worth it to them, within what both could and would pay
+    const pay = 10 * Math.floor(clubOf(st, d.club).coins * 0.08), most = Math.min(st.coins, 0.6 * total([...idea.mine, ...idea.theirs]) + 100), enough = (coins: number) => fairness(st, { ...idea, coins }) >= goal;
+    let low = -pay / 10, high = Math.floor(most / 10);
+    if (high <= low || enough(10 * low) || !enough(10 * high)) continue;
+    while (high - low > 1) {
+      const mid = Math.floor((low + high) / 2);
+      if (enough(10 * mid)) high = mid; else low = mid;
+    }
+    const coins = 10 * high;
+    if (!broken(st, { ...idea, coins })) found.push({ ...idea, coins });
+    if (cheeky && found.length) break;
+  }
+  // A cheeky club names the first thing it thinks of, the others what suits the player best
+  const [best] = sortBy(found, (x) => -(total(x.theirs) + Math.max(0, -x.coins)) / (total(x.mine) + Math.max(0, x.coins)));
+  return best ? { ...best, id: st.count.next++, text: pickOne(cheeky ? CHEEKY : OTHER_IDEA), seen: true, counter: true } : null;
 }
 
 // ---- Offers to the player ----------------------------------------------------

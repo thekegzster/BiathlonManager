@@ -1,5 +1,5 @@
-// With a race plan the race only stops when something is decided: the last shooting with a good
-// place in reach, a plan the legs can't follow, a rival, a fight for a medal, the climb. The more
+// The race only stops when something happens: a shooting that changed everything, a last shooting with
+// a good place in reach, legs that won't last, a rival, a fight for a medal, the climb. The more
 // often it has stopped already, the more there has to be at stake.
 import { count, ordinal, sortBy, unique } from "../core/util.ts";
 import type { Situation } from "./coaching.ts";
@@ -36,18 +36,18 @@ export function placeAt({ events }: Race, name: string, t: number, firstWins: bo
   return { place: p.place, heading: 1 + (p.place - 1) * all / there + (1 - there / all) * 3, gap: p.gap };
 }
 
-/** What there is to decide, or null when the plan does it. `here`: who is around, for calls about skiing. */
+/** What there is to decide, or null when they go on as they are. `here`: who is around, for calls about skiing. */
 export function bigMoment(race: Race, call: Call, stakes: Stakes, here: Situation | null, rivalAsked: boolean): string | null {
   const { events } = race, { firstWins } = stakes, own = events.filter((e) => e.fullName === call.name), next = own.find((e) => e.tEnd > call.at);
   const spot = placeAt(race, call.name, call.at, firstWins);
   if (!next || !spot) return null;
-  if (here && here.choices.length < 2 && !call.legs) return null; // nothing to choose
+  if (here && here.choices.length < 2 && call.kind !== "pace") return null; // nothing to choose
   const usual = stakes.usual.get(next.id) ?? 30, { place, heading } = spot, enough = (stake: number) => stake >= FIRST + MORE * stakes.asked;
   // From 0 to 1: close to a medal, or far better than usual
   // Whoever does best for the team always counts for something
   const team = unique(events.filter((e) => e.nation === own[0].nation && e.fullName !== call.name).map((e) => e.fullName));
   const best = next.leg !== undefined || !team.some((n) => (placeAt(race, n, call.at, firstWins)?.heading ?? Infinity) < heading);
-  const good = heading <= 3 ? 1 : heading <= 6 ? 0.85 : heading <= 10 ? 0.62 : best ? 0.6 : heading <= 0.7 * usual ? 0.56 : 0.2, where = ordinal(place);
+  const worth = (heading: number) => heading <= 3 ? 1 : heading <= 6 ? 0.85 : heading <= 10 ? 0.62 : best ? 0.6 : heading <= 0.7 * usual ? 0.56 : 0.2, good = worth(heading), where = ordinal(place);
   const legs = Math.max(...events.map((e) => e.leg ?? 1)), lastLeg = (next.leg ?? 1) === legs;
   const ask = (stake: number, title: string) => enough(stake) ? title : null;
   switch (call.kind) {
@@ -61,11 +61,19 @@ export function bigMoment(race: Race, call: Call, stakes: Stakes, here: Situatio
     case "caught": return ask(0.8 * good, `Caught from behind, in ${where}`);
     case "moment": return ask(call.note ? 1 : here?.choices.some((c) => c.id === "now") ? good : 0.75 * good, call.note ? call.title : `Half a lap to go, in ${where}`);
     case "pace": {
-      if (call.legs) return ask(0.45 + 0.4 * good, call.legs === "short" ? "The legs won't last" : "More left than planned");
+      if (call.legs) return ask(0.45 + 0.4 * good, call.legs === "short" ? "The legs won't last" : "Plenty left in the legs");
       const rival = !rivalAsked && here?.choices.find((c) => c.rival)?.who;
       if (rival) return ask(0.8, `${rival.name} is right there`);
+      // What the shooting did to their race
+      const shot = own.find((e) => e.checkpointType === "SHOOT" && e.lap === next.lap - 1 && e.leg === next.leg), before = shot && placeAt(race, call.name, shot.tStart, firstWins);
+      if (shot && before) {
+        const misses = shot.misses!, down = heading - before.heading, what = shot.leg === undefined ? misses === 1 ? "miss" : "misses" : misses === 1 ? "penalty loop" : "penalty loops";
+        const text = `${["Clean", "One", "Two", "Three", "Four", "Five"][misses]}${misses ? ` ${what}` : ""}, ${down >= 1 ? "down to" : down <= -1 ? "up to" : "still"} ${where}`;
+        const why = misses > 1 || (misses && down >= 4) ? ask(0.35 + 0.4 * worth(before.heading), text) : !misses && down <= -3 ? ask(0.72 * good, text) : null;
+        if (why) return why;
+      }
       // Company they could use, on the last two laps
-      return next.lap >= next.laps - 1 && lastLeg && here && here.choices.length > 1 ? ask(0.72 * good, `${call.title}, in ${where}`) : null;
+      return next.lap >= next.laps - 1 && lastLeg && here?.choices.some((c) => c.who) ? ask(0.72 * good, `${call.title}, in ${where}`) : null;
     }
   }
 }

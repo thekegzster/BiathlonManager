@@ -8,7 +8,7 @@ import { followThePlan, type Plan, type Pace, usualPlan } from "../src/race/plan
 import { leaveAlone, orderAthlete, type Race, runRace, zeroShots } from "../src/race/simulate.ts";
 import { terrainOf, traits } from "../src/race/terrain.ts";
 
-const seed = +(Deno.args[0] ?? 1), type = (Deno.args[1] ?? "SP") as RaceType, RUNS = 70;
+const seed = +(Deno.args[0] ?? 1), type = (Deno.args[1] ?? "SP") as RaceType, RUNS = 40;
 const PACE: Record<string, Pace> = { e: "Save", n: "Steady", h: "Push" };
 /** "nnh": laps; "nnh c,f": and shootings. */
 function planFrom(usual: Plan, text: string): Plan {
@@ -16,7 +16,7 @@ function planFrom(usual: Plan, text: string): Plan {
   return usual.map((s) => s.kind === "ski" ? { ...s, pace: PACE[ski[i++]] } : { ...s, style: { c: -1, f: 1 }[shoot[k++]] ?? 0 });
 }
 const long = type === "IN" || type === "PU" || type === "MS";
-const TRY = long ? ["nnnnn", "hhhhh", "eeeeh", "hnnnh", "nnnhh", "ennhh", "nhnhh", "hhhhe", "nnnnh cccc", "nnnnh ffff"] : ["nnn", "hhh", "eeh", "hnh", "nhh", "enh", "ehh", "hhn", "nnh cc", "nnh ff"];
+const TRY = long ? ["ennhh", "hnnnh", "nnnnn", "hhhhh", "eeeeh", "hhnnn", "nnnnh cccc", "nnnnh ffff"] : ["ehh", "hnh", "nnn", "hhh", "eeh", "hhn", "nnh cc", "nnh ff"]; // the first two are the race styles
 const PLACES = ["OST", "HOC", "LGB", "OBE", "RUH", "NMS", "ANT", "OSL", "KON", "POK"];
 setSeed(seed);
 console.log("".padEnd(5), TRY.map((t) => t.padStart(10)).join(""), "  misses plan/alone, legs");
