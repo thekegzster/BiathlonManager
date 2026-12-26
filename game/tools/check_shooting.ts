@@ -1,5 +1,5 @@
 // Lets players that react like people shoot and sprint at every level, and compares them with what
-// the athletes do alone. With --set it looks for the sway at which they hit just as often, or a little more.
+// the athletes do alone. With --set it looks for the sway at which they hit almost as often.
 //   deno run -A tools/check_shooting.ts [--set]
 import { athletes } from "../src/core/data.ts";
 import { normal, setSeed } from "../src/core/rng.ts";
@@ -13,7 +13,7 @@ const HANDS: Record<Level, { delay: number; pull: number; shake: number; calm: n
   advanced: { delay: 0.23, pull: 4.8, shake: 0.28, calm: 0.28 }, professional: { delay: 0.19, pull: 6, shake: 0.2, calm: 0.22 },
 };
 const DT = 1 / 60;
-const EASIER = 0.01; // how much more often than the athletes alone the players should hit
+const EASIER = -0.025; // how much more often than the athletes alone quick players should hit; taking the time brings more
 
 function shootFive(plan: ShotPlan, level: Level): { hits: number; seconds: number } {
   const rifle = takeRifle(plan, LEVELS[level]), hand = HANDS[level], hold: Point = { x: 0, y: 0 }, seen: Point[] = [];
