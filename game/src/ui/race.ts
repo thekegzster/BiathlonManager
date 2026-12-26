@@ -345,6 +345,11 @@ function choiceCard({ id, label, who, seen, said, rival }: Choice, name: string)
     <span class="pick__label">${label}</span><span class="pick__seen">${seen}</span><span class="pick__said">\u201c${said}\u201d</span></button>`;
 }
 
+/** Where a long name breaks, the "i" stays with its last word. */
+function nameWithDot(name: string): Html {
+  const at = name.lastIndexOf(" ") + 1;
+  return html`${name.slice(0, at)}<span class="call__last">${name.slice(at)}${peekDot(name, !now.career)}</span>`;
+}
 function coachCall(team: TeamRow[]): Html | false {
   if (!now.calls.length) return false;
   const { kind, title } = now.calls[0], shoot = kind === "shoot", alone = now.calls.length === 1;
@@ -354,7 +359,7 @@ function coachCall(team: TeamRow[]): Html | false {
   const row = (c: typeof now.calls[number], i: number) => {
     const { name, note } = c, a = team.find((r) => r.name === name)!;
     if (kind === "sprint" || kind === "climb") {
-      return html`<div class="call__row" data-key="${c.key}"><div class="call__who"><div class="call__name">${name}${peekDot(name, !now.career)}</div>${note && html`<div class="call__note">${note}</div>`}${feelingLine(a)}</div><div class="call__options"><button type="button" class="call-btn call-btn--own" data-do="take_${kind}" data-name="${name}">Ski it yourself</button></div></div>`;
+      return html`<div class="call__row" data-key="${c.key}"><div class="call__who"><div class="call__name">${nameWithDot(name)}</div>${note && html`<div class="call__note">${note}</div>`}${feelingLine(a)}</div><div class="call__options"><button type="button" class="call-btn call-btn--own" data-do="take_${kind}" data-name="${name}">Ski it yourself</button></div></div>`;
     }
     if (!shoot) {
       // The people around them, from the back to the front. With several athletes one is open at a time
@@ -363,7 +368,7 @@ function coachCall(team: TeamRow[]): Html | false {
     }
     // The last target: where the bullets went, and buttons to click the sights
     const last = derived().shoots.findLast((s) => s.fullName === name && s.tEnd <= now.time);
-    return html`<div class="call__row" data-key="${c.key}"><div class="call__who"><div class="call__name">${name}${peekDot(name, !now.career)}</div>${note && html`<div class="call__note">${note}</div>`}${feelingLine(a)}</div>
+    return html`<div class="call__row is-shoot" data-key="${c.key}"><div class="call__who"><div class="call__name">${nameWithDot(name)}</div>${note && html`<div class="call__note">${note}</div>`}${feelingLine(a)}</div>
       ${last && clickPad(name, { x: last.shotX!, y: last.shotY!, hits: last.shotHits! }, STANCE_SCALE[isProne(last) ? "prone" : "stand"], html`<div class="sights__wind"><span>Last time</span>${windFlag(windAt(now.race!.engine.wind, last.tStart))}</div>`)}
       <div class="call__options">${Object.keys(STYLES).map((s) => html`<button type="button" class="call-btn" data-do="coach_order" data-name="${name}" data-choice="${s}">${s}</button>`)}${settings.shoot && html`<button type="button" class="call-btn call-btn--own" data-do="take_rifle" data-name="${name}">Shoot yourself</button>`}</div></div>`;
   };
@@ -474,13 +479,12 @@ function wholeRange(active: OnRange[]): Html {
 
 // ---- Standings ---------------------------------------------------------------
 
-const FOCUS_TICKS = 8;
+const FOCUS_SEC = 9; // however fast the race goes
 /** "Live" shows the standings that matter most to the player's athletes, and stays with one for a while before moving on. */
 function follow(): void {
   const next = focusCheckpoint(events(), now.nation, firstWins(), now.time);
-  now.focusAge++;
-  if ((next.k === now.focus.k && next.name === now.focus.name) || (now.running && now.focusAge < FOCUS_TICKS)) return;
-  now.focusAge = 0;
+  if ((next.k === now.focus.k && next.name === now.focus.name) || (now.running && performance.now() - now.focusSince < 1000 * FOCUS_SEC)) return;
+  now.focusSince = performance.now();
   now.focus = next;
 }
 function leaderboard(): Html {
@@ -488,17 +492,14 @@ function leaderboard(): Html {
   if (!lines.length) return table(columns, [{ cells: [dash, isTeam() ? "No teams yet" : "No athletes yet", dash, dash] }]);
   const who = (name: string) => name ? html`data-do="view_athlete" data-twice="open_biathlete" data-name="${name}" data-key="${name}"` : html``, name = (nation: string, label: string, star = false) => html`${flag(nation, 14)} &nbsp;<b class="${star && "lb-focus"}">${label}</b>`;
   const teams = isTeam() && ev.some((e) => e.checkpointIndex === k && e.isFinish), last = Math.max(...ev.map((e) => e.checkpointIndex)), nationOf = new Map(ev.map((e) => [e.id, e.nation]));
-  // Lapped: the player's own, and everyone in the standings at the finish
-  const gone = [...lappedBy(ev, now.time)].filter((id) => (k === last || nationOf.get(id) === now.nation) && !lines.some((l) => l.id === id));
-  // Live: the player's athletes who are still to come stay in sight at the end
-  const waiting = live ? unique(ev.filter((e) => e.nation === now.nation && e.checkpointIndex === k && !e.lapped).map((e) => teams ? e.nation : e.fullName)).filter((n) => !lines.some((l) => l.label === n)) : [];
+  // At the finish the lapped come last
+  const gone = k === last ? [...lappedBy(ev, now.time)].filter((id) => !lines.some((l) => l.id === id)) : [];
   return table(columns, [
     ...lines.map((l) => ({
       cells: [html`<span class="lb-place"><span>${l.place}</span>${k > 1 && l.moved !== 0 && html`<span style="color:var(--${l.moved > 0 ? "green" : "red"});">${l.moved > 0 ? "\u25b2" : "\u25bc"} ${Math.abs(l.moved)}</span>`}</span>`, name(l.nation, l.label, live && l.fullName === now.focus.name),
         l.place === 1 ? dash : `+${formatMS(l.gap)}`, l.total], highlight: l.nation === now.nation, more: who(l.fullName),
     })),
     ...gone.map((id) => ({ cells: [dash, name(nationOf.get(id)!, id), "LAP", dash], highlight: nationOf.get(id) === now.nation, more: who(isTeam() ? "" : id) })),
-    ...waiting.map((n) => ({ cells: [dash, name(now.nation, n), dash, dash], highlight: true, more: who(n === now.nation ? "" : n) })),
   ]);
 }
 function startlist(): Html {
@@ -559,7 +560,7 @@ function raceTab(): Html {
   const here = coursePositions(events(), t), mine = here.filter((p) => p.nation === now.nation), lead = (mine.length ? mine : here).reduce<typeof here[number] | null>((a, p) => !a || p.lap > a.lap ? p : a, null);
   const k = now.checkpoint === "live" ? now.focus.k : now.checkpoint, viewed = findAthlete(now.viewer), points = unique(events().map((e) => e.checkpointIndex)).sort((a, b) => a - b), snow = snowWord(snowAt(now.race.engine, t));
   return html`<div class="race-shell"><div class="race-controls"><button type="button" id="start_pause" class="bm-btn bm-btn--primary" data-do="start_pause">${now.running ? "Pause" : "Start"}</button>
-      <div class="race-controls__group">${speed("auto", "Auto")}${speed("1", "1\u00d7")}${speed("5", "5\u00d7")}${speed("15", "15\u00d7")}</div><button type="button" class="bm-btn" data-do="skip_to_finish">Skip to Finish</button>
+      <div class="race-controls__group">${speed("auto", "Auto")}${speed("1", "1\u00d7")}${speed("15", "15\u00d7")}</div><button type="button" class="bm-btn" data-do="skip_to_finish">Skip to Finish</button>
       <div class="race-clock ${now.running ? "is-running" : "is-paused"}"><div class="race-clock__label">RACE TIME</div><div class="race-clock__time">${formatHMS(t)}</div></div>
       <div class="race-controls__right">${screen("range", "Range")}${screen("finish", "Finish line")}<button type="button" class="bm-btn" data-do="race_drawer">Startlist</button>${isOver() && html`<button type="button" class="bm-btn bm-btn--primary" data-do="show_results">Show Results</button>`}</div></div>
     <div class="${cls("race-body", now.over && `is-${now.over}`)}"><div class="race-col"><div class="race-col__title"><div class="shiny-html-output">${flag(now.nation, 13)}<strong>${now.nation}</strong> Athletes</div></div><div class="race-col__body">${yourAthletes(team)}</div></div>

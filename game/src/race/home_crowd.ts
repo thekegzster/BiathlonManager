@@ -1,5 +1,6 @@
 // The home crowd at the range. It only has eyes for one athlete at a time: the highest placed of
-// the home nation who is shooting, and with equal places the better one.
+// the home nation who is shooting, and with equal places the better one. While the player shoots for
+// one of them, it is with that athlete.
 import { sortBy, sum } from "../core/util.ts";
 import { type Events, latestPlaces, type Shoot } from "./live.ts";
 
@@ -11,9 +12,10 @@ export interface HomeRace {
   rating: (name: string) => number;
 }
 const lastShot = (s: Shoot) => s.tStart + sum(s.shotTimes!) + 0.01;
-/** Whom the crowd watches at time `t`. `shooting`: the athlete the player shoots for, who is there until the last shot. */
+/** Whom the crowd watches at time `t`. `shooting`: the athlete the player shoots for. */
 export function crowdWatches({ events, shoots, country, rating }: HomeRace, t: number, shooting?: string): string | null {
-  const here = shoots.filter((s) => s.nation === country && s.tStart <= t && (t <= lastShot(s) || (s.fullName === shooting && t < s.tStart + 600))).map((s) => s.fullName);
+  if (shooting && shoots.some((s) => s.fullName === shooting && s.nation === country)) return shooting;
+  const here = shoots.filter((s) => s.nation === country && s.tStart <= t && t <= lastShot(s)).map((s) => s.fullName);
   if (here.length < 2) return here[0] ?? null;
   const places = new Map(latestPlaces(events, here, t).map((p) => [p.fullName, p.place]));
   return sortBy(here, (n) => places.get(n) ?? Infinity, (n) => -rating(n))[0];

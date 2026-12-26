@@ -165,7 +165,6 @@ select.form-control option { background: var(--bg-panel); color: var(--text); }
 .sponsor.is-picked { border-color: var(--accent); }
 .sponsor:disabled { opacity: 0.4; cursor: default; }
 .sponsor .logo { grid-column: 1 / -1; }
-.sponsor__kind { font-size: 15px; font-weight: 700; }
 .sponsor__now, .sponsor__bonus { display: flex; align-items: baseline; gap: 8px; font-size: 13.5px; color: var(--text-muted); }
 .sponsor__now .coins { font-size: 20px; }
 .sponsor__bonus { grid-column: 1 / -1; }
@@ -359,7 +358,20 @@ select.form-control option { background: var(--bg-panel); color: var(--text); }
 .stage--sprint .stage__leave { top: 76px; }
 
 /* ---- The little i ---- */
+.call__last { white-space: nowrap; }
+.call { container-type: inline-size; }
+/* Without room for all of it side by side the name goes on top */
+@container (max-width: 900px) {
+  .call__row.is-shoot { flex-wrap: wrap; gap: 6px 20px; padding: 8px 0; }
+  .is-shoot .call__who { display: flex; flex: 1 0 100%; flex-wrap: wrap; align-items: baseline; gap: 0 14px; }
+  .is-shoot .call__options { flex: 1; flex-wrap: wrap; }
+  .is-shoot .call-btn { flex: 1; }
+}
 .call__name .peek-btn, .bm-athpick__name .peek-btn, .junior__name .peek-btn { margin-left: 8px; vertical-align: 1px; }
+.tr-row .tr-name { display: flex; flex-wrap: wrap; align-items: center; row-gap: 3px; }
+.tr-name > * { flex: none; }
+.tr-open { max-width: calc(100% - 50px); overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.tr-open:hover { color: var(--accent); }
 .tr-name .peek-btn { margin: 0 2px 0 7px; vertical-align: 1px; }
 .pick.is-off { cursor: default; }
 .pick.is-off:not(.is-picked) > :not(.peek-btn) { opacity: 0.45; }

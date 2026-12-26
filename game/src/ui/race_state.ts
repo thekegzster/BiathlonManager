@@ -60,12 +60,13 @@ export interface RaceNow {
   over: "range" | "finish" | null;
   checkpoint: "live" | number;
   focus: { k: number; name: string };
-  focusAge: number;
+  /** When the live standings moved on to it. */
+  focusSince: number;
 }
 const empty = (): RaceNow => ({
   career: null, race_type: "IN", gender: "M", venue_id: "OST", nation: "", roster: [], seed: null, picks: null, race: null, tab: "Setup", view: "race",
   time: 0, running: false, speed: "auto", pace: 1, answered: new Set(), calls: [], taken: new Map(), byHand: [], climbed: new Set(), wishes: new Map(), clicks: new Map(), given: new Map(), standing: new Map(), viewer: "", biathlete: "", typed: "",
-  drawer: false, drawerTab: "startlist", over: null, checkpoint: "live", focus: { k: 1, name: "" }, focusAge: Infinity,
+  drawer: false, drawerTab: "startlist", over: null, checkpoint: "live", focus: { k: 1, name: "" }, focusSince: -Infinity,
 });
 export let now: RaceNow = empty();
 /** The race is in the player's own country. */

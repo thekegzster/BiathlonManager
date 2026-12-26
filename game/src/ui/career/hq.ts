@@ -33,7 +33,7 @@ export function hq(st: Career): Html {
   if (inSummer(st)) return summer(st);
   if (inPreseason(st)) return html`<div class="hq">${week(st)}</div>${preseason(st)}`;
   return html`<div class="hq">${moment(st)}${inbox(st)}${week(st)}<div class="hq__below">${section("Squad", squad(st), "hq-squad")}
-    <div class="hq__side">${federation(st)}${rivals(st)}${standings(st)}${section("Goals", html`${[...comebackStatus(st), ...goalsStatus(st), ...st.sponsor?.goal ? [goalStatus(st.sponsor.goal, st)] : []].map((g) => goalLine(g))}${record(st)}`)}${latest(st)}</div></div></div>`;
+    <div class="hq__side">${federation(st)}${rivals(st)}${standings(st)}${section("Goals", html`${[...comebackStatus(st), ...goalsStatus(st), ...(st.sponsor?.goals ?? []).map((g) => goalStatus(g, st))].map((g) => goalLine(g))}${record(st)}`)}${latest(st)}</div></div></div>`;
 }
 const athlete = (name: string, style: string, content: (Html | string | false | null)[]) => html`<button type="button" class="${style}" data-do="athlete" data-name="${name}">${content}</button>`;
 

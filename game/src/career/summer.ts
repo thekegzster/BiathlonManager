@@ -42,20 +42,23 @@ export const CAMPS: Record<string, Camp> = {
   sea: { label: "Week by the sea", scene: "sea", venues: ["Crete", "Sardinia", "Croatia", "the Algarve"], places: [4, 6], gain: {}, energy: 45, mood: 6 },
 };
 const HARD = ["altitude", "hills", "rollers", "bikes", "talents"], EASY = ["shooting", "standing", "prone", "trip", "sea"];
+/** September is only in careers from when the summers were longer. */
 export const MONTHS = ["June", "July", "August", "September"];
+const STOPS = 3;
 const HOME_ENERGY = 24, LAST_REST = 8;
 const HOME_GAIN = 0.12;
 const ELSEWHERE = 0.5; // what a summer of camps brings the athletes of other countries, in rating points
+const CAMP_WORTH = 4 / 3; // so that three months do as much for the athletes as four once did
 const STEP_UP = 0.13; // chance that somebody young makes a step over the summer
 const GUESTS = 16;
 /** Places in the roller-ski race for the men and for the women of a team. */
 export const ROLLER_PLACES = 10;
 const SKILLS: Skill[] = ["ski", "prone", "stand"];
 
-/** A new summer, with the camps of all four months. */
+/** A new summer, with the camps of every month. */
 export function newSummer(st: Career): Summer {
-  const pair = (from: string[]) => shuffle(from).slice(0, MONTHS.length), hard = pair(HARD), easy = pair(EASY);
-  const stops = MONTHS.map((_, i) => shuffle([hard[i], easy[i]]).map((kind) => {
+  const pair = (from: string[]) => shuffle(from).slice(0, STOPS), hard = pair(HARD), easy = pair(EASY);
+  const stops = range(STOPS).map((i) => shuffle([hard[i], easy[i]]).map((kind) => {
     const { venues, places: [from, to] } = CAMPS[kind];
     return { kind, venue: pickOne(venues), places: from + Math.floor(uniform(0, to - from + 1)) };
   }));
@@ -66,7 +69,7 @@ export function newSummer(st: Career): Summer {
 /** Still something of the summer to come before the preseason. */
 export const inSummer = (st: Career): boolean => !!st.offseason && !st.offseason.team && !st.job.talks && !!st.offseason.summer;
 /** The camps are over and the race hasn't started: who goes there? */
-export const pickingRacers = (s: Summer): boolean => s.stop >= MONTHS.length && !s.race;
+export const pickingRacers = (s: Summer): boolean => s.stop >= s.stops.length && !s.race;
 export const canGo = (a: { age: number | null }, kind: string): boolean => (a.age ?? 27) <= (CAMPS[kind].young ?? Infinity);
 
 const WISHES: Record<Camp["scene"], string[]> = {
@@ -83,7 +86,7 @@ function newWish(st: Career, s: Summer): Summer["wish"] {
 /** Sends somebody to one of the two camps, or back home. */
 export function sendTo(st: Career, name: string, camp: number): void {
   const s = st.offseason?.summer, a = ownAthletes(st).find((a) => a.fullName === name);
-  if (!s || s.stop >= MONTHS.length || !a) return;
+  if (!s || s.stop >= s.stops.length || !a) return;
   const there = s.sent[camp]?.includes(name);
   s.sent = s.sent.map((names) => without(names, name));
   const to = s.stops[s.stop][camp];
@@ -94,7 +97,7 @@ export function fillCamps(st: Career): void {
   const s = st.offseason?.summer;
   if (!s) return;
   if (pickingRacers(s)) s.racers = GENDERS.flatMap((g) => fillRacers(st, g, s.racers ?? []));
-  if (s.stop >= MONTHS.length) return;
+  if (s.stop >= s.stops.length) return;
   const team = currentAthletes(st, ownAthletes(st)).filter((a) => !s.sent.flat().includes(a.fullName));
   s.stops[s.stop].forEach(({ kind }, i) => {
     const { energy, gain } = CAMPS[kind], free = s.stops[s.stop][i].places - s.sent[i].length, taken = s.sent.flat();
@@ -111,13 +114,13 @@ function learns(a: Person, skill: Skill): number {
 /** The month passes. Then comes the next stop, or the race. */
 export function endStop(st: Career): void {
   const s = st.offseason?.summer;
-  if (!s || s.stop >= MONTHS.length) return;
+  if (!s || s.stop >= s.stops.length) return;
   for (const a of currentAthletes(st, ownAthletes(st))) {
     const name = a.fullName, d = getDev(st, name), at = s.sent.findIndex((names) => names.includes(name)), camp = at < 0 ? null : CAMPS[s.stops[s.stop][at].kind], tired = tiredness(d.energy);
     d.setback = null; // a month is long enough
     let up = 0;
     for (const k of SKILLS) {
-      const by = (camp ? camp.gain[k] ?? 0 : HOME_GAIN) * learns(a, k) * (1 - 0.7 * tired) * (0.35 + 0.65 * exponential());
+      const by = CAMP_WORTH * (camp ? camp.gain[k] ?? 0 : HOME_GAIN) * learns(a, k) * (1 - 0.7 * tired) * (0.35 + 0.65 * exponential());
       d.base[k] += by;
       d.form[k] = limitForm(d.form[k] + 0.6 * by);
       if (camp) up += by;
@@ -133,7 +136,7 @@ export function endStop(st: Career): void {
   s.stop++;
   s.sent = [[], []];
   s.wish = null;
-  if (s.stop < MONTHS.length) s.wish = newWish(st, s);
+  if (s.stop < s.stops.length) s.wish = newWish(st, s);
   else {
     stepUps(st);
     s.racers = GENDERS.flatMap((g) => fillRacers(st, g, []));
@@ -189,8 +192,8 @@ export function leaveSummer(st: Career): void {
 }
 /** Whatever is left of the summer, run by the coaches. */
 export function skipSummer(st: Career): void {
-  for (const _ of range(MONTHS.length)) {
-    if (!st.offseason?.summer || st.offseason.summer.stop >= MONTHS.length) break;
+  for (const _ of st.offseason?.summer?.stops ?? []) {
+    if (!st.offseason?.summer || pickingRacers(st.offseason.summer) || st.offseason.summer.race) break;
     fillCamps(st);
     endStop(st);
   }

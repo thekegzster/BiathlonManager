@@ -50,19 +50,18 @@ export function logo(brand: string): Html {
   const b = BRANDS[brand];
   return html`<span class="logo" style="background:${b.color};color:${b.ink ?? "#fff"}"><b>${brand}</b>${!brand.endsWith(b.what) && html`<i>${b.what}</i>`}</span>`;
 }
-const DEAL = { safe: "Safe", target: "Fair", bold: "Bold" };
 function sponsors(st: Career): Html {
   const card = (s: Sponsor) => {
     const picked = s.brand === st.sponsor?.brand;
-    return press("sponsor_pick", s.brand, cls("sponsor", picked && "is-picked"), [logo(s.brand), html`<span class="sponsor__kind">${DEAL[s.kind]}</span>`, html`<span class="sponsor__now">${coins(s.pay)}<span>now</span></span>`,
-      s.goal ? html`<span class="sponsor__bonus">${coins(s.bonus, true)}<span>${s.goal.label}</span></span>` : html`<span class="sponsor__bonus"><span>No conditions</span></span>`], html`aria-pressed="${String(picked)}" ${!picked && !canChoose(st, s) && html`disabled`}`);
+    return press("sponsor_pick", s.brand, cls("sponsor", picked && "is-picked"), [logo(s.brand), html`<span class="sponsor__now">${coins(s.pay)}<span>now</span></span>`,
+      ...s.goals.map((g) => html`<span class="sponsor__bonus">${coins(g.pay, true)}<span>${g.label}</span></span>`)], html`aria-pressed="${String(picked)}" ${!picked && !canChoose(st, s) && html`disabled`}`);
   };
   return html`<section class="staff__block"><h2>Sponsor</h2><div class="sponsors">${st.offseason!.sponsors.map(card)}</div></section>`;
 }
 /** During the season: who it is, and how far the target is. */
 function sponsorNow(st: Career): Html | false {
   const s = st.sponsor;
-  return !!s && panel("Sponsor", html`<div class="sponsor-now">${logo(s.brand)}</div>`, s.goal ? goalLine(goalStatus(s.goal, st)) : html``);
+  return !!s && panel("Sponsor", html`<div class="sponsor-now">${logo(s.brand)}</div>`, s.goals.map((g) => goalLine(goalStatus(g, st))));
 }
 
 // ---- People ------------------------------------------------------------------

@@ -141,7 +141,7 @@ export function finishSeason(st: Career): void {
   st.record.push(seasonRecord(st));
   st.careers.push(...playedSeason(st));
   st.last_topics = goals.map((g) => g.topic);
-  if (st.sponsor?.goal) st.sponsor.done = goalStatus(st.sponsor.goal, st).done;
+  if (st.sponsor) st.sponsor.done = st.sponsor.goals.map((g) => goalStatus(g, st).done);
   openTalks(st);
   st.past_seasons[st.season] = { globes: seasonGlobes(st), goals, history: st.history };
   st.job.goal_pay = sum(goals.map((g) => g.done ? g.pay : 0));

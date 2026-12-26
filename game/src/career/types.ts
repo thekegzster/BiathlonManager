@@ -299,12 +299,12 @@ export interface Alumnus {
 }
 export interface Sponsor {
   brand: string;
-  kind: "safe" | "target" | "bold";
-  /** Now, and with the next budget if the goal is reached. */
+  /** With this budget. */
   pay: number;
-  bonus: number;
-  goal: Goal | null;
-  done?: boolean;
+  /** What they hope for; the pay of each comes with the next budget if it is reached. */
+  goals: Goal[];
+  /** Which ones were, once the season is over. */
+  done?: boolean[];
 }
 /** How a nation's skis ran in a race. */
 export interface SkiDay {

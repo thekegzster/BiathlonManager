@@ -58,9 +58,9 @@ function home(st: Career, s: Summer, g: typeof GENDERS[number]): Html {
 }
 
 export function summer(st: Career): Html {
-  const s = st.offseason!.summer!, picking = pickingRacers(s), steps = [...MONTHS, "Roller-ski race"], team = new Map(GENDERS.flatMap((g) => summerTeam(st, g)).map((a) => [a.fullName, a]));
+  const s = st.offseason!.summer!, picking = pickingRacers(s), steps = [...MONTHS.slice(0, s.stops.length), "Roller-ski race"], team = new Map(GENDERS.flatMap((g) => summerTeam(st, g)).map((a) => [a.fullName, a]));
   const top = html`<div class="summer__top"><ol class="summer__steps">${steps.map((m, i) => html`<li class="${i < s.stop ? "is-done" : i === s.stop ? "is-now" : ""}">${m}</li>`)}</ol>
-    <div class="summer__go">${s.race ? press("summer_done", "", "bm-btn bm-btn--primary", "To the preseason \u2192") : html`${press("camp_fill", "", "bm-btn", "Let the coaches choose")}${picking ? press("roller_go", "", "bm-btn bm-btn--primary", "Start the race \u2192", !s.racers?.length ? html`disabled` : html``) : press("camp_end", "", "bm-btn bm-btn--primary", `${s.stop + 1 < MONTHS.length ? `On to ${MONTHS[s.stop + 1]}` : "To the race"} \u2192`)}`}</div></div>`;
+    <div class="summer__go">${s.race ? press("summer_done", "", "bm-btn bm-btn--primary", "To the preseason \u2192") : html`${press("camp_fill", "", "bm-btn", "Let the coaches choose")}${picking ? press("roller_go", "", "bm-btn bm-btn--primary", "Start the race \u2192", !s.racers?.length ? html`disabled` : html``) : press("camp_end", "", "bm-btn bm-btn--primary", `${s.stop + 1 < s.stops.length ? `On to ${MONTHS[s.stop + 1]}` : "To the race"} \u2192`)}`}</div></div>`;
   if (s.race) return html`<div class="summer">${top}${race(st, s)}</div>`;
   if (picking) return html`<div class="summer" data-key="lineup">${top}${lineup(st, s)}</div>`;
   return html`<div class="summer" data-key="${s.stop}">${top}<div class="summer__cols">${camp(st, s, 0, team)}<section class="camp-home"><h2>At home</h2><div class="camp-home__cols">${GENDERS.map((g) => home(st, s, g))}</div></section>${camp(st, s, 1, team)}</div></div>`;
