@@ -4,13 +4,13 @@ import type { Athlete, Gender, RaceType, Starter } from "../core/types.ts";
 import { count, formatGap, groupBy, sortBy, sum, without } from "../core/util.ts";
 import { fieldCap, isTeamRace, RACE_LABELS, relayLegs } from "../race/formats.ts";
 import { canRunRelay, IBU_SPOTS, quickGender, quickStartlist } from "../race/startlists.ts";
-import { venues } from "../race/venues.ts";
 import { addScreen, go, notify, on, render } from "./app.ts";
 import { draggable } from "./drag.ts";
 import { cls, type Html, html } from "./html.ts";
 import { button, flag, formArrow, headshot, nationButtons, ratingBadge, searchBox, setbackChip, skillChips } from "./parts.ts";
 import { peekDot } from "./peek.ts";
 import { asCurrent, findAthlete, isQuick, loadRace, newRace, now, raceAthletes, startRace } from "./race_state.ts";
+import { venuePicker } from "./venue_picker.ts";
 
 // ---- Choosing a team ---------------------------------------------------------
 
@@ -100,7 +100,7 @@ on({
     }
     build();
   },
-  quick_venue(_, el) { now.venue_id = (el as HTMLSelectElement).value; },
+  quick_venue({ venue }) { now.venue_id = venue; },
   new_field() { build(); },
   change_team() { go("team"); },
   pick_athlete({ name }, el) { if (el.ariaDisabled !== "true") toggleAthlete(name); },
@@ -191,7 +191,7 @@ export function setupTab(): Html {
   return html`<div class="setup-shell"><div class="setup-sidebar-panel">
       ${isQuick() && html`<div class="setup-team">${flag(now.nation, 22)}<div class="setup-team__name">${now.gender === "X" ? now.nation : teamName(now.gender, now.nation)}</div>${button("Change", "change_team", "bm-btn--sm")}</div>
         <h4>Race Type</h4><div class="form-group"><select class="form-control" data-change="quick_type">${choices(types.map((t) => [t, RACE_LABELS[t]]), quick.type)}</select></div>
-        <h4>Venue</h4><div class="form-group"><select class="form-control" data-change="quick_venue">${choices(venues.map((v) => [v.venue_id, `${v.name}  (${v.country})`]), now.venue_id)}</select></div>`}
+        <h4>Venue</h4><div class="form-group">${venuePicker("quick_venue", now.venue_id)}</div>`}
       <button type="button" class="bm-btn bm-btn--primary" style="width:100%;" data-do="race_go">Continue \u2192</button><hr><div id="my_team">${myTeam()}</div></div>
     <div class="setup-main-panel"><div class="startlist-bar"><h4>Startlist</h4>${isQuick() && html`<div class="startlist-bar__tools">
         ${!isTeamRace(now.race_type) && searchBox("add_opponent", "Add an opponent", typed, typed ? opponents() : [])}${button("New Field", "new_field", "bm-btn--sm")}</div>`}</div>${startlistCards()}</div></div>`;

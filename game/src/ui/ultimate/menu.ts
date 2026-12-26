@@ -1,6 +1,6 @@
 // Starting, loading and deleting Ultimate Teams.
 import { nations } from "../../core/data.ts";
-import { venue, venues } from "../../race/venues.ts";
+import { venue } from "../../race/venues.ts";
 import { cleanCode, codeFor, COLORS, RIVAL_CLUBS, SYMBOLS } from "../../ultimate/clubs.ts";
 import { newUltimate } from "../../ultimate/season.ts";
 import type { Ultimate } from "../../ultimate/types.ts";
@@ -10,6 +10,7 @@ import { cls, type Html, html, raw } from "../html.ts";
 import { button, flag } from "../parts.ts";
 import { cleanName, deleteUltimate, listUltimates, readUltimate, type Save, save } from "../saves.ts";
 import { useClubs } from "../theme.ts";
+import { venuePicker } from "../venue_picker.ts";
 import { forgetLeague } from "./league.ts";
 import { openTab } from "./shared.ts";
 import { forgetTrade } from "./trades.ts";
@@ -79,7 +80,7 @@ on({
     preview();
   },
   ult_symbol({ symbol }) { form.symbol = symbol; preview(); },
-  ult_venue(_, el) { form.home = (el as HTMLSelectElement).value; },
+  ult_venue({ venue }) { form.home = venue; },
   async ult_create() {
     const name = form.name.trim(), file = cleanName(name);
     if (!file) return notify("Give your team a name.", "error");
@@ -97,9 +98,8 @@ on({
 addScreen("ult_new", () => {
   const text = (label: string, action: string, value: string, more = html``) => html`<div class="form-group"><label class="control-label" for="${action}">${label}</label><input type="text" class="form-control" id="${action}" data-input="${action}" value="${value}" autocomplete="off" spellcheck="false" ${more}></div>`;
   const swatches = (i: 0 | 1, label: string) => html`<div class="form-group"><span class="control-label">${label}</span><div class="swatches">${COLORS.map((c) => html`<button type="button" class="${cls("swatch", form.colors[i] === c && "is-chosen")}" style="background:${c}" aria-label="${c}" data-do="ult_color" data-i="${i}" data-color="${c}"></button>`)}</div></div>`;
-  const homes = venues.filter((v) => v.country);
   return html`<div class="bm-career"><div class="bm-career__header"><div class="bm-h1">Create Your Team</div></div><div class="bm-career__body"><div class="bm-panel bm-panel--right ult-maker"><div class="ult-maker__form">${text("Your name", "ult_player", form.player)}${text("Team name", "ult_name", form.name, html`maxlength="26"`)}${text("Short name", "ult_code", form.code, html`maxlength="3" style="width:90px;"`)}
-      <div class="form-group"><label class="control-label">Home</label><select class="form-control" data-change="ult_venue">${homes.map((v) => html`<option value="${v.venue_id}" ${v.venue_id === form.home && html`selected`}>${v.name}  (${v.country})</option>`)}</select></div>
+      <div class="form-group"><span class="control-label">Home</span>${venuePicker("ult_venue", form.home)}</div>
       ${swatches(0, "Main colour")}${swatches(1, "Second colour")}
       <div class="form-group"><span class="control-label">Symbol</span><div class="symbols">${SYMBOLS.map((s) => html`<button type="button" class="${cls("symbol", form.symbol === s && "is-chosen")}" aria-label="${s}" data-do="ult_symbol" data-symbol="${s}">${raw(`<svg viewBox="8 8 48 48" fill="currentColor" stroke="currentColor" stroke-width="0">${SYMBOL_PATHS[s].replace('fill="none"', 'fill="none" stroke="currentColor"')}</svg>`)}</button>`)}</div></div></div>
       <div class="ult-maker__show"><div class="ult-maker__crest" data-key="${form.colors.join()} ${form.symbol}">${flag(MINE, 230)}</div><b>${form.name || "Your team"}</b><span>${form.code}</span><span>${venue(form.home)!.name}</span></div>
