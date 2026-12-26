@@ -30,17 +30,18 @@ export function podium(results: Result[], nation: string): Html {
 /** `pick`: what a click on an athlete does. */
 export function resultsTable(results: Result[], nation: string, pick?: string): Html {
   if (!results.length) return html``;
+  const bibs = results.some((r) => r.bib), columns = (...names: string[]) => names.filter((n) => bibs || n !== "Bib"); // older saves don't have them
   if (!isTeamResult(results[0])) {
-    return table(["Rank", "Country", "Name", "Shooting", "Total Misses", "Gap"], (results as SoloResult[]).map((r): Row => ({
-      cells: [r.rank, flag(r.nation), r.fullName, r.shooting, r.total_misses, r.gap], highlight: r.nation === nation, style: pick && "is-link", more: pick ? html`data-do="${pick}" data-name="${r.fullName}"` : undefined,
-    })));
+    return table(columns("Rank", "Bib", "Country", "Name", "Shooting", "Total Misses", "Gap"), (results as SoloResult[]).map((r): Row => ({
+      cells: [r.rank, ...bibs ? [r.bib ?? ""] : [], flag(r.nation), r.fullName, r.shooting, r.total_misses, r.gap], highlight: r.nation === nation, style: pick && "is-link", more: pick ? html`data-do="${pick}" data-name="${r.fullName}"` : undefined,
+    })), bibs ? "has-bibs" : "");
   }
-  return html`<div class="dataTables_wrapper"><table class="display dataTable relay-results"><thead><tr>${["Rank", "Country", "Team", "PL+ER", "Gap"].map((c) => html`<th>${c}</th>`)}</tr></thead><tbody>
+  return html`<div class="dataTables_wrapper"><table class="${cls("display dataTable relay-results", bibs && "has-bibs")}"><thead><tr>${columns("Rank", "Bib", "Country", "Team", "PL+ER", "Gap").map((c) => html`<th>${c}</th>`)}</tr></thead><tbody>
     ${(results as TeamResult[]).map((r) => {
       const shown = open.includes(r.nation);
-      return html`<tr data-key="${r.nation}" class="${cls(r.nation === nation && "highlight-row", shown && "is-open")}" data-do="results_team" data-nation="${r.nation}"><td>${r.rank}</td><td>${flag(r.nation)}</td>
+      return html`<tr data-key="${r.nation}" class="${cls(r.nation === nation && "highlight-row", shown && "is-open")}" data-do="results_team" data-nation="${r.nation}"><td>${r.rank}</td>${bibs && html`<td>${r.bib}</td>`}<td>${flag(r.nation)}</td>
         <td><button type="button" class="team-toggle" aria-expanded="${String(shown)}">${r.nation}</button></td><td>${r.shooting}</td><td>${r.gap}</td></tr>
-        ${shown && html`<tr data-key="${r.nation} legs"><td colspan="5">${legDetails(r)}</td></tr>`}`;
+        ${shown && html`<tr data-key="${r.nation} legs"><td colspan="${bibs ? 6 : 5}">${legDetails(r)}</td></tr>`}`;
     })}</tbody></table></div>`;
 }
 

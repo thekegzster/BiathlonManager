@@ -8,7 +8,8 @@ table.dataTable th { text-align: left; }
 table.dataTable .dt-right { width: 90px; text-align: right; font-variant-numeric: tabular-nums; }
 table.dataTable .dt-right:first-child { width: 56px; padding-right: 20px !important; }
 :is(.race-results__main, .bm-results-table-wrap) th:first-child { width: 64px; }
-:is(.race-results__main, .bm-results-table-wrap) th:nth-child(2) { width: 96px; }
+:is(.race-results__main, .bm-results-table-wrap) :is(th:nth-child(2), .has-bibs th:nth-child(3)) { width: 96px; }
+:is(.race-results__main, .bm-results-table-wrap) .has-bibs th:nth-child(2) { width: 64px; }
 .bm-results-section-label img { margin-right: 6px; }
 .bm-standings-dt th:nth-child(2) { width: 130px; }
 .is-link, tr[data-do] { cursor: pointer; }

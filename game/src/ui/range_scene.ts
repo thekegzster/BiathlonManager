@@ -143,9 +143,9 @@ export function shootYourself(plan: ShotPlan, about: About, done: (shots: OwnSho
     }
     void dt;
     const total = sum(shots.times), clock = event.tStart + total + (finished ? 0 : live < 0 ? arrive * (1 + live / LIE_DOWN) : passed());
-    // The others go on shooting
+    // The others go on shooting; while the athlete lies down the clock runs too fast to listen
     if (clock > heard) {
-      for (const hit of about.others?.(heard, clock) ?? []) play(hit ? "roar" : "groan", 0.7);
+      if (live >= 0 && !finished) for (const hit of about.others?.(heard, clock) ?? []) play(hit ? "roar" : "groan", 0.7);
       heard = clock;
     }
     const pulse = Math.round(rifle.pulse - Math.min(14, Math.max(0, live) * 0.7)), missed = 5 - hits.filter(Boolean).length;

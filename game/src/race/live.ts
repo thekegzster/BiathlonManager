@@ -1,6 +1,6 @@
 // What the live race screen shows at a moment in time: who is where on the course, the
 // coaching calls, how fast the clock runs, the standings that matter and the live feed.
-import { REACH, SPRINT_SEC } from "./aiming.ts";
+import { PACK_REACH, REACH, SPRINT_SEC } from "./aiming.ts";
 import { CLIMB_PART, climbTime } from "./climb.ts";
 import { clamp, count, formatMS, groupBy, interpolate, median, ordinal, round, sortBy, sum, surname, unique } from "../core/util.ts";
 import type { Starter } from "../core/types.ts";
@@ -184,15 +184,19 @@ export function coachCalls({ events, engine }: Race, nation: string): Call[] {
 
 /**
  * The player's athletes come to the line with somebody close enough to catch, or to be caught by,
- * and the player can ski it. In relays only the last one. Against the clock only the times that
- * are there already count.
+ * and the player can ski it. In relays only the last one. Where the first across the line wins it
+ * is enough to be close at the start of the sprint or at the line. Against the clock only the times
+ * that are there already count.
  */
 export function sprintCalls({ events }: Race, nation: string, firstWins: boolean): Call[] {
   const end = highest(events.map((e) => e.checkpointIndex));
   const home = events.filter((e) => e.isFinish && e.checkpointIndex === end && !e.lapped), who = (e: RaceEvent) => e.leg === undefined ? surname(e.fullName) : e.nation;
   return home.filter((e) => e.nation === nation && e.segmentSeconds > SPRINT_SEC).flatMap((e) => {
-    const others = home.filter((r) => r !== e && (firstWins || r.tEnd <= e.tEnd - SPRINT_SEC)).map((r) => ({ r, ahead: e.raceTime - r.raceTime }));
-    const [front] = sortBy(others.filter((x) => x.ahead >= 0 && x.ahead <= REACH.ahead), (x) => x.ahead), [back] = sortBy(others.filter((x) => x.ahead < 0 && -x.ahead <= REACH.behind), (x) => -x.ahead);
+    const others = home.filter((r) => r !== e && (firstWins || r.tEnd <= e.tEnd - SPRINT_SEC)).map((r) => {
+      const home = e.raceTime - r.raceTime, there = firstWins ? home - SPRINT_SEC * (1 - r.segmentSeconds / e.segmentSeconds) : home;
+      return { r, ahead: Math.abs(there) < Math.abs(home) ? there : home };
+    }), reach = firstWins ? { ahead: PACK_REACH, behind: PACK_REACH } : REACH;
+    const [front] = sortBy(others.filter((x) => x.ahead >= 0 && x.ahead <= reach.ahead), (x) => x.ahead), [back] = sortBy(others.filter((x) => x.ahead < 0 && -x.ahead <= reach.behind), (x) => -x.ahead);
     if (!front && !back) return [];
     const note = [front && `${who(front.r)} just ahead`, back && `${who(back.r)} just behind`].filter(Boolean).join(", ");
     return [call(e, "sprint", e.tEnd - SPRINT_SEC, "The final sprint", note)];

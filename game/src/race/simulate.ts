@@ -184,6 +184,8 @@ export interface Engine {
   offsets?: number[];
   moves?: Move[];
   /** Climbs the player skied. */
+  /** Start numbers, by athlete or by nation in relays. */
+  bibs?: Record<string, number>;
   climbs?: { name: string; t: number; result: ClimbResult; dropped: string[] }[];
 }
 
@@ -451,7 +453,7 @@ export function runRace(field: readonly Athlete[], raceType: RaceType, roster: S
     const draws = raceType === "SMX"
       ? drawTurns(all, raceType, starters, coached)
       : Array.from({ length: legs }, (_, i) => drawField(all, raceType, starters.filter((s) => s.leg === i + 1).map((s) => s.fullName), coached));
-    return buildRace({ draws, firstWins: true, wind: drawWind() });
+    return buildRace({ draws, firstWins: true, wind: drawWind(), bibs: Object.fromEntries(starters.map((s) => [s.nation, s.team_order!])) });
   }
 
   const names = sortBy(roster, (s) => s.order).map((s) => s.fullName).filter((n) => all.has(n));
@@ -462,6 +464,7 @@ export function runRace(field: readonly Athlete[], raceType: RaceType, roster: S
   } else if (isMassStart(raceType)) offsets = names.map(() => 0);
   const line = (values: number[]) => weatherLine(values, names.length, raceType);
   return buildRace({
+    bibs: Object.fromEntries(roster.map((s) => [s.fullName, s.order])),
     draws: [drawField(all, raceType, names, coached)], wind: drawWind(weather ? line(weather.wind) : undefined), snow: weather ? line(weather.snow) : null,
     firstWins: isMassStart(raceType) || (raceType === "PU" && !!seed), offsets,
   });

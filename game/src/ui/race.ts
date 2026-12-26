@@ -76,19 +76,27 @@ setInterval(() => {
   render();
 }, TICK_MS);
 const homeRace = (): HomeRace => ({ events: events(), shoots: derived().shoots, country: venue(now.venue_id)!.country, rating: (name) => findAthlete(name)?.overall_rating ?? 0 });
-/** What there is to hear of the player's athletes, from a distance. */
+let called = 0; // when the crowd last reacted
+/** The crowd at a shot; one call at a time. */
+function react(hit: boolean): void {
+  if (performance.now() - called < 700) return;
+  called = performance.now();
+  play(hit ? "roar" : "groan", 0.6);
+}
+/** What there is to hear of the player's athletes, from a distance. Shots and the crowd only when the race runs at its real speed. */
 function hear(from: number, to: number): void {
   // The home crowd, for whoever watches the range: all of it, or the targets of their own athletes
   const watching = (t: number) => now.over === "range" || (now.over !== "finish" && derived().watched.shoots.some((s) => s.nation === now.nation && s.tStart <= t && t <= s.shootEnd + 0.01));
-  if (now.pace <= 5) for (const { at, hit } of crowdShots(homeRace(), from, to)) if (watching(at)) setTimeout(() => play(hit ? "roar" : "groan", 0.6), 1000 * (at - from) / now.pace);
+  const real = now.pace === 1, soon = (at: number, f: () => void) => { const due = performance.now() + 1000 * (at - from); setTimeout(() => { if (performance.now() < due + 300) f(); }, 1000 * (at - from)); };
+  if (real) for (const { at, hit } of crowdShots(homeRace(), from, to)) if (watching(at)) soon(at, () => react(hit));
   const mine = events().filter((e) => e.nation === now.nation && e.tEnd > from && e.tStart <= to), ends = Math.max(...events().map((e) => e.checkpointIndex));
   for (const e of mine) {
-    if (e.checkpointType === "SHOOT" && now.pace <= 5 && !now.auto.has(e.fullName)) {
+    if (e.checkpointType === "SHOOT" && real && !now.auto.has(e.fullName)) {
       let at = e.tStart;
       e.shotTimes!.forEach((s, i) => {
         at += s;
         if (at <= from || at > to) return;
-        setTimeout(() => { play("shot", 0.12); play(e.shotHits![i] ? "hit" : "miss", 0.35); }, 1000 * (at - from) / now.pace);
+        soon(at, () => { play("shot", 0.12); play(e.shotHits![i] ? "hit" : "miss", 0.35); });
       });
     }
     if (e.isFinish && e.checkpointIndex === ends && e.tEnd > from && e.tEnd <= to) {

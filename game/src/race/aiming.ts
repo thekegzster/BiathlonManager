@@ -88,6 +88,7 @@ export const isHit = ({ x, y }: Point): boolean => x * x + y * y < 1;
 export const SPRINT_SEC = 26; // so long before the line the player takes over
 /** How far others can be ahead or behind, in seconds, for the sprint to change anything. */
 export const REACH = { ahead: 1.3, behind: 0.9 };
+export const PACK_REACH = 3; // next to each other on the snow, ahead or behind
 const BEAT = { cruise: 0.62, kick: 0.5, blown: 0.78 }; // seconds of a stroke
 const GAIN = { fast: 0.06, steady: -0.008, late: -0.07, slip: -0.13 };
 const COST = { fast: 0.06, steady: -0.01, late: -0.015, slip: 0.03 };
