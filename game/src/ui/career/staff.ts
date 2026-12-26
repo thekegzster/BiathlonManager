@@ -66,7 +66,18 @@ function sponsorNow(st: Career): Html | false {
 
 // ---- People ------------------------------------------------------------------
 
-const skills = (c: Coach, job: CoachJob) => html`<div class="staff-skills">${Object.entries(JOB_SKILLS[job]).map(([key, label]) => html`<div class="skill">${ratingBadge(c.skills[key])}<div class="skill__name">${label}</div></div>`)}</div>`;
+/** What a good rating is worth to the team. */
+const teacher = (what: string) => ({
+  teaching: `How fast athletes get better at ${what}`, juniors: `How fast athletes up to 23 get better at ${what}, together with Teaching`,
+  heart: "Lifts the mood of the team every week, or drags it down", planning: "How well they do the jobs you hand over to them",
+});
+const SKILL_NOTES: Record<CoachJob, Record<string, string>> = {
+  ski_coach: teacher("skiing"), shooting_coach: teacher("shooting"),
+  medical: { prevention: "Fewer athletes get ill or injured", recovery: "Resting athletes get healthy sooner" },
+  wax: { glide: "How fast your skis are", fresh: "How fast your skis are when it snows", steady: "Fewer days with bad skis" },
+  juniors: { eye: "How closely you know the potential of athletes and juniors", network: "More scouting trips and tryouts", judgement: "How well they scout when you leave it to them" },
+};
+const skills = (c: Coach, job: CoachJob) => html`<div class="staff-skills">${Object.entries(JOB_SKILLS[job]).map(([key, label]) => html`<div class="skill has-note" tabindex="0">${ratingBadge(c.skills[key])}<div class="skill__name">${label}</div><span class="note" role="tooltip">${SKILL_NOTES[job][key]}</span></div>`)}</div>`;
 function person(c: Coach, job: CoachJob, right: Html, style = ""): Html {
   return html`<div class="${cls("staff-person", style)}" data-key="${c.name}">${portrait(c, job === "wax")}<div class="staff-person__who"><div class="staff-person__name">${flag(c.nation, 13)}<b>${c.name}</b><span>${c.age}</span></div>
     <div class="staff-person__trait">${coachTrait(c, job)}</div></div>${skills(c, job)}<div class="staff-person__deal">${right}</div></div>`;

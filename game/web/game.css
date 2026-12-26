@@ -122,22 +122,29 @@ select.form-control option { background: var(--bg-panel); color: var(--text); }
 .staff { max-width: 1340px; }
 .staff h2 { margin: 0 0 10px; font-size: 16px; font-weight: 700; color: var(--text); }
 .staff__block { margin-bottom: 22px; }
+.staff__cols .staff__block { container-type: inline-size; }
 .staff__block .season-panel { margin: 0; padding: 4px 18px; }
 .staff__block.is-open .season-panel { border-color: var(--border-light); }
 .staff__block .staff__nobody { padding: 16px 18px; color: var(--text-muted); }
 .staff__cols { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 26px; align-items: start; }
-.staff-person { display: grid; grid-template-columns: 58px minmax(150px, 1fr) auto auto; align-items: center; gap: 16px; padding: 12px 0; }
+.staff-person { display: grid; grid-template-columns: 58px minmax(140px, 1fr) auto auto; align-items: center; gap: 14px; padding: 12px 0; }
 .staff-person + .staff-person { border-top: 1px solid var(--border); }
 .portrait { width: 58px; height: 58px; border-radius: 50%; background: var(--bg-hover); object-fit: cover; object-position: top; overflow: hidden; }
 .staff-person__name { display: flex; align-items: center; gap: 8px; font-size: 15px; }
 .staff-person__name span { font-size: 13px; color: var(--text-muted); }
 .staff-person__trait { margin-top: 3px; font-size: 13px; color: var(--text-muted); }
 .staff-person.is-own .staff-person__name b { color: var(--accent); }
-.staff-skills { display: flex; gap: 10px; text-align: center; }
-.staff-skills .skill { width: 66px; }
+.staff-skills { display: flex; gap: 4px; text-align: center; }
+.staff-skills .skill { width: 64px; border: 0; }
+.staff-skills .note { top: auto; bottom: calc(100% + 6px); width: max-content; max-width: 210px; line-height: 1.35; white-space: normal; }
+/* Without room for one line, the ratings go below the name */
+@container (max-width: 840px) {
+  .staff-person { grid-template-columns: 58px minmax(0, 1fr) auto; gap: 10px 14px; }
+  .staff-person .staff-skills { grid-column: 2 / -1; grid-row: 2; justify-content: start; margin-left: -12px; }
+}
 .staff-skills .skill .rating { display: flex; align-items: center; justify-content: center; width: 40px; height: 28px; margin: 0 auto; font-size: 15px; border-radius: 5px; }
 .staff-skills .skill__name { margin-top: 4px; font-size: 11.5px; white-space: nowrap; }
-.staff-person__deal { display: grid; grid-auto-flow: column; align-items: center; justify-content: end; gap: 12px; min-width: 196px; }
+.staff-person__deal { display: grid; grid-auto-flow: column; align-items: center; justify-content: end; gap: 12px; min-width: 210px; }
 .staff-person__until { font-size: 13px; color: var(--text-muted); }
 .terms { display: flex; gap: 6px; }
 .term { display: grid; justify-items: center; gap: 3px; width: 66px; padding: 6px 0; font-size: 11.5px; color: var(--text-muted); background: var(--bg-panel); border: 1px solid var(--border-light); border-radius: var(--radius-sm); }
