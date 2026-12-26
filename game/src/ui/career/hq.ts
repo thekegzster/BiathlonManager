@@ -12,11 +12,11 @@ import { inSummer } from "../../career/summer.ts";
 import { inPreseason } from "../../career/season.ts";
 import { GENDERS, ownSpots, ownTeam, SQUAD_KEYS, squadNames, SQUADS } from "../../career/squads.ts";
 import { medalTable, racesOf, seasonMedals } from "../../career/standings.ts";
-import type { CalendarRace, Career, Series } from "../../career/types.ts";
+import type { CalendarRace, Career, CheerLine, Series } from "../../career/types.ts";
 import { KEEP_PLACE, PROMOTION_PLACE } from "../../career/world.ts";
 import { TIRED_BELOW } from "../../career/training.ts";
 import type { Gender } from "../../core/types.ts";
-import { count, ordinal, round, sortBy, unique } from "../../core/util.ts";
+import { count, groupBy, ordinal, round, sortBy, unique } from "../../core/util.ts";
 import { raceLabel, raceTitle } from "../../race/formats.ts";
 import { venue } from "../../race/venues.ts";
 import { on } from "../app.ts";
@@ -33,7 +33,7 @@ export function hq(st: Career): Html {
   if (inSummer(st)) return summer(st);
   if (inPreseason(st)) return html`<div class="hq">${week(st)}</div>${preseason(st)}`;
   return html`<div class="hq">${moment(st)}${inbox(st)}${week(st)}<div class="hq__below">${section("Squad", squad(st), "hq-squad")}
-    <div class="hq__side">${federation(st)}${rivals(st)}${standings(st)}${section("Goals", html`${[...comebackStatus(st), ...goalsStatus(st), ...(st.sponsor?.goals ?? []).map((g) => goalStatus(g, st))].map((g) => goalLine(g))}${record(st)}`)}${latest(st)}</div></div></div>`;
+    <div class="hq__side">${federation(st)}${rivals(st)}${standings(st)}${section("Goals", html`${wishes(comebackStatus(st))}${[...goalsStatus(st), ...(st.sponsor?.goals ?? []).map((g) => goalStatus(g, st))].map((g) => goalLine(g))}${record(st)}`)}${latest(st)}</div></div></div>`;
 }
 const athlete = (name: string, style: string, content: (Html | string | false | null)[]) => html`<button type="button" class="${style}" data-do="athlete" data-name="${name}">${content}</button>`;
 
@@ -148,6 +148,12 @@ export const ownRanks = (st: Career, series: readonly string[] = SERIES.filter((
 function record(st: Career): Html | false {
   const ranks = ownRanks(st), n = (limit: number) => count(ranks, (r) => r <= limit);
   return ranks.length > 0 && html`<div class="hq-record">${numberOf(n(1), "win")}, ${numberOf(n(3), "podium")}, ${numberOf(n(10), "top 10")} this season</div>`;
+}
+/** What unhappy athletes want this week. Those who want the same share a line. */
+function wishes(all: CheerLine[]): Html[] {
+  const wish = (g: CheerLine) => `${g.label}${g.missed}`, state = (g: CheerLine) => g.done ? "reached" : g.missed ? "missed" : "";
+  return [...groupBy(all, wish).values()].map((same) => same.length < 2 ? goalLine(same[0]) : html`<div class="${cls("goal goal--shared", same[0].missed && "is-missed")}"><div class="goal__text"><div class="goal__label">${same[0].label}</div>
+    <div class="goal__faces">${same.map((g) => html`<button type="button" class="${cls("goal__who", g.done && "is-done")}" data-do="athlete" data-name="${g.from}" title="${g.from}" aria-label="${[g.from, state(g)].filter(Boolean).join(", ")}">${picture(g)}</button>`)}</div></div>${moodFace(90)}</div>`);
 }
 /** The last race: its podium and the player's best. */
 function latest(st: Career): Html | false {

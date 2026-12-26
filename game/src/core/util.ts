@@ -97,3 +97,10 @@ export const pickLine = (from: readonly string[]): string => from[Math.floor(Mat
 
 /** Places people set themselves as a goal. */
 export const PLACE_LADDER = [1, 2, 3, 5, 8, 10, 12, 15, 20, 25, 30, 40, 50, 60, 80, 100];
+/** Between 0 and 1, always the same for a text. */
+export function hash(text: string): number {
+  let h = 2166136261;
+  for (const c of text) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  h = Math.imul(h ^ (h >>> 15), 2246822507);
+  return ((h ^ (h >>> 13)) >>> 0) / 4294967296;
+}

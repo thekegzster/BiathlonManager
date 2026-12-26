@@ -1,6 +1,6 @@
 // Drawn people: the staff have no photos. A name always gets the same face.
 import { isNordic } from "../career/wax.ts";
-import { hash } from "../career/staff.ts";
+import { hash } from "../core/util.ts";
 import { headshot } from "./parts.ts";
 import { type Html, html, raw } from "./html.ts";
 

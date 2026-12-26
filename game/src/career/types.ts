@@ -524,6 +524,8 @@ export interface Career {
   scouting: Scouting;
   /** How closely the scouts have looked, by athlete. */
   looks: Record<string, number>;
+  /** Missing in careers from when the potential of the own team was known from the start. */
+  slow_looks?: boolean;
   /** Athletes who joined as juniors, with the races they have started since. */
   unseen: Record<string, number>;
   /** Second nationality, by athlete. */

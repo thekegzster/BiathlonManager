@@ -1,6 +1,7 @@
 // How good an athlete can become, and what the player knows about it. The young grow towards
 // their potential at the usual pace, so it takes them years; not everybody gets there. The player
-// only ever sees potentialRange(). The ratings of new juniors show after a few races.
+// only ever sees potentialRange(), and that only of athletes they have watched for a while. The
+// ratings of new juniors show after a few races.
 import { chance, exponential, normal, uniform } from "../core/rng.ts";
 import { clamp, interpolate, mean, round, sum } from "../core/util.ts";
 import type { Athlete } from "../core/types.ts";
@@ -19,19 +20,28 @@ export const growAge = (a: { age: number | null; late?: number }): number => (a.
 const LATE_BLOOM = 0.08; // chance a year that someone over 30 still makes a step on skis
 export const REVEAL_RACES = 3;
 const UNSEEN_WIDTH = [12, 6]; // width of what shows after one race, and two
-const RANGE_WIDTH = [16, 14.5, 13, 11.5, 10]; // half the width of a first guess, by scouting level
-const TEAM_LOOKS = 4; // what the coaches know about their own athletes
-export const TRYOUT_LOOKS = 3;
+const RANGE_WIDTH = [15, 14, 13, 12, 11]; // half the width of a first guess, by scouting level
+const RANGE_BEST = 3; // it never gets closer than this
+const KNOWN_FROM = 3; // races, or as much of something else, before anyone dares a guess
+export const TRYOUT_LOOKS = 2;
+const START_LOOKS = 0.2, WEEK_LOOKS = 0.2; // what the coaches learn from a race of their own athletes, and from a week with them
+const EARLY_PEAK = 0.2, LATE_PEAK = 0.09; // share of the young who are nearly as good as they will get, or have far more left than anyone thinks
 
 /** How fast someone grows compared with others of their age: 1 when they have as much left as usual, hardly at all once they are there. */
 export const growthShare = (a: { overall_rating: number; potential: number }, age: number): number =>
   clamp((a.potential - a.overall_rating) / Math.max(1.5, growthLeft(age)), 0.05, 1.5);
 
+/** What is left for somebody when `usual` is left for others like them. Good teams have athletes who won't get any better, too. */
+export function growthDrawn(usual: number): number {
+  const x = uniform(0, 1);
+  return x < EARLY_PEAK ? usual * uniform(0.05, 0.4) : x > 1 - LATE_PEAK ? usual * uniform(1.2, 1.6) + uniform(3, 7) : usual;
+}
+
 /** Potential for the real athletes at the start of a career. */
 export function withPotential(a: Athlete): Person {
   const late = (a.age ?? 27) >= 20 && chance(0.07) ? uniform(1, 3.5) : 0;
   // Less is left near the top
-  const left = growthLeft((a.age ?? 27) - late) * Math.exp(normal(-0.1, 0.45)) * clamp((99 - a.overall_rating) / 32, 0.25, 1) + exponential();
+  const left = growthDrawn(growthLeft((a.age ?? 27) - late) * Math.exp(normal(-0.1, 0.45))) * clamp((99 - a.overall_rating) / 32, 0.25, 1) + exponential();
   return { ...a, late, guess: normal(), potential: withinReach({ ...a, potential: Math.min(99, a.overall_rating + left) }) };
 }
 
@@ -54,15 +64,16 @@ export function lookAt(st: Career, names: string[], looks = 1): void {
   for (const n of names) st.looks[n] = (st.looks[n] ?? 0) + looks;
 }
 
-/**
- * Their best guess, or null for someone they don't know. It gets closer the more they see of an
- * athlete, but it can still be wrong.
- */
-export function potentialRange(st: Career, a: Person): [number, number] | null {
-  const mine = a.nation === st.nation && !("region" in a), looks = (st.looks[a.fullName] ?? 0) + (mine ? TEAM_LOOKS : 0);
-  if (looks <= 0) return null;
+/** A week with the player's own athletes. */
+export const watchTeam = (st: Career): void => lookAt(st, st.world.athletes.filter((a) => a.nation === st.nation).map((a) => a.fullName), WEEK_LOOKS);
+
+/** Their best guess, or null for someone they haven't seen enough of. It gets closer with time, but it can still be wrong. */
+export const potentialRange = (st: Career, a: Person): [number, number] | null => (st.looks[a.fullName] ?? 0) > KNOWN_FROM - 0.01 ? impression(st, a) : null;
+/** What they think, however little they have seen. */
+export function impression(st: Career, a: Person): [number, number] {
+  const mine = a.nation === st.nation && !("region" in a), looks = st.looks[a.fullName] ?? 0;
   const trait = st.staff.juniors?.trait;
-  const half = Math.max(2, atLevel(RANGE_WIDTH, skillLevel(st.staff.juniors, "eye")) / Math.sqrt(1 + 0.35 * looks));
+  const half = Math.max(RANGE_BEST, atLevel(RANGE_WIDTH, skillLevel(st.staff.juniors, "eye")) / Math.sqrt(Math.max(0.4, 1 + 0.35 * (looks - KNOWN_FROM))));
   const middle = withinReach(a) + half * 0.75 * a.guess + (trait === "hopeful" ? 2.5 : trait === "doubtful" ? -2.5 : 0);
   let low = middle - half, high = middle + half;
   // Nobody expects less than an athlete already shows
@@ -80,6 +91,8 @@ export function markUnseen(st: Career, names: string[]): void {
 }
 /** After a race. */
 export function countStarts(st: Career, starters: string[]): void {
+  const own = new Set(st.world.athletes.filter((a) => a.nation === st.nation).map((a) => a.fullName));
+  lookAt(st, starters.filter((n) => own.has(n)), START_LOOKS);
   for (const n of starters) if (n in st.unseen && ++st.unseen[n] >= REVEAL_RACES) delete st.unseen[n];
 }
 

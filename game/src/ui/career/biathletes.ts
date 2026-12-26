@@ -11,6 +11,7 @@ import { currentAthletes, getPlan, TIRED_BELOW, TRAINING_PLANS } from "../../car
 import type { Career, Current, SeasonLine } from "../../career/types.ts";
 import type { SoloResult } from "../../race/results.ts";
 import { ordinal, round } from "../../core/util.ts";
+import { venue } from "../../race/venues.ts";
 import { raceLabel } from "../../race/formats.ts";
 import { percentText, seasonStats } from "../athlete.ts";
 import { duel } from "../rivals.ts";
@@ -18,13 +19,13 @@ import { byHandLine } from "../record.ts";
 import { on } from "../app.ts";
 import { cls, type Html, html } from "../html.ts";
 import { flag, headshot, medalClass, moodFace, nationButtons, overallBadge, potentialBadge, ratingBadge, searchBox, setbackChip, skillRatings } from "../parts.ts";
-import { medalDot, medalLines, nav, numberOf, objectiveLine, unhappy } from "./shared.ts";
+import { medalDot, medalLines, nav, numberOf, objectiveLine, press, unhappy } from "./shared.ts";
 
 const view = { career: null as Career | null, country: "", typed: "" };
 export function biathletes(st: Career): Html {
   if (view.career !== st) Object.assign(view, { career: st, country: st.nation, typed: "" });
   const a = nav.athlete && st.world.athletes.find((x) => x.fullName === nav.athlete);
-  return html`<div class="bm-biathletes"><div>${a && html`<button type="button" class="btn bm-btn bm-btn--sm" id="biathlete_back" data-do="athlete_back">\u2190 ${nav.back ?? "Teams"}</button>`}</div>
+  return html`<div class="bm-biathletes">${a && html`<div><button type="button" class="btn bm-btn bm-btn--sm" id="biathlete_back" data-do="athlete_back">\u2190 ${nav.back ?? "Teams"}</button></div>`}
     <div class="bm-biathletes__search">${searchBox("find_athlete", "Search any athlete by name...", view.typed, view.typed ? st.world.athletes.map((x) => ({ name: x.fullName, label: `${x.nation} ${x.fullName}` })) : [])}</div>
     ${a ? html`<div data-key="${a.fullName}">${profile(st, currentAthletes(st, [a])[0])}</div>` : html`<div class="countries"><span class="no-profile" hidden></span><div class="bm-nation-list" id="country_list">${nationButtons(racing(st), "country_pick", view.country)}</div><div data-key="${view.country}">${country(st)}</div></div>`}</div>`;
 }
@@ -82,12 +83,19 @@ function profile(st: Career, a: Current): Html {
         <div class="bm-ath-header__potential"><span>Potential</span>${potentialBadge(st, a)}</div>`}<div class="bm-ath-header__ovr">${overallBadge(st, name, a.overall_rating)}</div></div></div>
     ${own && a.mood < UNHAPPY && unhappy(st, name)}${goals.length > 0 && html`<div class="ath-objectives"><div class="bm-ath-season__title">Objectives</div>${goals.map((o) => objectiveLine(o))}</div>`}
     <div class="bm-ath-body"><div class="bm-ath-attrs"><div class="bm-ath-attrs__title">Ratings</div>${skillRatings(a, true, !isUnseen(st, name))}
-        <div class="sp-medals ath-stats">${tile(stats.ski === null ? "\u2013" : ordinal(stats.ski), "Ski Percentile")}${tile(percentText(stats.prone), "Prone Shooting")}${tile(percentText(stats.stand), "Standing Shooting")}</div>${byHandLine(st, name)}</div>
+        <div class="sp-medals ath-stats">${tile(stats.ski === null ? "\u2013" : ordinal(stats.ski), "Ski Percentile")}${tile(percentText(stats.prone), "Prone Shooting")}${tile(percentText(stats.stand), "Standing Shooting")}</div>${byHandLine(st, name)}${lastRaces(st, name)}</div>
       <div class="bm-ath-season"><div class="bm-ath-season__title">This Season</div>${cups.length ? cups : html`<div class="bm-ath-season__none">No races yet</div>`}${own && st.rivals[name] && html`<div class="bm-ath-season__title">Rival</div>${duel(st, name, st.rivals[name])}`}${medals.length > 0 && html`<div class="bm-ath-season__title">Medals</div>${medalLines(medals, false)}`}</div></div>
     ${pastSeasons(st, name)}${raceList(st, name)}</div>`;
 }
+/** Every race of this season with their result in it, the latest at the end. */
+const racesRun = (st: Career, name: string) => racesOf(st.history).flatMap((r) => { const me = (r.results as SoloResult[]).find((x) => x.fullName === name); return me ? [{ ...r, me }] : []; });
+const LAST = 5;
+function lastRaces(st: Career, name: string): Html | false {
+  const rows = racesRun(st, name).slice(-LAST), where = new Map(st.history.races.map((r) => [r.key, venue(r.venue_id)]));
+  return rows.length > 0 && html`<div class="last-races"><div class="bm-ath-season__title">Last Races</div><div class="last-races__row">${rows.map(({ key, race_type, me }) => press("open_race", key, cls("last-race", me.rank <= 3 && `is-${medalClass(me.rank)}`), html`${flag(where.get(key)?.country, 14)}<b>${ordinal(me.rank)}</b><span>${raceLabel(race_type)}</span>`, html`title="${where.get(key)?.name}"`))}</div></div>`;
+}
 function raceList(st: Career, name: string): Html {
-  const weeks = new Map(st.history.races.map((r) => [r.key, r.week])), rows = racesOf(st.history).flatMap((r) => { const me = (r.results as SoloResult[]).find((x) => x.fullName === name); return me ? [{ ...r, me }] : []; });
+  const weeks = new Map(st.history.races.map((r) => [r.key, r.week])), rows = racesRun(st, name);
   const cells = (style: string, week: string | number, series: string, type: string, place: string, misses: string | number, gap: string, medal = "") => html`<div class="${style}"><div class="bm-ath-result__week">${week}</div><div class="bm-ath-result__series">${series}</div><div class="bm-ath-result__type">${type}</div>
     <div class="${cls("bm-ath-result__pos", medal && `bm-ath-result__pos--${medal}`)}">${place}</div><div class="bm-ath-result__miss">${misses}</div><div class="bm-ath-result__gap">${gap}</div></div>`;
   return html`<div class="bm-ath-results"><div class="bm-ath-results__header"><div class="bm-ath-results__title">Races This Season</div></div>${rows.length ? html`<div class="bm-ath-result__table">${cells("bm-ath-result__head", "Week", "Series", "Race", "Place", "Misses", "Gap")}

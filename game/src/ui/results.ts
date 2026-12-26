@@ -44,8 +44,7 @@ export function resultsTable(results: Result[], nation: string, pick?: string): 
     })}</tbody></table></div>`;
 }
 
-export const resultsTitle = (type: string, gender: string, venueId: string): Html => html`<div class="bm-results-title"><span>Final Results</span><span style="color:var(--text-muted); margin:0 6px;">\u2014</span>
-  <span>${raceTitle(type, gender)}</span><span style="color:var(--text-dim); margin-left:8px; font-weight:400;">${venue(venueId)?.name}</span></div>`;
+export const resultsTitle = (type: string, gender: string, venueId: string): Html => html`<div class="bm-results-title"><span>${raceTitle(type, gender)}</span><span style="color:var(--text-dim); margin-left:8px; font-weight:400;">${venue(venueId)?.name}</span></div>`;
 
 function teamPanel(results: Result[], events: RaceEvent[], type: string, nation: string): Html {
   const section = (title: string, ...parts: Html[]) => html`<div class="bm-results-team-section"><div class="bm-results-section-label">${flag(nation, 12)} ${nation} ${title}</div>${parts}</div>`;
@@ -66,7 +65,7 @@ function teamPanel(results: Result[], events: RaceEvent[], type: string, nation:
   if (!mine.length) return section("Athletes", nothing(`No ${nation} athletes in results.`));
   return section("Athletes", html`<div class="bm-results-ath-list">${(mine as SoloResult[]).map((r) => html`<div class="bm-results-ath-card"><div class="${cls("bm-results-ath-rank", medalClass(r.rank))}">#${r.rank}</div>
     <div class="bm-results-ath-info"><div class="bm-results-ath-name">${r.fullName}</div><div class="bm-results-ath-meta">
-      ${r.race_seconds != null && html`<span class="bm-results-ath-time">${formatHMS(r.race_seconds)}</span><span class="bm-results-ath-sep">\u00b7</span>`}
+      ${r.race_seconds != null && html`<span class="bm-results-ath-time">${formatHMS(r.race_seconds).replace(/^00:/, "")}</span><span class="bm-results-ath-sep">\u00b7</span>`}
       <span class="${r.total_misses > 0 ? "bm-shoot-miss" : "bm-shoot-clean"}">${r.shooting}  (${missesText(r.total_misses)})</span></div></div><div class="bm-results-ath-gap">${r.gap}</div></div>`)}</div>`);
 }
 
