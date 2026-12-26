@@ -4,10 +4,11 @@ import { isUnseen, potentialRange, unseenRange } from "../career/potential.ts";
 import { TIRED_BELOW } from "../career/training.ts";
 import { moodWord } from "../career/mood.ts";
 import { clamp, level, mean, range, realNation, round, sortBy, unique } from "../core/util.ts";
+import type { Gender } from "../core/types.ts";
 import type { TargetState } from "../race/live.ts";
 import { windLevel } from "../race/wind.ts";
 import { cls, type Html, html } from "./html.ts";
-import { flagFile } from "./theme.ts";
+import { flagColors, flagFile } from "./theme.ts";
 
 export const flag = (nation: string | null | undefined, height = 16): Html | null =>
   nation ? html`<img src="${flagFile(nation)}" height="${height}" title="${realNation(nation)}" alt="${realNation(nation)}" class="flag">` : null;
@@ -22,7 +23,19 @@ export function headshot(name: string): string | null {
   const file = `${name.toLowerCase().replaceAll(" ", "_")}.png`;
   return portraits.has(file) ? `Headshots/${file}` : null;
 }
+/** Somebody without a photo: a hat and a jacket in the colours of their country. */
+export function bust(nation: string, g: Gender, style: string): Html {
+  const [a, b = "#ffffff"] = flagColors(nation);
+  return html`<svg class="${style}" viewBox="0 0 100 90" aria-hidden="true"><path d="M8 90 Q10 66 34 61 L50 68 L66 61 Q90 66 92 90 Z" fill="${a}"/><path d="M34 61 L50 68 L66 61 L64 55 H36 Z" fill="${b}"/>
+    ${g === "W" && html`<path d="M33 34 Q30 56 34 62 L40 58 V36 Z M67 34 Q70 56 66 62 L60 58 V36 Z" fill="#5a4030"/>`}<path d="M35 32 Q35 58 50 60 Q65 58 65 32 Z" fill="#d9b18f"/><path d="M32 33 Q31 10 50 9 Q69 10 68 33 Q50 27 32 33 Z" fill="${a}"/><path d="M31.500 34 Q50 27 68.500 34 L68.500 27.500 Q50 20.500 31.500 27.500 Z" fill="${b}"/></svg>`;
+}
 export const button = (label: string | Html, action: string, style = "", more = html``): Html => html`<button type="button" class="${cls("bm-btn", style)}" data-do="${action}" ${more}>${label}</button>`;
+
+/** "J. Dale-Skjevdal", or "I. L. Tandrevold" when that is still long */
+export function withInitials(name: string, most = 14): string {
+  const parts = name.split(" "), start = (x: string) => `${x[0]}.`, short = [start(parts[0]), ...parts.slice(1)].join(" ");
+  return short.length > most ? [...parts.slice(0, -1).map(start), parts.at(-1)].join(" ") : short;
+}
 
 // ---- Ratings -----------------------------------------------------------------
 

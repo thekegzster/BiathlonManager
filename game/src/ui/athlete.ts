@@ -10,6 +10,8 @@ import type { RaceType } from "../core/types.ts";
 import { checkpointName } from "../race/live.ts";
 import type { SoloResult, TeamResult } from "../race/results.ts";
 import type { RaceEvent } from "../race/simulate.ts";
+import { ultimateStats } from "../ultimate/stats.ts";
+import { app } from "./app.ts";
 import { type Html, html } from "./html.ts";
 import { flag, headshot, missesText, overallBadge, skillRatings } from "./parts.ts";
 import { byHandLine } from "./record.ts";
@@ -20,6 +22,7 @@ import { byHandLine } from "./record.ts";
  * real season behind the data.
  */
 export function seasonStats(st: Career | null, a: Athlete): { ski: number | null; prone: number | null; stand: number | null } {
+  if (app.ultimate) return ultimateStats(app.ultimate, a.fullName);
   if (!st) {
     const peers = athletes.filter((x) => x.gender === a.gender);
     return { ski: clamp(round(100 * count(peers, (x) => x.skiSpeedKPH <= a.skiSpeedKPH) / peers.length), 1, 99), prone: a.prone, stand: a.stand };

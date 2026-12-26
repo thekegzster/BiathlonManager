@@ -15,7 +15,12 @@ let all: Audio | null = null;
 function open(): Audio {
   ctx = new AudioContext();
   out = ctx.createGain();
-  out.connect(ctx.destination);
+  // Several sounds at once never get harsh
+  const limit = ctx.createDynamicsCompressor();
+  limit.threshold.value = -9;
+  limit.ratio.value = 12;
+  limit.attack.value = 0.002;
+  out.connect(limit).connect(ctx.destination);
   noise = ctx.createBuffer(1, 2 * ctx.sampleRate, ctx.sampleRate);
   const data = noise.getChannelData(0);
   for (let i = 0; i < data.length; i++) data[i] = 2 * Math.random() - 1;
@@ -33,6 +38,8 @@ function open(): Audio {
   song = ctx.createGain();
   music.connect(tone).connect(song).connect(ctx.destination);
   tone.connect(room).connect(wet).connect(song);
+  out.gain.value = volume;
+  song.gain.value = 1.4 * songVolume;
   setTimeout(gather, 300);
   return { ctx, music, tone };
 }
@@ -44,20 +51,22 @@ export function audio(): Audio | null {
   }
   all ??= open();
   if (ctx!.state === "suspended" && !document.hidden) void ctx!.resume();
-  out!.gain.value = volume;
-  song!.gain.value = 1.4 * songVolume;
   return all;
 }
 export function setVolume(sounds: number, music: number): void {
   volume = sounds;
   songVolume = music;
-  if (all) audio();
+  if (!all || !audio()) return;
+  // Slides there, without a click
+  out!.gain.setTargetAtTime(volume, ctx!.currentTime, 0.03);
+  song!.gain.setTargetAtTime(1.4 * songVolume, ctx!.currentTime, 0.1);
 }
 
 /** A burst of filtered noise that fades out. */
 function burst(type: BiquadFilterType, frequency: number, loud: number, seconds: number, wait = 0, attack = 0.002): void {
   const at = ctx!.currentTime + wait, from = ctx!.createBufferSource(), filter = ctx!.createBiquadFilter(), gain = ctx!.createGain();
   from.buffer = noise;
+  from.loop = true;
   Object.assign(filter, { type });
   filter.frequency.value = frequency;
   gain.gain.setValueAtTime(0.0001, at);
@@ -131,9 +140,14 @@ const SOUNDS = {
   iron() { burst("highpass", 3200, 0.05, 1.1, 0, 0.3); },
 };
 export type Sound = keyof typeof SOUNDS;
+/** Long sounds don't pile up on themselves. */
+const PAUSE: Partial<Record<Sound, number>> = { cheer: 1.5, call: 0.5, bells: 0.8 }, heard: Partial<Record<Sound, number>> = {};
 /** `loud`: against the usual, for things further away. */
 export function play(name: Sound, loud = 1): void {
   if (volume <= 0 || !audio()) return;
+  const now = ctx!.currentTime;
+  if (now - (heard[name] ?? -9) < (PAUSE[name] ?? 0)) return;
+  heard[name] = now;
   target = out!;
   if (loud !== 1) {
     const far = ctx!.createGain();
@@ -150,9 +164,9 @@ export function crackle(): void {
   burst("lowpass", 180, 0.05, 0.6, 0, 0.3);
   for (let i = Math.floor(Math.random() * 4); i > 0; i--) burst("bandpass", 900 + 2200 * Math.random(), 0.03 + 0.05 * Math.random(), 0.02, 0.5 * Math.random());
 }
-/** A sound that goes on; the answer changes how loud it is, or stops it (null). */
-export function loop(frequency: number, loud: number): (level: number | null) => void {
-  if (volume <= 0 || !audio()) return () => {};
+/** A sound that goes on; the answer changes how loud it is, or stops it (null). Nothing while the sound is off. */
+export function loop(frequency: number, loud: number): ((level: number | null) => void) | null {
+  if (volume <= 0 || !audio()) return null;
   const from = ctx!.createBufferSource(), filter = ctx!.createBiquadFilter(), gain = ctx!.createGain();
   from.buffer = noise;
   from.loop = true;

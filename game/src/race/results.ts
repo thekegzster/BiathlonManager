@@ -6,6 +6,8 @@ import type { Race, RaceEvent, SeedLine } from "./simulate.ts";
 
 export interface SoloResult {
   rank: number;
+  /** Start number; not in older saves. */
+  bib?: number;
   nation: string;
   fullName: string;
   /** Misses stage by stage, like "0+1+0+2". */
@@ -25,6 +27,8 @@ export interface LegResult {
 }
 export interface TeamResult {
   rank: number;
+  /** Start number; not in older saves. */
+  bib?: number;
   nation: string;
   shooting: string;
   penalty_loops: number;
@@ -64,7 +68,7 @@ function legResults(events: RaceEvent[]): Map<string, LegResult[]> {
  * crosses the line first, so the start gap counts. Whoever was lapped comes after those who
  * finished, by how far they got.
  */
-export function computeResults({ events }: Race, raceType: string, isPursuit = false): Result[] {
+export function computeResults({ events, engine }: Race, raceType: string, isPursuit = false): Result[] {
   const team = isTeamRace(raceType), out = lappedAt(events), legs = team ? legResults(events) : null;
   const lines = [...groupBy(events, (e) => e.id)].map(([id, own]) => {
     const far = own.reduce<RaceEvent | null>((f, e) => !e.lapped && e.checkpointIndex > (f?.checkpointIndex ?? 0) ? e : f, null);
@@ -74,14 +78,14 @@ export function computeResults({ events }: Race, raceType: string, isPursuit = f
   const ranked = sortBy(lines, (l) => l.time, (l) => -l.far, (l) => l.farAt), best = ranked[0]?.time ?? 0;
 
   return ranked.map(({ own, time }, i): Result => {
-    const rank = i + 1, { nation, fullName } = own[0], gap = time === null ? "LAP" : formatGap(rank, time - best), shot = shoots(own);
+    const rank = i + 1, { nation, fullName, id } = own[0], bib = engine.bibs?.[id], gap = time === null ? "LAP" : formatGap(rank, time - best), shot = shoots(own);
     const misses = sum(shot.map((e) => e.misses!));
     if (team) {
       const extra = sum(shot.map(spares));
-      return { rank, nation, shooting: `${misses}+${extra}`, penalty_loops: misses, extra_rounds: extra, gap, finish_time_abs: time, legs: legs!.get(nation)! };
+      return { rank, bib, nation, shooting: `${misses}+${extra}`, penalty_loops: misses, extra_rounds: extra, gap, finish_time_abs: time, legs: legs!.get(nation)! };
     }
     const ski = sum(own.filter((e) => e.checkpointType !== "SHOOT").map((e) => e.segmentSeconds));
-    return { rank, nation, fullName, shooting: shot.map((e) => e.misses).join("+"), total_misses: misses, gap, race_seconds: time, ski_seconds: time === null ? null : ski };
+    return { rank, bib, nation, fullName, shooting: shot.map((e) => e.misses).join("+"), total_misses: misses, gap, race_seconds: time, ski_seconds: time === null ? null : ski };
   });
 }
 

@@ -1,0 +1,332 @@
+// An Ultimate season: six weekends of relays in two leagues, money, and the summer in between.
+import { terrainOf } from "../race/terrain.ts";
+import { athletes as real } from "../core/data.ts";
+import { chance, normal, pickOne, shuffle, uniform } from "../core/rng.ts";
+import type { Athlete, Gender, RaceType, Starter } from "../core/types.ts";
+import { clamp, count, mean, ordinal, round, sortBy, sumBy } from "../core/util.ts";
+import { pointsFor } from "../career/standings.ts";
+import { relayLegs } from "../race/formats.ts";
+import { computeResults, type Result } from "../race/results.ts";
+import { type Race, runRace, type SeedLine } from "../race/simulate.ts";
+import { buildRelayStartlist, setRelayTeam } from "../race/startlists.ts";
+import { applyVenue, venue } from "../race/venues.ts";
+import { tiredness } from "../career/training.ts";
+import { baseOf, bestFirst, canUpgrade, chemistryOf, clubOf, juniorRating, makeJunior, mine, newCard, overall, priceOf, racerOf, squadOf, upgradeCard, UPGRADES, type Upgrade, wageFor, wageLimit, wagesOf } from "./cards.ts";
+import { CLUBS_PER_LEAGUE, LEAGUES, MOVES, RIVAL_CLUBS, SQUAD, WEEKENDS } from "./clubs.ts";
+import { alive, bookRace, cupOf, duelOf, duelPrize, fieldOf, goingOn, GROUP_NAMES, groupOf, inKnockout, moveOn, PAY, placesOf, powerOf, racesOn, reached, runOf, SEED_POINTS, type Slot, stageOf } from "./cup.ts";
+import { checkMilestones, drawGoals, drawTasks, goalNow, ranking, taskDone } from "./goals.ts";
+import { isClean, legsOf } from "./legs.ts";
+import { borrowed, drawLoans, sendBack } from "./loans.ts";
+import { finishMarket, openMarket } from "./market.ts";
+import { freeAgents } from "./packs.ts";
+import { clubTrades, makeOffers } from "./trades.ts";
+import type { Club, League, Line, Look, News, Ultimate } from "./types.ts";
+
+const GENDERS: Gender[] = ["M", "W"];
+export const STARTERS = 4; // of each club in a race
+
+// ---- The programme -----------------------------------------------------------
+
+/** The player's next race this weekend; none when they are out, or their duel is decided. */
+export const nextSlot = (st: Ultimate): Slot | null => racesOn(st.weekend).slice(st.slot).find((r) => fieldOf(st, mine(st).league, r).includes(st.me)) ?? null;
+export const inSeason = (st: Ultimate): boolean => st.weekend <= WEEKENDS;
+/** The club whose fans are at the races this weekend. */
+export const hostOf = (st: Ultimate, weekend = st.weekend): Club | undefined => {
+  const here = st.clubs.filter((c) => c.home === st.venues[weekend - 1]);
+  return here.find((c) => c.code === st.me) ?? here.find((c) => c.league === mine(st).league) ?? here[0];
+};
+
+// ---- Who races ---------------------------------------------------------------
+
+/** How a coach sees them today: tired athletes look weaker. */
+const ready = (st: Ultimate, name: string) => overall(st, name) - 12 * tiredness(st.cards[name].energy);
+export const starters = (st: Ultimate, club: string, g: Gender, n = STARTERS): string[] => sortBy(squadOf(st, club, g), (x) => -ready(st, x), (x) => x).slice(0, n);
+export const lineupFor = (st: Ultimate, g: Gender): string[] => starters(st, st.me, g);
+export const legsFor = (r: { type: string; gender: string }): [Gender, number][] => relayLegs(r.type, r.gender === "X" ? "M" : r.gender as Gender);
+export const usualPicks = (st: Ultimate, r: Slot, club = st.me): string[] => legsFor(r).flatMap(([g, n]) => starters(st, club, g, n));
+
+export interface RaceSetup {
+  field: Athlete[];
+  roster: Starter[];
+  seed: SeedLine[] | null;
+  venue: string;
+  type: RaceType;
+}
+const athletesOf = (st: Ultimate, clubs: string[]) => clubs.flatMap((code) => { const chem = chemistryOf(st, code); return [...chem.keys()].map((n) => racerOf(st, n, chem.get(n)!)); });
+/** Everybody and everything a race needs. `picks`: the player's athletes, in running order. */
+export function setupRace(st: Ultimate, league: League, r: Slot, picks?: string[]): RaceSetup {
+  const clubs = fieldOf(st, league, r), place = placesOf(st, league), field = athletesOf(st, clubs), who = new Map(field.map((a) => [a.fullName, a]));
+  const roster = buildRelayStartlist(clubs.flatMap((c) => usualPicks(st, r, c)).map((n) => who.get(n)!), r.type, legsFor(r)[0][0], clubs.map((nation) => ({ nation, rank: place.get(nation)! })));
+  return { field, roster: picks && clubs.includes(st.me) ? setRelayTeam(roster, st.me, picks.map((n) => who.get(n)!)) : roster, seed: null, venue: st.venues[st.weekend - 1], type: r.type };
+}
+export function simulate(s: RaceSetup, coached = ""): Race {
+  return runRace(applyVenue(s.field, s.venue), s.type, s.roster, { seed: s.seed, coached, course: terrainOf(s.venue) });
+}
+
+// ---- Points ------------------------------------------------------------------
+
+const newLine = (): Line => ({ points: 0, starts: 0, wins: 0, podiums: 0 });
+/** On the way to an upgrade: for racing at all, for a good leg, clean shooting, and doing much better than expected. */
+const XP = { start: 4, leg: 10, clean: 3, surprise: 4 }, RIVALS = 0.65; // other clubs learn a little slower
+/** What a race costs, by its kind, and what a weekend gives back. */
+export const ENERGY: Record<string, number> = { RL: -20, MX: -18, SMX: -25, weekend: 28 };
+
+/** What a race changes: the season of the league, energy, and how far athletes are to an upgrade. */
+function score(st: Ultimate, league: League, r: Slot, results: Result[], people: string[]): void {
+  bookRace(st, league, r, results);
+  const legs = legsOf(results), rating = new Map(legs.map((l) => [l.name, overall(st, l.name)])), more = league === "wc" ? 1.5 : 1, whole = !inKnockout(st.weekend);
+  for (const l of legs) {
+    // Only races with everybody in them count for the best of the season
+    if (whole) for (const line of st.cards[l.name].club === st.me ? [st.solo[l.name] ??= newLine(), st.totals[l.name] ??= { ...newLine(), name: l.name }] : [st.solo[l.name] ??= newLine()]) {
+      line.points += pointsFor(l.place);
+      line.starts++;
+      if (l.place === 1) line.wins++;
+      if (l.place <= 3) line.podiums++;
+    }
+    const same = legs.filter((x) => x.of === l.of && baseOf(st, x.name).gender === baseOf(st, l.name).gender), hoped = count(same, (x) => rating.get(x.name)! > rating.get(l.name)!) / same.length, share = l.of > 1 ? (l.place - 1) / (l.of - 1) : 0.5, surprise = hoped - share;
+    st.cards[l.name].xp += more * (l.nation === st.me ? 1 : RIVALS) * (XP.start + XP.leg * (1 - share) + (isClean(l) ? XP.clean : 0) + (surprise > 0.3 ? XP.surprise : 0));
+    st.weekSolo[l.name] = Math.max(st.weekSolo[l.name] ?? 0, 100 * (1 - share) + 40 * Math.max(0, surprise) + (isClean(l) ? 15 : 0));
+  }
+  for (const n of new Set(people)) st.cards[n].energy = clamp(st.cards[n].energy + ENERGY[r.type], 0, 100);
+}
+/** Books a race of the player's league. */
+export function finishRace(st: Ultimate, r: Slot, results: Result[], people: string[]): void {
+  st.races.push({ weekend: st.weekend, slot: r.slot, type: r.type, gender: r.gender, results });
+  score(st, mine(st).league, r, results, people);
+  st.slot = r.slot + 1;
+  for (const t of st.tasks) if (!t.done && taskDone(st, t, st.races.filter((x) => x.weekend === st.weekend), false)) reward(st, t);
+}
+/** The next race of the player's league, with or without them. */
+export function simulateSlot(st: Ultimate, picks?: string[]): void {
+  const { league } = mine(st), r = racesOn(st.weekend)[st.slot];
+  if (!r) return;
+  if (!fieldOf(st, league, r).length) { st.slot++; return; }
+  const setup = setupRace(st, league, r, picks);
+  finishRace(st, r, computeResults(simulate(setup), r.type, false), setup.roster.map((s) => s.fullName));
+}
+function reward(st: Ultimate, g: { done?: boolean; coins: number; pack?: Ultimate["packs"][number] }): void {
+  g.done = true;
+  st.coins += g.coins;
+  st.book.goals = (st.book.goals ?? 0) + g.coins;
+  if (g.pack) st.packs.push(g.pack);
+}
+
+// ---- Money -------------------------------------------------------------------
+
+const DEBT_SALE = 0.35;
+/** What a club is paid for a weekend, besides its sponsors. */
+function prizeOf(st: Ultimate, code: string): { coins: number; pack?: Ultimate["packs"][number] } {
+  const { league } = clubOf(st, code), pay = PAY[league], d = duelOf(st, code);
+  if (inKnockout(st.weekend)) return d?.winner === code ? duelPrize(st, code) : { coins: 0 };
+  if (stageOf(st.weekend) === 0) return { coins: pay.seed * (CLUBS_PER_LEAGUE - placesOf(st, league).get(code)!) };
+  // The group points of this weekend alone
+  const cup = cupOf(st, league)!, group = cup.groups[groupOf(cup, code)], races = (league === mine(st).league ? st.races : st.elsewhere).filter((r) => r.weekend === st.weekend);
+  return { coins: pay.point * sumBy(races, (r) => { const rank = (c: string) => r.results.find((x) => x.nation === c)?.rank ?? 99; return count(group, (c) => rank(c) > rank(code)); }) };
+}
+/** The weekend in a few words. */
+function headlineOf(st: Ultimate): string {
+  const cup = cupOf(st, mine(st).league), d = duelOf(st, st.me), won = d?.winner === st.me, last = st.weekend === WEEKENDS;
+  if (st.weekend === 1) return `Seeded ${ordinal(placesOf(st).get(st.me)!)}, in group ${GROUP_NAMES[groupOf(cup!, st.me)]}`;
+  if (st.weekend === 2) return "Halfway through the groups";
+  if (st.weekend === 3) return goingOn(cup!).includes(st.me) ? "Into the quarter-finals" : "Out after the groups";
+  if (!d) return "The others raced on";
+  if (last) return reached(cup, st.me) === 4 ? "Champions!" : reached(cup, st.me) === 3 ? "Second in the final" : won ? "Third place" : "Fourth place";
+  return won ? st.weekend === 4 ? "Into the semi-finals" : "Into the final" : st.weekend === 4 ? "Out in the quarter-finals" : "On to the race for third place";
+}
+const say = (st: Ultimate, text: string, club?: string): News => { const n = { season: st.season, weekend: st.weekend, text, club }; st.news.unshift(n); st.news.length = Math.min(st.news.length, 40); return n; };
+export { say };
+
+const TAUNTS = {
+  ahead: ["Was that your best team? Oh.", "Thanks for the points. Same again next week?", "We hardly noticed you were racing.", "Nice jerseys, though."],
+  behind: ["Lucky wind. We'll talk again.", "Enjoy it. It won't happen twice.", "My athletes were ill. All of them.", "Fine. You were better. Once."],
+};
+/** Everything after the last race of a weekend. */
+export function finishWeekend(st: Ultimate): void {
+  while (st.slot < racesOn(st.weekend).length) simulateSlot(st);
+  const { league } = mine(st), away: League = league === "wc" ? "ibu" : "wc";
+  for (const r of racesOn(st.weekend)) {
+    if (!fieldOf(st, away, r).length) continue;
+    const setup = setupRace(st, away, r), results = computeResults(simulate(setup), r.type, false);
+    st.elsewhere.push({ weekend: st.weekend, slot: r.slot, type: r.type, gender: r.gender, results });
+    score(st, away, r, results, setup.roster.map((s) => s.fullName));
+  }
+  // Prizes and wages
+  let own = { place: 0, base: 0, prize: 0, home: 0 };
+  const host = hostOf(st), racing = alive(st, st.me);
+  for (const c of st.clubs) {
+    const place = 1 + count(st.clubs, (x) => x.league === c.league && (st.week[x.code] ?? 0) > (st.week[c.code] ?? 0)), { coins: prize, pack } = prizeOf(st, c.code), { base } = PAY[c.league], home = host === c ? PAY[c.league].home : 0, wages = wagesOf(st, c.code);
+    if (c.code !== st.me) { c.coins = clamp(c.coins + base + prize + home - wages, 200, 12000); continue; }
+    own = { place, base, prize, home };
+    if (pack) st.packs.push(pack);
+  }
+  for (const r of st.elsewhere) r.results = r.results.slice(0, 3);
+  for (const l of ["wc", "ibu"] as const) moveOn(st, l);
+  const wages = wagesOf(st, st.me);
+  for (const t of st.tasks) if (!t.done && !taskDone(st, t, st.races.filter((x) => x.weekend === st.weekend), true)) t.failed = true; else if (!t.done) reward(st, t);
+  const goals = sumBy(st.tasks.filter((t) => t.done), (t) => t.coins);
+  st.coins += own.base + own.prize + own.home - wages;
+  for (const [k, v] of Object.entries({ sponsors: own.base + own.home, prizes: own.prize, wages: -wages })) st.book[k] = (st.book[k] ?? 0) + v;
+  const beaten = (st.week[st.rival] ?? 0) < (st.week[st.me] ?? 0);
+  // The best of the weekend race on in-form cards
+  const next = st.season * 10 + st.weekend + 1, hot = (["wc", "ibu"] as League[]).flatMap((l) => GENDERS.flatMap((g) => sortBy(Object.keys(st.weekSolo).filter((n) => baseOf(st, n).gender === g && clubOf(st, st.cards[n].club!)?.league === l), (n) => -st.weekSolo[n]).slice(0, 2)));
+  for (const n of hot) st.cards[n].hot = next;
+  st.report = { weekend: st.weekend, ...own, wages, goals, headline: headlineOf(st), quote: racing && !inKnockout(st.weekend) && chance(0.7) ? { club: st.rival, text: pickOne(TAUNTS[beaten ? "behind" : "ahead"]) } : null, hot };
+  for (const c of Object.values(st.cards)) c.energy = Math.min(100, c.energy + ENERGY.weekend);
+  // Other clubs use what their athletes have earned
+  for (const [, c] of Object.entries(st.cards)) if (c.club && c.club !== st.me) while (canUpgrade(c)) { upgradeCard(c, pickOne(Object.keys(UPGRADES) as Upgrade[])); if (chance(0.5)) c.xp = 0; }
+  money(st);
+  st.week = {};
+  st.weekSolo = {};
+  st.asked = {};
+  st.dealt = [];
+  st.slot = 0;
+  st.weekend++;
+  if (inSeason(st)) {
+    clubTrades(st);
+    makeOffers(st);
+    st.tasks = drawTasks(st);
+  } else finishSeason(st);
+  checkMilestones(st);
+}
+/** Whoever is in debt for two weekends has to let somebody go. */
+function money(st: Ultimate): void {
+  if (st.coins >= 0) { st.debt = false; return; }
+  if (!st.debt) { st.debt = true; say(st, "The bank called. Get out of debt by next weekend, or somebody has to go.", st.me); return; }
+  const able = squadOf(st, st.me).filter((n) => !st.cards[n].loan && squadOf(st, st.me, baseOf(st, n).gender).length > SQUAD.least), [name] = sortBy(able, (n) => -st.cards[n].wage);
+  if (!name) return;
+  const price = round(DEBT_SALE * priceOf(overall(st, name)));
+  st.coins += price;
+  release(st, name);
+  say(st, `${name} was sold to pay the bills.`, st.me);
+}
+export function release(st: Ultimate, name: string): void {
+  Object.assign(st.cards[name], { club: null, until: 0, wage: 0 });
+  st.offers = st.offers.filter((o) => !o.mine.includes(name));
+}
+
+// ---- A new club --------------------------------------------------------------
+
+const POWER: Record<League, [number, number]> = { wc: [90, 72.5], ibu: [71, 55] }; // average of the best and the weakest club
+const DEPTH = [6, 3, 0, -2, -5, -8];
+/** Rival clubs fill their squads, the strongest first. */
+function fillSquads(st: Ultimate, target: Map<string, number>, first: boolean): void {
+  const held = first ? new Set(shuffle(freeAgents(st).filter((n) => overall(st, n) >= 68)).filter((_, i, all) => i < all.length * 0.3)) : new Set<string>();
+  const wants = st.clubs.filter((c) => c.code !== st.me).flatMap((c) => GENDERS.flatMap((g) => { const have = squadOf(st, c.code, g).length; return DEPTH.slice(have).map((d) => ({ c, g, rating: Math.min(98, target.get(c.code)! + d + normal(0, 1.5)) })); }));
+  for (const { c, g, rating } of sortBy(wants, (w) => -w.rating)) {
+    const spare = wageLimit(st, c.code) - wagesOf(st, c.code), stars = count(squadOf(st, c.code), (n) => overall(st, n) >= 85 && st.cards[n].since === st.season);
+    const pool = freeAgents(st).filter((n) => !held.has(n) && baseOf(st, n).gender === g && wageFor(overall(st, n)) <= Math.max(60, spare) && (first || stars < 1 || overall(st, n) < 85));
+    const fit = (n: string) => Math.abs(overall(st, n) - rating) - (baseOf(st, n).nation === c.country ? c.style === "loyal" ? 5 : 2.5 : 0) - (c.style === "young" && (baseOf(st, n).age ?? 27) < 24 ? 2 : 0);
+    const [name] = sortBy(pool, fit), chosen = name && fit(name) < 9 ? name : makeJunior(st, g, Math.min(rating, 66));
+    st.cards[chosen] = { ...st.cards[chosen], club: c.code, since: st.season, until: st.season + Math.floor(uniform(0, 3)), wage: wageFor(overall(st, chosen)) };
+  }
+}
+const targets = (st: Ultimate): Map<string, number> => new Map((["wc", "ibu"] as League[]).flatMap((l) => {
+  const here = st.clubs.filter((c) => c.league === l), [high, low] = POWER[l];
+  return here.map((c, i) => [c.code, high + (low - high) * i / (here.length - 1)] as [string, number]);
+}));
+/** Six weekends: one of them always at home. */
+function drawVenues(st: Ultimate): string[] {
+  const own = mine(st), homes = shuffle(st.clubs.filter((c) => c.league === own.league && c.home !== own.home).map((c) => c.home)).filter((h, i, all) => all.indexOf(h) === i).slice(0, WEEKENDS - 1);
+  const [a, b, ...late] = homes;
+  return [...shuffle([own.home, a, b]), ...late]; // while everybody is still in it
+}
+/** The club closest to the player's in strength; it stays the same as long as they meet. */
+function chooseRival(st: Ultimate): string {
+  const { league } = mine(st), old = st.clubs.find((c) => c.code === st.rival);
+  if (old?.league === league) return old.code;
+  const own = powerOf(st, st.me);
+  return sortBy(st.clubs.filter((c) => c.league === league && c.code !== st.me), (c) => Math.abs(powerOf(st, c.code) - own - 16))[0].code;
+}
+
+export const START_COINS = 300;
+/** 2: relays only, with groups and a knockout, and smaller squads. */
+export const VERSION = 2;
+export function newUltimate(save: string, player: string, look: Look & { home: string }): Ultimate {
+  const st: Ultimate = {
+    kind: "ultimate", version: VERSION, meta: { save_name: save, player_name: player, last_saved_at: "" }, me: look.code, season: 1, weekend: 1, slot: 0, venues: [],
+    clubs: [...RIVAL_CLUBS.map(([name, code, a, b, symbol, home, country, style, boss], i): Club => ({ name, code, colors: [a, b], symbol, home, country, style, boss, league: i < CLUBS_PER_LEAGUE ? "wc" : "ibu", coins: i < CLUBS_PER_LEAGUE ? 3000 : 900 })),
+      { ...look, country: venue(look.home)!.country, style: "steady", boss: player, league: "ibu", coins: 0 }],
+    made: [], cards: Object.fromEntries(real.map((a) => [a.fullName, newCard(null, 1, 0, 0)])), coins: START_COINS, debt: false, packs: ["starter", "starter", "starter"], open: null, table: {}, solo: {}, week: {}, weekSolo: {}, races: [], elsewhere: [],
+    goals: [], tasks: [], milestones: [], rival: "", offers: [], asked: {}, dealt: [], news: [], report: null, past: [], totals: {}, count: { packs: 0, trades: 0, signed: 0, next: 1 }, book: {},
+  };
+  for (const g of GENDERS) for (let i = 0; i < 45; i++) makeJunior(st, g, juniorRating());
+  fillSquads(st, targets(st), true);
+  st.venues = drawVenues(st);
+  return st;
+}
+/** Once the starter packs are open the club is ready to race. */
+export function firstWeekend(st: Ultimate): void {
+  if (st.rival) return;
+  st.rival = chooseRival(st);
+  drawLoans(st);
+  st.goals = drawGoals(st);
+  st.tasks = drawTasks(st);
+}
+
+// ---- The end of a season and the summer --------------------------------------
+
+function finishSeason(st: Ultimate): void {
+  const own = mine(st), at = placesOf(st).get(st.me)!, first = (l: League) => [...placesOf(st, l)][0][0];
+  for (const g of st.goals) if (goalNow(st, g).done) reward(st, g); else g.failed = true;
+  const up = own.league === "ibu" && at <= MOVES, down = own.league === "wc" && at > CLUBS_PER_LEAGUE - MOVES;
+  if (up) { st.coins += PAY.ibu.promotion; st.book.prizes = (st.book.prizes ?? 0) + PAY.ibu.promotion; }
+  const [best] = sortBy(squadOf(st, st.me), (n) => -(st.solo[n]?.points ?? 0));
+  st.past.push({ season: st.season, league: own.league, place: at, points: st.table[st.me] ?? 0, champions: { wc: first("wc"), ibu: first("ibu") }, stars: GENDERS.flatMap((g) => ranking(st, g)[0]?.name ?? []), moved: up ? "up" : down ? "down" : null, best: best ?? "", cup: { winner: first(own.league), run: runOf(st, st.me) } });
+  toSummer(st);
+}
+/** The summer begins: loans go back, and whoever has no contract any more goes on the market. */
+function toSummer(st: Ultimate): void {
+  const guest = borrowed(st);
+  if (guest) sendBack(st, guest);
+  st.offers = [];
+  openMarket(st);
+  makeOffers(st);
+}
+export function startSeason(st: Ultimate): void {
+  if (inSeason(st)) return;
+  finishMarket(st);
+  const { leagues } = st.market!, up = st.clubs.filter((c) => c.league === "ibu" && leagues[c.code] === "wc"), down = st.clubs.filter((c) => c.league === "wc" && leagues[c.code] === "ibu");
+  for (const c of st.clubs) c.league = leagues[c.code];
+  st.market = undefined;
+  say(st, `${up.map((c) => c.name).join(" and ")} move up to the World Cup. ${down.map((c) => c.name).join(" and ")} go down.`);
+  st.season++;
+  // New juniors every year, as many as leave the sport
+  const idle = sortBy(freeAgents(st).filter((n) => st.made.some((a) => a.fullName === n)), (n) => overall(st, n)).slice(0, 24);
+  for (const n of idle) { delete st.cards[n]; }
+  st.made = st.made.filter((a) => st.cards[a.fullName]);
+  for (const g of GENDERS) for (let i = 0; i < 14; i++) makeJunior(st, g, juniorRating());
+  // Everybody aims for about what they were, and the new ones in the World Cup for a bit more
+  const sorted = (["wc", "ibu"] as League[]).flatMap((l) => sortBy(st.clubs.filter((c) => c.league === l), (c) => -mean(squadOf(st, c.code).map((n) => overall(st, n)).concat(l === "wc" ? 70 : 55))));
+  const goal = new Map(sorted.map((c) => { const same = sorted.filter((x) => x.league === c.league), [high, low] = POWER[c.league]; return [c.code, high + (low - high) * same.indexOf(c) / (same.length - 1)]; }));
+  fillSquads(st, goal, false);
+  st.packs.push("standard"); // one for every new season
+  freshSeason(st);
+}
+/** Everything back to the first weekend. */
+function freshSeason(st: Ultimate): void {
+  Object.assign(st, { weekend: 1, table: {}, solo: {}, week: {}, weekSolo: {}, races: [], elsewhere: [], report: null, slot: 0, asked: {}, dealt: [], book: {}, offers: [], cups: {} });
+  for (const c of Object.values(st.cards)) c.energy = 100;
+  st.venues = drawVenues(st);
+  st.rival = chooseRival(st);
+  st.goals = drawGoals(st);
+  st.tasks = drawTasks(st);
+  makeOffers(st);
+  if (!borrowed(st)) drawLoans(st);
+  checkMilestones(st);
+}
+/** Teams from before there were groups and auctions: the season they are in starts again. Says whether it did. */
+export function renewSave(st: Ultimate): boolean {
+  if (st.version >= VERSION) return false;
+  st.version = VERSION;
+  for (const c of Object.values(st.cards)) {
+    c.ups = round(c.up.ski + c.up.prone / 4 + c.up.stand / 4 + c.up.speed / 6);
+    delete (c as { ask?: unknown }).ask;
+  }
+  delete (st as { cup?: unknown }).cup;
+  if (!st.rival) return false;
+  for (const c of st.clubs) if (c.code !== st.me) for (const g of GENDERS) for (const n of bestFirst(st, squadOf(st, c.code, g)).slice(SQUAD.most)) release(st, n);
+  if (st.weekend > WEEKENDS) { toSummer(st); return false; }
+  freshSeason(st);
+  return true;
+}
+export const leagueName = (st: Ultimate): string => LEAGUES[mine(st).league];

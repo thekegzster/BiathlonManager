@@ -1,6 +1,6 @@
 // The frame of the career: the sidebar with its tabs, and going from week to week.
 import { CHAMPS, champsName, nextPendingRace, pendingRaces, raceInfo, raceKey, seasonWeeks, seriesTitle, weeksToChamps } from "../../career/calendar.ts";
-import { nextOwnRace, simulateWeek } from "../../career/career_race.ts";
+import { canEnter, nextOwnRace, simulateWeek } from "../../career/career_race.ts";
 import { canSkip, jobCoach } from "../../career/coach_jobs.ts";
 import { comebackStatus } from "../../career/comebacks.ts";
 import { eventGoals, goalsStatus } from "../../career/goals.ts";
@@ -10,9 +10,9 @@ import { openJobs } from "../../career/staff.ts";
 import { mail, tell } from "../../career/inbox.ts";
 import { DEPARTMENTS } from "../../career/budget.ts";
 import { inSummer } from "../../career/summer.ts";
-import { inPreseason, needsPlayer, nextWeek, rememberWeek, seasonOver, startSeason, stopsAdvance, weekNews } from "../../career/season.ts";
+import { type Before, inPreseason, needsPlayer, nextWeek, passWeeks, rememberWeek, seasonOver, startSeason, stopsAdvance, weekNews } from "../../career/season.ts";
 import { seasonMedals } from "../../career/standings.ts";
-import type { Career, CheerLine, RaceInfo, Series } from "../../career/types.ts";
+import type { CalendarRace, Career, CheerLine, RaceInfo, Series } from "../../career/types.ts";
 import { raceTitle } from "../../race/formats.ts";
 import { addScreen, afterRender, app, career, dialog, go, notify, on, render, working } from "../app.ts";
 import { cls, type Html, html } from "../html.ts";
@@ -21,6 +21,7 @@ import { afterRace } from "../race.ts";
 import { save } from "../saves.ts";
 import { biathletes } from "./biathletes.ts";
 import { calendar, drawGlobe, followWeek } from "./calendar.ts";
+import { canJump } from "./jump.ts";
 import { hq } from "./hq.ts";
 import { scouting } from "./scouting.ts";
 import { goalLine, medalTableView, nav, openTab, type Tab } from "./shared.ts";
@@ -109,17 +110,32 @@ async function moveOn(st: Career, stop: (st: Career) => boolean): Promise<void> 
     if (needsPlayer(st) || seasonOver(st) || stop(st)) break;
     await runRaces(st);
   }
+  arrive(st, before);
+  const until = weeksToChamps(st);
+  if (until === 0 || until === -2) champsDialog(st, until === -2);
+}
+/** News of what has happened since `before`. */
+function arrive(st: Career, before: Before): void {
   followWeek(st);
   const news = weekNews(st, before);
   cheer(st, false, news.cheered);
   for (const { name, text } of news.words) tell(st, { kind: st.scouting.skier?.athlete.fullName === name ? "skier" : "word", who: name, text });
   if (st.team_life.moment || news.words.length) openTab("HQ");
-  const until = weeksToChamps(st);
-  if (until === 0 || until === -2) champsDialog(st, until === -2);
   if (news.starsOut.length) tell(st, { kind: "stars", who: news.starsOut });
   if (news.setbacks.size) tell(st, { kind: "hurt", lines: [...news.setbacks] });
   if (news.up.length + news.rest.length) tell(st, { kind: "squads", coach: jobCoach(st, "squads")?.name ?? "", up: news.up, rest: news.rest });
 }
+/** Straight to a race later in the season; everything before it runs by itself. */
+async function jumpTo(st: Career, race: CalendarRace): Promise<void> {
+  const before = rememberWeek(st), from = st.week, info = raceInfo(race);
+  await passWeeks(st, race.week, () => runRaces(st));
+  if (st.week > from) arrive(st, before);
+  await runRaces(st, info);
+  if (canEnter(st, info)) return await startRace(st, info);
+  openTab("HQ");
+  notify(`None of your athletes made it into the ${raceTitle(info.race_type, info.gender)}.`, "message", 6);
+}
+const jump = (race: CalendarRace) => then((st) => jumpTo(st, race))();
 /** Goes on with something that takes a while, then shows and saves what came out. */
 const then = (work: (st: Career) => Promise<void>) => (): void => {
   const st = career();
@@ -173,6 +189,19 @@ on({
     const info = nextOwnRace(st, [data.value as Series]);
     if (info) await startRace(st, info);
   })(),
+  jump_race({ value }) {
+    const st = career(), race = st.calendar.races.find((r) => raceKey(raceInfo(r)) === value);
+    if (!race || !canJump(st, race)) return;
+    const weeks = race.week - st.week;
+    if (!weeks) return jump(race);
+    app.modal = dialog(`Skip to ${race.venue}?`, html`<p>${flag(race.country, 16)} ${raceTitle(race.race_type, race.gender)}, week ${race.week}</p><p>${weeks === 1 ? "The rest of this week goes" : `${weeks} weeks go`} by without you. Your teams race by themselves.</p>`,
+      html`<button type="button" class="btn bm-btn bm-btn--ghost" data-do="modal_close">Cancel</button><button type="button" class="btn bm-btn bm-btn--primary" data-do="jump_now" data-value="${value}">Skip</button>`);
+  },
+  jump_now({ value }) {
+    app.modal = null;
+    const st = career(), race = st.calendar.races.find((r) => raceKey(raceInfo(r)) === value);
+    if (race && canJump(st, race)) jump(race);
+  },
   calendar_race({ value }) {
     const [race] = pendingRaces(career(), value, career().week);
     if (race) prepareRace(raceInfo(race));

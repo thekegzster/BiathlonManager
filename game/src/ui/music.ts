@@ -3,7 +3,7 @@
 import { clamp } from "../core/util.ts";
 import { windAt } from "../race/wind.ts";
 import { app } from "./app.ts";
-import { atHome, crowded, now } from "./race_state.ts";
+import { atHome, crowded, now, racing } from "./race_state.ts";
 import { type Audio, audio, crackle, loop, play } from "./sound.ts";
 import { stageOpen } from "./stage.ts";
 
@@ -64,7 +64,7 @@ function compose(a: Audio, busy: boolean): void {
 type Loop = ReturnType<typeof loop>;
 const around: { wind: Loop | null; crowd: Loop | null } = { wind: null, crowd: null };
 function surround(what: keyof typeof around, frequency: number, level: number): void {
-  if (level > 0) (around[what] ??= loop(frequency, 1))(level);
+  if (level > 0) (around[what] ??= loop(frequency, 1))?.(level);
   else if (around[what]) {
     around[what]!(null);
     around[what] = null;
@@ -74,10 +74,11 @@ let begun = false;
 function listen(): void {
   const a = begun ? audio() : null;
   if (!a) {
-    around.wind = around.crowd = null;
+    surround("wind", 0, 0);
+    surround("crowd", 0, 0);
     return;
   }
-  const stage = stageOpen(), cabin = !!document.querySelector(".shack"), race = !stage && !!now.race && now.tab === "Race" && now.view === "race" && ["quick", "career_race"].includes(app.screen);
+  const stage = stageOpen(), cabin = !!document.querySelector(".shack"), race = !stage && racing();
   const t = a.ctx.currentTime;
   // In a race the music steps back; at the range and on the last metres there is none
   a.music.gain.setTargetAtTime(stage ? 0 : race ? 0.4 : cabin ? 0.6 : 1, t, stage ? 0.4 : 1.5);

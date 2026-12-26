@@ -155,32 +155,102 @@ export function drawReload(c: CanvasRenderingContext2D, w: number, h: number, t:
   c.beginPath();
   c.arc(hx, hy, 2.3, 0, 7);
   c.fill();
-  glove(c, hand, nation);
+  // Fingers open on the way to something, and close around it
+  glove(c, hand, [2, 4, 8, 10].includes(n) ? Math.sin(Math.PI * along) : 0, nation);
   c.restore();
 }
 
-/** A gloved hand from below; thumb and finger meet at the point. */
-function glove(c: CanvasRenderingContext2D, [x, y]: Spot, nation: string): void {
+/** The back of a gloved right hand, from below; thumb and forefinger meet at the point, or part a little (`apart`, 0-1). */
+function glove(c: CanvasRenderingContext2D, [x, y]: Spot, apart: number, nation: string): void {
   const [suit, trim] = [...flagColors(nation)].sort((a, b) => +(a === "#ffffff") - +(b === "#ffffff"));
+  const EDGE = "#12171e", DARK = "#28313c", MID = "#36414e", LIGHT = "#475464";
   c.save();
   c.translate(x, y);
-  c.rotate(-0.28);
+  // The elbow stays where it is, so the arm turns as the hand moves
+  c.rotate(0.85 * Math.atan2(x + 22, 120 - y));
   c.lineCap = c.lineJoin = "round";
-  const line = (color: string, wide: number, ...at: Spot[]) => {
+  const outline = (fill: string | CanvasGradient, draw: () => void) => {
+    c.beginPath();
+    draw();
+    c.closePath();
+    c.fillStyle = fill;
+    c.fill();
+    c.strokeStyle = EDGE;
+    c.lineWidth = 0.55;
+    c.stroke();
+  };
+  /** A finger along a bend, from `thick` at the knuckle to `thin` at the tip. */
+  const finger = (from: Spot, bend: Spot, tip: Spot, thick: number, thin: number) => {
+    const sides: [Spot[], Spot[]] = [[], []], steps = 14;
+    let turn = 0;
+    for (let i = 0; i <= steps; i++) {
+      const s = i / steps, at = (k: 0 | 1) => (1 - s) ** 2 * from[k] + 2 * s * (1 - s) * bend[k] + s * s * tip[k], slope = (k: 0 | 1) => (1 - s) * (bend[k] - from[k]) + s * (tip[k] - bend[k]);
+      turn = Math.atan2(slope(1), slope(0));
+      const wide = (thick + (thin - thick) * s) / 2;
+      sides[0].push([at(0) + Math.sin(turn) * wide, at(1) - Math.cos(turn) * wide]);
+      sides[1].unshift([at(0) - Math.sin(turn) * wide, at(1) + Math.cos(turn) * wide]);
+    }
+    const g = c.createLinearGradient(from[0] - thick / 2, 0, from[0] + thick / 2, 0);
+    g.addColorStop(0, LIGHT);
+    g.addColorStop(0.5, MID);
+    g.addColorStop(1, DARK);
+    outline(g, () => {
+      for (const [px, py] of sides[0]) c.lineTo(px, py);
+      c.arc(tip[0], tip[1], thin / 2, turn - Math.PI / 2, turn + Math.PI / 2);
+      for (const [px, py] of sides[1]) c.lineTo(px, py);
+    });
+  };
+  const crease = (color: string, wide: number, a: Spot, b: Spot, to: Spot) => {
     c.strokeStyle = color;
     c.lineWidth = wide;
     c.beginPath();
-    at.forEach(([px, py], i) => i === 0 ? c.moveTo(px, py) : i === 1 ? c.quadraticCurveTo(px, py, at[2][0], at[2][1]) : undefined);
+    c.moveTo(...a);
+    c.quadraticCurveTo(...b, ...to);
     c.stroke();
   };
-  // The sleeve, the back of the hand, the folded fingers, then finger and thumb
-  line(suit, 19, [-3, 36], [-5, 60], [-8, 95]);
-  line(trim ?? "#ffffff", 19.5, [-3, 34], [-3, 35], [-3.2, 36.5]);
-  line("#252d38", 16, [1.5, 17], [0, 23], [-2, 29]);
-  line("#2b343f", 5.6, [6, 15], [9, 19], [5, 24]);
-  line("#27303a", 5.6, [9, 18], [11.5, 23], [6, 27]);
-  line("#364150", 5.2, [1.8, 1], [8.5, 6], [5, 16]);
-  line("#3f4a59", 5.2, [-2, 1.6], [-7, 8], [-3, 19]);
-  line("rgba(255,255,255,0.12)", 1, [-3, 3], [-6.5, 8.5], [-4, 15]);
+
+  // The sleeve
+  const cloth = c.createLinearGradient(-10, 0, 14, 0);
+  cloth.addColorStop(0, "rgba(255,255,255,0.12)");
+  cloth.addColorStop(0.45, "rgba(0,0,0,0)");
+  cloth.addColorStop(1, "rgba(0,0,0,0.3)");
+  for (const fill of [suit, cloth]) outline(fill, () => {
+    c.moveTo(-5.5, 41);
+    c.quadraticCurveTo(-9, 70, -13, 130);
+    c.lineTo(20, 130);
+    c.quadraticCurveTo(15.5, 70, 11, 41);
+  });
+  // Little, ring and middle finger, curled out of the way
+  finger([13.6, 21], [18.2, 16.5], [16.4, 11.8], 4.4, 3.4);
+  finger([10.8, 18.5], [16, 12], [13, 7.2], 5, 3.8);
+  finger([7.4, 17], [12.4, 9.4], [8.6, 4], 5.2, 4);
+  // The thumb comes from below, the forefinger from above
+  finger([-3.4, 27], [-9.4, 14], [-1.8 - 1.8 * apart, 2.4 + apart], 6.4, 3.8);
+  // The back of the hand
+  const back = c.createLinearGradient(-6, 0, 16, 0);
+  back.addColorStop(0, LIGHT);
+  back.addColorStop(0.45, MID);
+  back.addColorStop(1, DARK);
+  outline(back, () => {
+    c.moveTo(-4.4, 39);
+    c.bezierCurveTo(-7, 32, -6.4, 26, -2.4, 21);
+    c.bezierCurveTo(-0.6, 17, 2, 14.6, 5.4, 14.8);
+    c.bezierCurveTo(9.6, 14.6, 13.4, 16.6, 15.8, 20);
+    c.bezierCurveTo(16.8, 26, 13, 33, 10.6, 39);
+  });
+  finger([2.8, 18.6], [6.2, 7], [1.2 + 1.4 * apart, 0.6 - 0.6 * apart], 5.8, 3.8);
+  // Knuckles and seams
+  for (const [kx, ky] of [[7.2, 18.4], [10.8, 19.6], [13.6, 22]] as Spot[]) crease("rgba(255,255,255,0.13)", 1, [kx - 1.3, ky + 0.4], [kx, ky - 1], [kx + 1.3, ky + 0.6]);
+  crease("rgba(10,14,20,0.45)", 0.45, [8.6, 21], [7.6, 27], [6, 32]);
+  crease("rgba(10,14,20,0.45)", 0.45, [12, 22.6], [10.6, 28], [8.4, 32.4]);
+  crease("rgba(10,14,20,0.4)", 0.4, [3.2, 9.4], [5, 9.2], [6.4, 10.4]);
+  // The cuff
+  outline(DARK, () => {
+    c.moveTo(-5.4, 36.5);
+    c.quadraticCurveTo(3, 39, 11.6, 36.5);
+    c.lineTo(12.2, 43);
+    c.quadraticCurveTo(3, 45.6, -6.2, 43);
+  });
+  crease(trim ?? "#ffffff", 1.5, [-5.2, 39.8], [3, 42.2], [11.2, 39.8]);
   c.restore();
 }

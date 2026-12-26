@@ -2,10 +2,11 @@
 // Every February has the World Championships, or the Winter Games every fourth year: two weeks
 // after World Cup round 6 with nothing else on. They award medals, not World Cup points. The
 // juniors (up to 23) have two races and their own World Championships.
+import { terrainOf } from "../race/terrain.ts";
 import type { Gender } from "../core/types.ts";
 import { chance, pickOne, pickSome, shuffle } from "../core/rng.ts";
 import { range, unique } from "../core/util.ts";
-import { courseOf, type Venue, venue, venues } from "../race/venues.ts";
+import { type Venue, venue, venues } from "../race/venues.ts";
 import { drawWeather, hasStartGroups, type Weather } from "../race/weather.ts";
 import type { Calendar, CalendarRace, Career, RaceInfo, Series, Stop } from "./types.ts";
 
@@ -180,5 +181,5 @@ export function nextPendingRace(st: Career): RaceInfo | null {
 
 export const raceWeather = (st: Career, info: RaceInfo): Weather | null => hasStartGroups(info.race_type) ? st.calendar.weather[raceKey(info)] ?? null : null;
 export function ensureWeather(st: Career, info: RaceInfo): void {
-  if (hasStartGroups(info.race_type)) st.calendar.weather[raceKey(info)] ??= drawWeather(courseOf(info.venue_id) === "range");
+  if (hasStartGroups(info.race_type)) st.calendar.weather[raceKey(info)] ??= drawWeather(terrainOf(info.venue_id));
 }

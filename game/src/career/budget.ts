@@ -25,6 +25,7 @@ const BASE_PAY = 7, SPOT_PAY = 2;
 export const GOAL_PAY = 2;
 const MAX_MEDAL_PAY = 3, MAX_GLOBE_PAY = 2, MAX_JUNIOR_PAY = 2;
 export const SPONSOR_PAY = 3; // about what other nations get from theirs
+const SPARE = 2; // left in a new career, so that a sponsor who pays little at first is a choice, too
 
 /** Every department at `level`, and places for a team as large as the nation's in 2026. */
 const allAt = (level: number, nation: string): Levels => ({ ski_coach: level, shooting_coach: level, medical: level, wax: level, juniors: level, squad: SQUAD_LEVELS[nation] ?? level });
@@ -110,7 +111,7 @@ function settleBudgets(st: Career, income: Record<string, Income>): void {
   st.budgets = mapValues(income, (lines, n) => rivalSpending(sum(Object.values(lines)), n));
   st.money = { income: { ...income[st.nation], ...(saved > 0 ? { Saved: saved } : {}) }, saved: 0 };
   // Those who already work for the player have contracts; staffSummer() looks after them
-  st.budgets[st.nation] = Object.keys(st.staff).length ? before : affordable(before, budgetTotal(st));
+  st.budgets[st.nation] = Object.keys(st.staff).length ? before : affordable(before, budgetTotal(st) - SPARE);
 }
 
 /** A new career: everyone starts with what their federation pays, plus an average season. */

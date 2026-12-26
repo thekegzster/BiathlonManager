@@ -13,20 +13,15 @@ import { percentText, seasonStats } from "../athlete.ts";
 import { app, career, on } from "../app.ts";
 import { draggable } from "../drag.ts";
 import { cls, type Html, html, morph } from "../html.ts";
-import { energyColor, flag, formArrow, headshot, moodFace, overallBadge, potentialBadge, ratingBadge, setbackChip, skillRatings, tabs, unknownBadge } from "../parts.ts";
+import { energyColor, flag, formArrow, headshot, moodFace, overallBadge, potentialBadge, ratingBadge, setbackChip, skillRatings, tabs, unknownBadge, withInitials } from "../parts.ts";
 import { peekDot } from "../peek.ts";
 import { save } from "../saves.ts";
 import { change, coachStrip, jobSwitch, numberOf, objectiveLine } from "./shared.ts";
 
 // ---- Squads ------------------------------------------------------------------
 
-/** "J. Dale-Skjevdal", or "I. L. Tandrevold" when that is still long */
-function withInitials(name: string): string {
-  const parts = name.split(" "), start = (x: string) => `${x[0]}.`, short = [start(parts[0]), ...parts.slice(1)].join(" ");
-  return short.length > 14 ? [...parts.slice(0, -1).map(start), parts.at(-1)].join(" ") : short;
-}
 /** A long name comes with a short one for narrow cards; the CSS shows one of them. */
-const cardName = (name: string) => name.length <= 14 || !name.includes(" ") ? name : html`<span class="name-full">${name}</span><span class="name-short">${withInitials(name)}</span>`;
+const cardName = (name: string) => name.length <= 12 || !name.includes(" ") ? name : html`<span class="name-full">${name}</span><span class="name-short">${withInitials(name)}</span>`;
 /** Someone ill or injured has that across the card. */
 const card = (st: Career, a: Current) => html`<div class="rank-list-item" data-key="${a.fullName}" data-name="${a.fullName}"><div class="mt-card" data-name="${a.fullName}" tabindex="0" role="button" aria-label="${a.fullName}" data-do="athlete">
   <div class="mt-card__top">${overallBadge(st, a.fullName, a.overall_rating)}<div class="mt-card__name">${cardName(a.fullName)}</div>${peekDot(a.fullName)}${moodFace(a.mood)}</div>

@@ -87,7 +87,7 @@ function race(st: Career, { results }: SummerRace, title: string): Html {
   const ages = new Map(st.world.athletes.map((a) => [a.fullName, a.age])), alone = results.every((r) => r.nation === st.nation);
   return html`<section class="season-panel"><div class="season-panel__title">${title}</div>${results.map((r) => {
     const own = r.nation === st.nation;
-    return html`<button type="button" class="${cls("roller__row", own && !alone && "is-mine", r.rank <= 3 && "is-podium")}" data-do="athlete" data-name="${r.fullName}"><span class="roller__place">${r.rank}</span>${flag(r.nation, 13)}<span class="roller__name">${r.fullName}${own && html`<span>${ages.get(r.fullName)}</span>`}</span>
+    return html`<button type="button" class="${cls("roller__row", own && !alone && "is-mine", r.rank <= 3 && "is-podium")}" data-do="athlete" data-name="${r.fullName}"><span class="roller__place">${r.rank}</span>${flag(r.nation, 13)}<span class="roller__name">${r.fullName}${own && html`<span>${ages.get(r.fullName)}</span>`}</span>${peekDot(r.fullName)}
       ${own && Math.abs(r.better) >= (alone ? 3 : 5) && html`<span class="form-arrow form-arrow--${r.better > 0 ? "up" : "down"}">${arrows(r.better, alone ? 6 : 10)}</span>`}<span class="roller__misses">${r.total_misses}</span><span class="roller__gap">${r.gap}</span></button>`;
   })}</section>`;
 }

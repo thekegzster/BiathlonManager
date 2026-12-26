@@ -1,6 +1,6 @@
 // The player shoots: the view through the sight. aiming.ts knows how the rifle moves and where the
 // bullets land; here it gets a picture, a sound and a trigger.
-import { formatHMS, sum } from "../core/util.ts";
+import { formatHMS, sum, surname } from "../core/util.ts";
 import { aloneShot, bullet, isHit, LEVELS, type Point, swayAt, takeRifle } from "../race/aiming.ts";
 import { aimedAt } from "../race/live.ts";
 import { MIN_SHOT_SEC, type OwnShots, RELOAD_SEC, type ShotPlan } from "../race/simulate.ts";
@@ -29,6 +29,7 @@ export function shootYourself(plan: ShotPlan, about: About, done: (shots: OwnSho
   const { event, prone } = plan, rifle = takeRifle(plan, LEVELS[settings.level]), shots: OwnShots = { times: [], x: [], y: [] }, hits: boolean[] = [];
   const arrive = Math.max(MIN_SHOT_SEC, plan.times[0] - rifle.rhythm);
   let live = -LIE_DOWN, since = -LIE_DOWN, kick = 0, flash = 0, finished = 0, wait = 0, beats = 0, target = 0, slide = 0, hold: Point = { x: 0.5, y: -1.6 }, origin: Point | null = null, at: Point = { x: 9, y: 9 }, heard = event.tStart;
+  let asking = false, waited = 0; // whether the player really wants to stop; the race stands still meanwhile
   const wind = loop(430, 0.03 + 0.16 * Math.abs(plan.wind)), murmur = loop(620, !crowded() ? 0 : about.home ? 0.07 : 0.035);
   hintSeen("shoot");
   play("bolt");
@@ -63,8 +64,14 @@ export function shootYourself(plan: ShotPlan, about: About, done: (shots: OwnSho
       if (hits.length === 5 && hits.every(Boolean) && crowded()) play("cheer");
     } else if (hits.length >= 5) wait = RELOAD_SEC;
   }
+  /** Back to the rifle, held where it was. */
+  function goOn(): void {
+    asking = false;
+    origin = null;
+  }
   /** The athlete takes the shots that are left. */
   function hand(): void {
+    asking = false;
     if (finished) return;
     // What has passed since the last shot stays on the clock
     const gone = hits.length ? passed() + wait + MIN_SHOT_SEC : 0;
@@ -81,7 +88,9 @@ export function shootYourself(plan: ShotPlan, about: About, done: (shots: OwnSho
   // `around` scales what stands around it
   const radius = (s: Stage) => Math.min(s.height, s.width * 0.7) * (prone ? 0.052 : 0.1), black = prone ? 1 / PRONE_RING : 1, around = prone ? 2.05 : 1;
 
-  const stage = openStage("range", (s, dt) => {
+  const stage = openStage("range", (s, passing) => {
+    if (asking) waited += passing;
+    const dt = asking ? 0 : passing;
     live += dt;
     since += dt;
     kick *= Math.exp(-dt * 6.5);
@@ -92,7 +101,7 @@ export function shootYourself(plan: ShotPlan, about: About, done: (shots: OwnSho
       for (const [when, sound] of RELOAD_SOUNDS) if (was < when && reload() >= when) play(sound);
       since = 0;
     }
-    const beat = Math.floor(s.time * rifle.pulse / 60);
+    const beat = Math.floor((s.time - waited) * rifle.pulse / 60);
     if (beat > beats && !finished) {
       beats = beat;
       play("heart");
@@ -103,49 +112,53 @@ export function shootYourself(plan: ShotPlan, about: About, done: (shots: OwnSho
       target = nextTarget();
     }
     slide *= Math.exp(-dt * 11);
-    picture(s, dt);
+    picture(s);
     if (finished && (finished += dt) > SHOW_RESULT) {
-      wind(null);
-      murmur(null);
+      wind?.(null);
+      murmur?.(null);
       s.close();
       done(shots, hits.slice(0, mine));
     }
   }, {
-    pointermove: move,
+    pointermove(e, s) { if (!asking) move(e, s); },
     pointerdown(e, s) {
-      if ((e.target as Element).closest("button")) return;
+      if (asking || (e.target as Element).closest("button")) return;
       if (!origin) move(e, s);
       fire();
     },
-    click(e) { if ((e.target as Element).closest("button")) hand(); },
+    click(e) {
+      const what = (e.target as Element).closest("button")?.dataset.range;
+      if (what === "ask") asking = !finished;
+      else if (what === "stay") goOn();
+      else if (what === "leave") hand();
+    },
     keydown(e) {
       const { key, repeat } = e as KeyboardEvent;
-      if (key === "Escape") hand();
-      if (key !== " ") return;
+      if (key === "Escape" && !repeat) { if (asking) goOn(); else asking = !finished; }
+      if (key !== " " || asking) return;
       e.preventDefault();
       if (!repeat) fire();
     },
   });
 
-  function picture(s: Stage, dt: number): void {
-    const { draw: c, width: w, height: h } = s, size = radius(s), gap = size * (prone ? 6.3 : 3.3), up = Math.max(0, -live / LIE_DOWN), sway = swayAt(rifle, s.time, Math.max(0, since));
+  function picture(s: Stage): void {
+    const time = s.time - waited, { draw: c, width: w, height: h } = s, size = radius(s), gap = size * (prone ? 6.3 : 3.3), up = Math.max(0, -live / LIE_DOWN), sway = swayAt(rifle, time, Math.max(0, since));
     const look = { x: hold.x + sway.x + 0.25 * kick, y: hold.y + sway.y + 2.4 * kick - 9 * up * up }, cx = w / 2, cy = h * 0.47;
     // The head moves a little with the rifle, so the range moves against the sight
     const tx = cx - 0.3 * look.x * size, ty = cy + 0.3 * look.y * size, sx = cx + 0.7 * look.x * size, sy = cy - 0.7 * look.y * size, lag = slide * gap;
     at = { x: (sx - tx - lag) / size, y: (ty - sy) / size };
-    range(c, w, h, tx + lag, ty, size, gap, s.time);
-    snowfall(c, w, h, s.time, about.snow, plan.wind);
+    range(c, w, h, tx + lag, ty, size, gap, time);
+    snowfall(c, w, h, time, about.snow, plan.wind);
     sight(c, w, h, sx, sy + (wait > 0 ? lowered(reload()) * h * 1.3 : 0), size);
     if (wait > 0) drawReload(c, w, h, reload(), sparesLeft(hits.length), plan.spares, about.nation);
     if (flash > 0.02) {
       c.fillStyle = `rgba(255,248,230,${0.28 * flash})`;
       c.fillRect(0, 0, w, h);
     }
-    void dt;
     const total = sum(shots.times), clock = event.tStart + total + (finished ? 0 : live < 0 ? arrive * (1 + live / LIE_DOWN) : passed());
-    // The others go on shooting
+    // The others go on shooting; while the athlete lies down the clock runs too fast to listen
     if (clock > heard) {
-      for (const hit of about.others?.(heard, clock) ?? []) play(hit ? "roar" : "groan", 0.7);
+      if (live >= 0 && !finished) for (const hit of about.others?.(heard, clock) ?? []) play(hit ? "roar" : "groan", 0.7);
       heard = clock;
     }
     const pulse = Math.round(rifle.pulse - Math.min(14, Math.max(0, live) * 0.7)), missed = 5 - hits.filter(Boolean).length;
@@ -156,7 +169,9 @@ export function shootYourself(plan: ShotPlan, about: About, done: (shots: OwnSho
         return html`<span class="${mine.includes(true) ? DOTS.hit : mine.length ? DOTS.miss : DOTS.pending}"></span>`;
       })}${plan.spares > 0 && spareRounds(sparesLeft(hits.length) - (!finished && hits.length >= 5 && reload() >= ROUND_TAKEN ? 1 : 0))}</div><div class="stage__wind">${windFlag(plan.wind)}</div>
       ${live < 0.6 && !hits.length && hint("shoot", "Move the mouse to aim, click to shoot")}${finished > 0 && html`<div class="stage__result"><b>${missed === 0 ? "Clean" : `${5 - missed} / 5`}</b><span>${total.toFixed(1)} s</span></div>`}
-      ${!finished && html`<button type="button" class="stage__leave">Let them ${hits.length ? "finish" : "shoot"}</button>`}`);
+      ${!finished && !asking && html`<button type="button" class="stage__leave" data-range="ask">Let them ${hits.length ? "finish" : "shoot"}</button>`}
+      ${asking && html`<div class="stage__ask"><div role="alertdialog" aria-label="Are you sure?"><b>Are you sure?</b><span>${surname(event.fullName)} takes ${hits.length ? "the shots that are left" : "all the shots"}.</span>
+        <button type="button" class="is-main" data-range="stay">Keep shooting</button><button type="button" data-range="leave">Let them ${hits.length ? "finish" : "shoot"}</button></div></div>`}`);
   }
 
   /** The butts: snow, the white box with its five targets, and a board above. */

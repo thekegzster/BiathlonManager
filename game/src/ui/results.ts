@@ -1,12 +1,14 @@
 // Final results: the table of everyone, and how the player's nation did.
 import type { RaceEvent } from "../race/simulate.ts";
-import { groupBy, formatHMS, formatMS, sortBy, sum, toggle, unique } from "../core/util.ts";
+import { count, groupBy, formatHMS, formatMS, ordinal, sortBy, sum, toggle, unique } from "../core/util.ts";
 import { isTeamRace, raceLabel, raceTitle } from "../race/formats.ts";
 import { type Result, type SoloResult, spares, type TeamResult } from "../race/results.ts";
 import { venue } from "../race/venues.ts";
-import { on } from "./app.ts";
+import { app, on } from "./app.ts";
 import { cls, type Html, html } from "./html.ts";
-import { flag, headshot, medalClass, missesText, type Row, table } from "./parts.ts";
+import { flag, headshot, medalClass, missesText, type Row, table, textTabs } from "./parts.ts";
+import { debriefed, debriefOf, debriefTab, debriefView, hasDebrief } from "./debrief.ts";
+import { nameWithPeek } from "./peek.ts";
 
 const isTeamResult = (r: Result): r is TeamResult => "legs" in r;
 let open: string[] = []; // relay teams whose legs are shown
@@ -14,7 +16,7 @@ on({ results_team({ nation }) { open = toggle(open, nation); } });
 export const closeTeams = (): void => { open = []; };
 
 const legDetails = (r: TeamResult) => html`<div class="leg-details"><div class="leg-details__line leg-details__head"><span>Leg</span><span>Athlete</span><span>Shooting</span><span>Behind first</span></div>
-  ${r.legs.map((l, i) => html`<div class="leg-details__line"><span>${i + 1}</span><span>${l.fullName}</span><span>${l.shooting}</span><span>${l.gap}</span></div>`)}</div>`;
+  ${r.legs.map((l, i) => html`<div class="leg-details__line"><span>${i + 1}</span><span>${nameWithPeek(l.fullName)}</span><span>${l.shooting}</span><span>${l.gap}</span></div>`)}</div>`;
 
 /** The first three, on their steps. */
 export function podium(results: Result[], nation: string): Html {
@@ -23,24 +25,25 @@ export function podium(results: Result[], nation: string): Html {
     if (!r) return "";
     const face = !isTeamResult(r) && headshot(r.fullName);
     return html`<div class="${cls("podium__one", `is-${medalClass(r.rank)}`, r.nation === nation && "is-own")}"><span class="podium__face">${face ? html`<img src="${face}" alt="">${flag(r.nation, 13)}` : flag(r.nation, 58)}</span>
-      <b class="podium__name">${isTeamResult(r) ? r.nation : r.fullName}</b><span class="podium__sub">${isTeamResult(r) ? unique(r.legs.map((l) => l.fullName.split(" ").at(-1)!)).join(", ") : r.rank > 1 && r.gap}</span><span class="podium__step">${r.rank}</span></div>`;
+      <b class="podium__name">${isTeamResult(r) ? r.nation : nameWithPeek(r.fullName)}</b><span class="${cls("podium__sub", isTeamResult(r) && "is-team")}">${isTeamResult(r) ? unique(r.legs.map((l) => l.fullName)).map((n) => nameWithPeek(n, n.split(" ").at(-1))) : r.rank > 1 && r.gap}</span><span class="podium__step">${r.rank}</span></div>`;
   };
   return html`<div class="podium">${step(second)}${step(first)}${step(third)}</div>`;
 }
 /** `pick`: what a click on an athlete does. */
 export function resultsTable(results: Result[], nation: string, pick?: string): Html {
   if (!results.length) return html``;
+  const place = app.ultimate ? "Club" : "Country", bibs = results.some((r) => r.bib), columns = (...names: string[]) => names.filter((n) => bibs || n !== "Bib"); // older saves don't have them
   if (!isTeamResult(results[0])) {
-    return table(["Rank", "Country", "Name", "Shooting", "Total Misses", "Gap"], (results as SoloResult[]).map((r): Row => ({
-      cells: [r.rank, flag(r.nation), r.fullName, r.shooting, r.total_misses, r.gap], highlight: r.nation === nation, style: pick && "is-link", more: pick ? html`data-do="${pick}" data-name="${r.fullName}"` : undefined,
-    })));
+    return table(columns("Rank", "Bib", place, "Name", "Shooting", "Total Misses", "Gap"), (results as SoloResult[]).map((r): Row => ({
+      cells: [r.rank, ...bibs ? [r.bib ?? ""] : [], flag(r.nation), nameWithPeek(r.fullName), r.shooting, r.total_misses, r.gap], highlight: r.nation === nation, style: pick && "is-link", more: pick ? html`data-do="${pick}" data-name="${r.fullName}"` : undefined,
+    })), bibs ? "has-bibs" : "");
   }
-  return html`<div class="dataTables_wrapper"><table class="display dataTable relay-results"><thead><tr>${["Rank", "Country", "Team", "PL+ER", "Gap"].map((c) => html`<th>${c}</th>`)}</tr></thead><tbody>
+  return html`<div class="dataTables_wrapper"><table class="${cls("display dataTable relay-results", bibs && "has-bibs")}"><thead><tr>${columns("Rank", "Bib", place, "Team", "PL+ER", "Gap").map((c) => html`<th>${c}</th>`)}</tr></thead><tbody>
     ${(results as TeamResult[]).map((r) => {
       const shown = open.includes(r.nation);
-      return html`<tr data-key="${r.nation}" class="${cls(r.nation === nation && "highlight-row", shown && "is-open")}" data-do="results_team" data-nation="${r.nation}"><td>${r.rank}</td><td>${flag(r.nation)}</td>
+      return html`<tr data-key="${r.nation}" class="${cls(r.nation === nation && "highlight-row", shown && "is-open")}" data-do="results_team" data-nation="${r.nation}"><td>${r.rank}</td>${bibs && html`<td>${r.bib}</td>`}<td>${flag(r.nation)}</td>
         <td><button type="button" class="team-toggle" aria-expanded="${String(shown)}">${r.nation}</button></td><td>${r.shooting}</td><td>${r.gap}</td></tr>
-        ${shown && html`<tr data-key="${r.nation} legs"><td colspan="5">${legDetails(r)}</td></tr>`}`;
+        ${shown && html`<tr data-key="${r.nation} legs"><td colspan="${bibs ? 6 : 5}">${legDetails(r)}</td></tr>`}`;
     })}</tbody></table></div>`;
 }
 
@@ -50,27 +53,35 @@ function teamPanel(results: Result[], events: RaceEvent[], type: string, nation:
   const section = (title: string, ...parts: Html[]) => html`<div class="bm-results-team-section"><div class="bm-results-section-label">${flag(nation, 12)} ${nation} ${title}</div>${parts}</div>`;
   const nothing = (text: string) => html`<div class="bm-results-team-empty">${text}</div>`;
   const mine = results.filter((r) => r.nation === nation);
+  const back = hasDebrief(events), toDebrief = (id: string) => back && html`role="button" tabindex="0" data-do="debrief" data-id="${id}"`;
   if (isTeamRace(type)) {
     const title = `${raceLabel(type)} Team`, team = mine[0] as TeamResult | undefined;
     if (!team) return section(title, nothing(`${nation} did not finish the relay.`));
     const legs = sortBy([...groupBy(events.filter((e) => e.nation === nation), (e) => e.leg!)], ([leg]) => leg);
-    return section(title, html`<div class="bm-results-relay-header"><div class="${cls("bm-results-team-rank", medalClass(team.rank))}">#${team.rank}</div><div class="bm-results-team-gap">${team.gap}</div>
-      <div class="bm-results-team-shoot">PL+ER: ${team.shooting}</div></div>`, html`<div class="bm-results-leg-table"><div class="bm-results-leg-head"><div>Leg</div><div>Athlete</div><div>Shooting</div><div>Leg Time</div></div>
+    return section(title, html`<div class="${cls("bm-results-relay-header", back && "is-link", back && debriefed() === nation && "is-picked")}" ${toDebrief(nation)}><div class="${cls("bm-results-team-rank", medalClass(team.rank))}">#${team.rank}</div><div class="bm-results-team-gap">${team.gap}</div>
+      <div class="bm-results-team-shoot">PL+ER: ${team.shooting}</div>${back && html`<div class="bm-results-ath-story">${debriefOf(nation)?.headline}</div>`}</div>`, html`<div class="bm-results-leg-table"><div class="bm-results-leg-head"><div>Leg</div><div>Athlete</div><div>Shooting</div><div>Time</div></div>
       ${legs.map(([leg, own]) => {
         const misses = sum(own.map((e) => e.misses ?? 0));
-        return html`<div class="bm-results-leg-row"><div class="bm-results-leg-num">L${leg}</div><div class="bm-results-leg-name">${own[0].fullName}</div>
-          <div class="${cls("bm-results-leg-shoot", misses > 0 && "miss")}">${misses}+${sum(own.map(spares))}</div><div class="bm-results-leg-time">${own.some((e) => e.isFinish) ? formatMS(sum(own.map((e) => e.segmentSeconds))) : "LAP"}</div></div>`;
+        return html`<div class="bm-results-leg-row"><div class="bm-results-leg-num">L${leg}</div><div class="bm-results-leg-name">${nameWithPeek(own[0].fullName)}</div>
+          <div class="bm-results-leg-shoot">${misses}+${sum(own.map(spares))}</div><div class="bm-results-leg-time">${own.some((e) => e.isFinish) ? formatMS(sum(own.map((e) => e.segmentSeconds))) : "LAP"}</div></div>`;
       })}</div>`);
   }
   if (!mine.length) return section("Athletes", nothing(`No ${nation} athletes in results.`));
-  return section("Athletes", html`<div class="bm-results-ath-list">${(mine as SoloResult[]).map((r) => html`<div class="bm-results-ath-card"><div class="${cls("bm-results-ath-rank", medalClass(r.rank))}">#${r.rank}</div>
-    <div class="bm-results-ath-info"><div class="bm-results-ath-name">${r.fullName}</div><div class="bm-results-ath-meta">
+  const all = (results as SoloResult[]).filter((r) => r.ski_seconds != null), home = new Set(all.map((r) => r.fullName)), skied = all.map((r) => r.ski_seconds!);
+  // On the range, with the penalties for the misses
+  const range = new Map([...groupBy(events.filter((e) => e.checkpointType === "SHOOT" && home.has(e.fullName)), (e) => e.fullName)].map(([n, own]) => [n, sum(own.map((e) => e.segmentSeconds))]));
+  const place = (times: number[], own: number) => ordinal(1 + count(times, (t) => t < own));
+  return section("Athletes", html`<div class="bm-results-ath-list">${(mine as SoloResult[]).map((r) => html`<div class="${cls("bm-results-ath-card", back && "is-link", back && debriefed() === r.fullName && "is-picked")}" ${toDebrief(r.fullName)}><div class="${cls("bm-results-ath-rank", medalClass(r.rank))}">#${r.rank}</div>
+    <div class="bm-results-ath-info"><div class="bm-results-ath-name">${nameWithPeek(r.fullName)}</div><div class="bm-results-ath-meta">
       ${r.race_seconds != null && html`<span class="bm-results-ath-time">${formatHMS(r.race_seconds).replace(/^00:/, "")}</span><span class="bm-results-ath-sep">\u00b7</span>`}
-      <span class="${r.total_misses > 0 ? "bm-shoot-miss" : "bm-shoot-clean"}">${r.shooting}  (${missesText(r.total_misses)})</span></div></div><div class="bm-results-ath-gap">${r.gap}</div></div>`)}</div>`);
+      <span class="bm-results-ath-time">${r.shooting}</span></div>${r.ski_seconds != null && range.has(r.fullName) && html`<div class="bm-results-ath-ranks"><span>Ski <b>${place(skied, r.ski_seconds)}</b></span><span>Shooting <b>${place([...range.values()], range.get(r.fullName)!)}</b></span></div>`}${back && html`<div class="bm-results-ath-story">${debriefOf(r.fullName)?.headline}</div>`}</div><div class="bm-results-ath-gap">${r.gap}</div></div>`)}</div>`);
 }
 
 /** The whole screen. */
-export const resultsScreen = (about: { race_type: string; gender: string; venue_id: string; nation: string }, results: Result[], events: RaceEvent[], buttons: Html): Html =>
-  html`<div class="bm-results-screen"><div class="bm-results-header">${resultsTitle(about.race_type, about.gender, about.venue_id)}<div class="bm-results-buttons">${buttons}</div></div>
+export const resultsScreen = (about: { race_type: string; gender: string; venue_id: string; nation: string }, results: Result[], events: RaceEvent[], buttons: Html): Html => {
+  const own = hasDebrief(events) && results.find((r) => r.nation === about.nation);
+  return html`<div class="bm-results-screen"><div class="bm-results-header">${resultsTitle(about.race_type, about.gender, about.venue_id)}<div class="bm-results-buttons">${buttons}</div></div>
     <div class="bm-results-dashboard"><div class="bm-results-team-col">${teamPanel(results, events, about.race_type, about.nation)}</div>
-      <div class="bm-results-full-col">${podium(results, about.nation)}<div class="bm-results-section-label">Full Results</div><div class="bm-results-table-wrap">${resultsTable(results, about.nation)}</div></div></div></div>`;
+      <div class="bm-results-full-col">${own && textTabs(["Results", "Debrief"], debriefTab(), "results_tab", "results-tabs")}${own && debriefTab() === "Debrief" ? debriefView(isTeamResult(own) ? own.nation : own.fullName)
+        : html`${podium(results, about.nation)}<div class="bm-results-table-wrap">${resultsTable(results, about.nation)}</div>`}</div></div></div>`;
+};

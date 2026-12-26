@@ -1,4 +1,5 @@
 // The race being set up or run, shared by the screens of the quick race and of a career.
+import { terrainOf } from "../race/terrain.ts";
 import { raceField } from "../career/training.ts";
 import { currentAthletes } from "../career/training.ts";
 import { raceWeather } from "../career/calendar.ts";
@@ -11,16 +12,31 @@ import { groupBy, mean, sortBy, top } from "../core/util.ts";
 import { isMassStart, isTeamRace } from "../race/formats.ts";
 import { type Call, climbCalls, coachCalls, type FinishRun, finishRuns, leadersShooting, raceStory, sprintCalls, type Shoot, shootings, type Span, type Story } from "../race/live.ts";
 import { moveStory, type Standing } from "../race/coaching.ts";
-import { type Race, runRace, type SeedLine } from "../race/simulate.ts";
+import { type Race, type RaceEvent, runRace, type SeedLine } from "../race/simulate.ts";
 import { applyVenue, isSummerVenue, venue } from "../race/venues.ts";
-import { career } from "./app.ts";
+import { usualPlaces } from "../race/big_moments.ts";
+import { followThePlan, type Pace, type Plan, type RaceStyle, usualPlan } from "../race/plan.ts";
+import { app, career } from "./app.ts";
+import { settings } from "./settings.ts";
 import type { Wish } from "../career/rivals.ts";
 import { activeRival } from "../career/rivals.ts";
 import type { ByHand } from "./record.ts";
 
+/** A race of the Ultimate league: who is in it, and whose fans are there. */
+export interface LeagueRace {
+  field: Athlete[];
+  host: string;
+  /** The club to beat in the cup. */
+  against?: string;
+  /** The clubs of the group a race counts for. */
+  group?: string[];
+  bibs: { yellow: string | null; red: string | null };
+}
+
 export interface RaceNow {
   /** The place in the calendar of a career race. */
   career: RaceInfo | null;
+  league: LeagueRace | null;
   race_type: string;
   gender: Gender | "X";
   venue_id: string;
@@ -30,7 +46,7 @@ export interface RaceNow {
   /** Athletes chosen for a quick race; null = automatic. */
   picks: string[] | null;
   race: Race | null;
-  tab: "Setup" | "Race" | "Biathlete";
+  tab: "Setup" | "Race";
   view: "race" | "results";
   /** Race time in seconds. */
   time: number;
@@ -48,14 +64,23 @@ export interface RaceNow {
   /** What the coach said to those who want to go after their rival. */
   wishes: Map<string, Wish>;
   clicks: Map<string, { x: number; y: number }>;
+  /** The player's athletes who do everything themselves. */
+  auto: Set<string>;
+  /** By athlete: the plan for the race; empty when the player is asked about everything. */
+  plans: Map<string, Plan>;
+  /** The race style picked for each before the start. */
+  styles: Map<string, RaceStyle>;
+  /** How often the race has stopped for a big moment, and what was asked once already. */
+  stops: number;
+  asked: Set<string>;
+  /** The place everyone could expect here. */
+  usual: Map<string, number>;
   /** By athlete: the order that counts now, for their card. */
-  given: Map<string, { label: string; until: number }>;
+  given: Map<string, { label: string; until: number; pace?: Pace }>;
   /** By athlete: what the coach said last about skiing. */
   standing: Map<string, Standing>;
-  /** Athlete next to the startlist, and on their own tab. */
+  /** Athlete next to the startlist. */
   viewer: string;
-  biathlete: string;
-  typed: string;
   drawer: boolean;
   drawerTab: "startlist" | "athlete";
   over: "range" | "finish" | null;
@@ -65,23 +90,29 @@ export interface RaceNow {
   focusSince: number;
 }
 const empty = (): RaceNow => ({
-  career: null, race_type: "IN", gender: "M", venue_id: "OST", nation: "", roster: [], seed: null, picks: null, race: null, tab: "Setup", view: "race",
-  time: 0, running: false, speed: "auto", pace: 1, answered: new Set(), calls: [], taken: new Map(), byHand: [], climbed: new Set(), wishes: new Map(), clicks: new Map(), given: new Map(), standing: new Map(), viewer: "", biathlete: "", typed: "",
+  career: null, league: null, race_type: "IN", gender: "M", venue_id: "OST", nation: "", roster: [], seed: null, picks: null, race: null, tab: "Setup", view: "race",
+  time: 0, running: false, speed: "auto", pace: 1, answered: new Set(), calls: [], taken: new Map(), byHand: [], climbed: new Set(), wishes: new Map(), clicks: new Map(), auto: new Set(), plans: new Map(), styles: new Map(), stops: 0, asked: new Set(), usual: new Map(), given: new Map(), standing: new Map(), viewer: "",
   drawer: false, drawerTab: "startlist", over: null, checkpoint: "live", focus: { k: 1, name: "" }, focusSince: -Infinity,
 });
 export let now: RaceNow = empty();
 /** On roller skis, before the season. */
 export const inSummer = (): boolean => isSummerVenue(now.venue_id);
 /** The race is in the player's own country. */
-export const atHome = (): boolean => venue(now.venue_id)?.country === now.nation;
+export const atHome = (): boolean => hostCountry() === now.nation;
+/** The country or club most of the crowd is for. */
+export const hostCountry = (): string => now.league?.host ?? venue(now.venue_id)!.country;
+/** Nothing around it: the player sets up everything. */
+export const isQuick = (): boolean => !now.career && !now.league;
 /** Nobody watches a team scrimmage. */
 export const crowded = (): boolean => !!venue(now.venue_id)?.country;
 export const newRace = (from: Partial<RaceNow>): void => { now = { ...empty(), ...from }; };
 
+/** A race is on screen, running or stopped. */
+export const racing = (): boolean => !!now.race && now.tab === "Race" && now.view === "race" && ["quick", "career_race", "ult_race"].includes(app.screen);
 /** Loads a simulated race and rewinds the clock. */
 export function loadRace(race: Race | null): void {
-  const { career, race_type, gender, venue_id, nation, roster, seed, picks, tab, biathlete, speed } = now;
-  now = { ...empty(), career, race_type, gender, venue_id, nation, roster, seed, picks, tab, biathlete, speed, race };
+  const { career, league, race_type, gender, venue_id, nation, roster, seed, picks, tab, speed } = now;
+  now = { ...empty(), career, league, race_type, gender, venue_id, nation, roster, seed, picks, tab, speed, race };
 }
 
 // ---- About the race ----------------------------------------------------------
@@ -94,7 +125,7 @@ export const firstWins = (): boolean => isTeam() || isPursuit() || isMassStart(n
 let pool: { key: unknown; all: Athlete[] } | null = null;
 /** Athletes in the race on screen; in a career at their current level. */
 export function raceAthletes(): Athlete[] {
-  if (!now.career) return athletes;
+  if (!now.career) return now.league?.field ?? athletes;
   const st = career();
   if (pool?.key !== now) pool = { key: now, all: currentAthletes(st, st.world.athletes) };
   return pool.all;
@@ -125,6 +156,8 @@ export const rivalHere = (name: string): string => globeFoe(name) || ownRival(na
 
 /** What follows from the events of the race; worked out again only when they change. */
 export interface Derived {
+  /** Without the player's athletes on auto: what the clock slows down for. */
+  watched: { events: RaceEvent[]; shoots: Shoot[] };
   shoots: Shoot[];
   leaders: Span[];
   calls: Call[];
@@ -137,26 +170,36 @@ const known = new WeakMap<Race, Derived>();
 export function derived(): Derived {
   const race = now.race!, found = known.get(race);
   if (found) return found;
-  const { events } = race, { nation } = now, wins = firstWins(), shoots = shootings(events, wins), rating = new Map(raceAthletes().map((a) => [a.fullName, a.overall_rating]));
+  const { events } = race, { nation, auto } = now, wins = firstWins(), shoots = shootings(events, wins), rating = new Map(raceAthletes().map((a) => [a.fullName, a.overall_rating]));
   const rivals = [...groupBy(events.filter((e) => e.nation !== nation), (e) => e.id)].map(([id, own]) => ({ id, rating: mean([...new Set(own.map((e) => e.fullName))].map((n) => rating.get(n) ?? 60)) }));
   const favourites = top(rivals, wins ? 10 : 6, (r) => r.rating).map((r) => r.id);
+  const watched = { events: events.filter((e) => !auto.has(e.fullName)), shoots: shoots.filter((s) => !auto.has(s.fullName)) };
   const out: Derived = {
-    shoots, leaders: leadersShooting(shoots, nation, wins), calls: [...coachCalls(race, nation), ...sprintCalls(race, nation, wins), ...climbCalls(race, nation, wins)], runs: finishRuns(events, nation, wins), favourites,
+    watched, shoots, leaders: leadersShooting(watched.shoots, nation, wins), runs: finishRuns(events, nation, wins, auto), favourites,
+    calls: [...coachCalls(race, nation), ...sprintCalls(race, nation, wins), ...climbCalls(race, nation, wins, auto)].filter((c) => !auto.has(c.name)),
     story: sortBy([...moveStory(race, nation), ...raceStory(events, nation, favourites.slice(0, 3), wins)], (l) => l.t), end: events.reduce((m, e) => Math.max(m, e.tEnd), 0),
   };
   known.set(race, out);
   return out;
 }
 /** Who wears a leader's bib in this race. */
-export const bibs = () => now.career && !isTeam() && !inSummer() ? leaderBibs(career(), now.career) : null;
+export const bibs = () => now.league && !isTeam() ? now.league.bibs : now.career && !isTeam() && !inSummer() ? leaderBibs(career(), now.career) : null;
 
 /** Simulates the race with the startlist as it is, ready to be watched. */
 export function startRace(): void {
   // In a team scrimmage only some of the team are the player's to coach
   const as = new Map(now.roster.map((s) => [s.fullName, s.nation]));
-  const field = now.career ? raceField(career(), now.career).map((a) => ({ ...a, nation: as.get(a.fullName) ?? a.nation })) : athletes;
+  const field = now.career ? raceField(career(), now.career).map((a) => ({ ...a, nation: as.get(a.fullName) ?? a.nation })) : now.league?.field ?? athletes;
   loadRace(runRace(applyVenue(field, now.venue_id), now.race_type as RaceType, now.roster, {
-    seed: now.seed, coached: now.nation, weather: now.career ? raceWeather(career(), now.career) : null,
+    seed: now.seed, coached: now.nation, weather: now.career ? raceWeather(career(), now.career) : null, course: terrainOf(now.venue_id),
   }));
+  if (settings.plans) {
+    for (const name of new Set(now.race!.engine.draws.flatMap((d) => d ? d.athletes.filter((_, i) => d.mine[i]).map((a) => a.fullName) : []))) {
+      const plan = usualPlan(now.race!, name);
+      now.plans.set(name, plan);
+      now.race = followThePlan(now.race!, name, plan, 0);
+    }
+    now.usual = usualPlaces(now.race!.events, (n) => findAthlete(n)?.overall_rating ?? 60);
+  }
   now.tab = "Race";
 }

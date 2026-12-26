@@ -4,7 +4,7 @@ import { athletes } from "../core/data.ts";
 import { pickOne, shuffle } from "../core/rng.ts";
 import { mean, sortBy, top } from "../core/util.ts";
 import { REACH, SPRINT_SEC } from "../race/aiming.ts";
-import { CLIMB_PART, climbTime } from "../race/climb.ts";
+import { climbTime, hasClimb } from "../race/climb.ts";
 import { FORMATS } from "../race/formats.ts";
 import { CLICK, LAP_PARTS, legsAt, orderAthlete, type Race, runRace, shotPlan, zeroShots } from "../race/simulate.ts";
 import { venues } from "../race/venues.ts";
@@ -36,7 +36,7 @@ export function practise(drill: Drill, done: () => void): void {
     return;
   }
   if (drill === "climb") {
-    const e = sortBy(race.events.filter((e) => e.lap === 3 && e.part === CLIMB_PART && e.checkpointType === "SPLIT" && !e.lapped), (e) => e.tEnd)[pickOne([3, 5, 7])];
+    const e = sortBy(race.events.filter((e) => e.lap === 3 && hasClimb(e) && !e.lapped), (e) => e.tEnd)[pickOne([3, 5, 7])];
     climbYourself(hillOf(race, e.fullName, climbTime(e).at, true, pickOne(venues).venue_id), done);
     return;
   }

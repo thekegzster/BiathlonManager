@@ -2,6 +2,7 @@
 import type { Athlete } from "../core/types.ts";
 import { clamp, mean, top } from "../core/util.ts";
 import { type Course, COURSES, homeVenues } from "./home_venues.ts";
+import { SPREAD, terrainOf } from "./terrain.ts";
 import venuesJson from "../../data/venues.json" with { type: "json" };
 
 export interface Venue {
@@ -50,7 +51,7 @@ export const coursePath = (id: string): string => venue(id)?.path ?? venues.find
 export function applyVenue(field: Athlete[], id: string): Athlete[] {
   const v = venue(id);
   if (!v) return field;
-  const { spread, misses } = v.course ? COURSES[v.course] : { spread: 1, misses: 1 };
+  const { spread, misses } = v.course ? COURSES[v.course] : { spread: SPREAD[terrainOf(id).hills], misses: 1 };
   const share = (p: number) => clamp(1 - misses * (1 - p * v.shoot_acc_mult), 0, 1);
   // Around the best, so they are neither faster nor slower on the whole
   const usual = Object.fromEntries(["M", "W"].map((g) => [g, spread === 1 ? 0 : mean(top(field.filter((a) => a.gender === g), 60, (a) => a.skiSpeedKPH).map((a) => a.skiSpeedKPH))]));

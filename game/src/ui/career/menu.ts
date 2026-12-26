@@ -9,6 +9,7 @@ import { upgrade } from "../../career/upgrade.ts";
 import { cleanName, deleteSave, listSaves, readSave, type Save, save } from "../saves.ts";
 import { squadCard } from "../setup.ts";
 import { openTab } from "./shared.ts";
+import { startTour } from "./tour.ts";
 
 const form = { player: "", save: "", replace: false, pick: "" };
 let saves: Save[] = [];
@@ -90,6 +91,7 @@ on({
     app.career = newCareer(form.save, form.player.trim(), app.nation);
     save();
     enter();
+    startTour();
   },
 });
 /** Opening a career starts at HQ, or where the off-season was left. */

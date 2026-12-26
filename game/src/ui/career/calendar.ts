@@ -10,6 +10,8 @@ import { on, render } from "../app.ts";
 import { cls, type Html, html } from "../html.ts";
 import { flag, medalClass, textTabs } from "../parts.ts";
 import { updateGlobe } from "./globe.js";
+import { ownTeam } from "../../career/squads.ts";
+import { canJump } from "./jump.ts";
 import { press, shortName } from "./shared.ts";
 
 const view = { series: "World Cup", round: {} as Record<string, number> };
@@ -48,6 +50,7 @@ export function calendar(st: Career): Html {
   const races = racesOf(at), weeks = unique(races.map((r) => r.week)), done = races.some((r) => raceKey(raceInfo(r)) in st.history.results);
   // Only the next race of the current week can be started
   const next = pendingRaces(st, at.series, st.week).find((r) => r.round === at.round)?.race_no;
+  const team = ownTeam(st);
   return html`<div class="globe-page"><canvas id="globe" class="globe" role="img" aria-label="Globe with the stops of the season" data-own></canvas>${textTabs(["World Cup", "IBU Cup", JUNIOR], view.series, "calendar_series", "globe-tabs")}
     <div class="globe-zoom">${zoom(1.5, "+", "Zoom in")}${zoom(0.667, "\u2212", "Zoom out")}</div><div class="globe-panel"><div class="globe-stops" data-series="${view.series} ${st.season} ${st.meta.save_name}">${buttons}</div>
       <div class="globe-panel__head">${flag(at.country, 34)}<div><h2>${at.name}</h2><div class="globe-panel__sub">${eventTitle(at, st.season)}<span>${weeks.length > 1 ? "Weeks" : "Week"} ${unique([Math.min(...weeks), Math.max(...weeks)]).join("\u2013")}</span></div></div></div>
@@ -55,7 +58,7 @@ export function calendar(st: Career): Html {
       ${races.map((r) => {
         const key = raceKey(raceInfo(r)), results = st.history.results[key], name = html`<span class="cal-race__name">${raceName(r)}</span>`;
         return results ? press("open_race", key, "cal-race is-run", html`${name}${finisher(results[0])}${finisher(results.find((x) => x.nation === st.nation), true)}`)
-          : html`<div class="cal-race">${name}${r.race_no === next && press("calendar_race", at.series, "bm-btn bm-btn--race", "Race")}</div>`;
+          : html`<div class="cal-race">${name}${r.race_no === next && press("calendar_race", at.series, "bm-btn bm-btn--race", "Race")}${r.race_no !== next && canJump(st, r, team) && press("jump_race", key, "cal-jump", html`Skip to<span aria-hidden="true">\u00bb</span>`, html`aria-label="Skip to ${raceName(r)}"`)}</div>`;
       })}</div></div>`;
 }
 const pick = (n: number) => { view.round[view.series] = n; };

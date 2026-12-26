@@ -8,6 +8,8 @@ import { athletes as real } from "../core/data.ts";
 import { binomial, chance, exponential, normal, pickOne, pickSome, shuffle, uniform } from "../core/rng.ts";
 import { clamp, count, groupBy, interpolate, mapValues, mean, range, round, sortBy, sum, sumBy, unique } from "../core/util.ts";
 import regionsJson from "../../data/regions.json" with { type: "json" };
+import type { Athlete } from "../core/types.ts";
+import { FALLBACK_SHOT_SEC, FIRST_SHOT_SEC } from "../race/simulate.ts";
 import { support } from "./budget.ts";
 import { atLevel, skillLevel } from "./staff.ts";
 import { runsJob, scoutWeek } from "./coach_jobs.ts";
@@ -46,6 +48,7 @@ export const TRYOUT_KM = 3;
 const SCOUT_TRIPS = [1, 1, 2, 2, 3]; // a week, by level of the scouting department
 const SCOUT_TRYOUTS = [3, 4, 5, 7, 9]; // a season
 const RACE_KM = { M: 7.5, W: 6 };
+const IMPOSSIBLE_SEC = 25; // nobody shoots ten times that fast
 const DAY_FORM = { local: 0.013, final: 0.028 }; // how much their skiing differs from race to race; nerves at the final
 const FINAL_ABSENT = 0.13; // chance to miss the national final
 const FINAL_WILDCARDS = 7; // the best in the country also start, whatever their region
@@ -196,17 +199,29 @@ export function scoutingWaits(st: Career): boolean {
 // ---- Local races -------------------------------------------------------------
 
 /** A sprint among prospects, men and women. No two courses are alike, so times only compare within a race. */
-function localRace(prospects: Prospect[], wind: string, form = DAY_FORM.local): LocalResult[] {
-  const course = Math.exp(normal(0, 0.03));
-  const lines = prospects.map((p) => {
-    const ski = 3600 * RACE_KM[p.gender] / p.skiSpeedKPH * course * (1 + normal(0, form)), range = sum(p.prone_shots) + sum(p.stand_shots) + normal(0, 4);
-    const misses_p = binomial(5, Math.min(0.95, 1 - p.prone + HARDER[wind] / 2)), misses_s = binomial(5, Math.min(0.95, 1 - p.stand + HARDER[wind]));
-    return { gender: p.gender, fullName: p.fullName, age: p.age!, region: p.region, time: ski + range + 24 * (misses_p + misses_s), ski, misses_p, misses_s, range };
-  });
+/** Seconds of shooting. Some athletes come without times of their own. */
+const rangeSec = (p: Athlete): number => sum((["prone", "stand"] as const).flatMap((stance) => range(5).map((k) => p[`${stance}_shots_sd`][k] > 0 ? p[`${stance}_shots`][k] : k ? FALLBACK_SHOT_SEC : FIRST_SHOT_SEC)));
+/** Places and gaps, for each gender. */
+function ranked(lines: Omit<LocalResult, "rank" | "starters" | "behind" | "ski_behind">[]): LocalResult[] {
   return GENDERS.flatMap((g) => {
     const own = sortBy(lines.filter((l) => l.gender === g), (l) => l.time), fastest = Math.min(...own.map((l) => l.ski));
     return own.map((l, i) => ({ ...l, rank: i + 1, starters: own.length, behind: l.time - own[0].time, ski_behind: l.ski - fastest }));
   });
+}
+/** Races from when those without times needed none for shooting. */
+export function mendRaces(s: Scouting): void {
+  const usual = 2 * (FIRST_SHOT_SEC + 4 * FALLBACK_SHOT_SEC);
+  for (const race of s.races) {
+    if (race.results.some((r) => r.range < IMPOSSIBLE_SEC)) race.results = ranked(race.results.map((r) => r.range < IMPOSSIBLE_SEC ? { ...r, range: r.range + usual, time: r.time + usual } : r));
+  }
+}
+function localRace(prospects: Prospect[], wind: string, form = DAY_FORM.local): LocalResult[] {
+  const course = Math.exp(normal(0, 0.03));
+  return ranked(prospects.map((p) => {
+    const ski = 3600 * RACE_KM[p.gender] / p.skiSpeedKPH * course * (1 + normal(0, form)), range = rangeSec(p) + normal(0, 4);
+    const misses_p = binomial(5, Math.min(0.95, 1 - p.prone + HARDER[wind] / 2)), misses_s = binomial(5, Math.min(0.95, 1 - p.stand + HARDER[wind]));
+    return { gender: p.gender, fullName: p.fullName, age: p.age!, region: p.region, time: ski + range + 24 * (misses_p + misses_s), ski, misses_p, misses_s, range };
+  }));
 }
 
 /** Who starts in a region this week, by chance. Those who raced when a scout was there last are more likely to sit this one out, and those on the shortlist to start. */

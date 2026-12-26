@@ -22,7 +22,6 @@ const LISTED = 40; // places further back start nothing
 
 /** What the coach said when the athlete wanted to go after their rival. */
 export type Wish = "yes" | "no";
-export const rivalOf = (st: Career, name: string): Rival | undefined => st.rivals[name];
 /** Still a fight, not only respect. */
 export const activeRival = (st: Career, name: string): Rival | undefined => st.rivals[name]?.respect ? undefined : st.rivals[name];
 

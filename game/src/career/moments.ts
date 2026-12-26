@@ -11,6 +11,7 @@ import { addNews, awayNow, changeMood, getMood } from "./mood.ts";
 import { firstName } from "./names.ts";
 import { dayForm } from "./peaks.ts";
 import { GENDERS, isJunior, ownPlaces, ownSpots, ownTeam, squadKeyOf } from "./squads.ts";
+import { isPupil, setPupil } from "./staff.ts";
 import { soloOf } from "./standings.ts";
 import { yearsTalkedRound } from "./team_day.ts";
 import { addEnergy, getDev, limitForm, SKILLS } from "./training.ts";
@@ -439,6 +440,9 @@ function applyEffect(st: Career, e: Consequence): void {
     case "farewell":
     case "staying":
       life[e.do] = unique([...life[e.do], e.name]);
+      return;
+    case "pupil":
+      if (!isPupil(st, e.job, e.name)) setPupil(st, e.job, e.name);
       return;
     case "money":
       st.money.saved = Math.max(0, st.money.saved + e.by);

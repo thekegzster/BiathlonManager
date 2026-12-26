@@ -1,4 +1,5 @@
 // Running career races: who can start, the startlist, and storing the result.
+import { terrainOf } from "../race/terrain.ts";
 import { noteSkis } from "./wax.ts";
 import type { Athlete, Gender, Starter } from "../core/types.ts";
 import type { RaceType } from "../core/types.ts";
@@ -265,7 +266,7 @@ export function careerStartlist(st: Career, info: RaceInfo, picks: Pick[], seed:
 export function simulateCareerRace(st: Career, info: RaceInfo, picks: Pick[], seed: SeedLine[] | null = null, groups?: Map<string, number>, coached = ""): { race: Race; results: Result[] } {
   ensureWeather(st, info);
   const roster = careerStartlist(st, info, picks, seed, groups);
-  const race = runRace(applyVenue(raceField(st, info), info.venue_id), info.race_type as RaceType, roster, { seed, weather: raceWeather(st, info), coached });
+  const race = runRace(applyVenue(raceField(st, info), info.venue_id), info.race_type as RaceType, roster, { seed, weather: raceWeather(st, info), coached, course: terrainOf(info.venue_id) });
   return { race, results: computeResults(race, info.race_type, !!seed) };
 }
 
@@ -296,12 +297,13 @@ export function recordRace(st: Career, results: Result[], info: RaceInfo, starte
   noteSkis(st, info, results.some((r) => r.nation === st.nation));
 }
 
-/** Does the player have anyone for this race? */
-export function canEnter(st: Career, info: RaceInfo, team?: Current[]): boolean {
+/** Does the player have anyone for this race? `open`: could they, if everyone qualifies? */
+export function canEnter(st: Career, info: RaceInfo, team?: Current[], open = false): boolean {
+  if (open && info.race_type === "PU") info = { ...info, race_type: "SP" };
   const genders = info.gender === "X" ? GENDERS : [info.gender];
   if (info.series === "World Cup" && !isHost(st, info) && genders.every((g) => ownSpots(st, g) === 0)) return false;
   if ((info.series === "IBU Cup" || info.series === JUNIOR) && !isTeamRace(info.race_type) && !st.squads[info.gender as Gender][squadFor(info.series)!].length) return false;
-  return Object.values(careerPools(st, info, false, team)?.pools ?? {}).some((p) => p.cap > 0);
+  return Object.values(careerPools(st, info, open, team)?.pools ?? {}).some((p) => p.cap > 0);
 }
 /** The next race this week with the player's athletes in it, or null. */
 export function nextOwnRace(st: Career, series = SERIES): RaceInfo | null {

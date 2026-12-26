@@ -1,4 +1,5 @@
 // Startlists: who races, and in which order.
+import { terrainOf } from "./terrain.ts";
 import type { Athlete, Gender, Nation, RaceType, Starter } from "../core/types.ts";
 import { athlete, athletes, nations, nationSpots } from "../core/data.ts";
 import { normal, shuffle } from "../core/rng.ts";
@@ -217,7 +218,7 @@ export function quickStartlist(
   if (raceType !== "PU") return { roster: seedStartlist(entries, raceType) };
 
   // A pursuit needs a sprint first; its top 60 start with their real gaps
-  const sprint = computeResults(runRace(applyVenue(field, venueId), "SP", seedStartlist(entries, "SP")), "SP") as SoloResult[];
+  const sprint = computeResults(runRace(applyVenue(field, venueId), "SP", seedStartlist(entries, "SP"), { course: terrainOf(venueId) }), "SP") as SoloResult[];
   const seed = sprintTop60(sprint), inside = (n: string) => seed.some((s) => s.fullName === n);
   const own = sprint.filter((r) => r.nation === playerNation).map((r) => r.fullName);
   const locked = picks ?? (own.some(inside) ? [] : own.slice(0, 1)), missed = locked.filter((n) => !inside(n));

@@ -1,7 +1,7 @@
 // What the live race screen shows at a moment in time: who is where on the course, the
 // coaching calls, how fast the clock runs, the standings that matter and the live feed.
-import { REACH, SPRINT_SEC } from "./aiming.ts";
-import { CLIMB_PART, climbTime } from "./climb.ts";
+import { PACK_REACH, REACH, SPRINT_SEC } from "./aiming.ts";
+import { climbTime, hasClimb } from "./climb.ts";
 import { clamp, count, formatMS, groupBy, interpolate, median, ordinal, round, sortBy, sum, surname, unique } from "../core/util.ts";
 import type { Starter } from "../core/types.ts";
 import { FOLLOW } from "./follow.ts";
@@ -165,6 +165,8 @@ export interface Call {
   lap: number;
   /** Climbs: only one of the team is asked for each of these. */
   slot?: string;
+  /** The legs are far from what the plan needs: ease off, or give more. */
+  legs?: "short" | "plenty";
 }
 const call = (e: RaceEvent, kind: Call["kind"], at: number, title: string, note = "", target = ""): Call => (
   { key: [e.fullName, kind, e.lap, round(e.startOffset)].join("|"), name: e.fullName, kind, at, title, note, target, lap: e.lap }
@@ -184,38 +186,46 @@ export function coachCalls({ events, engine }: Race, nation: string): Call[] {
 
 /**
  * The player's athletes come to the line with somebody close enough to catch, or to be caught by,
- * and the player can ski it. In relays only the last one. Against the clock only the times that
- * are there already count.
+ * and the player can ski it. In relays only the last one. Where the first across the line wins it
+ * is enough to be close at the start of the sprint or at the line. Against the clock only the times
+ * that are there already count.
  */
 export function sprintCalls({ events }: Race, nation: string, firstWins: boolean): Call[] {
   const end = highest(events.map((e) => e.checkpointIndex));
   const home = events.filter((e) => e.isFinish && e.checkpointIndex === end && !e.lapped), who = (e: RaceEvent) => e.leg === undefined ? surname(e.fullName) : e.nation;
   return home.filter((e) => e.nation === nation && e.segmentSeconds > SPRINT_SEC).flatMap((e) => {
-    const others = home.filter((r) => r !== e && (firstWins || r.tEnd <= e.tEnd - SPRINT_SEC)).map((r) => ({ r, ahead: e.raceTime - r.raceTime }));
-    const [front] = sortBy(others.filter((x) => x.ahead >= 0 && x.ahead <= REACH.ahead), (x) => x.ahead), [back] = sortBy(others.filter((x) => x.ahead < 0 && -x.ahead <= REACH.behind), (x) => -x.ahead);
+    const others = home.filter((r) => r !== e && (firstWins || r.tEnd <= e.tEnd - SPRINT_SEC)).map((r) => {
+      const home = e.raceTime - r.raceTime, there = firstWins ? home - SPRINT_SEC * (1 - r.segmentSeconds / e.segmentSeconds) : home;
+      return { r, ahead: Math.abs(there) < Math.abs(home) ? there : home };
+    }), reach = firstWins ? { ahead: PACK_REACH, behind: PACK_REACH } : REACH;
+    const [front] = sortBy(others.filter((x) => x.ahead >= 0 && x.ahead <= reach.ahead), (x) => x.ahead), [back] = sortBy(others.filter((x) => x.ahead < 0 && -x.ahead <= reach.behind), (x) => -x.ahead);
     if (!front && !back) return [];
     const note = [front && `${who(front.r)} just ahead`, back && `${who(back.r)} just behind`].filter(Boolean).join(", ");
     return [call(e, "sprint", e.tEnd - SPRINT_SEC, "The final sprint", note)];
   });
 }
 
+/** Rivals this many seconds ahead or behind at the bottom of the climb make it a duel. */
+const HILL_COMPANY = { ahead: 4, behind: 2.5 };
 /**
- * The big climb, where it matters: twice in a race, in the middle and on the last lap, for the one
- * of the player's athletes who has the most to win there.
+ * The big climb, where it matters: twice in a race, around the middle and on the last lap, for the
+ * one of the player's athletes with rivals close by who has the most to win there.
  */
-export function climbCalls({ events }: Race, nation: string, firstWins: boolean): Call[] {
-  const at = events.filter((e) => e.checkpointType !== "SHOOT" && e.part === CLIMB_PART && !e.lapped), before = groupBy(events, (e) => e.checkpointIndex);
-  const laps = sortBy([...groupBy(at, (e) => `${e.leg ?? 1}|${e.lap}`)], ([, here]) => here[0].checkpointIndex);
-  return unique([Math.floor(0.55 * laps.length), laps.length - 1]).flatMap((i) => {
-    if (!laps[i]) return [];
-    const [slot, here] = laps[i], ranked = here.filter((e) => e.nation === nation).flatMap((e) => {
+export function climbCalls({ events, engine }: Race, nation: string, firstWins: boolean, alone: ReadonlySet<string>): Call[] {
+  const at = events.filter((e) => hasClimb(e, engine.course) && !e.lapped).map((e) => ({ e, foot: climbTime(e, engine.course).at })), before = groupBy(events, (e) => e.checkpointIndex);
+  const laps = sortBy([...groupBy(at, (x) => `${x.e.leg ?? 1}|${x.e.lap}`).values()], (here) => here[0].e.checkpointIndex), last = laps.length - 1, middle = 0.55 * laps.length;
+  const offer = (here: typeof at, slot: string): Call[] => {
+    const ranked = here.filter(({ e }) => e.nation === nation && !alone.has(e.fullName)).flatMap(({ e, foot }) => {
+      if (!at.some((x) => x.e.nation !== nation && foot - x.foot < HILL_COMPANY.ahead && x.foot - foot < HILL_COMPANY.behind)) return [];
       const then = before.get(e.checkpointIndex - 1)!, me = then.find((x) => x.id === e.id), place = me ? count(then, (x) => x.raceTime < me.raceTime) + 1 : Infinity;
-      const company = !!me && then.some((x) => x !== me && Math.abs(x.tEnd - me.tEnd) <= 8);
-      return place <= (firstWins ? 30 : 20) && (company || !firstWins) ? [{ e, place }] : [];
+      return place <= 40 ? [{ e, foot, place }] : [];
     });
     const [best] = sortBy(ranked, (x) => x.place);
-    return best ? [{ ...call(best.e, "climb", climbTime(best.e).at, "The big climb"), slot }] : [];
-  });
+    return best ? [{ ...call(best.e, "climb", best.foot, "The big climb"), slot }] : [];
+  };
+  // Without company in the middle of the race, the lap closest to it
+  const between = sortBy(laps.slice(1, last), (here) => Math.abs(laps.indexOf(here) - Math.floor(middle)));
+  return [...between.map((here) => offer(here, "middle")).find((c) => c.length) ?? [], ...last >= 0 ? offer(laps[last], "last") : []];
 }
 
 /** Halfway round the last lap of every athlete; in a close fight for a medal it says so. */
@@ -485,7 +495,7 @@ export interface FinishRun {
   key: boolean;
 }
 
-export function finishRuns(events: Events, nation: string, firstWins: boolean): FinishRun[] {
+export function finishRuns(events: Events, nation: string, firstWins: boolean, alone: ReadonlySet<string>): FinishRun[] {
   const runs = sortBy(events.filter((e) => e.isFinish), (e) => e.tEnd), relay = isRelay(events);
   const usual = median(runs.map((e) => e.segmentSeconds)), names = shortNames(runs.map((e) => e.fullName)), used = [-Infinity, -Infinity, -Infinity];
   return runs.map((e, i) => {
@@ -497,7 +507,7 @@ export function finishRuns(events: Events, nation: string, firstWins: boolean): 
     const own = e.nation === nation;
     return {
       id: `${e.fullName} ${e.checkpointIndex}`, who: e.fullName, name: relay ? e.nation : names.get(e.fullName)!, nation: e.nation, own, fin: e.tEnd,
-      speed: clamp(usual / e.segmentSeconds, 0.85, 1.15), lane: lane + 1, place, key: own || (firstWins && place <= (relay ? 4 : 10)),
+      speed: clamp(usual / e.segmentSeconds, 0.85, 1.15), lane: lane + 1, place, key: (own && !alone.has(e.fullName)) || (firstWins && place <= (relay ? 4 : 10)),
     };
   });
 }

@@ -1,7 +1,7 @@
 // Shooting and sprinting by hand, without the pictures: how the rifle moves, where a bullet goes,
 // and what a stroke does. Everything starts from what the athlete can do. The sight sways more for
 // a weak shooter, after hard skiing and right after a shot, and the four levels are set so that a
-// player of that level hits about as often as the athlete would alone (tools/check_shooting.ts). A
+// quick player of that level hits a little less often than the athlete would alone, and a patient one more (tools/check_shooting.ts). A
 // bullet goes where the sight points, apart from the wind and sights that are off.
 import { clamp } from "../core/util.ts";
 import { type ShotPlan, spread } from "./simulate.ts";
@@ -18,10 +18,10 @@ export interface LevelRules {
   beat: number;
 }
 export const LEVELS: Record<Level, LevelRules> = {
-  beginner: { label: "Beginner", sway: 0.87, speed: 0.7, wind: 0.4, beat: 0.24 },
-  amateur: { label: "Amateur", sway: 0.75, speed: 0.85, wind: 0.7, beat: 0.18 },
-  advanced: { label: "Advanced", sway: 0.79, speed: 1, wind: 1, beat: 0.13 },
-  professional: { label: "Professional", sway: 1.08, speed: 1.15, wind: 1, beat: 0.09 },
+  beginner: { label: "Beginner", sway: 0.9, speed: 0.7, wind: 0.4, beat: 0.24 },
+  amateur: { label: "Amateur", sway: 0.77, speed: 0.85, wind: 0.7, beat: 0.18 },
+  advanced: { label: "Advanced", sway: 0.81, speed: 1, wind: 1, beat: 0.13 },
+  professional: { label: "Professional", sway: 1.11, speed: 1.15, wind: 1, beat: 0.09 },
 };
 export const LEVEL_KEYS = Object.keys(LEVELS) as Level[];
 
@@ -31,7 +31,7 @@ export const LEVEL_KEYS = Object.keys(LEVELS) as Level[];
 const GROUP = 0.1, GROUP_MAX = 0.25;
 const AFTER_SHOT = 1.5; // extra sway right after a shot
 // The sight calms down for those who take their time, less so when they came in out of breath
-const RESTLESS = 1.3, CALM = 0.7, CALM_STRAIN = 0.16, CALM_SEC = 3.2;
+const RESTLESS = 1.3, CALM = 0.8, CALM_STRAIN = 0.16, CALM_SEC = 3.2;
 const LONG_HOLD = 0.05; // extra sway for every second of waiting too long...
 const LONG_AFTER = 9; // ...after this many
 
@@ -88,6 +88,7 @@ export const isHit = ({ x, y }: Point): boolean => x * x + y * y < 1;
 export const SPRINT_SEC = 26; // so long before the line the player takes over
 /** How far others can be ahead or behind, in seconds, for the sprint to change anything. */
 export const REACH = { ahead: 1.3, behind: 0.9 };
+export const PACK_REACH = 3; // next to each other on the snow, ahead or behind
 const BEAT = { cruise: 0.62, kick: 0.5, blown: 0.78 }; // seconds of a stroke
 const GAIN = { fast: 0.06, steady: -0.008, late: -0.07, slip: -0.13 };
 const COST = { fast: 0.06, steady: -0.01, late: -0.015, slip: 0.03 };
