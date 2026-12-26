@@ -5,11 +5,12 @@ import { clamp, formatTenths, ordinal } from "../core/util.ts";
 import { canLunge, gained, glide, goAll, LEVELS, newSprint, type Sprint, stroke, strokeAt, strokeZones } from "../race/aiming.ts";
 import { html, type Html, cls } from "./html.ts";
 import { flag } from "./parts.ts";
+import { crowded } from "./race_state.ts";
 import { settings } from "./settings.ts";
 import { ownSkis, skier } from "./skier.ts";
 import { loop, play } from "./sound.ts";
-import { forest, hint, hintSeen, openStage, scatter, sky, snowfall, type Stage } from "./stage.ts";
-import { flagColors } from "./theme.ts";
+import { forest, groundColors, hint, hintSeen, openStage, scatter, sky, snowfall, type Stage } from "./stage.ts";
+import { flagColors, flagFile } from "./theme.ts";
 
 /** Someone to beat: when they are at the line, on the race clock and in the time that counts. */
 export interface Rival {
@@ -40,7 +41,7 @@ export interface Finish {
 const SHOW_RESULT = 1.6, READY = 1.3, EYES = 1.55, SPAN = 1.35;
 
 export function sprintYourself(f: Finish, done: (gain: number) => void): void {
-  const s: Sprint = newSprint(f.seconds, f.legs, LEVELS[settings.level]), crowd = loop(950, f.home ? 0.08 : 0.05), wind = loop(500, 0.08), images = new Map([...f.rivals, f].map((r) => { const i = new Image(); i.src = `CountryFlags/${r.nation}.png`; return [r.nation, i]; }));
+  const s: Sprint = newSprint(f.seconds, f.legs, LEVELS[settings.level]), crowd = loop(950, !crowded() ? 0 : f.home ? 0.08 : 0.05), wind = loop(500, 0.08), images = new Map([...f.rivals, f].map((r) => { const i = new Image(); i.src = flagFile(r.nation); return [r.nation, i]; }));
   let ready = -READY, over = 0, push = 0, plant = 0;
   hintSeen("sprint_kick");
   const ahead = () => f.seconds - s.left - s.time; // seconds won so far
@@ -58,7 +59,7 @@ export function sprintYourself(f: Finish, done: (gain: number) => void): void {
     push = 1;
     plant = 1;
     play("power", what === "kick" ? 1.4 : 1);
-    if (what === "kick") play("cheer", 0.35);
+    if (what === "kick" && crowded()) play("cheer", 0.35);
   }
   /** Leaving it to them doesn't give back what is lost already. */
   function leave(): void {
@@ -77,7 +78,7 @@ export function sprintYourself(f: Finish, done: (gain: number) => void): void {
     s.time = f.seconds - gain;
     s.left = 0;
     s.lunge = null; // counted now
-    play(place <= 10 || f.together ? "cheer" : "glide");
+    play(crowded() && (place <= 10 || f.together) ? "cheer" : "glide");
   }
   const mine = (gain: number) => f.raceTime - gain, placeWith = (gain: number) => 1 + f.rivals.filter((r) => leads(r, mine(gain)) > 0).length;
 
@@ -125,25 +126,25 @@ export function sprintYourself(f: Finish, done: (gain: number) => void): void {
       for (const [x, up, z] of at) { const p = see(x, up, z); c.lineTo(p.x, p.y); }
       c.fill();
     };
-    const snow = f.snow >= 0.3, NEAR = 1.1, FAR = 130;
+    const snow = f.snow >= 0.3, land = groundColors(), color = (c: number[]) => `rgb(${c})`, NEAR = 1.1, FAR = 130;
     sky(c, w, horizon + 2, snow);
     forest(c, w, horizon - h * 0.2, horizon + 2, cx * 0.4, snow ? "#7f8d99" : "#45637a", 5, 36);
     forest(c, w, horizon - h * 0.12, horizon + 2, cx * 0.7, snow ? "#64737e" : "#27434f", 60, 48);
-    c.fillStyle = "#e9eff4";
+    c.fillStyle = color(land.verge);
     c.fillRect(0, horizon, w, h - horizon);
-    quad("#f8fafc", [-5, 0, NEAR], [5, 0, NEAR], [5, 0, FAR], [-5, 0, FAR]);
-    // Grooves across the snow show the speed, blue lines the lanes
+    quad(color(land.track[0]), [-5, 0, NEAR], [5, 0, NEAR], [5, 0, FAR], [-5, 0, FAR]);
+    // Grooves across the track show the speed, blue lines the lanes
     for (let i = Math.floor(gone / 3); i < (gone + 60) / 3; i++) {
       const z = i * 3 - gone;
-      if (z > NEAR) quad("rgba(150,172,192,0.25)", [-5, 0, z], [5, 0, z], [5, 0, z + 0.5], [-5, 0, z + 0.5]);
+      if (z > NEAR) quad(land.groove, [-5, 0, z], [5, 0, z], [5, 0, z + 0.5], [-5, 0, z + 0.5]);
     }
-    for (const x of [-1.7, 1.7]) quad("rgba(70,125,185,0.5)", [x - 0.05, 0, NEAR], [x + 0.05, 0, NEAR], [x + 0.05, 0, FAR], [x - 0.05, 0, FAR]);
+    for (const x of [-1.7, 1.7]) quad(land.line, [x - 0.05, 0, NEAR], [x + 0.05, 0, NEAR], [x + 0.05, 0, FAR], [x - 0.05, 0, FAR]);
 
     // The stands from far to near, with the boards in front of them
     const COATS = ["#c0392b", "#2c5f9e", "#e0a526", "#2f7d5b", "#34404e", "#d8dde3", "#8a4b9c", "#d86a34", ...f.home ? [...flagColors(f.nation), ...flagColors(f.nation)] : []], banner = images.get(f.nation)!, cheer = stage.time * 7;
     for (let i = Math.floor((gone + 74) / 0.95); i > gone / 0.95 + 2; i--) {
       const z = i * 0.95 - gone;
-      for (const side of [-1, 1]) {
+      if (crowded()) for (const side of [-1, 1]) {
         for (let row = 2; row >= 0; row--) {
           const id = i * 6 + row * 2 + (side > 0 ? 1 : 0), jump = Math.max(0, Math.sin(cheer + 9 * scatter(id))) * 0.16, p = see(side * (6 + row * 0.9 + 0.3 * scatter(id + 7)), 1.05 + row * 0.5 + jump, z), r = p.k * 0.2;
           if (r < 0.7 || p.x < -40 || p.x > w + 40) continue;

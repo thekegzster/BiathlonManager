@@ -4,6 +4,7 @@
 import { clamp } from "../core/util.ts";
 import type { Level } from "./aiming.ts";
 import type { RaceEvent } from "./simulate.ts";
+import { courseOf } from "./venues.ts";
 
 export const CLIMB_PART = 3; // in this quarter of every lap...
 export const CLIMB_FROM = 0.3; // ...from here...
@@ -22,6 +23,9 @@ function fixed(text: string): (i: number) => number {
 /** How steep it is from the bottom to the top, from 0 (nearly flat) to 1 (a wall), in equal steps. */
 export function climbShape(venue: string): number[] {
   const luck = fixed(venue), steps = 6, first = luck(0) < 0.5 ? 0 : 1;
+  const course = courseOf(venue);
+  if (course === "climb") return Array.from({ length: steps }, (_, i) => i === 2 ? 0.5 : 0.82 + 0.18 * luck(i + 1));
+  if (course === "flat") return Array.from({ length: steps }, (_, i) => i === steps - 1 ? 0.5 : 0.05 + 0.3 * luck(i + 1));
   // Steep and easier stretches take turns; the last one is always hard
   return Array.from({ length: steps }, (_, i) => i === steps - 1 ? 0.75 + 0.25 * luck(9) : i % 2 === first ? 0.72 + 0.28 * luck(i + 1) : 0.08 + 0.34 * luck(i + 1));
 }

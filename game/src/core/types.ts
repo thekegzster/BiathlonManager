@@ -1,6 +1,6 @@
 export type Gender = "M" | "W";
 export type Stance = "prone" | "stand";
-export type RaceType = "IN" | "SI" | "SP" | "PU" | "MS" | "M6" | "RL" | "MX" | "SMX";
+export type RaceType = "IN" | "SI" | "SP" | "PU" | "MS" | "M6" | "SS" | "RL" | "MX" | "SMX";
 
 /** An athlete's true strength. Stored data keeps the names it has always had. */
 export interface Athlete {

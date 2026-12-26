@@ -5,6 +5,7 @@ import { nextOwnRace } from "../../career/career_race.ts";
 import { canSkip, runsJob } from "../../career/coach_jobs.ts";
 import { comebackStatus } from "../../career/comebacks.ts";
 import { eventGoals, goalsStatus, goalStatus } from "../../career/goals.ts";
+import { isHost } from "../../career/hosting.ts";
 import { onWarning, TRUST_STAR, TRUST_WARN, trustNow } from "../../career/job.ts";
 import { answerMoment } from "../../career/moments.ts";
 import { awayNow, getMood } from "../../career/mood.ts";
@@ -55,7 +56,7 @@ function week(st: Career): Html {
 function event(st: Career, races: CalendarRace[], main: Html | null, coming: boolean): Html {
   const [info] = races, title = (eventName(info, st.season) ?? `${info.series} ${info.round}`) + (coming && !inPreseason(st) ? ", next week" : "");
   return html`<div class="${cls("hq-event", !main && "hq-event--second")}"><div class="hq-event__place"><div class="hq-event__venue">${info.venue}</div>
-      <div class="hq-event__name"><span>${flag(info.country, main ? 15 : 12)}${title}</span>${main && countdown(st, info.series)}${main && !coming && info.series !== CHAMPS && st.peaks[st.nation] === info.round && html`<span class="hq-event__peak">Peak</span>`}</div>
+      <div class="hq-event__name"><span>${flag(info.country, main ? 15 : 12)}${title}</span>${main && countdown(st, info.series)}${main && !coming && info.series !== CHAMPS && st.peaks[st.nation] === info.round && html`<span class="hq-event__peak">Peak</span>`}${main && isHost(st, info) && html`<span class="hq-event__peak is-home">Your World Cup</span>`}</div>
       ${main}${eventGoals(st, info.series, info.round).map((g) => goalLine(g))}</div>${programme(st, races, coming)}</div>`;
 }
 /** The way to the championships, or the medals won there so far. */

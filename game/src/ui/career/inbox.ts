@@ -20,6 +20,7 @@ function content(st: Career, m: Mail): Html {
     case "goal": return goalLine(m.goal, "goal--news");
     case "challenge": return objectiveLine({ ...m.goal, done: true }, true);
     case "record": return recordNews(m.record);
+    case "host": return html`${flag(m.nation, 34)}<div class="mail__text"><div class="mail__who">World Cup ${m.season}</div><div class="mail__said">${m.won ? `It's ours! The World Cup comes to ${m.venue}.` : `${m.venue} gets it. Half of our money comes back.`}</div></div>`;
   }
 }
 export function inbox(st: Career): Html | false {

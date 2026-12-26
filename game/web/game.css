@@ -442,3 +442,45 @@ select.form-control option { background: var(--bg-panel); color: var(--text); }
 .last-race.is-bronze b { color: var(--tier-bronze); }
 .last-race span { font-size: 11px; color: var(--text-muted); }
 .scout-panel .hq-section { margin-top: 18px; }
+
+/* ---- Races in summer: grass and asphalt instead of snow ---- */
+.roller__go { display: flex; gap: 10px; margin-bottom: 10px; }
+.is-summer .range-screen__bank { background: linear-gradient(#0c1815 0, #10211c 34%, #35503a 35%, #56704f 70%, #7b8f70 100%); }
+.is-summer .finish-track { background: linear-gradient(#59626d, #7a838e); }
+.is-summer .finish-lane + .finish-lane { border-top-color: rgba(240, 243, 246, 0.4); }
+
+/* A World Cup at home: the bid and the course */
+.host__top { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; font-size: 13.5px; color: var(--text-muted); }
+.host__top h2 { margin: 0 0 3px; font-size: 17px; font-weight: 700; color: var(--text); }
+.host__rivals { display: inline-flex; align-items: center; gap: 7px; }
+.host__options { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.host__options button { color: var(--text); background: var(--bg-panel); border: 2px solid var(--border); border-radius: var(--radius-lg); cursor: pointer; }
+.host__options button:hover:enabled, .host__options button:focus-visible { border-color: var(--border-light); }
+.host__options button.is-picked { border-color: var(--accent); }
+.host__options button:disabled { opacity: 0.4; cursor: default; }
+.bid { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 13px 18px; font-size: 14px; }
+.bid .coins { font-size: 21px; }
+.course-card { display: grid; gap: 4px; padding: 0 0 14px; overflow: hidden; text-align: left; }
+.course-card__hill { display: block; width: 100%; height: 84px; margin-bottom: 8px; background: rgba(255, 255, 255, 0.03); }
+.course-card__hill path { fill: #dfe7f0; }
+.course-card__name { display: flex; align-items: center; justify-content: space-between; padding: 0 16px; font-size: 15px; font-weight: 700; }
+.course-card__text { padding: 0 16px; font-size: 13px; color: var(--text-muted); }
+@media (max-width: 900px) { .host__options { grid-template-columns: 1fr; } }
+
+/* The standings as they would be if the race ended now */
+.chase { border-bottom: 1px solid var(--border); background: var(--bg-card); }
+.chase section { padding: 10px 12px 12px; }
+.chase section + section { border-top: 1px solid var(--border); }
+.chase h3 { display: flex; justify-content: space-between; margin: 0 0 6px; font-size: 13px; font-weight: 700; color: var(--text); }
+.chase h3 i { font-style: normal; font-weight: 400; color: var(--text-muted); }
+.chase__line { display: grid; grid-template-columns: 20px 22px 1fr 30px 32px 40px; align-items: center; gap: 5px; padding: 3px 4px; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--text-muted); cursor: pointer; border-radius: 3px; }
+.chase__line:hover, .chase__line:focus-visible { background: var(--bg-hover); outline: none; }
+.chase__line.is-mine { color: var(--text); font-weight: 700; }
+.chase__line.is-first .chase__place { color: #11161d; font-weight: 800; text-align: center; background: var(--yellow); border-radius: 3px; }
+.chase__line.is-line { border-bottom: 2px dashed var(--border-light); border-radius: 0; }
+.chase__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chase__up { font-size: 11px; }
+.chase__up.is-up, .chase__won { color: var(--green); }
+.chase__up.is-down { color: var(--red); }
+.chase__won, .chase__line b { text-align: right; }
+.stake { margin-top: 3px; font-size: 13px; font-weight: 600; color: var(--yellow); }

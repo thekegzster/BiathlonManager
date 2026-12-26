@@ -5,6 +5,7 @@
 import type { Nation } from "../core/types.ts";
 import { binomial, exponential, pickOne } from "../core/rng.ts";
 import { clamp, count, mapValues, round, sum, unique } from "../core/util.ts";
+import { hostIncome } from "./hosting.ts";
 import { juniorMedals, medalTable, seasonGlobes, seasonMedals } from "./standings.ts";
 import { GENDERS, settleSquads, SQUAD_LEVELS, teamFits } from "./squads.ts";
 import type { Career, CoachJob, Department, Levels, Sponsor } from "./types.ts";
@@ -135,5 +136,6 @@ export function seasonBudgets(st: Career, goals: number, challenges: number, bef
     movedUp: count(now, (n) => n.nat === nation && n.wc_spots > 0 && before.find((b) => b.nat === nation && b.gender === n.gender)?.wc_spots === 0),
   })]));
   if (st.job.extra > 0) income[st.nation].Contract = st.job.extra;
+  Object.assign(income[st.nation], hostIncome(st));
   settleBudgets(st, income);
 }

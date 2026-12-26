@@ -10,6 +10,7 @@ import { runCoaches, runsJob, scoutWeek, squadChanges } from "./coach_jobs.ts";
 import { comebackStatus, restComebacks, setComebacks } from "./comebacks.ts";
 import { goalsStatus, goalStatus, makeGoals, teamStrength } from "./goals.ts";
 import { playedSeason } from "./history.ts";
+import { decideBid } from "./hosting.ts";
 import { newJob, openTalks, seasonRecord } from "./job.ts";
 import { nextMoment } from "./moments.ts";
 import { newTeamLife, weeklyMoods } from "./mood.ts";
@@ -87,6 +88,7 @@ export function nextWeek(st: Career): void {
   st.team_life.cheered.push(...comebackStatus(st).filter((g) => g.done));
   weeklyMoods(st);
   weeklyRivals(st);
+  decideBid(st);
   runCoaches(st);
   nextMoment(st);
   setComebacks(st);

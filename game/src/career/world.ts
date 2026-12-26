@@ -6,6 +6,7 @@ import { chance, normal } from "../core/rng.ts";
 import { count, groupBy, interpolate, mapValues, mean, sortBy, sum, top } from "../core/util.ts";
 import { seasonBudgets, support } from "./budget.ts";
 import { newCalendar } from "./calendar.ts";
+import { openHosting } from "./hosting.ts";
 import { MOOD_START, moodRetirement, newTeamLife } from "./mood.ts";
 import { newPeaks } from "./peaks.ts";
 import { growAge, growthShare, lateBloom, lookAt, markUnseen, raisedPotential, withinReach } from "./potential.ts";
@@ -144,6 +145,7 @@ export function startNewSeason(st: Career, goalPay: number, challengePay: number
   st.offseason.team!.guest = guest;
   st.week = 0;
   st.season++;
-  st.calendar = newCalendar(st.season);
+  st.calendar = newCalendar(st.season, st.hosting?.next?.venue_id);
+  openHosting(st);
   newPeaks(st);
 }

@@ -104,3 +104,8 @@ export function hash(text: string): number {
   h = Math.imul(h ^ (h >>> 15), 2246822507);
   return ((h ^ (h >>> 13)) >>> 0) / 4294967296;
 }
+
+/** Those of a team who race without orders from the player count as another nation; this marks them. */
+const SPARRING = "*";
+export const sparring = (nation: string): string => nation + SPARRING;
+export const realNation = (nation: string): string => nation.replace(SPARRING, "");

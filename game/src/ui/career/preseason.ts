@@ -13,13 +13,14 @@ import { on } from "../app.ts";
 import { cls, type Html, html } from "../html.ts";
 import { peekDot } from "../peek.ts";
 import { flag, overallBadge, skillChips } from "../parts.ts";
+import { hostPanel } from "./hosting.ts";
 import { change, coins, goalLine, line, nobody, numberOf, objectiveLine, panel } from "./shared.ts";
 import { logo } from "./staff.ts";
 
 export function preseason(st: Career): Html {
   const news = st.offseason!, goals = html`${panel("Goals", (st.goals ?? []).map((g) => goalLine(g)))}${challenges(st)}`;
   // A new career has no news yet
-  if (news.first) return html`<div class="preseason">${peaks(st)}<div class="season-grid"><div>${staffLink(st)}</div><div>${goals}</div></div></div>`;
+  if (news.first) return html`<div class="preseason">${hostPanel(st)}${peaks(st)}<div class="season-grid"><div>${staffLink(st)}</div><div>${goals}</div></div></div>`;
   const famed = new Set(hallOfFame(st).map((h) => h.fullName)), all = new Map(st.world.athletes.map((a) => [a.fullName, a]));
   const aged = (who: NewsAthlete[]) => who.length ? who.map((a) => line(a.nation, famed.has(a.fullName) ? html`${a.fullName}<span class="globe-chip">Hall of Fame</span>` : a.fullName, `${a.age === null ? "" : `age ${a.age} \u00b7 `}${round(a.overall_rating)}`)) : nobody();
   const juniors = news.juniors.map((j) => {
@@ -27,7 +28,7 @@ export function preseason(st: Career): Html {
     return html`<div class="junior"><div class="junior__name">${j.fullName}${j.age !== null && html`<span class="junior__age">${j.age}</span>`}${a && peekDot(j.fullName)}</div>
       ${a && !isUnseen(st, j.fullName) && skillChips({ Ski: a.ski_rating, Prone: a.prone_rating, Stand: a.stand_rating })}${overallBadge(st, j.fullName, j.overall_rating)}</div>`;
   });
-  return html`<div class="preseason">${peaks(st)}<div class="season-grid"><div>${staffLink(st)}${panel("New Athletes", juniors.length ? juniors : nobody())}</div>
+  return html`<div class="preseason">${hostPanel(st)}${peaks(st)}<div class="season-grid"><div>${staffLink(st)}${panel("New Athletes", juniors.length ? juniors : nobody())}</div>
     <div>${goals}${news.moves.length > 0 && panel("World Cup Spots", news.moves.map((m) => line(m.nation, `${m.nation} ${m.gender === "M" ? "men" : "women"}`, html`<span class="move is-${m.up ? "up" : "down"}">${m.up ? "\u2191 World Cup" : "\u2193 IBU Cup"}</span>`, m.nation === st.nation)))}
       ${panel("Retired From Your Team", aged(news.retired))}${panel("Retired Stars", aged(news.stars.slice(0, 8)))}</div></div></div>`;
 }

@@ -7,9 +7,10 @@ import { MIN_SHOT_SEC, type OwnShots, RELOAD_SEC, type ShotPlan } from "../race/
 import { html } from "./html.ts";
 import { DOTS, flag, PRONE_RING, spareRounds, sparesLeft, windFlag } from "./parts.ts";
 import { drawReload, lowered, RELOAD_SOUNDS, ROUND_TAKEN } from "./reload.ts";
+import { crowded } from "./race_state.ts";
 import { settings } from "./settings.ts";
 import { loop, play } from "./sound.ts";
-import { forest, hint, hintSeen, openStage, sky, snowfall, type Stage } from "./stage.ts";
+import { forest, groundColors, hint, hintSeen, openStage, sky, snowfall, type Stage } from "./stage.ts";
 
 const LIE_DOWN = 2.2; // seconds on the screen; on the race clock it takes as long as it takes the athlete
 const NEXT_AFTER = 0.38, SHOW_RESULT = 1.7;
@@ -28,7 +29,7 @@ export function shootYourself(plan: ShotPlan, about: About, done: (shots: OwnSho
   const { event, prone } = plan, rifle = takeRifle(plan, LEVELS[settings.level]), shots: OwnShots = { times: [], x: [], y: [] }, hits: boolean[] = [];
   const arrive = Math.max(MIN_SHOT_SEC, plan.times[0] - rifle.rhythm);
   let live = -LIE_DOWN, since = -LIE_DOWN, kick = 0, flash = 0, finished = 0, wait = 0, beats = 0, target = 0, slide = 0, hold: Point = { x: 0.5, y: -1.6 }, origin: Point | null = null, at: Point = { x: 9, y: 9 }, heard = event.tStart;
-  const wind = loop(430, 0.03 + 0.16 * Math.abs(plan.wind)), murmur = loop(620, about.home ? 0.07 : 0.035);
+  const wind = loop(430, 0.03 + 0.16 * Math.abs(plan.wind)), murmur = loop(620, !crowded() ? 0 : about.home ? 0.07 : 0.035);
   hintSeen("shoot");
   play("bolt");
 
@@ -59,7 +60,7 @@ export function shootYourself(plan: ShotPlan, about: About, done: (shots: OwnSho
     flash = 1;
     since = 0;
     if (finished) {
-      if (hits.length === 5 && hits.every(Boolean)) play("cheer");
+      if (hits.length === 5 && hits.every(Boolean) && crowded()) play("cheer");
     } else if (hits.length >= 5) wait = RELOAD_SEC;
   }
   /** The athlete takes the shots that are left. */
@@ -160,12 +161,12 @@ export function shootYourself(plan: ShotPlan, about: About, done: (shots: OwnSho
 
   /** The butts: snow, the white box with its five targets, and a board above. */
   function range(c: CanvasRenderingContext2D, w: number, h: number, x: number, y: number, radius: number, gap: number, t: number): void {
-    const size = radius * around, ground = y + size * 3.1, snow = about.snow >= 0.3;
+    const size = radius * around, ground = y + size * 3.1, snow = about.snow >= 0.3, land = groundColors();
     sky(c, w, ground, snow);
     forest(c, w, y - size * 6.4, ground, x * 0.35, snow ? "#7f8d99" : "#54758a", 3, size * 1.5);
     forest(c, w, y - size * 5.2, ground, x * 0.6, snow ? "#66757f" : "#2b4a57", 90, size * 2.2);
     // The bank behind the targets
-    c.fillStyle = "#dfe7ee";
+    c.fillStyle = land.bank;
     c.beginPath();
     c.moveTo(0, y - size * 1.9);
     c.quadraticCurveTo(w / 2, y - size * 2.7, w, y - size * 1.9);
@@ -173,9 +174,9 @@ export function shootYourself(plan: ShotPlan, about: About, done: (shots: OwnSho
     c.lineTo(0, h);
     c.fill();
     const g = c.createLinearGradient(0, ground - size, 0, h);
-    g.addColorStop(0, "#cfdae4");
-    g.addColorStop(0.35, "#eef3f7");
-    g.addColorStop(1, "#ffffff");
+    g.addColorStop(0, land.range[0]);
+    g.addColorStop(0.35, land.range[1]);
+    g.addColorStop(1, land.range[2]);
     c.fillStyle = g;
     c.fillRect(0, ground, w, h - ground);
     // This box and the ones to the left and right

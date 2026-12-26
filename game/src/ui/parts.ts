@@ -3,13 +3,14 @@ import type { Career, Person, Setback } from "../career/types.ts";
 import { isUnseen, potentialRange, unseenRange } from "../career/potential.ts";
 import { TIRED_BELOW } from "../career/training.ts";
 import { moodWord } from "../career/mood.ts";
-import { clamp, level, mean, range, round, sortBy, unique } from "../core/util.ts";
+import { clamp, level, mean, range, realNation, round, sortBy, unique } from "../core/util.ts";
 import type { TargetState } from "../race/live.ts";
 import { windLevel } from "../race/wind.ts";
 import { cls, type Html, html } from "./html.ts";
+import { flagFile } from "./theme.ts";
 
 export const flag = (nation: string | null | undefined, height = 16): Html | null =>
-  nation ? html`<img src="CountryFlags/${nation}.png" height="${height}" title="${nation}" alt="${nation}" class="flag">` : null;
+  nation ? html`<img src="${flagFile(nation)}" height="${height}" title="${realNation(nation)}" alt="${realNation(nation)}" class="flag">` : null;
 
 declare global {
   // Names of the portraits there are, from the page

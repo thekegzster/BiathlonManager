@@ -1,13 +1,15 @@
-// The summer: two camps a month, who goes where, and the roller-ski race at the end.
-import { CAMPS, canGo, endStop, fillCamps, leaveSummer, MONTHS, pickingRacers, pickRacer, ROLLER_PLACES, sendTo, skipSummer, startRollers, summerTeam } from "../../career/summer.ts";
+// The summer: two camps a month, who goes where, the Loop One Festival and the team scrimmage.
+import { CAMPS, canGo, chosen, endStop, eventNow, fillCamps, leaveLoop, leaveSummer, MONTHS, pickRacer, PICKS, sendTo, simulateSummerRace, skipSummer, stillToRace, summerRace, summerTeam, type SummerEvent } from "../../career/summer.ts";
 import { GENDERS } from "../../career/squads.ts";
 import { TIRED_BELOW } from "../../career/training.ts";
-import type { Career, Current, Summer, SummerNote } from "../../career/types.ts";
+import type { Gender } from "../../core/types.ts";
+import type { Career, Current, Summer, SummerNote, SummerRace } from "../../career/types.ts";
 import { range, round } from "../../core/util.ts";
-import { on } from "../app.ts";
+import { career, go, on } from "../app.ts";
 import { cls, type Html, html } from "../html.ts";
 import { peekDot } from "../peek.ts";
 import { flag, moodFace, overallBadge, setbackChip } from "../parts.ts";
+import { newRace } from "../race_state.ts";
 import { change, press, shortName } from "./shared.ts";
 
 const SCENES: Record<string, Html> = {
@@ -57,40 +59,53 @@ function home(st: Career, s: Summer, g: typeof GENDERS[number]): Html {
   })}</div>`;
 }
 
+const EVENTS: Record<SummerEvent, string> = { loop: "Loop One Festival", scrimmage: "Team scrimmage" };
 export function summer(st: Career): Html {
-  const s = st.offseason!.summer!, picking = pickingRacers(s), steps = [...MONTHS.slice(0, s.stops.length), "Roller-ski race"], team = new Map(GENDERS.flatMap((g) => summerTeam(st, g)).map((a) => [a.fullName, a]));
-  const top = html`<div class="summer__top"><ol class="summer__steps">${steps.map((m, i) => html`<li class="${i < s.stop ? "is-done" : i === s.stop ? "is-now" : ""}">${m}</li>`)}</ol>
-    <div class="summer__go">${s.race ? press("summer_done", "", "bm-btn bm-btn--primary", "To the preseason \u2192") : html`${press("camp_fill", "", "bm-btn", "Let the coaches choose")}${picking ? press("roller_go", "", "bm-btn bm-btn--primary", "Start the race \u2192", !s.racers?.length ? html`disabled` : html``) : press("camp_end", "", "bm-btn bm-btn--primary", `${s.stop + 1 < s.stops.length ? `On to ${MONTHS[s.stop + 1]}` : "To the race"} \u2192`)}`}</div></div>`;
-  if (s.race) return html`<div class="summer">${top}${race(st, s)}</div>`;
-  if (picking) return html`<div class="summer" data-key="lineup">${top}${lineup(st, s)}</div>`;
+  const s = st.offseason!.summer!, event = eventNow(s), months = MONTHS.slice(0, s.stops.length), team = new Map(GENDERS.flatMap((g) => summerTeam(st, g)).map((a) => [a.fullName, a]));
+  const steps = [months[0], ...s.stops.length > 1 && (s.loop || (s.stop < 1 && !st.offseason!.first)) ? [EVENTS.loop] : [], ...months.slice(1), EVENTS.scrimmage], at = steps.indexOf(event ? EVENTS[event] : MONTHS[s.stop]);
+  const go = (action: string, to: string | undefined) => press(action, "", "bm-btn bm-btn--primary", `${to === EVENTS.scrimmage ? "To the scrimmage" : `On to ${to === EVENTS.loop ? `the ${to}` : to}`} \u2192`);
+  const buttons = !event ? [press("camp_fill", "", "bm-btn", "Let the coaches choose"), go("camp_end", steps[at + 1])]
+    : stillToRace(st, s).length ? [press("camp_fill", "", "bm-btn", "Let the coaches choose")]
+    : [event === "loop" ? go("loop_done", steps[at + 1]) : press("summer_done", "", "bm-btn bm-btn--primary", "To the preseason \u2192")];
+  const top = html`<div class="summer__top"><ol class="summer__steps">${steps.map((m, i) => html`<li class="${i < at ? "is-done" : i === at ? "is-now" : ""}">${m}</li>`)}</ol><div class="summer__go">${buttons}</div></div>`;
+  if (event) return html`<div class="summer" data-key="${event}">${top}<div class="roller">${GENDERS.map((g) => eventSide(st, s, event, g))}</div></div>`;
   return html`<div class="summer" data-key="${s.stop}">${top}<div class="summer__cols">${camp(st, s, 0, team)}<section class="camp-home"><h2>At home</h2><div class="camp-home__cols">${GENDERS.map((g) => home(st, s, g))}</div></section>${camp(st, s, 1, team)}</div></div>`;
 }
-/** Who starts in the roller-ski race. */
-function lineup(st: Career, s: Summer): Html {
-  const racers = s.racers ?? [];
-  return html`<div class="roller">${GENDERS.map((g) => {
-    const team = summerTeam(st, g), n = team.filter((a) => racers.includes(a.fullName)).length;
-    return html`<section class="season-panel"><div class="season-panel__title roller__head">${g === "M" ? "Men" : "Women"}<span>${n} / ${ROLLER_PLACES}</span></div>${team.map((a) => {
-      const name = a.fullName, on = racers.includes(name), off = !on && (!!a.setback || n >= ROLLER_PLACES), notes = s.notes[name] ?? [];
+/** The men or the women at the festival or in the scrimmage: first who starts or gets coached, then the results. */
+function eventSide(st: Career, s: Summer, event: SummerEvent, g: Gender): Html {
+  const raced = (event === "loop" ? s.loop!.race : s.race ?? []).find((r) => r.gender === g), title = g === "M" ? "Men" : "Women";
+  if (raced) return race(st, raced, title);
+  const picks = chosen(st, s), team = summerTeam(st, g), n = team.filter((a) => picks.includes(a.fullName)).length, max = PICKS[event];
+  return html`<section class="season-panel"><div class="season-panel__title roller__head">${title}<span>${event === "scrimmage" && "You coach "}${n} / ${max}</span></div>
+    ${team.length > 0 && html`<div class="roller__go">${press("summer_sim", g, "bm-btn", "Simulate")}${press("summer_race", g, "bm-btn bm-btn--primary", "Full Race \u2192", !n ? html`disabled` : html``)}</div>`}${team.map((a) => {
+      const name = a.fullName, on = picks.includes(name), off = !on && (!!a.setback || n >= max), notes = s.notes[name] ?? [];
       return html`<button type="button" class="${cls("roller-pick", on && "is-picked", off && "is-off")}" data-key="${name}" data-do="roller_pick" data-value="${name}" aria-pressed="${String(on)}" aria-disabled="${String(off)}"><span class="roller-pick__box" aria-hidden="true">${on && "\u2713"}</span>${overallBadge(st, name, a.overall_rating)}
         <span class="roller__name">${name}<span>${a.age}</span></span>${setbackChip(a.setback)}${notes.some((x) => x.camp) && html`<span class="camp-marks">${notes.map(mark)}</span>`}${peekDot(name)}${moodFace(a.mood)}${energyOf(a)}</button>`;
     })}</section>`;
-  })}</div>`;
 }
-function race(st: Career, s: Summer): Html {
-  const ages = new Map(st.world.athletes.map((a) => [a.fullName, a.age]));
-  return html`<div class="roller">${s.race!.map(({ gender, results }) => html`<section class="season-panel"><div class="season-panel__title">${gender === "M" ? "Men" : "Women"}</div>${results.map((r) => {
+function race(st: Career, { results }: SummerRace, title: string): Html {
+  const ages = new Map(st.world.athletes.map((a) => [a.fullName, a.age])), alone = results.every((r) => r.nation === st.nation);
+  return html`<section class="season-panel"><div class="season-panel__title">${title}</div>${results.map((r) => {
     const own = r.nation === st.nation;
-    return html`<button type="button" class="${cls("roller__row", own && "is-mine", r.rank <= 3 && "is-podium")}" data-do="athlete" data-name="${r.fullName}"><span class="roller__place">${r.rank}</span>${flag(r.nation, 13)}<span class="roller__name">${r.fullName}${own && html`<span>${ages.get(r.fullName)}</span>`}</span>
-      ${own && Math.abs(r.better) >= 5 && html`<span class="form-arrow form-arrow--${r.better > 0 ? "up" : "down"}">${arrows(r.better, 10)}</span>`}<span class="roller__misses">${r.total_misses}</span><span class="roller__gap">${r.gap}</span></button>`;
-  })}</section>`)}</div>`;
+    return html`<button type="button" class="${cls("roller__row", own && !alone && "is-mine", r.rank <= 3 && "is-podium")}" data-do="athlete" data-name="${r.fullName}"><span class="roller__place">${r.rank}</span>${flag(r.nation, 13)}<span class="roller__name">${r.fullName}${own && html`<span>${ages.get(r.fullName)}</span>`}</span>
+      ${own && Math.abs(r.better) >= (alone ? 3 : 5) && html`<span class="form-arrow form-arrow--${r.better > 0 ? "up" : "down"}">${arrows(r.better, alone ? 6 : 10)}</span>`}<span class="roller__misses">${r.total_misses}</span><span class="roller__gap">${r.gap}</span></button>`;
+  })}</section>`;
 }
 on({
   camp_send: change((st, i, { name }) => sendTo(st, name, +i)),
   camp_fill: change((st) => fillCamps(st)),
   camp_end: change((st) => endStop(st)),
   roller_pick: change((st, name) => pickRacer(st, name)),
-  roller_go: change((st) => startRollers(st)),
+  summer_sim: change((st, g) => simulateSummerRace(st, g as Gender)),
+  /** Over to the race screens. */
+  summer_race({ value }) {
+    const st = career(), race = summerRace(st, value as Gender);
+    if (!race) return;
+    const { info, roster } = race;
+    newRace({ career: info, race_type: info.race_type, gender: info.gender, venue_id: info.venue_id, nation: st.nation, roster });
+    go("career_race");
+  },
+  loop_done: change((st) => leaveLoop(st)),
   summer_done: change((st) => leaveSummer(st)),
   summer_skip: change((st) => skipSummer(st)),
 });
