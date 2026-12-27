@@ -829,6 +829,24 @@ select.form-control option { background: var(--bg-panel); color: var(--text); }
 .ult-news .flag { flex: none; margin-top: 1px; }
 .ult-debt { padding: 12px 16px; font-weight: 600; color: #ffd9d3; background: #5c211d; border-radius: 5px; }
 
+/* Starting a career */
+.career-maker { display: grid; grid-template-columns: 400px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: 20px 36px; padding: 26px 30px; }
+.career-maker__form { padding: 2px 8px 2px 2px; overflow: auto; }
+.career-maker__show { display: flex; flex-direction: column; min-height: 0; }
+.career-maker__nation { display: flex; align-items: center; gap: 24px; padding: 0 0 20px; animation: crest-in 0.25s ease-out; }
+.career-maker__nation .flag { border-radius: 5px; }
+.career-maker__nation b { display: block; font-size: 36px; font-weight: 800; line-height: 1.15; }
+.career-maker__nation span { font-size: 15px; color: var(--text-muted); }
+.career-maker__squads { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; flex: 1; min-height: 0; padding-right: 8px; overflow: auto; }
+.career-maker .bm-actions { grid-column: 1 / -1; }
+.flag-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(54px, 1fr)); gap: 6px; margin-top: 6px; }
+.flag-pick { display: grid; place-items: center; height: 38px; padding: 0; background: var(--bg-hover); border: 1px solid var(--border); border-radius: 6px; }
+.flag-pick .flag { max-width: 42px; object-fit: contain; }
+.flag-pick:hover { border-color: var(--text-muted); }
+.flag-pick.is-chosen { background: var(--accent-dark); border-color: #fff; box-shadow: 0 0 0 1px #fff; }
+@media (max-width: 1150px) { .career-maker__squads { grid-template-columns: minmax(0, 1fr); align-content: start; } }
+@media (max-width: 1000px) { .career-maker { grid-template-columns: 300px minmax(0, 1fr); gap: 16px 20px; padding: 18px; } }
+
 /* Making a club */
 .ult-maker { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: 1fr auto; gap: 24px 48px; padding: 26px 30px; overflow: auto; }
 .ult-maker .bm-actions { grid-column: 1 / -1; }
@@ -843,7 +861,7 @@ select.form-control option { background: var(--bg-panel); color: var(--text); }
 .symbol:hover { color: var(--text); }
 .symbol.is-chosen { color: #fff; background: var(--accent-dark); border-color: #fff; }
 .symbol svg { display: block; width: 100%; height: 100%; }
-@media (prefers-reduced-motion: reduce) { .ucard.is-hot, .pack-card, .pack-tear.is-tearing, .ult-maker__crest { animation: none; } .flip { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .ucard.is-hot, .pack-card, .pack-tear.is-tearing, .ult-maker__crest, .career-maker__nation { animation: none; } .flip { transition: none; } }
 .pack-card__below .ult-choice { padding: 8px 2px; font-size: 11px; white-space: nowrap; }
 .pack-card__below .ult-choices { gap: 5px; }
 .flow { display: inline-flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; }
