@@ -10,7 +10,7 @@ import { tradesOpen } from "./trades.ts";
 import type { Ultimate } from "./types.ts";
 
 const COVER = 1; // a club keeps its starters and one more
-const TOO_GOOD = 80, OFTEN = 0.34; // nobody lends out somebody this good, or who races this often
+const TOO_GOOD = 75, OFTEN = 0.34; // nobody lends out somebody this good, or who races this often
 const EACH = 3; // of each gender on the list
 const WAGE_SHARE = 1;
 

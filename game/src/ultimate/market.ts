@@ -15,6 +15,9 @@ const EAGER = [0, 0.8, 0.55]; // and what a club goes up to if it needs somebody
 /** What clubs put aside for the summer. */
 const SAVED: Record<League, number> = { wc: 7000, ibu: 2400 };
 
+const RESERVE: Record<League, number> = { wc: 150, ibu: 45 }; // wages kept back for every place still open, so that stars don't eat up all of it
+const TOO_BIG = 82; // athletes this good don't go to the IBU Cup
+
 const tens = (x: number) => Math.max(10, 10 * round(x / 10));
 /** Everybody without a contract for next season, and the leagues as they will be. */
 export function openMarket(st: Ultimate): void {
@@ -65,9 +68,9 @@ export function cantTake(st: Ultimate, name: string, coins = st.market!.lots[nam
 }
 /** The most another club would pay. */
 function limitOf(st: Ultimate, code: string, name: string): number {
-  const c = clubOf(st, code), a = baseOf(st, name), rating = overall(st, name), team = squadOf(st, code, a.gender), better = count(team, (n) => overall(st, n) >= rating), m = st.market!;
-  if (team.length >= SQUAD.most || wagesOf(st, code) + wageFor(rating) > wageLimit(st, code)) return 0;
-  let x = priceOf(rating) * EAGER[m.round] * uniform(0.75, 1.2) * (better < 2 ? 1.1 : better < 4 ? 1 : 0.65);
+  const c = clubOf(st, code), a = baseOf(st, name), rating = overall(st, name), team = squadOf(st, code, a.gender), better = count(team, (n) => overall(st, n) >= rating), m = st.market!, league = m.leagues[code], open = 2 * SQUAD.most - squadOf(st, code).length - 1;
+  if (team.length >= SQUAD.most || (league === "ibu" && rating >= TOO_BIG) || wagesOf(st, code) + wageFor(rating) + open * RESERVE[league] > wageLimit(st, code)) return 0;
+  let x = priceOf(rating) * EAGER[m.round] * uniform(0.75, 1.2) * (better < 2 ? 1.1 : better < 4 ? 1 : league === "wc" ? 0.9 : 0.65);
   if (c.style === "spender") x *= rating >= 80 ? 1.2 : 0.85;
   if (c.style === "young") x *= (a.age ?? 27) < 24 ? 1.3 : 0.95;
   if (c.style === "loyal") x *= a.nation === c.country ? 1.3 : 0.95;

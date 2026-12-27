@@ -42,7 +42,7 @@ function swap(st: Ultimate): void {
 }
 function manage(): void {
   while (st.packs.length) { openStored(st, st.packs[0]); deal(); }
-  for (const n of squadOf(st, st.me)) while (canUpgrade(st.cards[n])) upgradeCard(st.cards[n], "shoot");
+  for (const n of squadOf(st, st.me)) while (canUpgrade(st.cards[n])) upgradeCard(st.cards[n], st.cards[n].up.prone > st.cards[n].up.stand ? "stand" : "prone");
   const [help] = lendable(st).filter((n) => !cantBorrow(st, n));
   if (help) { borrow(st, help); console.log("loan", help, round(overall(st, help)), "team", round(power(st.me))); }
   const reserve = 1.5 * wagesOf(st, st.me), kinds = way === "saver" ? ["ultimate", "rare"] as const : ["rare", "standard"] as const;

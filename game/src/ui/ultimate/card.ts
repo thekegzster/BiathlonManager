@@ -1,6 +1,6 @@
 // The card of an athlete, and what opens when it is clicked.
 import { ordinal, round, surname } from "../../core/util.ts";
-import { baseOf, buyout, canUpgrade, cardOf, chemistryOf, clubOf, CONTRACTS, isHot, nextUpgrade, SKILLS, squadOf, type Upgrade, upgradeCard, UPGRADES, upgradesOf, wageDeal } from "../../ultimate/cards.ts";
+import { baseOf, buyout, canUpgrade, cardOf, chemistryOf, clubOf, CONTRACTS, isHot, nextUpgrade, SKILLS, squadOf, upgradeCard, UPGRADES, upgradesOf, wageDeal } from "../../ultimate/cards.ts";
 import { SQUAD, STYLES } from "../../ultimate/clubs.ts";
 import { ranking } from "../../ultimate/goals.ts";
 import { cantBorrow, lendable, loanWage } from "../../ultimate/loans.ts";
@@ -36,7 +36,7 @@ function details(st: Ultimate, name: string): Html {
     <div class="ucard-page__facts">${line && fact("This season", `${ordinal(line.place)}, ${line.points} pts`)}${line && fact("Fastest legs", line.wins)}${fact("Prone hits", percentText(stats.prone))}${fact("Standing hits", percentText(stats.stand))}
       ${club && fact("Wage", money(c.wage))}${club && fact("Contract", c.loan ? "On loan" : c.until <= st.season ? "Last season" : `Until season ${c.until}`)}${own && fact("Energy", html`<span style="color:${energyColor(c.energy)}">${round(c.energy)}</span>`)}${own && fact("Chemistry", chemistryDots(chemistryOf(st, st.me).get(name)!))}
       ${club && fact("Upgrades", upgradesOf(c))}${c.loan && fact("Belongs to", clubOf(st, c.loan.from).name)}${own && !up && !c.loan && fact("Next upgrade", `${round(c.xp)} / ${nextUpgrade(c)}`)}</div>
-    ${up && html`<div class="ucard-page__part"><h3>Upgrade</h3><div class="ult-choices">${(Object.keys(UPGRADES) as Upgrade[]).map((u) => html`<button type="button" class="ult-choice" data-do="ult_upgrade" data-name="${name}" data-what="${u}"><b>+${UPGRADES[u].by}</b>${UPGRADES[u].label}</button>`)}</div></div>`}
+    ${up && html`<div class="ucard-page__part"><h3>Upgrade</h3><div class="ult-choices">${SKILLS.map((u) => html`<button type="button" class="ult-choice" data-do="ult_upgrade" data-name="${name}" data-what="${u}"><b>+${UPGRADES[u].by}</b>${UPGRADES[u].label}</button>`)}</div></div>`}
     ${c.loan && html`<div class="ucard-page__part">${button("Send back", "ult_send_back", "bm-btn--sm bm-btn--ghost", html`data-name="${name}"`)}</div>`}
     ${lendable(st).includes(name) && !cantBorrow(st, name) && html`<div class="ucard-page__part">${button(html`Borrow until the summer ${money(loanWage(st, name))}`, "ult_borrow", "bm-btn--primary", html`data-name="${name}"`)}</div>`}
     ${own && !c.loan && html`<div class="ucard-page__part">${firing === name ? html`<span class="ucard-page__sure">${buyout(st, name) ? html`Pay ${money(buyout(st, name))} to let ${surname(name)} go?` : `Let ${surname(name)} go for free?`}</span> ${button("Yes", "ult_release", "bm-btn--sm bm-btn--danger", html`data-name="${name}"`)} ${button("No", "ult_keep", "bm-btn--sm")}` : !few && button("Release", "ult_fire", "bm-btn--sm bm-btn--ghost", html`data-name="${name}"`)}</div>`}
@@ -52,7 +52,7 @@ export function openCard(name: string): void {
 }
 on({
   ult_card({ name }) { openCard(name); },
-  ult_upgrade: change((st, { name, what }) => { upgradeCard(st.cards[name], what as Upgrade); play("hit"); }),
+  ult_upgrade: change((st, { name, what }) => { upgradeCard(st.cards[name], what as Skill); play("hit"); }),
   ult_fire({ name }) { firing = name; },
   ult_keep() { firing = ""; },
   ult_release: change((st, { name }) => {

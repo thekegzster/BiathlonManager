@@ -12,7 +12,7 @@ import { clamp, formatHMS, formatMS, formatTenths, groupBy, ordinal, range, roun
 import { aimWord, type Choice, othersAround, type Situation, situation, stillWith, worthAsking } from "../race/coaching.ts";
 import { CLIMB_ON_MAP } from "../race/climb.ts";
 import { raceTitle } from "../race/formats.ts";
-import { type Shoot, type Call, CALL_LEAD, aimedAt, autoSpeed, checkpointName, coursePositions, type FinishBoard, finishBoard, focusCheckpoint, hangTime, lapMargin, latestPlaces, leaderboardAt, livePlaces, nextStop, type OnRange, type Place, rangeNow, rivalsToFollow, RANGE_AT, statusAt, targetStates,  } from "../race/live.ts";
+import { type Shoot, type Call, CALL_LEAD, aimedAt, autoSpeed, checkpointName, coursePositions, type FinishBoard, finishBoard, focusCheckpoint, hangTime, lapMargin, latestPlaces, leaderboardAt, livePlaces, MATS, nextStop, type OnRange, type Place, rangeNow, rivalsToFollow, RANGE_AT, statusAt, targetStates,  } from "../race/live.ts";
 import { lappedBy } from "../race/lapping.ts";
 import { computeResults, type Result, type SoloResult, spares, sprintTop60 } from "../race/results.ts";
 import { aimNow, athleteFeeling, CLICK, LAP_PARTS, leaveAlone, type Order, orderAthlete, ownSights, type RaceEvent, shotPlan, STANCE_SCALE, STYLES, zeroShots } from "../race/simulate.ts";
@@ -28,7 +28,7 @@ import { button, DOTS, flag, headshot, missesText, PRONE_RING, spareRounds, spar
 import { atHome, bibs, chasesHere, crowded, derived, findAthlete, firstWins, globeFoe, hostCountry, inSummer, isPursuit, isQuick, isTeam, newRace, racing, rivalHere, now, raceAthletes, startRace, PACE_WORDS, type Pace } from "./race_state.ts";
 import { finishOf } from "./practice.ts";
 import { noteCareerShots, noteShots } from "./record.ts";
-import { shootYourself } from "./range_scene.ts";
+import { type About, shootYourself } from "./range_scene.ts";
 import { peekDot } from "./peek.ts";
 import { closeTeams, resultsScreen } from "./results.ts";
 import { courseMap, crowd, finishScreen, rangeScreen, TICK_MS, updateLine, updateMap } from "./scenes.ts";
@@ -107,12 +107,15 @@ function hear(from: number, to: number): void {
   }
 }
 const board = () => now.career ? sponsorName(career()) : "";
-/** Who lies next to them where the first across the line wins: those they race against, or came in with. Whoever was there first has the mat on the left. */
-function besideOn(own: RaceEvent): Shoot[] {
-  if (!firstWins()) return [];
+/** The mat they shoot from and, where the first across the line wins, who else is there: on the mats next to it, and on each side the one to watch. */
+function matOf(own: RaceEvent): Pick<About, "mat"> & Partial<About> {
+  const mat = derived().shoots.find((s) => s.fullName === own.fullName && s.checkpointIndex === own.checkpointIndex)!.mat;
+  if (!firstWins()) return { mat };
   const foes = foesHere(), here = derived().shoots.filter((s) => s.checkpointIndex === own.checkpointIndex && s.fullName !== own.fullName && (s.nation !== now.nation || now.auto.has(s.fullName)) && s.tStart < own.tStart + 15 && s.shootEnd > own.tStart + 8);
-  const near = sortBy(here, (s) => Math.abs(s.tStart - own.tStart) - (foes.has(s.fullName) || s.nation === now.league?.against ? 10 : 0)).slice(0, 2);
-  return sortBy(near, (s) => s.tStart);
+  // Those they race against, or else whoever is closest
+  const watch = (side: number) => sortBy(here.filter((s) => Math.sign(s.mat - mat) === side), (s) => Math.abs(s.mat - mat) - (foes.has(s.fullName) || s.nation === now.league?.against ? MATS : 0))[0];
+  const next = (side: number) => here.find((s) => s.mat === mat + side);
+  return { mat, next: [next(-1), next(1)], beside: [watch(-1), watch(1)] };
 }
 function atTheMat(name: string, at: number): void {
   now.taken.delete(name);
@@ -121,7 +124,7 @@ function atTheMat(name: string, at: number): void {
   render();
   const plan = shotPlan(now.race!, name, at)!, race = homeRace();
   shootYourself(plan, { nation: now.nation, snow: snowAt(now.race!.engine, at), board: board(), home: atHome(),
-    beside: besideOn(plan.event), watched: (t) => crowdWatches(race, t, name) === name, others: (from, to) => crowdShots(race, from, to, name).map((s) => s.hit) }, (shots, hits) => {
+    ...matOf(plan.event), watched: (t) => crowdWatches(race, t, name) === name, others: (from, to) => crowdShots(race, from, to, name).map((s) => s.hit) }, (shots, hits) => {
     if (hits.length) {
       const shot = { name, prone: plan.prone, hits };
       noteShots(settings.level, shot);

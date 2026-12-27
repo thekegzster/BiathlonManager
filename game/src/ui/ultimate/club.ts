@@ -1,6 +1,6 @@
 // The club's own page: the weekend, what there is to win, and who is after them.
 import { ordinal } from "../../core/util.ts";
-import { bestFirst, canUpgrade, clubOf, mine, overall, squadOf, type Upgrade, UPGRADES } from "../../ultimate/cards.ts";
+import { bestFirst, canUpgrade, clubOf, mine, overall, SKILLS, squadOf, UPGRADES } from "../../ultimate/cards.ts";
 import { LEAGUES, STYLES, WEEKENDS } from "../../ultimate/clubs.ts";
 import { cupOf, placesOf, stageOf } from "../../ultimate/cup.ts";
 import { goalNow } from "../../ultimate/goals.ts";
@@ -26,7 +26,7 @@ function summer(st: Ultimate): Html {
 }
 /** Athletes who have earned something: what they get better at is up to the player. */
 const upgrades = (names: string[], st: Ultimate) => section("Ready for an upgrade", html`<div class="ult-cards is-small">${names.map((n) => html`<div class="ult-up" data-key="${n}"><button type="button" class="ult-spot" data-do="ult_card" data-name="${n}" aria-label="${n}">${athleteCard(st, n)}</button>${upgradeChoices(n)}</div>`)}</div>`);
-export const upgradeChoices = (name: string): Html => html`<div class="ult-choices is-upgrade">${(Object.keys(UPGRADES) as Upgrade[]).map((u) => html`<button type="button" class="ult-choice" data-do="ult_upgrade" data-name="${name}" data-what="${u}"><b>+${UPGRADES[u].by}</b>${{ ski: "Ski", shoot: "Shoot", speed: "Speed" }[u]}</button>`)}</div>`;
+export const upgradeChoices = (name: string): Html => html`<div class="ult-choices is-upgrade">${SKILLS.map((u) => html`<button type="button" class="ult-choice" data-do="ult_upgrade" data-name="${name}" data-what="${u}"><b>+${UPGRADES[u].by}</b>${{ ski: "Ski", prone: "Prone", stand: "Stand", speed: "Speed" }[u]}</button>`)}</div>`;
 export function club(st: Ultimate): Html {
   const over = st.weekend > WEEKENDS, rival = clubOf(st, st.rival), up = squadOf(st, st.me).filter((n) => canUpgrade(st.cards[n])), quote = st.report?.quote, place = placesOf(st), cup = cupOf(st, mine(st).league), all = [...place], at = place.get(st.me)! - 1, from = Math.max(0, Math.min(at - 3, all.length - 7));
   const same = clubOf(st, st.rival).league === mine(st).league, stage = stageOf(st.weekend);

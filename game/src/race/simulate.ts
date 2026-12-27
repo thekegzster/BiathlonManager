@@ -21,8 +21,16 @@ export const RELOAD_SEC = 6; // extra time per hand-loaded relay spare
 export const MIN_SHOT_SEC = 0.8; // nobody shoots faster than this
 export const FALLBACK_SHOT_SEC = 2.5; // shot time when an athlete has no shooting data...
 export const FIRST_SHOT_SEC = 14; // ...and until the first one, with getting ready
+const FIRST_LEAST = 9.6, FIRST_QUICK = 11; // getting down and ready takes at least so long; quicker times than the second are squeezed in between
 const FIRST_USUAL = { prone: 17.7, stand: 14.5 }; // what it takes most to get ready...
 const FIRST_SPREAD = 0.84; // ...and how much of the difference between athletes and days is left
+
+/** What an athlete needs for a shot, with nobody faster than people can be. */
+export function shotSeconds(shot: number, seconds: number): number {
+  if (shot > 0) return Math.max(seconds, MIN_SHOT_SEC);
+  const room = FIRST_QUICK - FIRST_LEAST;
+  return seconds >= FIRST_QUICK ? seconds : FIRST_LEAST + room * Math.exp((seconds - FIRST_QUICK) / room);
+}
 
 // How much ski speed changes from race to race. Each athlete's own spread is scaled down,
 // then capped: a few have extreme spreads from only a handful of races.
@@ -391,7 +399,7 @@ function buildField(draw: Draw, offsets: number[], engine: Engine, fresh?: numbe
         const far = spread(stage.luck[i][shot], pMiss);
         const x = own ? own.x[shot] : far * Math.cos(stage.angle[i][shot]) + offX, y = own ? own.y[shot] : far * Math.sin(stage.angle[i][shot]) + offY, hit = x * x + y * y < 1;
         if (hit) misses--;
-        times.push(Math.max(own ? own.times[shot] : stage.times[i][shot] * STYLE_TIME[style], MIN_SHOT_SEC));
+        times.push(own ? Math.max(own.times[shot], MIN_SHOT_SEC) : shotSeconds(shot, stage.times[i][shot] * STYLE_TIME[style]));
         hits.push(hit);
         xs.push(x);
         ys.push(y);
@@ -686,7 +694,7 @@ export function shotPlan({ events, engine }: Race, name: string, now: number): S
   const { pMiss, offX, offY, style, now: wind, aim } = conditions(draw, engine, i, k, event.tStart, event.startOffset, event.legs, breathOf(draw, i, event.lap), true), strain = clamp(3 * (aim - 1), -1, 2);
   return {
     event, prone: FORMATS[draw.raceType].shoots[k] === "prone", pMiss: clamp(pMiss, 0.01, 0.95), offX, offY, wind, strain, quick: stage.quick[i], spares: FORMATS[draw.raceType].spares,
-    times: stage.times[i].map((t) => Math.max(t * STYLE_TIME[style], MIN_SHOT_SEC)), luck: stage.luck[i], angle: stage.angle[i],
+    times: stage.times[i].map((t, shot) => shotSeconds(shot, t * STYLE_TIME[style])), luck: stage.luck[i], angle: stage.angle[i],
   };
 }
 

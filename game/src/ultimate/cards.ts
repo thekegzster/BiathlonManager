@@ -11,9 +11,8 @@ import { SQUAD, WAGE_LIMIT, WEEKENDS } from "./clubs.ts";
 import type { Card, Club, League, Skill, Ultimate } from "./types.ts";
 
 export const SKILLS: Skill[] = ["ski", "prone", "stand", "speed"];
-export type Upgrade = "ski" | "shoot" | "speed";
-/** What an upgrade adds, and to which ratings. */
-export const UPGRADES: Record<Upgrade, { label: string; by: number; skills: Skill[] }> = { ski: { label: "Skiing", by: 1, skills: ["ski"] }, shoot: { label: "Shooting", by: 2, skills: ["prone", "stand"] }, speed: { label: "Shooting speed", by: 5, skills: ["speed"] } };
+/** What an upgrade adds to each rating. */
+export const UPGRADES: Record<Skill, { label: string; by: number }> = { ski: { label: "Skiing", by: 1 }, prone: { label: "Prone", by: 2 }, stand: { label: "Standing", by: 2 }, speed: { label: "Shooting speed", by: 5 } };
 export const MOST_UPGRADES = 10;
 const HOT = 3; // rating points of an in-form card
 const CHEMISTRY = [0, 0.7, 1.4, 2.2]; // rating points in a race
@@ -105,11 +104,11 @@ export const buyout = (st: Ultimate, name: string): number => {
 export const upgradesOf = (c: Card): number => c.ups ?? 0;
 export const nextUpgrade = (c: Card): number => 20 + 9 * round(upgradesOf(c));
 export const canUpgrade = (c: Card): boolean => !c.loan && upgradesOf(c) < MOST_UPGRADES && c.xp >= nextUpgrade(c);
-export function upgradeCard(c: Card, what: Upgrade): void {
+export function upgradeCard(c: Card, what: Skill): void {
   if (!canUpgrade(c)) return;
   c.xp -= nextUpgrade(c);
   c.ups = upgradesOf(c) + 1;
-  for (const s of UPGRADES[what].skills) c.up[s] += UPGRADES[what].by;
+  c.up[what] += UPGRADES[what].by;
 }
 
 // ---- New faces ---------------------------------------------------------------

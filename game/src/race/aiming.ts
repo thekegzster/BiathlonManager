@@ -31,7 +31,7 @@ export const LEVEL_KEYS = Object.keys(LEVELS) as Level[];
 const GROUP = 0.1, GROUP_MAX = 0.25;
 const AFTER_SHOT = 1.5; // extra sway right after a shot
 // The sight calms down for those who take their time, less so when they came in out of breath
-const RESTLESS = 1.3, CALM = 0.8, CALM_STRAIN = 0.16, CALM_SEC = 3.2;
+const RESTLESS = 1.3, CALM = 0.88, CALM_STRAIN = 0.16, CALM_SEC = 3.2;
 // After a shot, and on the mat, a fast shooter has the sight quiet again long before a slow one
 const SETTLE_SEC = 1.15, USUAL_SPEED = 70, SPEED_STEP = 45;
 const LONG_HOLD = 0.05; // extra sway for every second of waiting too long...

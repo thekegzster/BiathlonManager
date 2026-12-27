@@ -162,7 +162,7 @@ const known = new WeakMap<Race, Derived>();
 export function derived(): Derived {
   const race = now.race!, found = known.get(race);
   if (found) return found;
-  const { events } = race, { nation, auto } = now, wins = firstWins(), shoots = shootings(events, wins), rating = new Map(raceAthletes().map((a) => [a.fullName, a.overall_rating]));
+  const { events } = race, { nation, auto } = now, wins = firstWins(), shoots = shootings(events, wins, isPursuit() ? undefined : race.engine.bibs), rating = new Map(raceAthletes().map((a) => [a.fullName, a.overall_rating]));
   const rivals = [...groupBy(events.filter((e) => e.nation !== nation), (e) => e.id)].map(([id, own]) => ({ id, rating: mean([...new Set(own.map((e) => e.fullName))].map((n) => rating.get(n) ?? 60)) }));
   const favourites = top(rivals, wins ? 10 : 6, (r) => r.rating).map((r) => r.id);
   const watched = { events: events.filter((e) => !auto.has(e.fullName)), shoots: shoots.filter((s) => !auto.has(s.fullName)) };
