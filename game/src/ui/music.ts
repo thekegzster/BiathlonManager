@@ -78,6 +78,12 @@ function listen(): void {
     surround("crowd", 0, 0);
     return;
   }
+  if (app.screen === "pro") { // plays its own
+    a.music.gain.setTargetAtTime(0, a.ctx.currentTime, 0.2);
+    surround("wind", 0, 0);
+    surround("crowd", 0, 0);
+    return;
+  }
   const stage = stageOpen(), cabin = !!document.querySelector(".shack"), race = !stage && racing();
   const t = a.ctx.currentTime;
   // In a race the music steps back; at the range and on the last metres there is none
@@ -98,4 +104,4 @@ document.addEventListener("visibilitychange", () => {
   const a = begun && audio();
   if (a) void (document.hidden ? a.ctx.suspend() : a.ctx.resume());
 });
-document.addEventListener("click", (e) => { if ((e.target as Element).closest?.("button, [role=button], summary") && !stageOpen()) play("tap"); });
+document.addEventListener("click", (e) => { if ((e.target as Element).closest?.("button, [role=button], summary") && !stageOpen() && app.screen !== "pro") play("tap"); });

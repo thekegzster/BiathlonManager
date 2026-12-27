@@ -1055,3 +1055,7 @@ button.face-off__side { cursor: pointer; }
 button.face-off__side:hover { border-color: var(--accent); }
 .face-off__side.is-moving { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .bm-topbar__title { white-space: nowrap; }
+
+/* Pro Biathlete draws itself */
+.pro-screen { position: fixed; inset: 0; background: #1b1530; }
+.pro-screen canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; outline: none; touch-action: none; }

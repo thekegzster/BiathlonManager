@@ -10,6 +10,9 @@ export interface Audio {
   music: GainNode;
   /** How bright the music is. */
   tone: BiquadFilterNode;
+  /** For sounds and music of its own, without the room; as loud as the settings say. */
+  fx: GainNode;
+  song: GainNode;
 }
 let all: Audio | null = null;
 function open(): Audio {
@@ -41,7 +44,7 @@ function open(): Audio {
   out.gain.value = volume;
   song.gain.value = 1.4 * songVolume;
   setTimeout(gather, 300);
-  return { ctx, music, tone };
+  return { ctx, music, tone, fx: out, song };
 }
 /** Everything that plays; null when it is all turned off. */
 export function audio(): Audio | null {
