@@ -2,6 +2,7 @@
 // and how well they fit into their club.
 import { athletes as real, nations } from "../core/data.ts";
 import { chance, normal, pickOne, uniform } from "../core/rng.ts";
+import { quicker, SPEED_OVERALL } from "../core/ratings.ts";
 import type { Athlete, Gender } from "../core/types.ts";
 import { clamp, count, mapValues, round, sortBy, sum, unique } from "../core/util.ts";
 import { hasNames, juniorName } from "../career/names.ts";
@@ -16,7 +17,6 @@ export const UPGRADES: Record<Skill, { label: string; by: number }> = { ski: { l
 export const MOST_UPGRADES = 10;
 const HOT = 3; // rating points of an in-form card
 const CHEMISTRY = [0, 0.7, 1.4, 2.2]; // rating points in a race
-const SPEED_SEC = 0.005, SPEED_OVERALL = 0.06; // of a point of shooting speed
 
 const none = { ski: 0, prone: 0, stand: 0, speed: 0 };
 export const newCard = (club: string | null, season: number, until: number, wage: number): Card => ({ club, until, wage, since: season, up: { ...none }, xp: 0, hot: 0, energy: 100 });
@@ -36,8 +36,7 @@ export const isHot = (st: Ultimate, name: string): boolean => st.cards[name].hot
 /** `extra`: rating points on top, for a race. */
 function boosted(st: Ultimate, name: string, extra: number): Athlete {
   const { up } = st.cards[name], more = extra + (isHot(st, name) ? HOT : 0), a = shiftRatings(baseOf(st, name) as Parameters<typeof shiftRatings>[0], { ski: up.ski + more, prone: up.prone + more, stand: up.stand + more }) as Athlete;
-  const faster = (shots: number[]) => up.speed ? shots.map((s) => s * (1 - SPEED_SEC * up.speed)) : shots;
-  return { ...a, shoot_speed_rating: Math.min(99, a.shoot_speed_rating + up.speed), overall_rating: Math.min(99, a.overall_rating + SPEED_OVERALL * up.speed), prone_shots: faster(a.prone_shots), stand_shots: faster(a.stand_shots) };
+  return { ...a, shoot_speed_rating: Math.min(99, a.shoot_speed_rating + up.speed), overall_rating: Math.min(99, a.overall_rating + SPEED_OVERALL * up.speed), prone_shots: quicker(a.prone_shots, up.speed), stand_shots: quicker(a.stand_shots, up.speed) };
 }
 /** The card as it reads now. */
 export const cardOf = (st: Ultimate, name: string): Athlete => boosted(st, name, 0);

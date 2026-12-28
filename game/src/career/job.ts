@@ -7,10 +7,11 @@
 //   hoped   medals the federation hopes for this season
 //   strict  one of the great nations, where missed goals weigh more
 //   warned  the season of the final warning
-import { athletes as real } from "../core/data.ts";
+import { countryName, athletes as real } from "../core/data.ts";
 import { chance, pickOne, pickSome, shuffle } from "../core/rng.ts";
 import { clamp, count, groupBy, interpolate, mapValues, round, sortBy, sum, top } from "../core/util.ts";
 import { rivalPay } from "./budget.ts";
+import { fights, rivalTeams } from "./rival_teams.ts";
 import { CHAMPS, champsName, weeksToChamps } from "./calendar.ts";
 import { bestPlaces, goalIdeas, goalsStatus, pickGoal } from "./goals.ts";
 import type { Season } from "./outlook.ts";
@@ -47,6 +48,9 @@ export function trustLines(st: Career, final = false): { label: string; change: 
     lines.push({ label: `${won === 0 ? "No medals" : numberOf(won, "medal")} at the ${champs}`, change: clamp(2 * (won - hoped), -8, 8) });
   }
   if (final) {
+    fights(st).forEach(({ won, lost }, i) => {
+      if (won !== lost) lines.push({ label: `${won > lost ? "Ahead of" : "Behind"} ${countryName(rivalTeams(st)[i].nation)}`, change: won > lost ? [5, 3][i] : [-3, -1][i] });
+    });
     const own = st.world.nations.filter((n) => n.nat === st.nation), high = (n: typeof own[number]) => bestOverall(st.standings, "ibu_cup", n) <= PROMOTION_PLACE;
     if (own.some((n) => n.wc_spots === 0 && high(n))) lines.push({ label: "Up to the World Cup", change: 12 });
     if (own.some((n) => n.wc_spots === 1 && bestOverall(st.standings, "world_cup", n) > KEEP_PLACE && !high(n))) lines.push({ label: "World Cup place lost", change: -6 });
@@ -162,7 +166,7 @@ export function signContract(st: Career, choice: { stay: number } | { go: string
 
 /** Takes over another nation between two seasons. The old team stays in the world. */
 function moveTo(st: Career, nation: string): void {
-  Object.assign(st, { nation, squads: { M: noSquads(), W: noSquads() }, plans: {}, scouting: newScouting(), staff: {}, pupils: {}, bonds: {}, sponsor: null, first_strength: null, last_topics: [] });
+  Object.assign(st, { nation, squads: { M: noSquads(), W: noSquads() }, blocks: {}, plans: {}, scouting: newScouting(), staff: {}, pupils: {}, bonds: {}, sponsor: null, first_strength: null, last_topics: [] });
   st.money.saved = 0;
   // Their goals were never followed, so they had an average season
   const { goals, challenges } = rivalPay(st, nation);

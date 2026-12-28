@@ -3,7 +3,7 @@
 import { formatHMS, sum, surname } from "../core/util.ts";
 import { aloneShot, bullet, isHit, LEVELS, type Point, swayAt, takeRifle } from "../race/aiming.ts";
 import { aimedAt, MATS, type Shoot, targetStates } from "../race/live.ts";
-import { MIN_SHOT_SEC, type OwnShots, RELOAD_SEC, type ShotPlan } from "../race/simulate.ts";
+import { MIN_SHOT_SEC, type OwnShots, RELOAD_SEC, type ShotPlan, WIND_CLICK } from "../race/simulate.ts";
 import { cls, html } from "./html.ts";
 import { DOTS, flag, PRONE_RING, spareRounds, sparesLeft, windFlag } from "./parts.ts";
 import { drawReload, lowered, RELOAD_SOUNDS, ROUND_TAKEN } from "./reload.ts";
@@ -14,6 +14,7 @@ import { forest, groundColors, hint, hintSeen, openStage, sky, snowfall, type St
 
 const LIE_DOWN = 2.2; // seconds on the screen; on the race clock it takes as long as it takes the athlete
 const SOONEST = 10; // nobody has the first shot away sooner, however quick the player is
+const CLICK_TAKES = 0.6; // seconds for a click of the sights
 const NEXT_AFTER = 0.38, SHOW_RESULT = 1.7;
 
 export interface About {
@@ -30,7 +31,9 @@ export interface About {
   /** The rival to watch on either side; not always on the very next mat. */
   beside?: (Shoot | undefined)[];
 }
-export function shootYourself(plan: ShotPlan, about: About, done: (shots: OwnShots, byHand: boolean[]) => void): void {
+/** `done`: also gets how far the sights were turned against the wind. */
+export function shootYourself(given: ShotPlan, about: About, done: (shots: OwnShots, byHand: boolean[], turn: number) => void): void {
+  const plan = { ...given }; // the sights can be turned
   let mine = 0; // shots by the player; the athlete may take over
   const { event, prone } = plan, rifle = takeRifle(plan, LEVELS[settings.level]), shots: OwnShots = { times: [], x: [], y: [] }, hits: boolean[] = [];
   const arrive = Math.max(SOONEST - MIN_SHOT_SEC, plan.times[0] - rifle.rhythm); // on the race clock, until the sight is up
@@ -41,6 +44,16 @@ export function shootYourself(plan: ShotPlan, about: About, done: (shots: OwnSho
   const wind = loop(430, 0.03 + 0.16 * Math.abs(plan.wind)), murmur = loop(620, !crowded() ? 0 : about.home ? 0.07 : 0.035);
   hintSeen("shoot");
   play("bolt");
+
+  let busy = 0; // seconds until the hand is back from the sights
+  function turnSights(by: number): void {
+    const to = Math.max(-1.25, Math.min(1.25, plan.zeroed + by * WIND_CLICK));
+    if (finished || asking || to === plan.zeroed) return;
+    plan.offX -= plan.drift * (to - plan.zeroed);
+    plan.zeroed = to;
+    busy = CLICK_TAKES;
+    play("bolt", 0.4);
+  }
 
   const over = () => hits.length >= 5 + plan.spares || (hits.length >= 5 && hits.filter(Boolean).length === 5);
   /** The target the next shot is for. */
@@ -58,7 +71,7 @@ export function shootYourself(plan: ShotPlan, about: About, done: (shots: OwnSho
     if (over()) finished = 0.001;
   }
   function fire(): void {
-    if (finished || live < 0 || since < MIN_SHOT_SEC || wait > 0) return;
+    if (finished || live < 0 || since < MIN_SHOT_SEC || wait > 0 || busy > 0) return;
     const p = bullet(rifle, hits.length, at);
     land(p, passed());
     mine++;
@@ -101,6 +114,7 @@ export function shootYourself(plan: ShotPlan, about: About, done: (shots: OwnSho
     const dt = asking ? 0 : passing;
     live += dt;
     since += dt;
+    busy = Math.max(0, busy - dt);
     kick *= Math.exp(-dt * 6.5);
     flash *= Math.exp(-dt * 18);
     if (wait > 0) {
@@ -125,7 +139,7 @@ export function shootYourself(plan: ShotPlan, about: About, done: (shots: OwnSho
       wind?.(null);
       murmur?.(null);
       s.close();
-      done(shots, hits.slice(0, mine));
+      done(shots, hits.slice(0, mine), plan.zeroed - given.zeroed);
     }
   }, {
     pointermove(e, s) { if (!asking) move(e, s); },
@@ -136,13 +150,18 @@ export function shootYourself(plan: ShotPlan, about: About, done: (shots: OwnSho
     },
     click(e) {
       const what = (e.target as Element).closest("button")?.dataset.range;
-      if (what === "ask") asking = !finished;
+      if (what === "left" || what === "right") turnSights(what === "left" ? -1 : 1);
+      else if (what === "ask") asking = !finished;
       else if (what === "stay") goOn();
       else if (what === "leave") hand();
     },
     keydown(e) {
       const { key, repeat } = e as KeyboardEvent;
       if (key === "Escape" && !repeat) { if (asking) goOn(); else asking = !finished; }
+      if (key === "ArrowLeft" || key === "ArrowRight") {
+        e.preventDefault();
+        turnSights(key === "ArrowLeft" ? -1 : 1);
+      }
       if (key !== " " || asking) return;
       e.preventDefault();
       if (!repeat) fire();
@@ -185,7 +204,8 @@ export function shootYourself(plan: ShotPlan, about: About, done: (shots: OwnSho
       <div class="stage__shots">${[0, 1, 2, 3, 4].map((i) => {
         const mine = aimedAt(hits).flatMap((t, k) => t === i ? [hits[k]] : []);
         return html`<span class="${mine.includes(true) ? DOTS.hit : mine.length ? DOTS.miss : DOTS.pending}"></span>`;
-      })}${plan.spares > 0 && spareRounds(sparesLeft(hits.length) - (!finished && hits.length >= 5 && reload() >= ROUND_TAKEN ? 1 : 0))}</div><div class="stage__wind">${windFlag(plan.wind)}</div>
+      })}${plan.spares > 0 && spareRounds(sparesLeft(hits.length) - (!finished && hits.length >= 5 && reload() >= ROUND_TAKEN ? 1 : 0))}</div><div class="${cls("stage__wind", Math.abs(plan.wind - plan.zeroed) > WIND_CLICK * 0.75 && "is-off")}"><span>Wind</span>${windFlag(plan.wind, true)}<span>Sights set for</span>${windFlag(plan.zeroed, true)}
+        ${!finished && html`<div class="stage__turn"><button type="button" data-range="left" aria-label="Set for more wind to the left">\u25c0</button><button type="button" data-range="right" aria-label="Set for more wind to the right">\u25b6</button></div>`}</div>
       ${beside.map((e, i) => e && race >= e.tStart && html`<div class="${cls("stage__rival", i ? "is-right" : "is-left", race > e.shootEnd + 1 && "is-gone")}">${flag(e.nation, 20)}<b>${surname(e.fullName)}</b><div>${targetStates(e, race).map((t) => html`<span class="${DOTS[t]}"></span>`)}</div></div>`)}
       ${live < 0.6 && !hits.length && hint("shoot", "Move the mouse to aim, click to shoot")}${finished > 0 && html`<div class="stage__result"><b>${missed === 0 ? "Clean" : `${5 - missed} / 5`}</b><span>${total.toFixed(1)} s</span></div>`}
       ${!finished && !asking && html`<button type="button" class="stage__leave" data-range="ask">Let them ${hits.length ? "finish" : "shoot"}</button>`}

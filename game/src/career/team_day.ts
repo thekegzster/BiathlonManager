@@ -8,6 +8,7 @@ import { budgetLeft, teamLevels } from "./budget.ts";
 import { changeMood, getMood } from "./mood.ts";
 import { growAge, growthLeft, knownRating, markUnseen } from "./potential.ts";
 import { welcomed } from "./recruits.ts";
+import { wentOver } from "./rival_teams.ts";
 import { AGE_NEW, fillRegions, juniorLevel, makeProspects, nameProspects, nationalFinal, sampleAges, seenResults, shiftRatings } from "./scouting.ts";
 import { arrangeSquads, GENDERS, isJunior, ownAthletes, ownPlaces, realSize, settleSquads, SQUAD_LEVELS, squadOf, squadPlaces, teamFits } from "./squads.ts";
 import { staysOn } from "./staff.ts";
@@ -79,7 +80,7 @@ export function makeOffer(st: Career, name: string, offer: string): void {
 type Member = Pick<Person, "fullName" | "gender" | "age" | "overall_rating">;
 /** The team as it would be for the new season: current athletes plus signed prospects, whose rating nobody knows yet. */
 export function nextTeam(st: Career): Member[] {
-  const team = st.offseason!.team!, gone = [...team.released, ...team.leaving.filter((l) => !(l.answer! in OFFERS)).map((l) => l.fullName)], guest = welcomed(st);
+  const team = st.offseason!.team!, over = wentOver(st), gone = [...team.released, ...team.leaving.filter((l) => !(l.answer! in OFFERS)).map((l) => l.fullName), ...over ? [over.fullName] : []], guest = welcomed(st);
   return [
     ...ownAthletes(st).filter((a) => !gone.includes(a.fullName)).map((a) => ({ ...a, overall_rating: knownRating(st, a) })),
     ...st.scouting.prospects.filter((p) => team.signed.includes(p.fullName)).map((p) => ({ ...p, overall_rating: 0 })), ...(guest ? [guest] : []),
@@ -114,10 +115,10 @@ export function closeTeamDay(st: Career): void {
   const off = st.offseason!, team = off.team;
   if (!team || !teamReady(st)) return;
   const signed = sortBy(st.scouting.prospects.filter((p) => team.signed.includes(p.fullName)), (p) => p.gender, (p) => p.fullName).map(({ region: _, ...p }): Person => p);
-  const keep = new Set(nextTeam(st).map((a) => a.fullName)), own = ownAthletes(st), gone = own.filter((a) => !keep.has(a.fullName)), guest = welcomed(st);
-  const squads = { M: nextSquads(st, "M"), W: nextSquads(st, "W") }, out = new Set([...gone, ...(guest ? [guest] : [])].map((a) => a.fullName));
+  const keep = new Set(nextTeam(st).map((a) => a.fullName)), own = ownAthletes(st), over = wentOver(st), gone = own.filter((a) => !keep.has(a.fullName) && a.fullName !== over?.fullName), guest = welcomed(st);
+  const squads = { M: nextSquads(st, "M"), W: nextSquads(st, "W") }, moved = [...guest ? [guest] : [], ...over ? [over] : []], out = new Set([...gone, ...moved].map((a) => a.fullName));
 
-  st.world.athletes = [...st.world.athletes.filter((a) => !out.has(a.fullName)), ...signed, ...(guest ? [guest] : [])];
+  st.world.athletes = [...st.world.athletes.filter((a) => !out.has(a.fullName)), ...signed, ...moved];
   for (const n of out) {
     delete st.devs[n];
     delete st.plans[n];
@@ -126,6 +127,7 @@ export function closeTeamDay(st: Career): void {
     st.roots[guest.fullName] = team.guest!.athlete.nation; // now it's the other way round
     changeMood(st, guest.fullName, 18);
   }
+  if (over) st.roots[over.fullName] = st.nation;
   markUnseen(st, signed.map((a) => a.fullName));
   off.juniors = [...signed, ...(guest ? [guest] : [])].map(forNews);
   off.retired = [...off.retired, ...gone.filter((a) => !team.released.includes(a.fullName)).map(forNews)];

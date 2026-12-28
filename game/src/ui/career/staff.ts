@@ -8,6 +8,8 @@ import { BRANDS, canChoose, chooseSponsor } from "../../career/sponsors.ts";
 import { GENDERS, ownTeam, teamLimit } from "../../career/squads.ts";
 import { answerCoachOffer, ATTENTION, attention, bond, buyOut, coachTrait, hireCoach, JOB_SKILLS, letGo, openJobs, PUPILS, pupilsOf, setPupil, termPay } from "../../career/staff.ts";
 import type { Career, Coach, CoachJob, Current, PupilJob, Sponsor } from "../../career/types.ts";
+import { shootingRating } from "../../core/ratings.ts";
+import { countryName } from "../../core/data.ts";
 import { ordinal, range, sortBy, surname } from "../../core/util.ts";
 import { app, career, dialog, notify, on } from "../app.ts";
 import { portrait } from "../face.ts";
@@ -79,7 +81,7 @@ const SKILL_NOTES: Record<CoachJob, Record<string, string>> = {
 const skills = (c: Coach, job: CoachJob) => html`<div class="staff-skills">${Object.entries(JOB_SKILLS[job]).map(([key, label]) => html`<div class="skill has-note" tabindex="0">${ratingBadge(c.skills[key])}<div class="skill__name">${label}</div><span class="note" role="tooltip">${SKILL_NOTES[job][key]}</span></div>`)}</div>`;
 function person(c: Coach, job: CoachJob, right: Html, style = ""): Html {
   return html`<div class="${cls("staff-person", style)}" data-key="${c.name}">${portrait(c, job === "wax")}<div class="staff-person__who"><div class="staff-person__name">${flag(c.nation, 13)}<b>${c.name}</b><span>${c.age}</span></div>
-    <div class="staff-person__trait">${coachTrait(c, job)}</div></div>${skills(c, job)}<div class="staff-person__deal">${right}</div></div>`;
+    <div class="staff-person__trait">${coachTrait(c, job)}</div>${c.from && html`<div class="staff-person__from">${flag(c.from, 11)}Works for ${countryName(c.from)}</div>`}</div>${skills(c, job)}<div class="staff-person__deal">${right}</div></div>`;
 }
 /** One job: who has it, or who could. */
 function post(st: Career, job: CoachJob, summer: boolean): Html {
@@ -113,7 +115,7 @@ function pickPupil(job: PupilJob): void {
     const row = (a: Current) => {
       const on = names.includes(a.fullName);
       return html`<button type="button" class="${cls("pupil-choice", on && "is-picked")}" data-key="${a.fullName}" data-do="pupil_set" data-job="${job}" data-value="${a.fullName}" aria-pressed="${String(on)}" ${!on && names.length >= PUPILS && html`disabled`}>${picture({ face: a.fullName })}<span class="pupil__name">${a.fullName}</span><i>${a.age}</i>${peekDot(a.fullName)}
-        ${job === "ski_coach" ? ratingBadge(a.ski_rating) : html`${ratingBadge(a.prone_rating)}${ratingBadge(a.stand_rating)}`}${moodFace(on ? bond(st, job, a.fullName) : getMood(st, a.fullName))}</button>`;
+        ${job === "ski_coach" ? ratingBadge(a.ski_rating) : ratingBadge(shootingRating(a))}${moodFace(on ? bond(st, job, a.fullName) : getMood(st, a.fullName))}</button>`;
     };
     return dialog(DEPARTMENTS[job], html`<div class="pupils__head"><span>Works closely with ${names.length} / ${PUPILS}</span>${attentionLine(names.length)}</div><div class="pupil-list">${GENDERS.map((g) => html`<div>${team.filter((a) => a.gender === g).map(row)}</div>`)}</div>`,
       html`<button type="button" class="btn btn-default" data-do="modal_close">Done</button>`, "menu-modal pupil-modal")();
@@ -122,12 +124,13 @@ function pickPupil(job: PupilJob): void {
 
 /** Who has left, who is wanted elsewhere, and who would like to stay on after their last race. */
 function news(st: Career): Html | false {
-  const off = st.offseason!, { coach_offer: offer, coach_left: left } = off, wanted = offer && st.staff[offer.job], stay = COACH_JOBS.flatMap((job) => (off.coaches[job] ?? []).filter((c) => c.own === "athlete").map((c) => ({ c, job })));
-  if (!wanted && !left.length && !stay.length) return false;
+  const off = st.offseason!, { coach_offer: offer, coach_left: left } = off, wanted = offer && st.staff[offer.job], stay = COACH_JOBS.flatMap((job) => (off.coaches[job] ?? []).filter((c) => c.own === "athlete").map((c) => ({ c, job }))), theirs = COACH_JOBS.flatMap((job) => (off.coaches[job] ?? []).filter((c) => c.from).map((c) => ({ c, job })));
+  if (!wanted && !left.length && !stay.length && !theirs.length) return false;
   const says = (name: string, note: string | null, text: string) => html`<div class="hq-moment__talk"><div class="hq-moment__who"><span class="hq-moment__name">${name}</span>${note && html`<span class="leaving__age">${note}</span>`}</div><div class="hq-moment__text">\u201c${text}\u201d</div></div>`;
   return html`<div class="team-day coach-news">${offer && wanted && html`<section class="hq-moment">${flag(offer.nation, 34)}${says(wanted.name, DEPARTMENTS[offer.job], `${offer.nation} called. They want me to start in May.`)}
       <div class="hq-moment__options"><button type="button" class="hq-moment__option" ${budgetLeft(st) < offer.pay && html`disabled`} data-do="coach_offer" data-value="keep">Pay more${coins(offer.pay, true)}</button>
         <button type="button" class="hq-moment__option" data-do="coach_offer" data-value="go">Let them go</button></div></section>`}
+    ${theirs.map(({ c, job }) => html`<section class="hq-moment">${portrait(c)}${says(c.name, `${DEPARTMENTS[job]}, ${countryName(c.from!)}`, st.staff[job] ? "I'd come over to you. But you have somebody already." : "I'd come over to you. They won't like it.")}${coins(c.asks)}</section>`)}
     ${stay.map(({ c, job }) => html`<section class="hq-moment">${picture({ face: c.name })}${says(c.name, "Your former athlete", job === "juniors" ? "I'm done racing, not done with the team. Let me find the next ones." : `I'm done racing, not done with the team. Do you need a ${DEPARTMENTS[job].toLowerCase()}?`)}</section>`)}
     ${left.map((x) => html`<section class="hq-moment is-answered">${flag(x.nation, 26)}${says(x.name, null, x.why)}<div class="hq-moment__answer">Left the team</div></section>`)}</div>`;
 }

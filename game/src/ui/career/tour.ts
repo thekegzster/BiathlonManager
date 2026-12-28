@@ -2,7 +2,6 @@
 // screen, with the rest of the page dimmed. Every stop has a button that skips all of it.
 import { inSummer } from "../../career/summer.ts";
 import { ownTeam } from "../../career/squads.ts";
-import { TIRED_BELOW } from "../../career/training.ts";
 import type { Career } from "../../career/types.ts";
 import { clamp, top } from "../../core/util.ts";
 import { afterRender, app, on, render } from "../app.ts";
@@ -20,7 +19,7 @@ interface Stop {
 const stops = (st: Career): Stop[] => [
   { tab: "HQ", say: "Good to have you here, coach. Want a quick look around?", next: "Show me" },
   { tab: "My Team", show: ".mt-assign", say: "This is all of us. Drag us around to pick who races where." },
-  { tab: "Training", show: ".tr-squad", say: `Every week you choose what we work on. Below ${TIRED_BELOW} energy we get slow, so let us rest.` },
+  { tab: "Training", show: ".plan", say: "Plan our winter here. Hard weeks make us slow at first and fast later, so think of the big races." },
   { tab: "Scouting", show: ".scout-map", say: "Juniors race all over the country. Go and watch, and you'll find our next star." },
   { tab: "Staff", show: ".sponsors, .staff__cols", say: "Sponsors pay for everything. Good coaches make us better." },
   { tab: "Calendar", show: ".globe-panel, .career-content__body > *", say: "In a race you tell us who to ski with. You can even take the rifle yourself." },

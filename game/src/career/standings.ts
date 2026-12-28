@@ -148,9 +148,9 @@ export interface NationLine {
   relay: number;
   wins: number;
 }
-export function nationsCup(history: History): NationLine[] {
+export function nationsCup(history: History, counts = countsForNations): NationLine[] {
   const lines = new Map<string, NationLine>();
-  for (const race of racesOf(history).filter((r) => countsForNations(r.series))) {
+  for (const race of racesOf(history).filter((r) => counts(r.series))) {
     const team = isTeamRace(race.race_type), part = team ? "relay" : race.gender === "M" ? "men" : "women", used = new Map<string, number>();
     for (const r of sortBy(race.results, (r) => r.rank)) {
       const n = (used.get(r.nation) ?? 0) + 1;

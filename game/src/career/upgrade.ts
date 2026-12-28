@@ -6,6 +6,7 @@ import { budgetLeft, COACH_JOBS, levelPrice, SPONSOR_PAY } from "./budget.ts";
 import { makeSponsors } from "./goals.ts";
 import { lookAt, withPotential } from "./potential.ts";
 import { ensureRoots } from "./recruits.ts";
+import { chooseRivals } from "./rival_teams.ts";
 import { SAVE_VERSION } from "./season.ts";
 import { BRANDS } from "./sponsors.ts";
 import { ensureStaff, fillMarket, newCoach, openMarket } from "./staff.ts";
@@ -56,9 +57,16 @@ function twoGoals(st: Career): void {
   st.money.income.Sponsor = before.pay;
 }
 
+/** Not between two seasons: then they come with the next one. */
+function rivalNations(st: Career): void {
+  if (!st.rival_teams && !st.offseason?.team && !st.job.talks) chooseRivals(st);
+}
+
 export function upgrade(st: Career): Career {
   st.rivals ??= {};
   st.inbox ??= [];
+  // Training was once chosen anew for every athlete and week
+  if (!st.blocks) Object.assign(st, { blocks: {}, plans: {} });
   ensureRoots(st);
   twoGoals(st);
   knownAges(st);
@@ -67,6 +75,7 @@ export function upgrade(st: Career): Career {
   if (st.scouting) mendRaces(st.scouting);
   if (st.meta.version >= SAVE_VERSION) {
     fillMarket(st);
+    rivalNations(st);
     return st;
   }
   // Version 4: people with skills and contracts, a physio, a wax tech and a sponsor
@@ -89,5 +98,6 @@ export function upgrade(st: Career): Career {
     if (!st.offseason.team && !st.job.talks) makeSponsors(st);
   }
   st.meta.version = SAVE_VERSION;
+  rivalNations(st);
   return st;
 }

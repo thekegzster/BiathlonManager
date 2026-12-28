@@ -1,5 +1,5 @@
 // The live race: the clock, the map, the coaching calls, the standings and the results.
-import { PLAIN } from "../race/terrain.ts";
+import { PLAIN, SOFT_SLOW } from "../race/terrain.ts";
 import { raceKey } from "../career/calendar.ts";
 import { chaseLines, liveTable, stakes } from "../career/chase.ts";
 import { recordRace } from "../career/career_race.ts";
@@ -15,16 +15,16 @@ import { raceTitle } from "../race/formats.ts";
 import { type Shoot, type Call, CALL_LEAD, aimedAt, autoSpeed, checkpointName, coursePositions, type FinishBoard, finishBoard, focusCheckpoint, hangTime, lapMargin, latestPlaces, leaderboardAt, livePlaces, MATS, nextStop, type OnRange, type Place, rangeNow, rivalsToFollow, RANGE_AT, statusAt, targetStates,  } from "../race/live.ts";
 import { lappedBy } from "../race/lapping.ts";
 import { computeResults, type Result, type SoloResult, spares, sprintTop60 } from "../race/results.ts";
-import { aimNow, athleteFeeling, CLICK, LAP_PARTS, leaveAlone, type Order, orderAthlete, ownSights, type RaceEvent, shotPlan, STANCE_SCALE, STYLES, zeroShots } from "../race/simulate.ts";
+import { aimNow, athleteFeeling, CLICK, LAP_PARTS, leaveAlone, type Order, orderAthlete, ownSights, type RaceEvent, shotPlan, STANCE_SCALE, STYLES, WIND_CLICK, WIND_CLICK_SEC, zeroShots } from "../race/simulate.ts";
 import { pursuitRoster } from "../race/startlists.ts";
 import { coursePath, venue } from "../race/venues.ts";
-import { snowAt, snowWord } from "../race/weather.ts";
-import { windAt } from "../race/wind.ts";
+import { snowAt, snowSlow, snowWord } from "../race/weather.ts";
+import { WIND_STEP, windAt, windLevel } from "../race/wind.ts";
 import { addScreen, afterRender, app, career, dialog, go, notify, on, press, render } from "./app.ts";
 import { athletePanel } from "./athlete.ts";
 import { climbYourself, hillOf } from "./climb_scene.ts";
 import { cls, type Html, html } from "./html.ts";
-import { button, DOTS, flag, headshot, missesText, PRONE_RING, spareRounds, sparesLeft, table, tabs, windFlag } from "./parts.ts";
+import { button, DOTS, flag, headshot, missesText, PRONE_RING, snowSign, spareRounds, sparesLeft, table, tabs, windFlag } from "./parts.ts";
 import { atHome, bibs, chasesHere, crowded, derived, findAthlete, firstWins, globeFoe, hostCountry, inSummer, isPursuit, isQuick, isTeam, newRace, racing, rivalHere, now, raceAthletes, startRace, PACE_WORDS, type Pace } from "./race_state.ts";
 import { finishOf } from "./practice.ts";
 import { noteCareerShots, noteShots } from "./record.ts";
@@ -124,13 +124,13 @@ function atTheMat(name: string, at: number): void {
   render();
   const plan = shotPlan(now.race!, name, at)!, race = homeRace();
   shootYourself(plan, { nation: now.nation, snow: snowAt(now.race!.engine, at), board: board(), home: atHome(),
-    ...matOf(plan.event), watched: (t) => crowdWatches(race, t, name) === name, others: (from, to) => crowdShots(race, from, to, name).map((s) => s.hit) }, (shots, hits) => {
+    ...matOf(plan.event), watched: (t) => crowdWatches(race, t, name) === name, others: (from, to) => crowdShots(race, from, to, name).map((s) => s.hit) }, (shots, hits, turn) => {
     if (hits.length) {
       const shot = { name, prone: plan.prone, hits };
       noteShots(settings.level, shot);
       now.byHand.push(shot);
     }
-    now.race = orderAthlete(now.race!, name, { own: shots }, at);
+    now.race = orderAthlete(now.race!, name, { own: shots, turn }, at);
     now.time = Math.max(now.time, at + sum(shots.times));
     // Teammates who came to the range in the meantime shot on their own
     skipPast();
@@ -229,9 +229,11 @@ document.addEventListener("keydown", (e) => {
 
 const clicksFor = (name: string) => now.clicks.get(name) ?? { x: 0, y: 0 };
 function giveOrder(name: string, order: Order, sights: boolean): void {
-  const { x, y } = sights ? clicksFor(name) : { x: 0, y: 0 };
+  const { x, y } = sights ? clicksFor(name) : { x: 0, y: 0 }, turn = sights ? now.turns.get(name) ?? 0 : 0;
   if (x || y) order = { ...order, clickX: x, clickY: y };
+  if (turn) order = { ...order, turn, fuss: beforeStart() ? 0 : fussOf(turn) };
   now.clicks.delete(name);
+  now.turns.delete(name);
   if (Object.keys(order).length) now.race = orderAthlete(now.race!, name, order, now.time);
 }
 const situationOf = ({ name, kind, target }: Call, time = now.time): Situation => situation(events(), name, time, firstWins(), kind, target, athleteFeeling(now.race!, name, time).spare, rivalHere(name), !!globeFoe(name));
@@ -288,7 +290,7 @@ on({
     const alone = !now.auto.has(name);
     if (alone) now.auto.add(name);
     else now.auto.delete(name);
-    for (const m of [now.clicks, now.given, now.standing, now.taken]) m.delete(name);
+    for (const m of [now.clicks, now.turns, now.given, now.standing, now.taken]) m.delete(name);
     now.race = leaveAlone(now.race, name, alone, now.time);
     // Nothing that is over by now is asked about
     const waiting = new Set(now.calls.map((c) => c.key));
@@ -340,6 +342,15 @@ on({
     const c = clicksFor(name);
     now.clicks.set(name, { x: clamp(c.x + +x, -15, 15), y: clamp(c.y + +y, -15, 15) });
   },
+  // The sights against the wind, by hand before a shooting...
+  turn_sights({ name, by }) {
+    const was = now.turns.get(name) ?? 0, set = zeroedFor(name);
+    now.turns.set(name, clamp(set + was + WIND_CLICK * +by, -1.25, 1.25) - set);
+  },
+  // ...or all the way when zeroing, for the wind that is expected
+  zero_for({ name, late }) {
+    for (const who of name ? [name] : coached()) now.turns.set(who, late ? forecastFor(who) - now.race!.engine.zero : 0);
+  },
 });
 
 /**
@@ -369,13 +380,40 @@ const coachZeroes = () => !!now.career && runsJob(career(), "sights");
 function zeroSights(): void {
   if (!beforeStart()) return;
   for (const name of coached()) {
-    if (coachZeroes()) now.race = orderAthlete(now.race!, name, coachClicks(career(), now.race!.engine, name), 0);
+    if (coachZeroes()) now.race = orderAthlete(now.race!, name, coachClicks(career(), now.race!.engine, name, forecastFor(name)), 0);
     else giveOrder(name, {}, true);
   }
 }
-const zeroRoom = () => beforeStart() && !coachZeroes() && coached().length > 0 && html`<div class="zero-room"><div class="zero-room__top"><span class="call__title">Zeroing</span></div>
-  <div class="zero-pads">${coached().map((name) => html`<div class="zero-pad"><div class="zero-pad__name">${name}</div>${clickPad(name, zeroShots(now.race!.engine, name), STANCE_SCALE.prone)}</div>`)}</div>
+/** The wind that is expected at an athlete's first shooting. */
+function forecastFor(name: string): number {
+  const e = events().find((e) => e.fullName === name && e.checkpointType === "SHOOT");
+  return e ? windAt(now.race!.engine.forecast.wind, e.tStart) : now.race!.engine.zero;
+}
+const differs = (a: number, b: number) => Math.abs(a - b) >= WIND_CLICK / 2;
+/** Zero in the wind there is now, or for the one the forecast promises? */
+function zeroRoom(): Html | false {
+  if (!beforeStart() || coachZeroes() || !coached().length) return false;
+  const { zero, forecast } = now.race!.engine, all = coached(), late = new Map(all.map((n) => [n, forecastFor(n)])), first = late.get(all[0])!;
+  const open = all.filter((n) => differs(late.get(n)!, zero)), alike = all.every((n) => !differs(late.get(n)!, first)), isLate = (n: string) => !!now.turns.get(n);
+  const option = (later: boolean, label: string, w: number | null, more: Html | false = false) => html`<button type="button" class="${cls("zero-wind", open.length > 0 && open.every((n) => isLate(n) === later) && "is-picked")}" data-do="zero_for" data-late="${later ? 1 : ""}" ${!open.length && html`disabled`}><span class="zero-wind__label">${label}${more}</span>${w !== null && windFlag(w, true)}</button>`;
+  return html`<div class="zero-room"><div class="zero-room__top"><span class="call__title">Zeroing</span></div>
+  <div class="zero-winds">${option(false, "Wind now", zero)}${option(true, "At the first shooting", alike ? first : null, !forecast.sure && html`<em>Uncertain</em>`)}</div>
+  <div class="zero-pads">${all.map((name) => html`<div class="zero-pad"><div class="zero-pad__name">${name}</div>${clickPad(name, zeroShots(now.race!.engine, name), STANCE_SCALE.prone)}
+    ${open.includes(name) && html`<div class="zero-pad__wind" role="group" aria-label="Set for">${[false, true].map((l) => html`<button type="button" class="${cls(isLate(name) === l && "is-picked")}" aria-pressed="${String(isLate(name) === l)}" aria-label="${l ? "Wind at the first shooting" : "Wind now"}" data-do="zero_for" data-name="${name}" data-late="${l ? 1 : ""}">${windFlag(l ? late.get(name)! : zero, true)}</button>`)}</div>`}</div>`)}</div>
   <button type="button" class="bm-btn bm-btn--primary zero-room__start" data-do="start_pause">Start Race \u2192</button></div>`;
+}
+/** The wind an athlete's sights are set for at the next shooting. */
+function zeroedFor(name: string): number {
+  const e = events().find((e) => e.fullName === name && e.checkpointType === "SHOOT" && e.tEnd > now.time);
+  return e ? shotPlan(now.race!, name, e.tStart)!.zeroed : now.race!.engine.zero;
+}
+const fussOf = (turn: number) => WIND_CLICK_SEC * Math.round(Math.abs(turn) / WIND_CLICK);
+/** What the sights are set for next to the wind there is, and how to turn them. */
+function windCheck(name: string): Html {
+  const turn = now.turns.get(name) ?? 0, set = zeroedFor(name) + turn;
+  const click = (by: number, sign: string, label: string) => html`<button type="button" class="sight-btn" data-do="turn_sights" data-name="${name}" data-by="${by}" aria-label="${label}">${sign}</button>`;
+  return html`<div class="${cls("wind-check", Math.abs(wind() - set) > WIND_CLICK * 0.75 && "is-off")}"><span>Wind now</span>${windFlag(wind(), true)}<span>Sights set for</span>${windFlag(set, true)}<div class="wind-check__turn">${click(-1, "\u25c0", "Set for more wind to the left")}${click(1, "\u25b6", "Set for more wind to the right")}</div>${turn !== 0 && html`<em>+${fussOf(turn)} s</em>`}</div>`;
+}
 
 // ---- Coaching calls ----------------------------------------------------------
 
@@ -421,15 +459,30 @@ function coachCall(team: TeamRow[]): Html | false {
     // The last target: where the bullets went, and buttons to click the sights
     const last = derived().shoots.findLast((s) => s.fullName === name && s.tEnd <= now.time);
     return html`<div class="call__row is-shoot" data-key="${c.key}"><div class="call__who"><div class="call__name">${nameWithDot(name)}</div>${note && html`<div class="call__note">${note}</div>`}${feelingLine(a)}</div>
-      ${last && clickPad(name, { x: last.shotX!, y: last.shotY!, hits: last.shotHits! }, STANCE_SCALE[isProne(last) ? "prone" : "stand"], html`<div class="sights__wind"><span>Last time</span>${windFlag(windAt(now.race!.engine.wind, last.tStart))}</div>`)}
+      ${last && clickPad(name, { x: last.shotX!, y: last.shotY!, hits: last.shotHits! }, STANCE_SCALE[isProne(last) ? "prone" : "stand"], null)}${windCheck(name)}
       <div class="call__options">${Object.keys(STYLES).map((s) => html`<button type="button" class="call-btn" data-do="coach_order" data-name="${name}" data-choice="${s}">${s}</button>`)}</div></div>`;
   };
-  return html`<div class="${cls("call", kind !== "shoot" && kind !== "sprint" && kind !== "climb" && "is-ski")}"><div class="call__top"><span class="call__title">${title}</span>${shoot && windFlag(wind())}<a class="call__skip" role="button" tabindex="0" data-do="call_skip">Leave it to them</a></div>${now.calls.map(row)}</div>`;
+  return html`<div class="${cls("call", kind !== "shoot" && kind !== "sprint" && kind !== "climb" && "is-ski")}"><div class="call__top"><span class="call__title">${title}</span><a class="call__skip" role="button" tabindex="0" data-do="call_skip">Leave it to them</a></div>${now.calls.map(row)}</div>`;
 }
 // One answered: the next athlete opens
 afterRender(() => { if (!document.querySelector(".ski-call[open]")) document.querySelector(".ski-call")?.setAttribute("open", ""); });
 on({ stay_open(_, __, e) { e.preventDefault(); } });
 const wind = () => round(10 * windAt(now.race!.engine.wind, now.time)) / 10;
+
+/** The weather now, what it does to the track, and what the forecast says comes next. */
+function skyPanel(t: number): Html {
+  const { engine } = now.race!, { forecast, course } = engine, snow = snowAt(engine, t), early = beforeStart(), blows = early ? engine.zero : wind(), slow = snowSlow(now.race_type) * snow + (course?.soft ? SOFT_SLOW * Math.min(1.5, t / 3600) : 0);
+  const at = (time: number) => ({ wind: windAt(forecast.wind, time), snow: windAt(forecast.snow, time) }), said = early ? { wind: engine.zero, snow } : at(t), end = derived().end;
+  const other = (x: typeof said) => Math.abs(x.wind - said.wind) >= 0.2 || snowWord(x.snow) !== snowWord(said.snow);
+  let next = early ? t : t + WIND_STEP;
+  while (next < end && !other(at(next))) next += WIND_STEP;
+  // By then it has only begun to turn: what it is like a little later
+  const then = at(next + 240), minutes = Math.max(1, Math.round((next - t) / 60)), word = windLevel(blows);
+  return html`<div class="sky"><div class="sky__now">${windFlag(blows)}<span>${word === "Calm" ? "Hardly any wind" : blows > 0 ? "To the right" : "To the left"}</span></div>
+    ${!inSummer() && html`<div class="sky__part"><span class="sky__label">Snow</span>${snowSign(snow) || html`<b>None</b>`}</div>`}
+    <div class="sky__part"><span class="sky__label">Track</span><b class="${cls(slow >= 0.012 && "is-slow", slow >= 0.025 && "is-worst")}">${slow >= 0.025 ? "Very slow" : slow >= 0.012 ? "Slow" : slow >= 0.005 ? "A bit slow" : "Fast"}</b></div>
+    <div class="sky__part sky__next"><span class="sky__label">Forecast</span>${next < end ? html`<div><b>${next === 0 ? "At the start" : `In ${minutes} min`}</b>${!forecast.sure && html`<em>Uncertain</em>`}${windFlag(then.wind)}${snowSign(then.snow)}</div>` : html`<b>${!isOver() && "Stays like this"}</b>`}</div></div>`;
+}
 
 // ---- The player's athletes ---------------------------------------------------
 
@@ -649,13 +702,13 @@ function raceTab(): Html {
   const speed = (id: string, label: string) => html`<button type="button" class="${cls("bm-btn bm-btn--speed", String(now.speed) === id && "active")}" data-do="race_speed" data-speed="${id}">${label}</button>`;
   const screen = (id: "range" | "finish", label: string) => html`<button type="button" id="${id}_button" class="${cls("bm-btn", id === "finish" && d.runs.some((r) => Math.abs(r.fin - t - 8) < 10) && "is-live")}" aria-pressed="${String(now.over === id)}" data-do="race_over" data-screen="${id}">${label}</button>`;
   const here = coursePositions(events(), t), mine = here.filter((p) => p.nation === now.nation), lead = (mine.length ? mine : here).reduce<typeof here[number] | null>((a, p) => !a || p.lap > a.lap ? p : a, null);
-  const { climb: hill } = now.race!.engine.course ?? PLAIN, k = now.checkpoint === "live" ? now.focus.k : now.checkpoint, viewed = findAthlete(now.viewer), snow = snowWord(snowAt(now.race!.engine, t));
+  const { climb: hill } = now.race!.engine.course ?? PLAIN, k = now.checkpoint === "live" ? now.focus.k : now.checkpoint, viewed = findAthlete(now.viewer);
   return html`<div class="${cls("race-shell", inSummer() && "is-summer")}"><div class="race-controls"><button type="button" id="start_pause" class="bm-btn bm-btn--primary" data-do="start_pause">${now.running ? "Pause" : "Start"}</button>
       <div class="race-controls__group">${speed("auto", "Auto")}${speed("1", "1\u00d7")}${speed("15", "15\u00d7")}</div><button type="button" class="bm-btn" data-do="skip_to_finish">Skip to Finish</button>
       <div class="race-clock ${now.running ? "is-running" : "is-paused"}"><div class="race-clock__label">RACE TIME</div><div class="race-clock__time">${formatHMS(t)}</div></div>
       <div class="race-controls__right">${screen("range", "Range")}${screen("finish", "Finish line")}<button type="button" class="bm-btn" data-do="race_drawer">Startlist</button>${isOver() && html`<button type="button" class="bm-btn bm-btn--primary" data-do="show_results">Show Results</button>`}</div></div>
     <div class="${cls("race-body", now.over && `is-${now.over}`)}"><div class="race-col"><div class="race-col__title"><div class="shiny-html-output">${flag(now.nation, 13)}<strong>${now.nation}</strong> Athletes</div></div><div class="race-col__body">${yourAthletes(team)}</div></div>
-      <div class="race-col"><div id="zero_room">${zeroRoom()}</div>${courseMap(lead ? `Lap ${lead.lap} / ${lead.laps}` : "", html`${snow && html`<span class="wind">${snow}</span>`}${windFlag(wind())}`, RANGE_AT, [0, CLIMB_ON_MAP].map((more) => (hill.part - 1 + hill.from + more) / LAP_PARTS * RANGE_AT) as [number, number], "map")}<div id="own_range">${ownRange(active)}</div><div id="coach_call">${coachCall(team)}</div>
+      <div class="race-col">${skyPanel(t)}<div id="zero_room">${zeroRoom()}</div>${courseMap(lead ? `Lap ${lead.lap} / ${lead.laps}` : "", { level: snowAt(now.race!.engine, t), wind: wind() }, RANGE_AT, [0, CLIMB_ON_MAP].map((more) => (hill.part - 1 + hill.from + more) / LAP_PARTS * RANGE_AT) as [number, number], "map")}<div id="own_range">${ownRange(active)}</div><div id="coach_call">${coachCall(team)}</div>
         <div class="race-col__title race-col__title--split"><span>${checkpointName(events(), k)}</span><select class="form-control" data-change="race_checkpoint"><option value="live" ${now.checkpoint === "live" && html`selected`}>Live</option>${checkpointOptions()}</select></div><div class="race-col__body" id="leaderboard">${leaderboard()}</div></div>
       <div class="race-col">${duelPanel()}${chasePanel()}<div class="race-range">${rangeFeed(active, rivals)}</div><div class="race-col__title">Live</div><div class="race-col__body">${liveFeed()}</div></div>
       ${now.over === "range" && wholeRange(active)}${now.over === "finish" && finishLine()}

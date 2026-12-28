@@ -2,6 +2,7 @@
 // line. The game says about twice a second where everyone is; in between they ski on.
 import { flagColors, flagFile } from "./theme.ts";
 import { clamp } from "../core/util.ts";
+import { windLevel } from "../race/wind.ts";
 import { MATS, type FinishRun } from "../race/live.ts";
 import { cls, type Html, html } from "./html.ts";
 import { range } from "../core/util.ts";
@@ -36,9 +37,9 @@ interface Marker extends MapFlag {
   px: number;
   py: number;
 }
-export const courseMap = (lap: string, wind: Html, rangeAt: number, [climbFrom, climbTo]: number[], key: string): Html => html`<div class="course" id="course_map" data-range="${rangeAt}" data-from="${climbFrom}" data-to="${climbTo}" data-key="${key}"><div class="course__lap">${lap}</div>
+export const courseMap = (lap: string, snow: { level: number; wind: number }, rangeAt: number, [climbFrom, climbTo]: number[], key: string): Html => html`<div class="course" id="course_map" data-range="${rangeAt}" data-from="${climbFrom}" data-to="${climbTo}" data-key="${key}"><div class="course__lap">${lap}</div>
   <svg viewBox="0 0 700 230" preserveAspectRatio="none"><path class="course-line" data-own></path><polyline class="course-climb" data-own></polyline><line class="course-range" data-own></line><line class="course-finish" data-own></line></svg>
-  <div class="course__range" data-own>Range</div><div class="course__climb" data-own>\u25b2</div><div class="course__wind">${wind}</div><div class="course__flags" data-own></div></div>`;
+  <div class="course__range" data-own>Range</div><div class="course__climb" data-own>\u25b2</div>${snow.level >= 0.3 && html`<div class="${cls("course__snow", snow.level >= 1.5 && "is-heavy", windLevel(snow.wind) !== "Calm" && (snow.wind > 0 ? "is-right" : "is-left"))}"></div>`}<div class="course__flags" data-own></div></div>`;
 
 // Where a name tag may sit around its flag, nearest first
 const SPOTS = [0, 1, -1, 2, -2].flatMap((col) => [1, 2, 3, 4, 5].flatMap((row): [number, number][] => [[col * 58, -21 * row], [col * 58, 21 * row]])).sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
@@ -62,7 +63,7 @@ function drawMap(): void {
   peak.style.left = `${hill[4].x * sx}px`;
   peak.style.top = `${hill[4].y * sy + 7}px`;
   const taken = [{ x: middle, y: sign.offsetTop + 8, w: 20, h: 8 }];
-  for (const el of box.querySelectorAll<HTMLElement>(".course__lap, .course__wind")) taken.push({ x: el.offsetLeft + el.offsetWidth / 2, y: el.offsetTop + el.offsetHeight / 2, w: el.offsetWidth / 2, h: el.offsetHeight / 2 });
+  for (const el of box.querySelectorAll<HTMLElement>(".course__lap")) taken.push({ x: el.offsetLeft + el.offsetWidth / 2, y: el.offsetTop + el.offsetHeight / 2, w: el.offsetWidth / 2, h: el.offsetHeight / 2 });
   const list = [...markers.values()].sort((a, b) => Number(b.own) - Number(a.own) || Number(a.minor) - Number(b.minor) || (a.id < b.id ? -1 : 1));
   for (const m of list) {
     const p = path.getPointAtLength(m.x % 1 * length);

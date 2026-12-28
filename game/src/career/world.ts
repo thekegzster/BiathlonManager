@@ -1,6 +1,6 @@
 // The athletes and nations of one career, and what happens to them between two seasons: athletes
 // age, retire and are replaced by juniors.
-import type { Gender, Nation } from "../core/types.ts";
+import type { Athlete, Gender, Nation } from "../core/types.ts";
 import { athletes as real, nationSpots } from "../core/data.ts";
 import { chance, normal } from "../core/rng.ts";
 import { count, groupBy, interpolate, mapValues, mean, sortBy, sum, top } from "../core/util.ts";
@@ -10,7 +10,8 @@ import { openHosting } from "./hosting.ts";
 import { MOOD_START, moodRetirement, newTeamLife } from "./mood.ts";
 import { newPeaks } from "./peaks.ts";
 import { growAge, growthShare, lateBloom, lookAt, markUnseen, raisedPotential, withinReach } from "./potential.ts";
-import { ensureRoots, findGuest } from "./recruits.ts";
+import { ensureRoots, findGuest, findInvite } from "./recruits.ts";
+import { closeRivals, rivalTeams, wantAthlete } from "./rival_teams.ts";
 import { growProspects, leaveSport, nameProspects, shiftRatings } from "./scouting.ts";
 import { rememberAlumni, staffSummer } from "./staff.ts";
 import { forNews, openTeamDay, retirementChance, rivalTeamDay, talkedRound, yearsTalkedRound } from "./team_day.ts";
@@ -56,12 +57,13 @@ function levels(from: { gender: Gender; overall_rating: number }[], g: Gender): 
  * the prospects).
  */
 function steadyLevel(team: Person[]): <T extends Person>(a: T) => T {
-  const change = Object.fromEntries((["M", "W"] as Gender[]).map((g) => {
+  const changes = Object.fromEntries((["M", "W"] as Gender[]).map((g) => {
     const now = levels(team, g), goal = levels(real, g), stretch = (goal.top - goal.all) / (now.top - now.all);
-    return [g, (rating: number) => (goal.all + (rating - now.all) * stretch - rating) / sum(Object.values(OVR_WEIGHTS))];
+    const quick = (from: Athlete[]) => mean(from.filter((a) => a.gender === g).map((a) => a.shoot_speed_rating));
+    return [g, { by: (rating: number) => (goal.all + (rating - now.all) * stretch - rating) / sum(Object.values(OVR_WEIGHTS)), quick: quick(real) - quick(team) }];
   }));
   return (a) => {
-    const by = change[a.gender](a.overall_rating), out = shiftRatings(a, { ski: by, prone: by, stand: by });
+    const { by: change, quick } = changes[a.gender], by = change(a.overall_rating), out = shiftRatings(a, { ski: by, prone: by, stand: by }, quick);
     // What somebody can become stays the same, until they are too old to get there
     return { ...out, potential: withinReach(out) };
   };
@@ -81,7 +83,7 @@ export function startNewSeason(st: Career, goalPay: number, challengePay: number
   // The season's changes become permanent, plus a summer of training and ageing
   let athletes = before.map((a) => {
     const d = devs.get(a.fullName)!, ready = { ...a, potential: raisedPotential(st, a, d) };
-    return { ...shiftRatings(ready, mapValues(d.base, (b, s) => b + summerPoints(ready, s) + normal(0, 0.9)) as Skills), age: a.age === null ? null : a.age + 1 };
+    return { ...shiftRatings(ready, mapValues(d.base, (b, s) => b + summerPoints(ready, s) + normal(0, 0.9)) as Skills, d.quick), age: a.age === null ? null : a.age + 1 };
   });
 
   // Who stops. The player can still talk their own athletes round on team day, except those who
@@ -104,7 +106,7 @@ export function startNewSeason(st: Career, goalPay: number, challengePay: number
     const [n, g] = key.split("|") as [string, Gender];
     return rivalTeamDay(teams.get(key) ?? [], n, g, nationSpots(n, g, old), support(st, n, "juniors"));
   });
-  const stayed = days.flatMap((d) => d.team), guest = findGuest(st, others, stayed);
+  const stayed = days.flatMap((d) => d.team), rivals = rivalTeams(st).map((r) => r.nation), guest = findGuest(st, others, stayed) ?? findInvite(st, stayed, rivals);
   let prospects = leaveSport(st.scouting);
   const signed = nameProspects(days.flatMap((d) => d.signed), new Set([...names, ...real.map((a) => a.fullName), ...prospects.map((p) => p.fullName)]));
   athletes = [...athletes.filter((a) => a.nation === nation), ...stayed, ...signed];
@@ -140,9 +142,11 @@ export function startNewSeason(st: Career, goalPay: number, challengePay: number
   rememberAlumni(st, retired);
   seasonBudgets(st, goalPay, challengePay, old, nations);
   staffSummer(st);
-  Object.assign(st, { skis: { today: null, past: [] }, previous_standings: st.standings, standings: {}, history: { races: [], results: {} }, goals: null, objectives: {}, team_life: newTeamLife(), peaks: {} });
+  closeRivals(st);
+  Object.assign(st, { skis: { today: null, past: [] }, previous_standings: st.standings, standings: {}, history: { races: [], results: {} }, goals: null, objectives: {}, blocks: {}, plans: {}, team_life: newTeamLife(), peaks: {} });
   openTeamDay(st, undecided);
   st.offseason.team!.guest = guest;
+  wantAthlete(st, undecided);
   st.week = 0;
   st.season++;
   st.calendar = newCalendar(st.season, st.hosting?.next?.venue_id);

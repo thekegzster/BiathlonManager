@@ -7,7 +7,7 @@ import type { Gender } from "../core/types.ts";
 import { chance, pickOne, pickSome, shuffle } from "../core/rng.ts";
 import { range, unique } from "../core/util.ts";
 import { type Venue, venue, venues } from "../race/venues.ts";
-import { drawWeather, hasStartGroups, type Weather } from "../race/weather.ts";
+import { drawWeather, type Weather } from "../race/weather.ts";
 import type { Calendar, CalendarRace, Career, RaceInfo, Series, Stop } from "./types.ts";
 
 export const ROUNDS = 9; // of the World Cup and of the IBU Cup
@@ -179,7 +179,7 @@ export function nextPendingRace(st: Career): RaceInfo | null {
   return null;
 }
 
-export const raceWeather = (st: Career, info: RaceInfo): Weather | null => hasStartGroups(info.race_type) ? st.calendar.weather[raceKey(info)] ?? null : null;
+export const raceWeather = (st: Career, info: RaceInfo): Weather | null => st.calendar.weather[raceKey(info)] ?? null;
 export function ensureWeather(st: Career, info: RaceInfo): void {
-  if (hasStartGroups(info.race_type)) st.calendar.weather[raceKey(info)] ??= drawWeather(terrainOf(info.venue_id));
+  st.calendar.weather[raceKey(info)] ??= drawWeather(terrainOf(info.venue_id));
 }

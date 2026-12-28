@@ -79,7 +79,7 @@ const RELATED = [
   "NOR SWE DEN FIN GRL", "EST FIN LAT LTU", "GER AUT SUI ITA", "FRA BEL SUI ITA CAN MAR", "CZE SVK POL", "SLO CRO SRB BIH MKD AUT", "UKR POL MDA ROU LTU",
   "KAZ UZB MGL UKR GER", "USA CAN GBR AUS NOR", "USA MEX GER", "ARG CHI ESP ITA BRA MEX", "NED BEL GER", "KOR JPN CHN USA THA MGL", "ROU MDA BUL GRE MKD GER", "GBR FRA GRE THA SWE",
 ].map((x) => x.split(" "));
-function relatedTo(nation: string): string[] {
+export function relatedTo(nation: string): string[] {
   const near = without(unique(RELATED.filter((r) => r.includes(nation)).flat()), nation);
   return near.length ? near : without(["GER", "NOR", "USA"], nation);
 }
@@ -96,6 +96,14 @@ function established(seasons: readonly SeasonLine[]): Set<string> {
   return new Set([...starts.keys()].filter((n) => starts.get(n)! >= ESTABLISHED.starts || points.get(n)! >= ESTABLISHED.points));
 }
 const realStars = established(REAL_SEASONS);
+
+/** Someone who races for `from` and isn't established turns out to have the passport of `to`, if nobody has it yet. */
+export function giveRoots(st: Career, from: string, to: string): void {
+  const team = st.world.athletes.filter((a) => a.nation === from), stars = established([...REAL_SEASONS, ...st.careers]);
+  if (team.some((a) => st.roots[a.fullName] === to)) return;
+  const fits = team.filter((a) => !(a.fullName in st.roots) && !stars.has(a.fullName) && (a.age ?? 27) <= 28 && a.overall_rating >= 55);
+  if (fits.length) st.roots[pickOne(fits).fullName] = to;
+}
 
 /** Who has a second nationality. Kept for the whole career, with a few for the player's nation. */
 export function ensureRoots(st: Career): void {
@@ -126,9 +134,18 @@ export function findGuest(st: Career, before: Person[], after: Person[]): Guest 
   });
   return asks.length ? pickOne(asks.map(({ athlete, dropped }) => ({ athlete, dropped, quote: pickOne(GUEST_QUOTES[dropped ? "dropped" : "unhappy"]), answer: null }))) : null;
 }
+const INVITE_QUOTES = ["I heard you wanted to talk. I'm listening.", "They don't know I'm on the phone with you."];
+const INVITE_ANSWERS = { yes: ["All right. I'll bring my own skis.", "I've thought about it for years. Yes."], refused: ["It's good to be asked. But my friends are all here.", "No. I'd rather beat you."] };
+/** Nobody asks by themselves, but there may be someone at a rival whom the player can ask. */
+export function findInvite(st: Career, after: Person[], rivals: string[]): Guest | null {
+  const team = ownAthletes(st), fits = after.filter((a) => rivals.includes(a.nation) && st.roots[a.fullName] === st.nation && (a.age ?? 27) <= 32 && count(team, (m) => m.gender === a.gender && m.overall_rating < a.overall_rating) >= 2);
+  return fits.length && chance(0.8) ? { athlete: pickOne(fits), dropped: false, invite: true, quote: pickOne(INVITE_QUOTES), answer: null } : null;
+}
 export function answerGuest(st: Career, welcome: boolean): void {
   const guest = st.offseason?.team?.guest;
-  if (guest && !guest.answer) guest.answer = welcome ? "yes" : "no";
+  if (!guest || guest.answer) return;
+  guest.answer = !welcome ? "no" : !guest.invite || chance(0.55) ? "yes" : "refused";
+  if (guest.invite && guest.answer !== "no") guest.quote = pickOne(INVITE_ANSWERS[guest.answer]);
 }
 /** The guest as an athlete of the player's nation, if there is one who was welcomed. */
 export function welcomed(st: Career): Person | null {

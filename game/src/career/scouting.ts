@@ -6,6 +6,7 @@
 import type { Gender } from "../core/types.ts";
 import { athletes as real } from "../core/data.ts";
 import { binomial, chance, exponential, normal, pickOne, pickSome, shuffle, uniform } from "../core/rng.ts";
+import { quicker, SPEED_OVERALL } from "../core/ratings.ts";
 import { clamp, count, groupBy, interpolate, mapValues, mean, range, round, sortBy, sum, sumBy, unique } from "../core/util.ts";
 import regionsJson from "../../data/regions.json" with { type: "json" };
 import type { Athlete } from "../core/types.ts";
@@ -79,13 +80,14 @@ export function changeScout(st: Career, scout: Coach | undefined, gone = false):
 
 // ---- Prospects ---------------------------------------------------------------
 
-/** Changes ratings and the speed and hit rates behind them, by rating points. */
-export function shiftRatings<T extends Person>(a: T, points: Skills): T {
-  const limit = (x: number) => clamp(x, 1, 99), by = mapValues(points, (p, s) => limit(a[`${s}_rating`] + p) - a[`${s}_rating`]);
+/** Changes ratings and the speed and hit rates behind them, by rating points. `quick`: shooting speed. */
+export function shiftRatings<T extends Person>(a: T, points: Skills, quick = 0): T {
+  const limit = (x: number) => clamp(x, 1, 99), faster = limit(a.shoot_speed_rating + quick) - a.shoot_speed_rating, by = mapValues(points, (p, s) => limit(a[`${s}_rating`] + p) - a[`${s}_rating`]);
   return {
     ...a, ski_rating: a.ski_rating + by.ski, prone_rating: a.prone_rating + by.prone, stand_rating: a.stand_rating + by.stand,
     shoot_accuracy_rating: limit(a.shoot_accuracy_rating + (by.prone + by.stand) / 2),
-    overall_rating: limit(a.overall_rating + sum(SKILLS.map((s) => OVR_WEIGHTS[s] * by[s]))),
+    overall_rating: limit(a.overall_rating + sum(SKILLS.map((s) => OVR_WEIGHTS[s] * by[s])) + SPEED_OVERALL * faster),
+    shoot_speed_rating: a.shoot_speed_rating + faster, prone_shots: quicker(a.prone_shots, faster), stand_shots: quicker(a.stand_shots, faster),
     skiSpeedKPH: a.skiSpeedKPH * (1 + by.ski * SPEED_PER_POINT),
     prone: clamp(a.prone + by.prone * HIT_PER_POINT, 0.2, 0.99), stand: clamp(a.stand + by.stand * HIT_PER_POINT, 0.2, 0.99),
   };

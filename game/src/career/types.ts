@@ -6,7 +6,8 @@ import type { Result, SoloResult } from "../race/results.ts";
 
 export type Skill = "ski" | "prone" | "stand";
 export type Skills = Record<Skill, number>;
-export type Plan = Skill | "rest";
+/** What a week of training is for. */
+export type Plan = "ski" | "range" | "sharp" | "steady" | "rest";
 export type Squad = "wc" | "ibu" | "junior" | "practice";
 export type Squads = Record<Squad, string[]>;
 export type Series = "World Cup" | "IBU Cup" | "Championships" | "Junior Cup" | "Summer";
@@ -42,6 +43,10 @@ export interface Setback {
 export interface Dev {
   base: Skills;
   form: Skills;
+  /** Shooting speed, like `base`. */
+  quick?: number;
+  /** Hard work that will show once they train less. */
+  load?: number;
   energy: number;
   setback: Setback | null;
   mood?: number;
@@ -287,6 +292,8 @@ export interface Coach {
   former?: string;
   /** They were in the player's team, and want to stay, or their contract has just ended. */
   own?: "athlete" | "staff";
+  /** The rival nation they still work for. */
+  from?: string;
   /** Who helps in the wax cabin. */
   crew?: string[];
 }
@@ -377,14 +384,18 @@ export interface Leaving {
 export interface Guest {
   athlete: Person;
   dropped: boolean;
+  /** They race for a rival, and the player may ask them over. */
+  invite?: boolean;
   quote: string;
-  answer: "yes" | "no" | null;
+  answer: "yes" | "no" | "refused" | null;
 }
 export interface TeamDay {
   leaving: Leaving[];
   released: string[];
   signed: string[];
   guest: Guest | null;
+  /** Whom a rival would like to have; the offer that kept them, "no" if none did, or "go". */
+  wanted?: { fullName: string; nation: string; quote: string; answer: string | null };
 }
 export type NewsAthlete = Pick<Person, "fullName" | "nation" | "age" | "overall_rating">;
 /** How a month went for one athlete: which camp, how much it brought (0-2). */
@@ -413,6 +424,28 @@ export interface Summer {
   coached?: string[];
   /** The scrimmage, as far as it has been raced. */
   race: SummerRace[] | null;
+}
+export type RivalStyle = "hard" | "range" | "champs" | "talent" | "relay";
+export interface RivalTeam {
+  nation: string;
+  /** Last season's fight was a close one. */
+  close?: boolean;
+}
+export interface RivalCoach {
+  name: string;
+  gender: Gender;
+  born: number;
+  style: RivalStyle;
+  since: number;
+}
+export type ChampsPrep = "altitude" | "home" | "range";
+/** The team for the championships of a season; see champs_team.ts. */
+export interface ChampsTeam {
+  season: number;
+  team: Record<Gender, string[]>;
+  prep: ChampsPrep;
+  /** Coming home: how many people were there, what it did to the mood, and whether children want to try it. */
+  home?: { crowd: number; lift: number; kids: boolean };
 }
 /** The World Cup rounds that go to the winner of a bid; see hosting.ts. */
 export interface Hosting {
@@ -521,6 +554,9 @@ export interface Career {
   week: number;
   squads: Record<Gender, Squads>;
   devs: Record<string, Dev>;
+  /** What the whole team trains, by week. */
+  blocks: Record<string, Plan>;
+  /** Athletes who do something else than the team. */
   plans: Record<string, Plan>;
   world: { athletes: Person[]; nations: Nation[] };
   calendar: Calendar;
@@ -563,6 +599,9 @@ export interface Career {
   moments_seen: Record<string, number>;
   offseason: OffSeason | null;
   hosting?: Hosting;
+  champs?: ChampsTeam;
+  /** The rival nations of `nation` this season, the main one first; see rival_teams.ts. */
+  rival_teams?: { nation: string; teams: RivalTeam[]; coaches: Record<string, RivalCoach> };
   job: Job;
   record: SeasonRecord[];
   found: { fullName: string; nation: string; gender: string; season: number }[];

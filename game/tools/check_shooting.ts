@@ -5,7 +5,7 @@ import { athletes } from "../src/core/data.ts";
 import { normal, setSeed } from "../src/core/rng.ts";
 import { mean, sum } from "../src/core/util.ts";
 import { aloneShot, bullet, canLunge, gained, glide, goAll, isHit, type Level, LEVEL_KEYS, LEVELS, newSprint, type Point, SPRINT_SEC, stroke, strokeAt, strokeZones, swayAt, takeRifle } from "../src/race/aiming.ts";
-import { orderAthlete, runRace, type ShotPlan, shotPlan, zeroShots } from "../src/race/simulate.ts";
+import { orderAthlete, runRace, type ShotPlan, shotPlan, WIND_CLICK, zeroShots } from "../src/race/simulate.ts";
 
 /** Seconds until they react, how fast they correct, how much their hand shakes, how close is good enough. */
 const HANDS: Record<Level, { delay: number; pull: number; shake: number; calm: number }> = {
@@ -49,6 +49,9 @@ function plans(n: number, order: string | null): ShotPlan[] {
       for (let lap = 1; lap <= 4; lap++) {
         const e = race.events.find((e) => e.fullName === a.fullName && e.lap === lap)!;
         if (order) race = orderAthlete(race, a.fullName, { tactic: order }, e.tStart + 0.01);
+        // The sights are set for the wind there is, to the nearest click
+        const p = shotPlan(race, a.fullName, e.tStart)!;
+        race = orderAthlete(race, a.fullName, { turn: WIND_CLICK * Math.round((p.wind - p.zeroed) / WIND_CLICK) }, e.tStart);
         out.push(shotPlan(race, a.fullName, e.tStart)!);
       }
     }

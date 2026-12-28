@@ -13,7 +13,7 @@ import { followPlan, FOLLOW, STRAIN } from "./follow.ts";
 import { type ClimbResult, DROP_SEC } from "./climb.ts";
 import { pullLapped } from "./lapping.ts";
 import { aimOn, drainOn, LEGS_TAKEN, SOFT_SLOW, speedOn, type Terrain } from "./terrain.ts";
-import { SNOW_SLOW, snowAt, type Weather, weatherLine } from "./weather.ts";
+import { drawWeather, snowAt, snowSlow, type Weather, weatherLine } from "./weather.ts";
 import { windAt } from "./wind.ts";
 
 export const RANGE_EXIT_SEC = 5; // time to leave the range after the last shot
@@ -107,7 +107,9 @@ const STYLE_WIND = [0.8, 1, 1.3]; // ...times this, by shooting style
 // a little off on the day and the wind pushes the shots sideways.
 const SIGHT_SD = 0.36;
 const SIGHT_DRIFT = 0.07; // how much the aim wanders from one shooting to the next
-const WIND_DRIFT = 0.6;
+export const WIND_DRIFT = 0.6;
+/** One click of the sights against the wind, in wind strength, and what it costs on the mat, in seconds. */
+export const WIND_CLICK = 0.25, WIND_CLICK_SEC = 1.5;
 export const CLICK = 0.2; // one click on the sights
 export const STANCE_SCALE: Record<Stance, number> = { prone: 1, stand: 0.6 }; // the standing target is bigger
 const COACHED_MISSES = 0.65; // makes up for the wind and for sights that are not quite right
@@ -118,12 +120,11 @@ const SELF_SIGHT = 0.45;
 const SELF_MISSES = 0.84;
 
 /** Wind for a whole race: from -1 (hard to the left) to 1 (hard to the right). `usual`: its usual strength at every step. */
-export function drawWind(usual?: number[], course?: Terrain): number[] {
-  const all = usual ? 0 : pickOne(WIND_STEPS, WIND_ODDS[course?.wind ?? 0]) * pickOne([-1, 1]);
+function drawWind(usual: number[]): number[] {
   let gust = 0;
   return Array.from({ length: 900 }, (_, i) => {
     gust = 0.94 * gust + normal(0, 0.09);
-    return clamp((usual ? usual[i] : all) + gust, -1, 1);
+    return clamp(usual[i] + gust, -1, 1);
   });
 }
 
@@ -139,6 +140,9 @@ export interface Orders {
   shoot: number[][];
   clickX: number[][];
   clickY: number[][];
+  /** How far the sights are set from the wind they zeroed in, and the seconds it took on the mat. */
+  turn: number[][];
+  fuss: number[][];
   /** Shootings the player did, where there are any. */
   own?: (OwnShots | null)[][];
   /** Shootings of the player's athletes that they do like everybody else, sights and wind included. */
@@ -202,8 +206,11 @@ export interface Engine {
   /** One per relay leg, otherwise a single one. */
   draws: (Draw | null)[];
   wind: number[];
-  /** Only with changing weather. */
   snow?: number[] | null;
+  /** The wind the sights were zeroed in. */
+  zero: number;
+  /** What the forecast says, at every step. */
+  forecast: { wind: number[]; snow: number[]; sure: boolean };
   firstWins: boolean;
   course?: Terrain;
   /** Start times; not in relays. */
@@ -276,7 +283,7 @@ function autoOrders(legsUsed: number[], mine: boolean[], laps: number, shoots: n
   const none = () => table(n, shoots, () => 0);
   return {
     speed: order("speed"), drain: order("drain"), aim: order("aim"),
-    shoot: table(n, shoots, (i) => mine[i] ? 0 : ownStyle()), clickX: none(), clickY: none(),
+    shoot: table(n, shoots, (i) => mine[i] ? 0 : ownStyle()), clickX: none(), clickY: none(), turn: none(), fuss: none(),
   };
 }
 
@@ -344,7 +351,7 @@ function drawTurns(all: Map<string, Athlete>, raceType: RaceType, roster: Starte
     return {
       ...draw, laps, legsOver: TURN_LAPS, stages: draw.stages.slice(shot, shot + 2), lapSec: byLap(draw.lapSec), luck: byLap(draw.luck),
       sightX: byShoot(draw.sightX), sightY: byShoot(draw.sightY),
-      orders: { speed: byPart(o.speed), drain: byPart(o.drain), aim: byPart(o.aim), shoot: byShoot(o.shoot), clickX: byShoot(o.clickX), clickY: byShoot(o.clickY) },
+      orders: { speed: byPart(o.speed), drain: byPart(o.drain), aim: byPart(o.aim), shoot: byShoot(o.shoot), clickX: byShoot(o.clickX), clickY: byShoot(o.clickY), turn: byShoot(o.turn), fuss: byShoot(o.fuss) },
     };
   });
 }
@@ -359,12 +366,11 @@ const breathOf = (draw: Draw, i: number, lap: number) => sum(BREATH.map((w, part
 export const spread = (luck: number, pMiss: number) => Math.sqrt(Math.log(1 - luck) / Math.log(clamp(pMiss, 0.01, 0.95)));
 
 /** `byHand`: for a shooting the player does. The chance to miss, and where the middle of the group is, at shooting `k` of athlete `i`. `order`: extra misses from the way they skied. */
-function conditions(draw: Draw, engine: Engine, i: number, k: number, clock: number, startOffset: number, legs: number, order: number, byHand = false) {
+function conditions(draw: Draw, engine: Engine, i: number, k: number, clock: number, legs: number, order: number, byHand = false) {
   const { orders } = draw, stage = draw.stages[k], mine = draw.mine[i] && !orders.alone?.[i][k], self = mine && !!orders.self?.[i][k], style = orders.shoot[i][k] + 1, now = windAt(engine.wind, clock), rest = self && k ? SELF_SIGHT : 1, alike = self && !byHand;
-  // The sights were set in the first wind, or with changing weather in that of the own start
-  const zeroed = engine.snow ? windAt(engine.wind, startOffset) : engine.wind[0], aim = (1 + order) * (1 + HEAVY_AIM * heavy(legs));
+  const zeroed = engine.zero + orders.turn[i][k], aim = (1 + order) * (1 + HEAVY_AIM * heavy(legs));
   return {
-    aim, style, now,
+    aim, style, now, zeroed,
     pMiss: (1 - stage.pHit[i]) * STYLE_MISSES[style] * (1 + WIND_MISSES * (Math.abs(now) - WIND_MEAN) * STYLE_WIND[style]) * aim * (alike ? SELF_MISSES : mine ? COACHED_MISSES : 1),
     offX: stage.scale * (rest * (draw.sightX[i][k] + CLICK * orders.clickX[i][k]) + (mine ? (alike ? SELF_WIND : 1) * WIND_DRIFT * (now - zeroed) : 0)),
     offY: stage.scale * rest * (draw.sightY[i][k] + CLICK * orders.clickY[i][k]),
@@ -373,7 +379,7 @@ function conditions(draw: Draw, engine: Engine, i: number, k: number, clock: num
 
 /** One event per athlete and checkpoint. `offsets`: start times; `legs`: what is left in everyone's legs at the start. */
 function buildField(draw: Draw, offsets: number[], engine: Engine, fresh?: number[]): RaceEvent[] {
-  const format = FORMATS[draw.raceType], { orders } = draw, team = isTeamRace(draw.raceType), coached = draw.mine.includes(true);
+  const format = FORMATS[draw.raceType], { orders } = draw, team = isTeamRace(draw.raceType), coached = draw.mine.includes(true), slow = snowSlow(draw.raceType);
   const km = format.skiKm[draw.athletes[0].gender], events: RaceEvent[] = [];
 
   draw.athletes.forEach((person, i) => {
@@ -391,7 +397,7 @@ function buildField(draw: Draw, offsets: number[], engine: Engine, fresh?: numbe
     };
 
     const shoot = (k: number, order: number) => {
-      const stage = draw.stages[k], { aim, style, pMiss, offX, offY } = conditions(draw, engine, i, k, clock, startOffset, legs, order), own = orders.own?.[i]?.[k];
+      const stage = draw.stages[k], { aim, style, pMiss, offX, offY } = conditions(draw, engine, i, k, clock, legs, order), own = orders.own?.[i]?.[k];
       const times: number[] = [], hits: boolean[] = [], xs: number[] = [], ys: number[] = [];
       let misses = 5;
       // Relay spares are only used while targets are still standing
@@ -399,7 +405,7 @@ function buildField(draw: Draw, offsets: number[], engine: Engine, fresh?: numbe
         const far = spread(stage.luck[i][shot], pMiss);
         const x = own ? own.x[shot] : far * Math.cos(stage.angle[i][shot]) + offX, y = own ? own.y[shot] : far * Math.sin(stage.angle[i][shot]) + offY, hit = x * x + y * y < 1;
         if (hit) misses--;
-        times.push(own ? Math.max(own.times[shot], MIN_SHOT_SEC) : shotSeconds(shot, stage.times[i][shot] * STYLE_TIME[style]));
+        times.push(own ? Math.max(own.times[shot], MIN_SHOT_SEC) : shotSeconds(shot, stage.times[i][shot] * STYLE_TIME[style]) + (shot ? 0 : orders.fuss[i][k]));
         hits.push(hit);
         xs.push(x);
         ys.push(y);
@@ -411,7 +417,7 @@ function buildField(draw: Draw, offsets: number[], engine: Engine, fresh?: numbe
       for (let part = 1; part <= LAP_PARTS; part++) {
         const at = LAP_PARTS * (lap - 1) + part - 1, before = legs, effort = orders.speed[i][at];
         legs = clamp(legs - draw.legsUsed[i] / (LAP_PARTS * draw.legsOver) * (1 + orders.drain[i][at]), 0, 1);
-        const speed = (1 + effort) * (1 - HEAVY_LEGS * heavy((before + legs) / 2, LEGS_EMPTY)) * (1 - SNOW_SLOW * snowAt(engine, clock)) * (engine.course?.soft ? 1 - SOFT_SLOW * Math.min(1.5, clock / 3600) : 1);
+        const speed = (1 + effort) * (1 - HEAVY_LEGS * heavy((before + legs) / 2, LEGS_EMPTY)) * (1 - slow * snowAt(engine, clock)) * (engine.course?.soft ? 1 - SOFT_SLOW * Math.min(1.5, clock / 3600) : 1);
         const seconds = draw.lapSec[i][lap - 1] / LAP_PARTS / speed;
         if (part < LAP_PARTS) checkpoint("SPLIT", `${round(km * (lap - 1 + part / LAP_PARTS), 1)} km`, seconds, lap, part, before, { effort });
         else checkpoint("LAP", `Lap ${lap}`, seconds, lap, part, before, { effort });
@@ -472,14 +478,18 @@ export interface SeedLine {
  * run as an interval start. `coached`: the nation that gets its orders from the player.
  */
 export function runRace(field: readonly Athlete[], raceType: RaceType, roster: Starter[], options: { seed?: SeedLine[] | null; coached?: string; weather?: Weather | null; course?: Terrain } = {}): Race {
-  const { seed, coached = "", weather, course } = options, all = new Map(field.map((a) => [a.fullName, a]));
+  const { seed, coached = "", course } = options, weather = options.weather ?? drawWeather(course), all = new Map(field.map((a) => [a.fullName, a]));
+  const sky = (n: number) => {
+    const line = (values: number[]) => weatherLine(values, n, raceType), { says } = weather;
+    return { wind: drawWind(line(weather.wind)), snow: line(weather.snow), zero: weather.before ?? says.wind[0], forecast: { wind: line(says.wind), snow: line(says.snow), sure: says.sure } };
+  };
   if (isTeamRace(raceType)) {
     const legs = sum(relayLegs(raceType).map(([, n]) => n)), teams = groupBy(roster, (s) => s.nation);
     const starters = sortBy(roster.filter((s) => teams.get(s.nation)!.length === legs), (s) => s.team_order, (s) => s.leg);
     const draws = raceType === "SMX"
       ? drawTurns(all, raceType, starters, coached, course)
       : Array.from({ length: legs }, (_, i) => drawField(all, raceType, starters.filter((s) => s.leg === i + 1).map((s) => s.fullName), coached, course));
-    return buildRace({ draws, firstWins: true, course, wind: drawWind(undefined, course), bibs: Object.fromEntries(starters.map((s) => [s.nation, s.team_order!])) });
+    return buildRace({ draws, firstWins: true, course, ...sky(0), bibs: Object.fromEntries(starters.map((s) => [s.nation, s.team_order!])) });
   }
 
   const names = sortBy(roster, (s) => s.order).map((s) => s.fullName).filter((n) => all.has(n));
@@ -488,10 +498,9 @@ export function runRace(field: readonly Athlete[], raceType: RaceType, roster: S
     const best = Math.min(...seed.map((s) => s.race_seconds)), times = new Map(seed.map((s) => [s.fullName, s.race_seconds]));
     offsets = names.map((n) => times.get(n)! - best);
   } else if (isMassStart(raceType)) offsets = names.map(() => 0);
-  const line = (values: number[]) => weatherLine(values, names.length, raceType);
   return buildRace({
     bibs: Object.fromEntries(roster.map((s) => [s.fullName, s.order])),
-    course, draws: [drawField(all, raceType, names, coached, course)], wind: drawWind(weather ? line(weather.wind) : undefined, course), snow: weather ? line(weather.snow) : null,
+    course, draws: [drawField(all, raceType, names, coached, course)], ...sky(names.length),
     firstWins: isMassStart(raceType) || (raceType === "PU" && !!seed), offsets,
   });
 }
@@ -508,6 +517,9 @@ export interface Order {
   /** Clicks on the sights, from the next shooting on. */
   clickX?: number;
   clickY?: number;
+  /** The sights against the wind, from the next shooting on, and the seconds it takes. */
+  turn?: number;
+  fuss?: number;
   /** The next shooting, as the player shot it. */
   own?: OwnShots;
   /** Seconds the player gained in the sprint to the line. */
@@ -534,7 +546,7 @@ export interface PlanPart extends Effect {
 /** Gives an athlete orders at race time `now` and works the race out again. */
 export function orderAthlete(race: Race, name: string, given: Order, now: number, chain = true): Race {
   const { events } = race, engine: Engine = { ...race.engine, draws: [...race.engine.draws] };
-  let { tactic, shoot, own } = given;
+  let { tactic, shoot, own, fuss } = given;
   engine.draws.forEach((old, leg) => {
     const i = old ? old.athletes.findIndex((a) => a.fullName === name) : -1;
     if (!old || i < 0) return;
@@ -552,7 +564,7 @@ export function orderAthlete(race: Race, name: string, given: Order, now: number
     const k = range.findIndex((e) => e.tStart >= now);
     if (k >= 0) {
       if (shoot !== undefined) change("shoot", (row) => { row[k] = shoot!; });
-      for (const what of ["clickX", "clickY"] as const) {
+      for (const what of ["clickX", "clickY", "turn"] as const) {
         const by = given[what];
         if (by) change(what, (row) => { for (let j = k; j < range.length; j++) row[j] += by; });
       }
@@ -562,7 +574,8 @@ export function orderAthlete(race: Race, name: string, given: Order, now: number
         draw.orders.own = rows;
         own = undefined;
       }
-      shoot = undefined; // clicks stay on the rifle, the rest is for this turn only
+      if (fuss) change("fuss", (row) => { row[k] += fuss!; });
+      shoot = fuss = undefined; // clicks stay on the rifle, the rest is for this turn only
     }
 
     const home = ski.length - 1;
@@ -677,6 +690,9 @@ export interface ShotPlan {
   offX: number;
   offY: number;
   wind: number;
+  /** The wind the sights are set for, and how far a wind of 1 blows the bullets. */
+  zeroed: number;
+  drift: number;
   /** How hard they skied to get here: 0 is a steady race, from -1 (fresh) to 2 (empty). */
   strain: number;
   /** Rating for shooting speed. */
@@ -691,9 +707,9 @@ export function shotPlan({ events, engine }: Race, name: string, now: number): S
   const event = events.find((e) => e.fullName === name && e.checkpointType === "SHOOT" && e.tStart >= now - 1e-6);
   if (!event) return null;
   const draw = engine.draws[(event.leg ?? 1) - 1]!, i = draw.athletes.findIndex((a) => a.fullName === name), k = event.lap - 1, stage = draw.stages[k];
-  const { pMiss, offX, offY, style, now: wind, aim } = conditions(draw, engine, i, k, event.tStart, event.startOffset, event.legs, breathOf(draw, i, event.lap), true), strain = clamp(3 * (aim - 1), -1, 2);
+  const { pMiss, offX, offY, style, now: wind, zeroed, aim } = conditions(draw, engine, i, k, event.tStart, event.legs, breathOf(draw, i, event.lap), true), strain = clamp(3 * (aim - 1), -1, 2);
   return {
-    event, prone: FORMATS[draw.raceType].shoots[k] === "prone", pMiss: clamp(pMiss, 0.01, 0.95), offX, offY, wind, strain, quick: stage.quick[i], spares: FORMATS[draw.raceType].spares,
+    event, prone: FORMATS[draw.raceType].shoots[k] === "prone", pMiss: clamp(pMiss, 0.01, 0.95), offX, offY, wind, zeroed, drift: stage.scale * WIND_DRIFT, strain, quick: stage.quick[i], spares: FORMATS[draw.raceType].spares,
     times: stage.times[i].map((t, shot) => shotSeconds(shot, t * STYLE_TIME[style])), luck: stage.luck[i], angle: stage.angle[i],
   };
 }

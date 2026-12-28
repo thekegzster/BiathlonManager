@@ -3,6 +3,7 @@ import { terrainOf } from "../race/terrain.ts";
 import { raceField } from "../career/training.ts";
 import { currentAthletes } from "../career/training.ts";
 import { raceWeather } from "../career/calendar.ts";
+import { drawWeather, withoutSnow } from "../race/weather.ts";
 import { type Chase, chaseFoe, chases } from "../career/chase.ts";
 import { leaderBibs } from "../career/standings.ts";
 import type { Current, RaceInfo } from "../career/types.ts";
@@ -65,6 +66,8 @@ export interface RaceNow {
   /** What the coach said to those who want to go after their rival. */
   wishes: Map<string, Wish>;
   clicks: Map<string, { x: number; y: number }>;
+  /** How far the sights are being turned against the wind. */
+  turns: Map<string, number>;
   /** The player's athletes who do everything themselves. */
   auto: Set<string>;
   /** By athlete: the order that counts now, for their card. */
@@ -83,7 +86,7 @@ export interface RaceNow {
 }
 const empty = (): RaceNow => ({
   career: null, league: null, race_type: "IN", gender: "M", venue_id: "OST", nation: "", roster: [], seed: null, picks: null, race: null, tab: "Setup", view: "race",
-  time: 0, running: false, speed: "auto", pace: 1, answered: new Set(), calls: [], taken: new Map(), byHand: [], climbed: new Set(), wishes: new Map(), clicks: new Map(), auto: new Set(), given: new Map(), standing: new Map(), viewer: "",
+  time: 0, running: false, speed: "auto", pace: 1, answered: new Set(), calls: [], taken: new Map(), byHand: [], climbed: new Set(), wishes: new Map(), clicks: new Map(), turns: new Map(), auto: new Set(), given: new Map(), standing: new Map(), viewer: "",
   drawer: false, drawerTab: "startlist", over: null, checkpoint: "live", focus: { k: 1, name: "" }, focusSince: -Infinity,
 });
 export let now: RaceNow = empty();
@@ -183,7 +186,7 @@ export function startRace(): void {
   const as = new Map(now.roster.map((s) => [s.fullName, s.nation]));
   const field = now.career ? raceField(career(), now.career).map((a) => ({ ...a, nation: as.get(a.fullName) ?? a.nation })) : now.league?.field ?? athletes;
   loadRace(runRace(applyVenue(field, now.venue_id), now.race_type as RaceType, now.roster, {
-    seed: now.seed, coached: now.nation, weather: now.career ? raceWeather(career(), now.career) : null, course: terrainOf(now.venue_id),
+    seed: now.seed, coached: now.nation, weather: inSummer() ? withoutSnow(drawWeather()) : now.career ? raceWeather(career(), now.career) : null, course: terrainOf(now.venue_id),
   }));
   now.tab = "Race";
 }

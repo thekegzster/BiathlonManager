@@ -14,7 +14,7 @@ import { sheetFor } from "../../ultimate/sheets.ts";
 import type { Ultimate } from "../../ultimate/types.ts";
 import { addScreen, app, dialog, go, notify, on, ultimate } from "../app.ts";
 import { cls, type Html, html } from "../html.ts";
-import { button, energyColor, flag, ratingBadge, skillChips } from "../parts.ts";
+import { button, energyColor, flag, mainSkills, ratingBadge } from "../parts.ts";
 import { peekDot } from "../peek.ts";
 import { afterLeagueRace, screen } from "../race.ts";
 import { newRace, now as raceNow } from "../race_state.ts";
@@ -59,7 +59,7 @@ function list(st: Ultimate, g: Gender): Html {
   return html`<div class="dataTables_wrapper"><table class="dataTable"><tbody>${all.map((n) => {
     const at = picks.indexOf(n), a = cardOf(st, n), { energy } = st.cards[n];
     return html`<tr class="${at >= 0 && "selected"}" data-key="${n}" data-do="ult_pick" data-name="${n}"><td class="bm-teamselect-col"><div class="bm-athpick bm-athpick--row"><div class="bm-athpick__left"><div class="bm-athpick__name">${relay && at >= 0 && html`<span class="pill pill-bib">${at + 1}</span> `}${flag(a.nation, 12)} ${n} ${isHot(st, n) && html`<span class="ult-row__hot">In form</span>`}${peekDot(n)}</div></div>
-      <div class="bm-athpick__right">${chemistryDots(chem.get(n)!)}<span class="skill-chip">Energy <b style="color:${energyColor(energy)};">${round(energy)}</b></span>${skillChips({ Ski: a.ski_rating, Shoot: a.shoot_accuracy_rating, Speed: a.shoot_speed_rating })}${ratingBadge(a.overall_rating)}</div></div></td></tr>`;
+      <div class="bm-athpick__right">${chemistryDots(chem.get(n)!)}<span class="skill-chip">Energy <b style="color:${energyColor(energy)};">${round(energy)}</b></span>${mainSkills(a)}${ratingBadge(a.overall_rating)}</div></div></td></tr>`;
   })}</tbody></table></div>`;
 }
 /** Leg by leg against the other club, as far as anybody knows. */

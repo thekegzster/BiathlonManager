@@ -168,7 +168,7 @@ export function goalIdeas(st: Career, outlook: Season, limits = GOAL_RANGE, aim?
   if (home.some((e) => e.series === main)) home = home.filter((e) => e.series === main);
   const classic = events.filter((e) => ["OSL", "ANT", "RUH", "OBE", "HOC"].includes(e.venue_id) && e.series === main && e.country !== nation);
 
-  const young = ownAthletes(st).filter((a) => a.age !== null && a.age <= YOUNG_AGE).map((a) => a.fullName), rivals = inWc ? [...outlook.nations.keys()].filter((n) => n !== nation) : [];
+  const young = ownAthletes(st).filter((a) => a.age !== null && a.age <= YOUNG_AGE).map((a) => a.fullName);
   const types = { SP: "sprints", PU: "pursuits", IN: "individuals", MS: "mass starts", M6: "mass starts" };
   const other = [
     ...classic.flatMap((e) => at(e, "classic", `${place(e.venue_id)} classic`, e.country)),
@@ -178,7 +178,6 @@ export function goalIdeas(st: Career, outlook: Season, limits = GOAL_RANGE, aim?
     ...[3, 10, 20].flatMap((f) => goal("many", "Federation", finishes(f, { series: main, athletes: true }), up(9, 2),
       (n) => `${n} different athletes ${f === 3 ? "on" : "in"} ${inWc ? "a" : "an"} ${main} ${f === 3 ? "podium" : `top ${f}`}`)),
     ...young.length ? [3, 10, 20, 30, 40].flatMap((f) => goal("young", "Junior coach", finishes(f, { names: young }), up(6, 1), results(f, `by an athlete under ${YOUNG_AGE + 1}`))) : [],
-    ...rivals.flatMap((r) => goal("rival", "Rivalry", { kind: "rival", rival: r }, [0], () => `More World Cup points than ${r}`, r)),
     ...inWc ? [1, 3].flatMap((f) => goal("ibu", "IBU Cup team", finishes(f, { series: "IBU Cup" }), up(14, 2), results(f, "in the IBU Cup"))) : [],
   ];
   return { team, champs: big, home: home.flatMap((e) => at(e, "home", "Home fans", nation)), other };

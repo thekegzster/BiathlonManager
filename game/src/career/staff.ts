@@ -5,9 +5,10 @@ import type { Gender } from "../core/types.ts";
 import { chance, normal, pickOne, shuffle, uniform } from "../core/rng.ts";
 import { clamp, count, hash, interpolate, mapValues, mean, range, round, sortBy, toggle, without } from "../core/util.ts";
 import { athletes as real } from "../core/data.ts";
-import { AVERAGE_LEVEL, budgetLeft, COACH_GAIN, COACH_JOBS, levelPrice, MEDICAL_RISK, setSquadLevel, teamLevels } from "./budget.ts";
+import { AVERAGE_LEVEL, budgetLeft, COACH_GAIN, COACH_JOBS, levelPrice, MAX_LEVEL, MEDICAL_RISK, setSquadLevel, teamLevels } from "./budget.ts";
 import { changeMood, getMood } from "./mood.ts";
 import { hasNames, juniorName } from "./names.ts";
+import { rivalTeams } from "./rival_teams.ts";
 import { changeScout } from "./scouting.ts";
 import { squadNames } from "./squads.ts";
 import bookJson from "../../data/book.json" with { type: "json" };
@@ -149,7 +150,7 @@ export function newCoach(st: Career, job: CoachJob, level: number, known: Known 
 const peopleNames = (st: Career): string[] => [...st.world.athletes, ...real].map((a) => a.fullName).concat(Object.values(st.staff).flatMap((c) => [c.name, ...c.crew ?? []]), Object.values(st.offseason?.coaches ?? {}).flat().map((c) => c.name));
 /** Gives someone a contract. */
 function sign(st: Career, c: Coach, years: number): Coach {
-  const { own: _, ...rest } = c;
+  const { own: _, from: _from, ...rest } = c;
   return { ...rest, pay: termPay(c, years), since: st.season, until: st.season + years - 1 };
 }
 /** The budget knows how good the staff is. */
@@ -249,6 +250,8 @@ export function hireCoach(st: Career, job: CoachJob, name: string, years: number
   const off = st.offseason, coach = off?.coaches[job]?.find((c) => c.name === name);
   if (!coach || st.staff[job] || ![1, 2, 3].includes(years) || termPay(coach, years) > budgetLeft(st)) return false;
   st.staff[job] = sign(st, coach, years);
+  // The rival has to find someone else
+  if (coach.from && st.budgets[coach.from]) st.budgets[coach.from][job] = Math.max(0, st.budgets[coach.from][job] - 2);
   if (job === "juniors") changeScout(st, undefined, true);
   off!.coaches[job] = off!.coaches[job]!.filter((c) => c !== coach);
   syncLevels(st);
@@ -314,8 +317,8 @@ export function staffSummer(st: Career): void {
   for (const job of shuffle(COACH_JOBS)) {
     const coach = st.staff[job];
     if (!coach || off.coach_offer || !chance(atLevel(COACH_WANTED, coach.level, 1))) continue;
-    const others = without(Object.keys(COACH_NATIONS), st.nation);
-    off.coach_offer = { job, nation: pickOne(others, others.map((n) => COACH_NATIONS[n])), pay: Math.max(1, round(coach.level) - 2) };
+    const others = without(Object.keys(COACH_NATIONS), st.nation), rivals = rivalTeams(st).map((r) => r.nation);
+    off.coach_offer = { job, nation: rivals.length && chance(0.6) ? pickOne(rivals) : pickOne(others, others.map((n) => COACH_NATIONS[n])), pay: Math.max(1, round(coach.level) - 2) };
   }
   ensureStaff(st);
   openMarket(st, ended);
@@ -328,5 +331,9 @@ export function answerCoachOffer(st: Career, keep: boolean): void {
   if (keep) {
     st.staff[offer.job]!.pay += offer.pay;
     st.offseason!.coach_offer = null;
-  } else remove(st, offer.job, true);
+    return;
+  }
+  const theirs = st.budgets[offer.nation];
+  if (theirs) theirs[offer.job] = Math.min(MAX_LEVEL, Math.max(theirs[offer.job], round(st.staff[offer.job]!.level)));
+  remove(st, offer.job, true);
 }
