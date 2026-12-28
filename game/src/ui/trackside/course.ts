@@ -25,11 +25,14 @@ export interface Tree {
   /** Metres to the track. */
   away: number;
 }
+export interface Loop { s: number; side: number; straight: number; r: number; long: number }
 export interface Course {
   /** Metres in a lap. */
   long: number;
   /** `s`: metres along the lap; `side`: metres to the right. */
   at(s: number, side?: number): Spot;
+  /** Someone who would be at `s` at an even pace: where the hills have put them, and how much faster than that they go there. */
+  rolled(s: number): { s: number; k: number };
   ground(x: number, z: number): number;
   /** Metres to the middle of the track. */
   away(x: number, z: number): number;
@@ -40,8 +43,8 @@ export interface Course {
   /** Which side of the track the targets are on: 1 right, -1 left. */
   side: number;
   mats: { from: number; step: number; side: number };
-  /** The penalty loop: its middle, and half its length and width. */
-  loop: { s: number; side: number; a: number; b: number };
+  /** The penalty loop: two straights and two bends. `s`: its middle along the lap; `side`: the straight next to the track. */
+  loop: Loop;
   climb: { from: number; to: number };
   trees: Tree[];
 }
@@ -92,6 +95,45 @@ function heights(t: Terrain, n: number, seed: number): number[] {
   return out.map((_, i) => (out[(i + n - 1) % n] + 2 * out[i] + out[(i + 1) % n]) / 4);
 }
 
+/** 150 metres, and half of that where the laps are short. */
+function penaltyLoop(km: number, from: number, side: number): Loop {
+  const [r, straight] = km < 1.9 ? [6.6, 17] : [10.6, 42];
+  return { s: from + 10 + straight / 2 + r, side: side * 9.6, straight, r, long: 2 * straight + 2 * Math.PI * r };
+}
+/** `d` metres round the loop from the middle of the straight next to the track; `out`: metres out from the middle of the lane. */
+export function roundLoop({ at, loop }: Course, d: number, out = 0): Vec {
+  const { straight, r, long } = loop, half = straight / 2, bend = Math.PI * r, x = ((d % long) + long) % long, way = Math.sign(loop.side);
+  const spot = (ds: number, across: number): Vec => at(loop.s + ds, loop.side + way * across).p;
+  if (x < half) return spot(x, -out);
+  if (x < half + bend) { const a = (x - half) / r; return spot(half + (r + out) * Math.sin(a), r - (r + out) * Math.cos(a)); }
+  if (x < half + bend + straight) return spot(half - (x - half - bend), 2 * r + out);
+  if (x < 2 * bend + half + straight) { const a = (x - half - bend - straight) / r; return spot(-half - (r + out) * Math.sin(a), r + (r + out) * Math.cos(a)); }
+  return spot(x - long, -out);
+}
+/**
+ * Slow uphill and fast downhill, in the same time for the lap. What counts is the slope of the last
+ * metres: they take their speed along. On the range it is flat, and everything stays as it is.
+ */
+function rolling(h: number[], long: number): Course["rolled"] {
+  const n = h.length, end = Math.floor(RANGE_AT * n) - 3, slope = (i: number) => (h[Math.max(0, i + 1)] - h[Math.max(0, i - 9)]) / (STEP * Math.max(1, i + 1 - Math.max(0, i - 9)));
+  const free = Array.from({ length: end }, (_, i) => clamp(Math.exp(-5.4 * slope(i)), 0.55, 1.7)), edge = (i: number) => smooth(0, 12, i) * (1 - smooth(end - 14, end, i));
+  const speeds = (c: number) => free.map((k, i) => 1 + (k * c - 1) * edge(i)), time = (c: number) => speeds(c).reduce((sum, k) => sum + 1 / k, 0);
+  let low = 0.5, high = 2;
+  for (let i = 0; i < 40; i++) { const c = (low + high) / 2; if (time(c) > end) low = c; else high = c; }
+  const k = speeds(low), at = [0];
+  for (const x of k) at.push(at[at.length - 1] + 1 / x);
+  const all = at[end];
+  return (s) => {
+    const lap = Math.floor(s / long) * long, want = (s - lap) / STEP / end * all;
+    if (s < 0 || want >= all) return { s, k: 1 };
+    let a = 0, b = end;
+    while (b - a > 1) { const m = (a + b) >> 1; if (at[m] <= want) a = m; else b = m; }
+    const x = a + (want - at[a]) * k[a], t = x - a;
+    return { s: lap + x * STEP, k: mixUp(k[Math.max(0, a - 1)], k[a], k[Math.min(end - 1, a + 1)], t) };
+  };
+}
+/** Speeds are for the middle of every step. */
+const mixUp = (before: number, here: number, after: number, t: number) => t < 0.5 ? before + (here - before) * (0.5 + t) : here + (after - here) * (t - 0.5);
 const known = new Map<string, Course>();
 export function courseOf(venue: string, km: number): Course {
   const key = `${venue} ${km}`;
@@ -112,7 +154,7 @@ function build(venue: string, km: number): Course {
   };
   // The targets are on the outside of the loop
   const mid = line.reduce((a, p) => [a[0] + p[0] / n, a[1] + p[1] / n], [0, 0]), there = at(0.95 * long), side = (mid[0] - there.p[0]) * -there.fz + (mid[1] - there.p[2]) * there.fx > 0 ? -1 : 1;
-  const straight = (1 - RANGE_AT) * long, step = Math.min(2.6, 0.42 * straight / MATS), from = RANGE_AT * long + 0.14 * straight, loop = { s: from + step * MATS + Math.min(26, 0.17 * straight), side: side * 17, a: Math.min(24, 0.15 * straight), b: 7 };
+  const straight = (1 - RANGE_AT) * long, step = Math.min(2.6, 0.42 * straight / MATS), from = RANGE_AT * long + 0.14 * straight, loop = penaltyLoop(km, from + step * MATS, side);
   const xs = line.map((p) => p[0]), zs = line.map((p) => p[1]), wide = 190, box = { x0: Math.min(...xs) - wide, x1: Math.max(...xs) + wide, z0: Math.min(...zs) - wide, z1: Math.max(...zs) + wide };
 
   // Where the ground is close to the track it goes along with it, and further away it is hilly
@@ -152,5 +194,5 @@ function build(venue: string, km: number): Course {
     trees.push({ p: [tx, ground(tx, tz) - 0.3, tz], high: (d < 16 ? 6 : 8) + 8 * scatter(i * 7), seed: scatter(i * 11), away: d });
   }
   const part = RANGE_AT / LAP_PARTS * long, foot = (terrain.climb.part - 1 + terrain.climb.from) * part;
-  return { long, at, ground, away, box, nx, nz, side, mats: { from, step, side: side * 7.5 }, loop, climb: { from: foot, to: foot + CLIMB_ON_MAP * part }, trees };
+  return { long, at, rolled: rolling(h, long), ground, away, box, nx, nz, side, mats: { from, step, side: side * 7.5 }, loop, climb: { from: foot, to: foot + CLIMB_ON_MAP * part }, trees };
 }

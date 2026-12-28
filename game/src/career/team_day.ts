@@ -24,12 +24,12 @@ export function retirementChance({ age, overall_rating: overall }: Person): numb
 }
 
 const LEAVING_REASONS: Record<string, string[]> = {
-  body: ["My back wakes me up before the alarm does.", "It takes me three days to recover now. It used to take one."],
-  place: ["I spent the winter watching others race.", "I don't want to be the one who fills up the team."],
-  life: ["A friend offered me a real job. With weekends.", "I'm thirty-something and I still live out of a suitcase."],
-  done: ["I've had everything I wanted from this sport.", "I'd like to go while people still ask why."],
+  body: ["My back wakes me up before the alarm does.", "It takes me three days to recover now. It used to take one.", "The physio knows my knees better than I do.", "Every autumn it takes longer to feel like an athlete again."],
+  place: ["I spent the winter watching others race.", "I don't want to be the one who fills up the team.", "The young ones pass me in training. They're polite about it.", "I waxed more skis than I raced on this year."],
+  life: ["A friend offered me a real job. With weekends.", "I still live out of a suitcase, and I'm tired of it.", "My sister had her second child. I met the first one twice.", "I've started looking at houses. That's new."],
+  done: ["I've had everything I wanted from this sport.", "I'd like to go while people still ask why.", "I stood on that podium and thought: this is a good last picture."],
 };
-const LAST_TIME = ["You talked me round last year. I meant it then, too.", "We had this talk last spring."];
+const LAST_TIME = ["You talked me round last year. I meant it then, too.", "We had this talk last spring.", "Same chair, same question. Another year on my legs."];
 
 /** What the player can offer. `suits`: the reason it answers best. */
 export const OFFERS: Record<string, { label: string; suits: string; yes: string }> = {
@@ -149,11 +149,13 @@ export function closeTeamDay(st: Career): void {
 /** `leaving`: the player's athletes who think about stopping. */
 export function openTeamDay(st: Career, leaving: string[]): void {
   nationalFinal(st);
+  const said = new Set<string>(); // no two of them say the same
   st.offseason!.team = {
     released: [], signed: [], guest: null,
     leaving: ownAthletes(st).filter((a) => leaving.includes(a.fullName)).map((a) => {
-      const reason = whyLeaving(st, a);
-      return { fullName: a.fullName, reason, quote: pickOne(yearsTalkedRound(st, a.fullName) > 0 ? LAST_TIME : LEAVING_REASONS[reason]), answer: null };
+      const reason = whyLeaving(st, a), words = yearsTalkedRound(st, a.fullName) > 0 ? LAST_TIME : LEAVING_REASONS[reason], unsaid = words.filter((x) => !said.has(x)), quote = pickOne(unsaid.length ? unsaid : words);
+      said.add(quote);
+      return { fullName: a.fullName, reason, quote, answer: null };
     }),
   };
 }

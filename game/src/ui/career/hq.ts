@@ -23,7 +23,7 @@ import { raceLabel, raceTitle } from "../../race/formats.ts";
 import { venue } from "../../race/venues.ts";
 import { on } from "../app.ts";
 import { cls, type Html, html } from "../html.ts";
-import { flag, formArrow, medalClass, moodFace, setbackChip } from "../parts.ts";
+import { flag, formArrow, medalClass, moodFace, setbackChip, withInitials } from "../parts.ts";
 import { nameWithPeek, peekDot } from "../peek.ts";
 import { duel } from "../rivals.ts";
 import { blockNow } from "./blocks.ts";
@@ -33,7 +33,7 @@ import { inbox } from "./inbox.ts";
 import { preseason } from "./preseason.ts";
 import { rivalNations } from "./rival_teams.ts";
 import { summer } from "./summer.ts";
-import { change, goalLine, medalDot, medalTableView, numberOf, picture, press, section, shortName } from "./shared.ts";
+import { change, goalLine, medalDot, medalTableView, numberOf, picture, press, section } from "./shared.ts";
 
 export function hq(st: Career): Html {
   if (inSummer(st)) return summer(st);
@@ -143,7 +143,7 @@ function standings(st: Career): Html | false {
     if (!all.length) return [];
     const limit = spots === 0 ? PROMOTION_PLACE : spots === 1 ? KEEP_PLACE : null, title = g === "M" ? "Men" : "Women";
     return [html`<div><h3>${title}${!both && `, ${LABEL[series(g)]}`}</h3>${all.filter((_, i) => i < 5 || i === own).map((s) => athlete(s.fullName, cls("hq-line", s.nation === st.nation && "is-mine"), [html`<span class="hq-line__place">${s.rank}</span>`, flag(s.nation, 12),
-      html`<span class="hq-line__name">${shortName(s.fullName)}</span>`, html`<span class="hq-line__right">${s.points}</span>`]))}${limit && html`<div class="hq-spot"><span>World Cup spot</span><span>Top ${limit}</span></div>`}</div>`];
+      html`<span class="hq-line__name">${withInitials(s.fullName, 12)}</span>`, html`<span class="hq-line__right">${s.points}</span>`]))}${limit && html`<div class="hq-spot"><span>World Cup spot</span><span>Top ${limit}</span></div>`}</div>`];
   });
   return cols.length > 0 && section(both ? `${LABEL[series("M")]} overall` : "Overall", html`<div class="hq-standings">${cols}</div>`);
 }

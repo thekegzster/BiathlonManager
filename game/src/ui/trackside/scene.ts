@@ -2,26 +2,29 @@
 // crowd, and the light of the day.
 import { hash } from "../../core/util.ts";
 import { MATS } from "../../race/live.ts";
+import { terrainOf } from "../../race/terrain.ts";
 import { scatter } from "../stage.ts";
-import { CELL, type Course, ROAD, TARGETS, type Vec } from "./course.ts";
+import { CELL, type Course, ROAD, TARGETS, type Vec, roundLoop } from "./course.ts";
 import { type Color, hex, type Light, mixed, type Painter, Shapes } from "./draw.ts";
 
 export interface Fan { p: Vec; seed: number; coat: Color; flag: boolean }
-export interface Look { light: Light; summer: boolean; shadows: boolean; trees: { dark: Color; light: Color; frost: Color } }
+export interface Look { light: Light; summer: boolean; trees: { dark: Color; light: Color; frost: Color } }
 
 const unit = (v: Vec): Vec => { const l = Math.hypot(...v); return v.map((x) => x / l) as Vec; };
 /** Clear, late in the day, or grey with snow; the same all day long for a race. */
 export function lookOf(venue: string, day: string, snow: number, summer: boolean): Look {
   const turn = 6.28 * hash(`${venue} sun`), late = hash(`${venue} ${day}`) < 0.4, dull = snow >= 0.3;
   const sun = unit([Math.cos(turn), late ? 0.36 : 0.62, Math.sin(turn)]);
-  const light: Light = dull ? { sun: unit([Math.cos(turn), 1.4, Math.sin(turn)]), direct: [0.16, 0.16, 0.17], around: [0.78, 0.82, 0.88], haze: hex("#c6ced7"), zenith: hex("#8f9dac"), far: snow >= 1.5 ? 170 : 260 }
-    : late ? { sun, direct: [0.62, 0.44, 0.27], around: [0.62, 0.68, 0.86], haze: hex("#efcfae"), zenith: hex("#7fa3cc"), far: 620 }
-    : { sun, direct: [0.44, 0.4, 0.33], around: [0.72, 0.78, 0.9], haze: hex("#cfe0ee"), zenith: hex("#6aa3d6"), far: 700 };
-  const trees = summer ? { dark: hex("#2c5233"), light: hex("#4b7a41"), frost: hex("#62904d") } : { dark: hex("#1f4a3c"), light: hex("#3a6f55"), frost: hex("#eef4fa") };
-  return { light, summer, shadows: !dull, trees };
+  const place = { peaks: [0.09, 0.17, 0.25][terrainOf(venue).hills + 1], seed: Math.floor(90 * hash(`${venue} peaks`)) };
+  const light: Light = dull ? { ...place, sun: unit([Math.cos(turn), 1.4, Math.sin(turn)]), direct: [0.2, 0.2, 0.2], around: [0.76, 0.8, 0.86], haze: hex("#c3ccd6"), zenith: hex("#94a2b1"), far: snow >= 1.5 ? 170 : 260, shadow: 0.55, peaks: 0, clouds: 0 }
+    : late ? { ...place, sun, direct: [0.66, 0.46, 0.27], around: [0.6, 0.66, 0.8], haze: hex("#f1cfab"), zenith: hex("#6e97c6"), far: 640, shadow: 0.92, clouds: 0.75 }
+    : { ...place, sun, direct: [0.46, 0.42, 0.34], around: [0.64, 0.71, 0.83], haze: hex("#cfe0ee"), zenith: hex("#4f8fcc"), far: 740, shadow: 0.9, clouds: 0.6 };
+  const trees = summer ? { dark: hex("#2c5233"), light: hex("#4b7a41"), frost: hex("#62904d") } : { dark: hex("#2b5a49"), light: hex("#4b8066"), frost: hex("#f2f6fa") };
+  return { light, summer, trees };
 }
 
 const COATS = ["#c0392b", "#2c5f9e", "#e0a526", "#2f7d5b", "#34404e", "#d8dde3", "#8a4b9c", "#d86a34"].map(hex);
+const SKINS: Color[] = ["#dcae8f", "#e8bfa0", "#c98f6b", "#8d5b3f"].map(hex), HAIR: Color[] = ["#4a3326", "#8a6a45", "#2a2523", "#c7a66b"].map(hex), SCARVES: Color[] = ["#f0f0ec", "#b8322c", "#2a3a55", "#e3b23c"].map(hex);
 /** Everybody who came to watch: at the finish, along the range, and where it hurts most. */
 export function fans(c: Course, home: string[], many: number): Fan[] {
   const out: Fan[] = [], coats = [...COATS, ...home.flatMap((x) => [hex(x), hex(x)])];
@@ -41,25 +44,74 @@ export function drawFan(f: Fan, t: number, loud: number, banner: Color[], out: S
     for (const way of [-1, 1]) {
       const sx = x + up[0] * 0.1 * way, sz = z + up[2] * 0.1 * way, ax = up[0] * way, az = up[2] * way, high = f.flag && way > 0 ? 1.25 : 0.92 + 0.5 * loud * Math.max(0, Math.sin(t * 3 + f.seed)) * (f.seed % 3 ? 0 : 1);
       out.add([sx, y + 0.08, sz], [sx, y + 0.75, sz], 0.095, 0.095, [0.17, 0.2, 0.25]);
-      out.add([x + ax * 0.21, y + tall - 0.3, z + az * 0.21], [x + ax * 0.31, y + high, z + az * 0.31], 0.065, 0.065, f.coat);
+      out.add([x + ax * 0.21, y + tall - 0.3, z + az * 0.21], [x + ax * 0.31, y + high, z + az * 0.31], 0.066, 0.066, f.coat, 0.8);
     }
-    out.add([x, y + 0.86, z], [x, y + tall - 0.3, z], r * 0.92, r * 0.75, f.coat);
-  } else out.add([x, y + 0.2, z], [x, y + tall - 0.28, z], r * 0.9, r * 0.75, f.coat);
-  out.add([x, y + tall, z], [x, y + tall + 0.07, z], 0.115, 0.115, scatter(f.seed + 9) < 0.5 ? [0.85, 0.66, 0.54] : COATS[f.seed % COATS.length]);
+    out.add([x, y + 0.8, z], [x, y + tall - 0.3, z], r, r * 0.78, f.coat, 0.88);
+    out.add([x, y + tall - 0.17, z], [x, y + tall - 0.12, z], 0.095, 0.095, SCARVES[f.seed % SCARVES.length]);
+  } else {
+    out.add([x, y + 0.08, z], [x, y + 0.75, z], 0.14, 0.1, [0.17, 0.2, 0.25]);
+    out.add([x, y + 0.82, z], [x, y + tall - 0.3, z], r, r * 0.75, f.coat, 0.85);
+  }
+  // A face, and mostly a hat
+  const hat = COATS[f.seed % COATS.length], bare = scatter(f.seed + 9) < 0.2;
+  out.add([x, y + tall - 0.03, z], [x, y + tall + 0.04, z], 0.1, 0.1, SKINS[f.seed % SKINS.length]);
+  out.add([x, y + tall + 0.07, z], [x, y + tall + 0.1, z], 0.108, 0.108, bare ? HAIR[f.seed % HAIR.length] : hat);
+  if (near && !bare && f.seed % 2) out.add([x, y + tall + 0.22, z], [x, y + tall + 0.23, z], 0.035, 0.035, [0.95, 0.95, 0.95]);
   if (!f.flag) return;
   const wave = Math.sin(t * 4 + f.seed) * 0.35, top: Vec = [x + up[0] * (0.3 + 0.4 * wave), y + tall + 1.1, z + up[2] * (0.3 + 0.4 * wave)];
   out.add([x + up[0] * 0.31, y + 1.2, z + up[2] * 0.31], top, 0.015, 0.015, [0.8, 0.8, 0.8]);
-  banner.forEach((c, i) => { const h = 0.2 * (banner.length === 2 ? 1.4 : 1), at = top[1] - 0.12 - i * h * 1.02; out.add([top[0], at, top[2]], [top[0] + up[0] * (0.95 + 0.2 * wave), at + 0.06 * wave, top[2] + up[2] * (0.95 + 0.2 * wave)], 0.02, h * 0.5, c); });
+  // The cloth in pieces, with a wave running through it
+  const pieces = near ? 4 : 2, fold = (k: number): Vec => [up[0] * 0.27 * k * 4 / pieces, 0.07 * Math.sin(t * 7 + f.seed - 1.5 * k) * (k / pieces) - 0.02 * k, up[2] * 0.27 * k * 4 / pieces];
+  banner.forEach((c, i) => {
+    const h = 0.2 * (banner.length === 2 ? 1.4 : 1), at = top[1] - 0.12 - i * h;
+    for (let k = 0; k < pieces; k++) { const u = fold(k), v = fold(k + 1); out.add([top[0] + u[0], at + u[1], top[2] + u[2]], [top[0] + v[0], at + v[1], top[2] + v[2]], 0.012, h * 0.52, c); }
+  });
 }
 export const targetAt = (c: Course, mat: number, i: number): Vec => { const { p } = c.at(c.mats.from + c.mats.step * (mat - 0.5) + (i - 2) * Math.min(0.42, c.mats.step * 0.17) * c.side, c.mats.side + c.side * TARGETS); return [p[0], p[1] + 0.95, p[2]]; };
+
+/** Around the penalty loop: low dividers inside, boards outside, the way in, and the officials who count the loops. */
+function penaltyArea(course: Course, boxes: Shapes, sticks: Shapes, signs: Color[], lift: (p: Vec, y: number) => Vec): void {
+  const { loop, at, side } = course, half = loop.straight / 2, red = hex("#c9302c"), white: Color = [0.93, 0.95, 0.97], blue = hex("#23508f"), inside = -3.6;
+  // Wedges of foam, one after the other, as they lie at the edge of the inner side
+  const gap = 2.1, amount = Math.floor((loop.long + 2 * Math.PI * inside) / gap);
+  for (let i = 0; i < amount; i++) {
+    const d = i / amount * loop.long, a = roundLoop(course, d, inside), b = roundLoop(course, d + 1.35, inside);
+    boxes.add(lift(a, 0.19), lift(b, 0.19), 0.13, 0.17, i % 2 ? white : red);
+  }
+  // Boards around the outer side; next to the track it is open for the way in and out
+  for (let d = half - 2, i = 0; d < loop.long - half + 2; d += 3.05, i++) boxes.add(lift(roundLoop(course, d, 4.3), 0.5), lift(roundLoop(course, d + 2.85, 4.3), 0.5), 0.045, 0.42, signs[i % signs.length]);
+  // Between the loop and the track
+  for (let ds = -7; ds <= 7; ds += 2.3) boxes.add(lift(at(loop.s + ds, side * 5.7).p, 0.2), lift(at(loop.s + ds + 1.6, side * 5.7).p, 0.2), 0.13, 0.18, blue);
+  // Flags where they come in and go out
+  for (const ds of [-12, 12]) { const p = at(loop.s + ds, side * 5.4).p; sticks.add(p, lift(p, 2.4), 0.03, 0.03, white); const q = at(loop.s + ds + 0.75, side * 5.4).p; boxes.add(lift(p, 2.05), lift(q, 2.05), 0.014, 0.3, ds < 0 ? red : hex("#2f8f55")); }
+  // Two officials with their list, and their table under a small roof where there is room
+  const person = (ds: number, x: number, turn: number, coat: Color) => {
+    const { p, fx, fz } = at(loop.s + ds, side * x), k = turn * side, hand = (along: number, out: number, y: number): Vec => [p[0] + fx * along - fz * k * out, p[1] + y, p[2] + fz * along + fx * k * out];
+    for (const w of [-0.1, 0.1]) sticks.add(hand(w, 0, 0.05), hand(w, 0, 0.85), 0.09, 0.09, [0.15, 0.17, 0.22]);
+    sticks.add(hand(0, 0, 0.85), hand(0, 0.03, 1.38), 0.2, 0.15, coat, 0.88);
+    for (const w of [-1, 1]) { sticks.add(hand(0.23 * w, 0.02, 1.36), hand(0.25 * w, 0.12, 1.08), 0.06, 0.06, coat, 0.8); sticks.add(hand(0.25 * w, 0.12, 1.08), hand(0.1 * w, 0.34, 1.14), 0.05, 0.05, coat, 0.8); }
+    boxes.add(hand(-0.13, 0.4, 1.17), hand(0.13, 0.4, 1.17), 0.1, 0.012, white);
+    sticks.add(hand(0, 0.03, 1.5), hand(0, 0.03, 1.56), 0.1, 0.1, SKINS[0]);
+    sticks.add(hand(0, 0.02, 1.6), hand(0, 0.02, 1.63), 0.108, 0.108, [0.13, 0.16, 0.22]);
+  };
+  const orange = hex("#e8842c"), small = loop.r < 9, mid = small ? Math.abs(loop.side) + loop.r : 15;
+  person(small ? -8.2 : -3.4, mid, -1, orange);
+  person(small ? -6.4 : 3.1, mid, -1, orange);
+  if (small) return; // no room for more
+  const corner = (ds: number, x: number) => at(loop.s + ds, side * x).p;
+  boxes.add(lift(corner(-1.1, mid + 0.5), 0.78), lift(corner(1.1, mid + 0.5), 0.78), 0.36, 0.03, white);
+  for (const ds of [-1.6, 1.6]) for (const x of [mid - 0.9, mid + 1.7]) { const p = corner(ds, x); sticks.add(p, lift(p, 2.35), 0.035, 0.035, white); }
+  for (let i = 0; i < 4; i++) boxes.add(lift(corner(-1.9 + 0.35 * i, mid + 0.4), 2.38 + 0.14 * i), lift(corner(1.9 - 0.35 * i, mid + 0.4), 2.38 + 0.14 * i), 1.5 - 0.36 * i, 0.08, i % 2 ? white : blue);
+}
 
 /** Everything that never moves. */
 export interface World {
   course: Course;
   land: ReturnType<Painter["mesh"]>;
   track: ReturnType<Painter["mesh"]>;
-  shade: ReturnType<Painter["mesh"]> | null;
+  /** The same trees with all their boughs, and simpler for further away. */
   trees: ReturnType<Painter["many"]>;
+  farTrees: ReturnType<Painter["many"]>;
   /** Trees by square: where they are in the list, and the middle of the square. */
   squares: { from: number; amount: number; x: number; z: number }[];
   boxes: ReturnType<Painter["many"]>;
@@ -67,38 +119,38 @@ export interface World {
 }
 const SQUARE = 110;
 export function build(paint: Painter, course: Course, look: Look, colors: string[], crowded: boolean): World {
-  const { box, nx, nz, long, at, ground, away } = course, { summer, light } = look;
+  const { box, nx, nz, long, at, ground, away } = course, { summer } = look;
   // The land
-  const land = new Float32Array(nx * nz * 10), corners = new Uint32Array((nx - 1) * (nz - 1) * 6), snow: Color[] = summer ? [hex("#77994f"), hex("#8aa85c")] : [hex("#e6edf5"), hex("#f8fafd")];
+  const land = new Float32Array(nx * nz * 11), corners = new Uint32Array((nx - 1) * (nz - 1) * 6), snow: Color[] = summer ? [hex("#77994f"), hex("#8aa85c")] : [hex("#e6edf5"), hex("#f8fafd")];
   const deep = (x: number, z: number) => ground(x, z) - (away(x, z) < 11 ? 0.75 : 0);
   for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
     const x = box.x0 + i * CELL, z = box.z0 + j * CELL, dx = ground(x + CELL, z) - ground(x - CELL, z), dz = ground(x, z + CELL) - ground(x, z - CELL), n = unit([-dx, 2 * CELL, -dz]);
-    land.set([x, deep(x, z), z, ...n, ...mixed(snow[0], snow[1], scatter(i * nz + j)), 0], (i * nz + j) * 10);
+    land.set([x, deep(x, z), z, ...n, ...mixed(snow[0], snow[1], scatter(i * nz + j)), 0, 0], (i * nz + j) * 11);
     if (i < nx - 1 && j < nz - 1) { const k = i * nz + j; corners.set([k, k + 1, k + nz, k + nz, k + 1, k + nz + 1], (i * (nz - 1) + j) * 6); }
   }
   // The track: groomed in the middle, with soft edges that end below the snow
   const rows = Math.ceil(long / 3), profile = [[-10, -1.5], [-6.2, 0.05], [-ROAD - 0.5, 0.16], [-ROAD, 0.02, 1], [ROAD, 0.02, 1], [ROAD + 0.5, 0.16], [6.2, 0.05], [10, -1.5]];
-  const groomed = hex(summer ? "#6d747c" : "#d5e2f0"), edge = hex(summer ? "#8a9a68" : "#f4f8fc"), verts: number[] = [], index: number[] = [];
-  const strip = (n: number, spot: (i: number) => (side: number) => Vec, shape: number[][], first: number) => {
+  const groomed = hex(summer ? "#6d747c" : "#e3ecf6"), edge = hex(summer ? "#8a9a68" : "#f6f9fd"), verts: number[] = [], index: number[] = [];
+  const strip = (n: number, spot: (i: number) => (side: number) => Vec, shape: number[][], first: number, along = 5, tilt?: (i: number) => Vec) => {
     const w = shape.length;
-    for (let i = 0; i <= n; i++) shape.forEach(([x, y, inner]) => { const p = spot(i)(x); verts.push(p[0], p[1] + y, p[2], 0, 1, 0, ...(inner ? groomed : edge), inner && !summer ? x : 0); });
+    for (let i = 0; i <= n; i++) shape.forEach(([x, y, inner]) => { const p = spot(i)(x); verts.push(p[0], p[1] + y, p[2], ...tilt?.(i) ?? [0, 1, 0], ...(inner ? groomed : edge), inner ? x : 0, inner ? 5 + i * along : 0); });
     for (let i = 0; i < n; i++) for (let k = 0; k < w - 1; k++) { const a = first + i * w + k; index.push(a, a + 1, a + w, a + w, a + 1, a + w + 1); }
   };
-  strip(rows, (i) => { const spot = at(i / rows * long * (1 - 1e-9)); return (x) => [spot.p[0] - spot.fz * x, spot.p[1], spot.p[2] + spot.fx * x]; }, profile, 0);
+  strip(rows, (i) => { const spot = at(i / rows * long * (1 - 1e-9)); return (x) => [spot.p[0] - spot.fz * x, spot.p[1], spot.p[2] + spot.fx * x]; }, profile, 0, long / rows, (i) => { const { fx, fz, grade } = at(i / rows * long * (1 - 1e-9)); return unit([-grade * fx, 1, -grade * fz]); });
   // The penalty loop, and the way to the mats
-  const { loop, mats, side } = course, oval = (i: number, x: number): Vec => { const a = 2 * Math.PI * i / 40; return at(loop.s + (loop.a + x) * Math.sin(a), loop.side + (loop.b + x) * Math.cos(a)).p; };
-  strip(40, (i) => (x) => oval(i, x), [[-2.2, 0.03], [-1.9, 0.07, 1], [1.9, 0.07, 1], [2.2, 0.03]], verts.length / 10);
+  const { loop, mats, side } = course, turns = Math.ceil(loop.long / 2.5);
+  strip(turns, (i) => (x) => roundLoop(course, i / turns * loop.long, x), [[-4.6, -0.25], [-3.3, 0.17], [-2.8, 0.07, 1], [2.8, 0.07, 1], [3.3, 0.17], [4.6, -0.25]], verts.length / 11, loop.long / turns);
   const wayIn = [mats.from - 10, mats.from + mats.step * MATS + 8];
-  strip(24, (i) => (x) => at(wayIn[0] + (wayIn[1] - wayIn[0]) * i / 24, side * (ROAD - 0.6) + x * side).p, [[0, 0.03], [0.05, 0.05, 1], [5.9, 0.05, 1], [6, 0.03]], verts.length / 10);
+  strip(24, (i) => (x) => at(wayIn[0] + (wayIn[1] - wayIn[0]) * i / 24, side * (ROAD - 0.6) + x * side).p, [[0, 0.03], [0.05, 0.05, 1], [5.9, 0.05, 1], [6, 0.03]], verts.length / 11, 3);
 
   // Boards, targets, mats, the arch and the stand
   const boxes = new Shapes(), sticks = new Shapes(), main = colors.map(hex), white: Color = [0.93, 0.95, 0.97], dark: Color = [0.14, 0.17, 0.21], first = main.find((c) => c[0] + c[1] + c[2] < 2.4) ?? dark;
   const lift = (p: Vec, y: number): Vec => [p[0], p[1] + y, p[2]];
   for (let m = 1; m <= MATS; m++) {
     const s = mats.from + mats.step * (m - 0.5), half = 0.36 * mats.step;
-    boxes.add(lift(at(s, mats.side - side * 1.9).p, 0.05), lift(at(s, mats.side + side * 0.9).p, 0.05), half, 0.035, hex("#23405f"));
+    boxes.add(lift(at(s, mats.side - side * 2.15).p, 0.05), lift(at(s, mats.side + side * 0.9).p, 0.05), half, 0.035, hex("#23405f"));
     const plate = at(s, mats.side + side * 2).p, t = targetAt(course, m, 2), a = targetAt(course, m, 0), b = targetAt(course, m, 4), wideMore = 0.24, out: Vec = [(b[0] - a[0]) * wideMore, 0, (b[2] - a[2]) * wideMore];
-    boxes.add(lift(plate, 0.15), lift(plate, 0.62), 0.2, 0.025, m % 5 ? white : first);
+    boxes.add(lift(plate, 0.15), lift(plate, 0.42), 0.17, 0.02, m % 5 ? white : first);
     boxes.add([a[0] - out[0], t[1], a[2] - out[2]], [b[0] + out[0], t[1], b[2] + out[2]], 0.05, 0.33, white);
     sticks.add(lift(a, -0.95), a, 0.03, 0.03, dark);
     sticks.add(lift(b, -0.95), b, 0.03, 0.03, dark);
@@ -111,6 +163,7 @@ export function build(paint: Painter, course: Course, look: Look, colors: string
   if (crowded) for (let s = mats.from - 26, i = 0; s < long + 26; s += 3.1, i++) board(s, -side * (ROAD + 1.6), 3, signs[i % signs.length]);
   if (crowded) for (let s = course.climb.from, i = 0; s < course.climb.to; s += 3.1, i++) if (i % 9 < 3) board(s, (i % 18 < 9 ? 1 : -1) * (ROAD + 0.75), 3, signs[i % signs.length]);
   if (crowded) for (let row = 0; row < 5; row++) boxes.add(lift(at(mats.from - 1, -side * (9.2 + 1.1 * row)).p, 0.3 + 0.27 * row), lift(at(long + 14, -side * (9.2 + 1.1 * row)).p, 0.3 + 0.27 * row), 0.54, 0.3 + 0.27 * row, dark);
+  penaltyArea(course, boxes, sticks, signs, lift);
   const [l, r] = [-1, 1].map((k) => at(0, k * (ROAD + 0.6)).p);
   for (const p of [l, r]) boxes.add(p, lift(p, 4.9), 0.32, 0.32, first);
   boxes.add(lift(l, 4.6), lift(r, 4.6), 0.3, 0.55, first);
@@ -133,19 +186,5 @@ export function build(paint: Painter, course: Course, look: Look, colors: string
     squares.push({ from: k, amount: own.length, x: (i + 0.5) * SQUARE, z: (j + 0.5) * SQUARE });
     for (const t of own) list.set([...t.p, t.high, t.seed], k++ * 5);
   }
-  // Long shadows across the track
-  let shade: World["shade"] = null;
-  if (look.shadows) {
-    const v: number[] = [], f: number[] = [], { sun } = light, blue = summer ? hex("#1c2c22") : hex("#4a6a9c"), flat = Math.hypot(sun[0], sun[2]), dx = -sun[0] / flat, dz = -sun[2] / flat;
-    for (const t of course.trees) if (t.away < 46) {
-      const reach = t.high * flat / sun[1], base = v.length / 10, w = t.high * 0.19;
-      for (let i = 0; i <= 6; i++) {
-        const go = reach * i / 6, half = i === 0 ? w * 0.25 : w * (1 - i / 6) * 1.12, x = t.p[0] + dx * go, z = t.p[2] + dz * go;
-        for (const way of [-1, 1]) { const px = x - dz * half * way, pz = z + dx * half * way; v.push(px, ground(px, pz) + (away(px, pz) < 11 ? 0.3 : 0.22), pz, 0, 1, 0, ...blue, 0); }
-        if (i) { const q = base + 2 * i; f.push(q - 2, q - 1, q, q, q - 1, q + 1); }
-      }
-    }
-    shade = paint.mesh(new Float32Array(v), new Uint32Array(f));
-  }
-  return { course, land: paint.mesh(land, corners), track: paint.mesh(new Float32Array(verts), new Uint32Array(index)), shade, trees: paint.many("tree", list), squares, boxes: paint.many("box", boxes.data.slice(0, boxes.count * 12)), sticks: paint.many("stick", sticks.data.slice(0, sticks.count * 12)) };
+  return { course, land: paint.mesh(land, corners), track: paint.mesh(new Float32Array(verts), new Uint32Array(index)), trees: paint.many("tree", list), farTrees: paint.many("farTree", list), squares, boxes: paint.many("box", boxes.data.slice(0, boxes.count * 13)), sticks: paint.many("stick", sticks.data.slice(0, sticks.count * 13)) };
 }

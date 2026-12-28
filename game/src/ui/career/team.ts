@@ -26,7 +26,7 @@ import { change, coachStrip, jobSwitch, numberOf, objectiveLine } from "./shared
 // ---- Squads ------------------------------------------------------------------
 
 /** A long name comes with a short one for narrow cards; the CSS shows one of them. */
-const cardName = (name: string) => name.length <= 12 || !name.includes(" ") ? name : html`<span class="name-full">${name}</span><span class="name-short">${withInitials(name)}</span>`;
+const cardName = (name: string) => name.length <= 11 || !name.includes(" ") ? name : html`<span class="name-full">${name}</span><span class="name-short">${withInitials(name)}</span>`;
 /** Someone ill or injured has that across the card. */
 const card = (st: Career, a: Current) => html`<div class="rank-list-item" data-key="${a.fullName}" data-name="${a.fullName}"><div class="mt-card" data-name="${a.fullName}" tabindex="0" role="button" aria-label="${a.fullName}" data-do="athlete">
   <div class="mt-card__top">${overallBadge(st, a.fullName, a.overall_rating)}<div class="mt-card__name">${cardName(a.fullName)}</div>${peekDot(a.fullName)}${moodFace(a.mood)}</div>

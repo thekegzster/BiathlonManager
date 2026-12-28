@@ -43,15 +43,26 @@ export function shootYourself(given: ShotPlan, about: About, done: (shots: OwnSh
   let asking = false, waited = 0; // whether the player really wants to stop; the race stands still meanwhile
   const wind = loop(430, 0.03 + 0.16 * Math.abs(plan.wind)), murmur = loop(620, !crowded() ? 0 : about.home ? 0.07 : 0.035);
   hintSeen("shoot");
-  play("bolt");
 
+  let ready = false; // the race waits until the player is, and the sights can be set in peace
+  /** What the clicks before the first shot take, on the race clock. */
+  const fuss = () => CLICK_TAKES * Math.round(Math.abs(early - given.zeroed) / WIND_CLICK);
+  let early = given.zeroed;
+  function begin(): void {
+    if (ready) return;
+    ready = true;
+    early = plan.zeroed;
+    origin = null;
+    play("bolt");
+  }
   let busy = 0; // seconds until the hand is back from the sights
   function turnSights(by: number): void {
     const to = Math.max(-1.25, Math.min(1.25, plan.zeroed + by * WIND_CLICK));
     if (finished || asking || to === plan.zeroed) return;
     plan.offX -= plan.drift * (to - plan.zeroed);
     plan.zeroed = to;
-    busy = CLICK_TAKES;
+    if (ready) busy = CLICK_TAKES;
+    else early = to;
     play("bolt", 0.4);
   }
 
@@ -61,7 +72,7 @@ export function shootYourself(given: ShotPlan, about: About, done: (shots: OwnSh
   /** How far the reload is, 0-1; it takes as long as on the race clock. */
   const reload = () => wait > 0 ? 1 - wait / RELOAD_SEC : 1;
   /** Seconds since the last shot, with the reload. */
-  const passed = () => since + (hits.length === 0 ? arrive : hits.length >= 5 ? RELOAD_SEC - wait : 0);
+  const passed = () => since + (hits.length === 0 ? arrive + fuss() : hits.length >= 5 ? RELOAD_SEC - wait : 0);
   function land(p: Point, seconds: number): void {
     const hit = isHit(p);
     shots.times.push(seconds);
@@ -95,7 +106,7 @@ export function shootYourself(given: ShotPlan, about: About, done: (shots: OwnSh
     asking = false;
     if (finished) return;
     // What has passed since the last shot stays on the clock
-    const gone = hits.length ? passed() + wait + MIN_SHOT_SEC : 0;
+    const gone = hits.length ? passed() + wait + MIN_SHOT_SEC : plan.times[0] + fuss();
     for (let first = true; !over(); first = false) land(aloneShot(plan, hits.length), Math.max(plan.times[hits.length], first ? gone : 0));
     wait = 0;
     finished = SHOW_RESULT - 0.7;
@@ -110,8 +121,9 @@ export function shootYourself(given: ShotPlan, about: About, done: (shots: OwnSh
   const radius = (s: Stage) => Math.min(s.height, s.width * 0.7) * (prone ? 0.052 : 0.1), black = prone ? 1 / PRONE_RING : 1, around = prone ? 2.05 : 1;
 
   const stage = openStage("range", (s, passing) => {
-    if (asking) waited += passing;
-    const dt = asking ? 0 : passing;
+    const still = asking || !ready;
+    if (still) waited += passing;
+    const dt = still ? 0 : passing;
     live += dt;
     since += dt;
     busy = Math.max(0, busy - dt);
@@ -142,25 +154,31 @@ export function shootYourself(given: ShotPlan, about: About, done: (shots: OwnSh
       done(shots, hits.slice(0, mine), plan.zeroed - given.zeroed);
     }
   }, {
-    pointermove(e, s) { if (!asking) move(e, s); },
+    pointermove(e, s) { if (!asking && ready) move(e, s); },
     pointerdown(e, s) {
-      if (asking || (e.target as Element).closest("button")) return;
+      if (asking || !ready || (e.target as Element).closest("button")) return;
       if (!origin) move(e, s);
       fire();
     },
     click(e) {
       const what = (e.target as Element).closest("button")?.dataset.range;
       if (what === "left" || what === "right") turnSights(what === "left" ? -1 : 1);
+      else if (what === "begin") begin();
       else if (what === "ask") asking = !finished;
       else if (what === "stay") goOn();
-      else if (what === "leave") hand();
+      else if (what === "leave") { ready = true; hand(); }
     },
     keydown(e) {
       const { key, repeat } = e as KeyboardEvent;
-      if (key === "Escape" && !repeat) { if (asking) goOn(); else asking = !finished; }
+      if (key === "Escape" && !repeat && ready) { if (asking) goOn(); else asking = !finished; }
       if (key === "ArrowLeft" || key === "ArrowRight") {
         e.preventDefault();
         turnSights(key === "ArrowLeft" ? -1 : 1);
+      }
+      if (!ready && (key === "Enter" || key === " ")) {
+        e.preventDefault();
+        if (!repeat) begin();
+        return;
       }
       if (key !== " " || asking) return;
       e.preventDefault();
@@ -182,7 +200,7 @@ export function shootYourself(given: ShotPlan, about: About, done: (shots: OwnSh
       c.fillStyle = `rgba(255,248,230,${0.28 * flash})`;
       c.fillRect(0, 0, w, h);
     }
-    const total = sum(shots.times), clock = event.tStart + total + (finished ? 0 : live < 0 ? arrive * (1 + live / LIE_DOWN) : passed());
+    const total = sum(shots.times), clock = event.tStart + total + (finished ? 0 : live < 0 ? (arrive + fuss()) * (1 + live / LIE_DOWN) : passed());
     race = Math.max(race, clock);
     // The others go on shooting; while the athlete lies down the clock runs too fast to listen
     if (clock > heard) {
@@ -204,11 +222,15 @@ export function shootYourself(given: ShotPlan, about: About, done: (shots: OwnSh
       <div class="stage__shots">${[0, 1, 2, 3, 4].map((i) => {
         const mine = aimedAt(hits).flatMap((t, k) => t === i ? [hits[k]] : []);
         return html`<span class="${mine.includes(true) ? DOTS.hit : mine.length ? DOTS.miss : DOTS.pending}"></span>`;
-      })}${plan.spares > 0 && spareRounds(sparesLeft(hits.length) - (!finished && hits.length >= 5 && reload() >= ROUND_TAKEN ? 1 : 0))}</div><div class="${cls("stage__wind", Math.abs(plan.wind - plan.zeroed) > WIND_CLICK * 0.75 && "is-off")}"><span>Wind</span>${windFlag(plan.wind, true)}<span>Sights set for</span>${windFlag(plan.zeroed, true)}
-        ${!finished && html`<div class="stage__turn"><button type="button" data-range="left" aria-label="Set for more wind to the left">\u25c0</button><button type="button" data-range="right" aria-label="Set for more wind to the right">\u25b6</button></div>`}</div>
+      })}${plan.spares > 0 && spareRounds(sparesLeft(hits.length) - (!finished && hits.length >= 5 && reload() >= ROUND_TAKEN ? 1 : 0))}</div>${ready && html`<div class="${cls("stage__wind", Math.abs(plan.wind - plan.zeroed) > WIND_CLICK * 0.75 && "is-off")}"><span>Wind</span>${windFlag(plan.wind, true)}<span>Sights set for</span>${windFlag(plan.zeroed, true)}
+        ${!finished && html`<div class="stage__turn"><button type="button" data-range="left" aria-label="Set for more wind to the left">\u25c0</button><button type="button" data-range="right" aria-label="Set for more wind to the right">\u25b6</button></div>`}</div>`}
       ${beside.map((e, i) => e && race >= e.tStart && html`<div class="${cls("stage__rival", i ? "is-right" : "is-left", race > e.shootEnd + 1 && "is-gone")}">${flag(e.nation, 20)}<b>${surname(e.fullName)}</b><div>${targetStates(e, race).map((t) => html`<span class="${DOTS[t]}"></span>`)}</div></div>`)}
-      ${live < 0.6 && !hits.length && hint("shoot", "Move the mouse to aim, click to shoot")}${finished > 0 && html`<div class="stage__result"><b>${missed === 0 ? "Clean" : `${5 - missed} / 5`}</b><span>${total.toFixed(1)} s</span></div>`}
-      ${!finished && !asking && html`<button type="button" class="stage__leave" data-range="ask">Let them ${hits.length ? "finish" : "shoot"}</button>`}
+      ${ready && live < 0.6 && !hits.length && hint("shoot", "Move the mouse to aim, click to shoot")}${finished > 0 && html`<div class="stage__result"><b>${missed === 0 ? "Clean" : `${5 - missed} / 5`}</b><span>${total.toFixed(1)} s</span></div>`}
+      ${ready && !finished && !asking && html`<button type="button" class="stage__leave" data-range="ask">Let them ${hits.length ? "finish" : "shoot"}</button>`}
+      ${!ready && html`<div class="stage__ask"><div class="stage__ready" role="dialog" aria-label="Get ready to shoot"><b>${prone ? "Prone" : "Standing"} shooting</b>
+        <div class="${cls("stage__sights", Math.abs(plan.wind - plan.zeroed) > WIND_CLICK * 0.75 && "is-off")}"><span>Wind now</span>${windFlag(plan.wind, true)}<span>Sights set for</span>${windFlag(plan.zeroed, true)}
+          <div class="stage__turn"><button type="button" data-range="left" aria-label="Set for more wind to the left">\u25c0</button><button type="button" data-range="right" aria-label="Set for more wind to the right">\u25b6</button></div><em>${fuss() > 0 && `+${fuss().toFixed(1)} s`}</em></div>
+        <button type="button" class="is-main" data-range="begin">Start shooting</button><button type="button" data-range="leave">Let them shoot</button></div></div>`}
       ${asking && html`<div class="stage__ask"><div role="alertdialog" aria-label="Are you sure?"><b>Are you sure?</b><span>${surname(event.fullName)} takes ${hits.length ? "the shots that are left" : "all the shots"}.</span>
         <button type="button" class="is-main" data-range="stay">Keep shooting</button><button type="button" data-range="leave">Let them ${hits.length ? "finish" : "shoot"}</button></div></div>`}`);
   }
