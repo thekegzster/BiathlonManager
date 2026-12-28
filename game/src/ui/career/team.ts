@@ -20,6 +20,7 @@ import { energyColor, flag, formArrow, headshot, moodFace, overallBadge, potenti
 import { peekDot } from "../peek.ts";
 import { save } from "../saves.ts";
 import { seasonPlan } from "./blocks.ts";
+import { rebuildPanel } from "./rebuild.ts";
 import { change, coachStrip, jobSwitch, numberOf, objectiveLine } from "./shared.ts";
 
 // ---- Squads ------------------------------------------------------------------
@@ -73,7 +74,7 @@ export function training(st: Career): Html {
     const rows = team.filter((a) => st.squads[shown][key].includes(a.fullName));
     return rows.length > 0 && html`<div class="tr-squad"><div class="tr-row tr-row--head"><div class="tr-name">${SQUADS[key]}</div>${["Age", "OVR", "Ski", "Shoot", "Prone", "Stand", "Speed"].map((x) => html`<div class="tr-num">${x}</div>`)}<div class="tr-energy">Energy</div>${planButtons(`squad:${key}`, null, false, "All ")}</div>${rows.map(row)}</div>`;
   };
-  return html`${coachStrip(st)}${seasonPlan(st)}<div class="tabbable">${tabs(["Men", "Women"], shown === "M" ? "Men" : "Women", "training_tab")}<div class="tab-content"><div class="tab-pane active">${squadNames(st, [shown]).length ? html`${SQUAD_KEYS.map(squad)}` : html`<div class="bm-empty">No athletes in this squad.</div>`}</div></div></div>`;
+  return html`${coachStrip(st)}${seasonPlan(st)}${rebuildPanel(st)}<div class="tabbable">${tabs(["Men", "Women"], shown === "M" ? "Men" : "Women", "training_tab")}<div class="tab-content"><div class="tab-pane active">${squadNames(st, [shown]).length ? html`${SQUAD_KEYS.map(squad)}` : html`<div class="bm-empty">No athletes in this squad.</div>`}</div></div></div>`;
 }
 on({
   training_tab({ tab }) { shown = tab === "Men" ? "M" : "W"; },

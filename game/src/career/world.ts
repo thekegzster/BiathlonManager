@@ -10,6 +10,7 @@ import { openHosting } from "./hosting.ts";
 import { MOOD_START, moodRetirement, newTeamLife } from "./mood.ts";
 import { newPeaks } from "./peaks.ts";
 import { growAge, growthShare, lateBloom, lookAt, markUnseen, raisedPotential, withinReach } from "./potential.ts";
+import { SUMMER_WEEKS, rebuildWeeks } from "./rebuild.ts";
 import { ensureRoots, findGuest, findInvite } from "./recruits.ts";
 import { closeRivals, rivalTeams, wantAthlete } from "./rival_teams.ts";
 import { growProspects, leaveSport, nameProspects, shiftRatings } from "./scouting.ts";
@@ -152,4 +153,5 @@ export function startNewSeason(st: Career, goalPay: number, challengePay: number
   st.calendar = newCalendar(st.season, st.hosting?.next?.venue_id);
   openHosting(st);
   newPeaks(st);
+  rebuildWeeks(st, SUMMER_WEEKS);
 }

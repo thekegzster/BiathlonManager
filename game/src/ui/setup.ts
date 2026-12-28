@@ -11,6 +11,7 @@ import { draggable } from "./drag.ts";
 import { cls, type Html, html } from "./html.ts";
 import { bust, button, flag, flagPicks, formArrow, headshot, mainSkills, ratingBadge, searchBox, setbackChip, withInitials } from "./parts.ts";
 import { peekDot } from "./peek.ts";
+import { playMoments } from "./race.ts";
 import { asCurrent, findAthlete, isQuick, loadRace, newRace, now, raceAthletes, startRace } from "./race_state.ts";
 import { venuePicker } from "./venue_picker.ts";
 
@@ -138,7 +139,7 @@ on({
     now.picks = own();
     build([...now.roster.filter((_, i) => i !== last), { fullName: a.fullName, nation: a.nation, gender: a.gender, order: now.roster.length + 1 }]);
   },
-  race_go() {
+  race_go({ how }) {
     if (!now.roster.length) return;
     if (isQuick()) {
       const needed = isTeamRace(now.race_type) ? room() : 1;
@@ -148,7 +149,8 @@ on({
         now.race_type = "SP";
       }
     }
-    startRace();
+    if (how === "moments") playMoments();
+    else startRace();
   },
 });
 
@@ -209,7 +211,7 @@ export function setupTab(): Html {
       ${isQuick() && html`<div class="setup-team">${flag(now.nation, 22)}<div class="setup-team__name">${now.gender === "X" ? now.nation : teamName(now.gender, now.nation)}</div>${button("Change", "change_team", "bm-btn--sm")}</div>
         <h4>Race Type</h4><div class="form-group"><select class="form-control" data-change="quick_type">${choices(typesFor(now.nation, quick.gender).map((t) => [t, RACE_LABELS[t]]), quick.type)}</select></div>
         <h4>Venue</h4><div class="form-group">${venuePicker("quick_venue", now.venue_id)}</div>${courseTraits(now.venue_id)}`}
-      <button type="button" class="bm-btn bm-btn--primary" style="width:100%;" data-do="race_go">Continue \u2192</button><hr><div id="my_team">${myTeam()}</div></div>
+      <button type="button" class="bm-btn bm-btn--primary" style="width:100%;" data-do="race_go">Full Race \u2192</button><button type="button" class="bm-btn" style="width:100%; margin-top:8px; text-align:center; justify-content:center;" data-do="race_go" data-how="moments">Big Moments</button><hr><div id="my_team">${myTeam()}</div></div>
     <div class="setup-main-panel"><div class="startlist-bar"><h4>Startlist</h4>${isQuick() && html`<div class="startlist-bar__tools">
         ${!isTeamRace(now.race_type) && searchBox("add_opponent", "Add an opponent", typed, typed ? opponents() : [])}${button("New Field", "new_field", "bm-btn--sm")}</div>`}</div>${startlistCards()}</div></div>`;
 }

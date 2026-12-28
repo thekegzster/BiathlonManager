@@ -13,12 +13,15 @@ export const settings = {
   shoot: true,
   sprint: true,
   climb: true,
+  /** How the race is watched: from beside the track, or on the map. */
+  watch: "track" as "track" | "map",
   sound: 2,
   music: 2,
 };
 try { Object.assign(settings, JSON.parse(localStorage.getItem(KEY) ?? "{}")); } catch { /* the usual ones, then */ }
 if (!(settings.level in LEVELS)) settings.level = "amateur";
 setVolume(settings.sound / 3, settings.music / 3);
+export const keepSettings = (): void => localStorage.setItem(KEY, JSON.stringify(settings));
 
 function choice<K extends keyof typeof settings>(label: string, what: K, options: [typeof settings[K], string][]): Html {
   return html`<div class="setting" role="group" aria-label="${label}"><span class="setting__label">${label}</span><div class="setting__options">${options.map(([value, text]) => html`<button type="button" class="${cls("setting__option", settings[what] === value && "is-picked")}"
@@ -41,7 +44,7 @@ on({
   settings() { app.modal = () => dialog("Settings", body(), html`<button type="button" class="btn btn-default" data-do="modal_close">Done</button>`, "menu-modal settings-modal")(); },
   setting({ what, value }) {
     Object.assign(settings, { [what]: JSON.parse(value) });
-    localStorage.setItem(KEY, JSON.stringify(settings));
+    keepSettings();
     setVolume(settings.sound / 3, settings.music / 3);
     if (what === "sound") play("hit");
   },

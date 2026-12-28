@@ -9,6 +9,7 @@ import { career, go, on } from "../app.ts";
 import { cls, type Html, html } from "../html.ts";
 import { peekDot } from "../peek.ts";
 import { flag, moodFace, overallBadge, setbackChip } from "../parts.ts";
+import { playMoments } from "../race.ts";
 import { newRace } from "../race_state.ts";
 import { change, press, shortName } from "./shared.ts";
 
@@ -77,7 +78,7 @@ function eventSide(st: Career, s: Summer, event: SummerEvent, g: Gender): Html {
   if (raced) return race(st, raced, title);
   const picks = chosen(st, s), team = summerTeam(st, g), n = team.filter((a) => picks.includes(a.fullName)).length, max = PICKS[event];
   return html`<section class="season-panel"><div class="season-panel__title roller__head">${title}<span>${event === "scrimmage" && "You coach "}${n} / ${max}</span></div>
-    ${team.length > 0 && html`<div class="roller__go">${press("summer_sim", g, "bm-btn", "Simulate")}${press("summer_race", g, "bm-btn bm-btn--primary", "Full Race \u2192", !n ? html`disabled` : html``)}</div>`}${team.map((a) => {
+    ${team.length > 0 && html`<div class="roller__go">${press("summer_sim", g, "bm-btn", "Simulate")}${press("summer_moments", g, "bm-btn", "Big Moments", !n ? html`disabled` : html``)}${press("summer_race", g, "bm-btn bm-btn--primary", "Full Race \u2192", !n ? html`disabled` : html``)}</div>`}${team.map((a) => {
       const name = a.fullName, on = picks.includes(name), off = !on && (!!a.setback || n >= max), notes = s.notes[name] ?? [];
       return html`<button type="button" class="${cls("roller-pick", on && "is-picked", off && "is-off")}" data-key="${name}" data-do="roller_pick" data-value="${name}" aria-pressed="${String(on)}" aria-disabled="${String(off)}"><span class="roller-pick__box" aria-hidden="true">${on && "\u2713"}</span>${overallBadge(st, name, a.overall_rating)}
         <span class="roller__name">${name}<span>${a.age}</span></span>${setbackChip(a.setback)}${notes.some((x) => x.camp) && html`<span class="camp-marks">${notes.map(mark)}</span>`}${peekDot(name)}${moodFace(a.mood)}${energyOf(a)}</button>`;
@@ -91,6 +92,14 @@ function race(st: Career, { results }: SummerRace, title: string): Html {
       ${own && Math.abs(r.better) >= (alone ? 3 : 5) && html`<span class="form-arrow form-arrow--${r.better > 0 ? "up" : "down"}">${arrows(r.better, alone ? 6 : 10)}</span>`}<span class="roller__misses">${r.total_misses}</span><span class="roller__gap">${r.gap}</span></button>`;
   })}</section>`;
 }
+function toTheRace(g: Gender): boolean {
+  const st = career(), race = summerRace(st, g);
+  if (!race) return false;
+  const { info, roster } = race;
+  newRace({ career: info, race_type: info.race_type, gender: info.gender, venue_id: info.venue_id, nation: st.nation, roster });
+  go("career_race");
+  return true;
+}
 on({
   camp_send: change((st, i, { name }) => sendTo(st, name, +i)),
   camp_fill: change((st) => fillCamps(st)),
@@ -98,13 +107,8 @@ on({
   roller_pick: change((st, name) => pickRacer(st, name)),
   summer_sim: change((st, g) => simulateSummerRace(st, g as Gender)),
   /** Over to the race screens. */
-  summer_race({ value }) {
-    const st = career(), race = summerRace(st, value as Gender);
-    if (!race) return;
-    const { info, roster } = race;
-    newRace({ career: info, race_type: info.race_type, gender: info.gender, venue_id: info.venue_id, nation: st.nation, roster });
-    go("career_race");
-  },
+  summer_race({ value }) { toTheRace(value as Gender); },
+  summer_moments({ value }) { if (toTheRace(value as Gender)) playMoments(); },
   loop_done: change((st) => leaveLoop(st)),
   summer_done: change((st) => leaveSummer(st)),
   summer_skip: change((st) => skipSummer(st)),

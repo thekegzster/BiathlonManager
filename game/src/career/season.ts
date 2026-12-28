@@ -19,6 +19,7 @@ import { challengePay, settleObjectives } from "./objectives.ts";
 import { newPeaks } from "./peaks.ts";
 import { watchTeam, withPotential } from "./potential.ts";
 import { chooseRivals, rivalMoods } from "./rival_teams.ts";
+import { rebuildWeeks } from "./rebuild.ts";
 import { summerRivals, weeklyRivals } from "./rivals.ts";
 import { ensureRoots, skierWaits } from "./recruits.ts";
 import { ensureScouting, newScouting, scoutingWaits } from "./scouting.ts";
@@ -85,6 +86,7 @@ export function startSeason(st: Career): void {
 /** One week later: training, moods, what the coaches do and what comes up. */
 export function nextWeek(st: Career): void {
   trainingWeek(st);
+  rebuildWeeks(st);
   watchTeam(st);
   st.week++;
   champsWeek(st);

@@ -15,6 +15,7 @@ import { isMassStart, isTeamRace } from "../race/formats.ts";
 import { type Call, climbCalls, coachCalls, type FinishRun, finishRuns, leadersShooting, raceStory, sprintCalls, type Shoot, shootings, type Span, type Story } from "../race/live.ts";
 import { moveStory, type Standing } from "../race/coaching.ts";
 import { type Race, type RaceEvent, runRace, type SeedLine } from "../race/simulate.ts";
+import type { BigMoment } from "../race/big_moments.ts";
 import { applyVenue, isSummerVenue, venue } from "../race/venues.ts";
 import { app, career } from "./app.ts";
 import type { Wish } from "../career/rivals.ts";
@@ -75,6 +76,10 @@ export interface RaceNow {
   given: Map<string, { label: string; until: number; pace?: Pace; chosen?: boolean }>;
   /** By athlete: what the coach said last about skiing. */
   standing: Map<string, Standing>;
+  /** Only the big moments of the race: which one it is, whether the player has begun it, and how many there were. */
+  moments: { at: BigMoment | null; begun: boolean; played: boolean; count: number } | null;
+  /** Whom the camera beside the track stays with; empty: whoever it is about. */
+  follow: string;
   /** Athlete next to the startlist. */
   viewer: string;
   drawer: boolean;
@@ -87,7 +92,7 @@ export interface RaceNow {
 }
 const empty = (): RaceNow => ({
   career: null, league: null, race_type: "IN", gender: "M", venue_id: "OST", nation: "", roster: [], seed: null, picks: null, race: null, tab: "Setup", view: "race",
-  time: 0, running: false, speed: "auto", pace: 1, answered: new Set(), calls: [], taken: new Map(), byHand: [], climbed: new Set(), wishes: new Map(), clicks: new Map(), turns: new Map(), auto: new Set(), given: new Map(), standing: new Map(), viewer: "",
+  time: 0, running: false, speed: "auto", pace: 1, answered: new Set(), calls: [], taken: new Map(), byHand: [], climbed: new Set(), wishes: new Map(), clicks: new Map(), turns: new Map(), auto: new Set(), given: new Map(), standing: new Map(), moments: null, follow: "", viewer: "",
   drawer: false, drawerTab: "startlist", over: null, checkpoint: "live", focus: { k: 1, name: "" }, focusSince: -Infinity,
 });
 export let now: RaceNow = empty();

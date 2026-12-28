@@ -1293,3 +1293,71 @@ button.face-off__side:hover { border-color: var(--accent); }
 .forecast.is-plain .forecast__part { padding-block: 10px; }
 .stage__wind .wind { justify-content: space-between; gap: 10px; min-width: 196px; white-space: nowrap; }
 .stage__wind .wind svg { width: 84px; height: 34px; }
+
+/* ---- Beside the track ---------------------------------------------------------- */
+.watch { position: relative; flex: none; }
+.watch.is-track { height: clamp(300px, 42vh, 460px); overflow: hidden; background: #9db0c2; border-bottom: 1px solid var(--border); }
+.watch__view, .watch__view canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.watch__view canvas + canvas { pointer-events: none; }
+.watch.is-track .course { position: absolute; right: 10px; bottom: 10px; width: 210px; height: 70px; background: rgba(12, 16, 24, 0.62); border: 0; border-radius: 6px; }
+.watch.is-track .course :is(.course__lap, .course__range, .course__climb, .course__snow) { display: none; }
+.watch.is-track .course-line { stroke: rgba(255, 255, 255, 0.45); stroke-width: 2.5; }
+.watch.is-track :is(.course-range, .course-climb) { stroke-width: 3.5; }
+.watch.is-track .map-marker img { width: 11px; height: 8px; }
+.watch.is-track .map-marker span { display: none; }
+.watch__ways { position: absolute; top: 10px; right: 10px; z-index: 4; display: flex; padding: 2px; background: rgba(12, 16, 24, 0.72); border-radius: 6px; }
+.watch__way { padding: 4px 11px; font: inherit; font-size: 12px; font-weight: 650; color: #b6c2d2; background: none; border: 0; border-radius: 4px; }
+.watch__way:hover { color: #fff; }
+.watch__way.is-on { color: #fff; background: rgba(255, 255, 255, 0.16); }
+.watch__who { position: absolute; left: 10px; bottom: 10px; z-index: 4; display: flex; align-items: center; gap: 8px; max-width: calc(100% - 240px); padding: 5px 12px 5px 5px; font-size: 13px; color: #fff; white-space: nowrap; background: rgba(12, 16, 24, 0.72); border-radius: 6px; }
+.watch__who button { padding: 2px 8px; font: inherit; font-size: 16px; line-height: 1.2; color: #b6c2d2; background: none; border: 0; border-radius: 4px; }
+.watch__who button:hover { color: #fff; background: rgba(255, 255, 255, 0.14); }
+.watch__who .watch__auto { font-size: 12px; font-weight: 650; }
+.watch__who span { color: #b6c2d2; font-variant-numeric: tabular-nums; }
+.watch__who i { font-style: normal; font-weight: 650; }
+.watch__who i.is-up { color: #f0a36f; }
+.watch__who i.is-down { color: #8cc6f0; }
+
+/* ---- Only the big moments ------------------------------------------------------- */
+.moment { display: flex; align-items: center; gap: 18px; padding: 16px 18px; background: var(--bg-panel); border-bottom: 1px solid var(--border); }
+.moment__face { flex: none; width: 74px; height: 92px; object-fit: cover; object-position: top; border-radius: 6px; }
+.moment__text { flex: 1; min-width: 0; }
+.moment__kind { display: flex; align-items: baseline; gap: 10px; font-size: 13px; font-weight: 700; color: var(--accent); }
+.moment__kind span { font-weight: 500; color: var(--text-muted); }
+.moment__name { display: flex; align-items: center; gap: 10px; margin: 3px 0 7px; font-size: 21px; font-weight: 800; }
+.moment__name .nerves { font-size: 13px; font-style: normal; }
+.moment__facts { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 18px; font-size: 14px; font-weight: 650; }
+.moment__facts > b { font-size: 17px; }
+.moment__facts i { font-style: normal; font-weight: 450; color: var(--text-muted); }
+.moment__go { flex: none; display: grid; gap: 6px; }
+
+/* ---- Rebuilding an athlete -------------------------------------------------------- */
+.rebuild { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; font-size: 14px; }
+.rebuild__what { font-weight: 700; }
+.rebuild__who { padding: 0; font: inherit; color: var(--text-muted); background: none; border: 0; }
+.rebuild__who:hover { color: var(--text); }
+.rebuild__weeks { display: flex; gap: 5px; margin-left: auto; }
+.rebuild__weeks i { width: 9px; height: 9px; background: var(--border-light); border-radius: 50%; }
+.rebuild__weeks i.is-done { background: var(--accent); }
+.rebuild-start { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.rebuild-start .season-panel__title { margin-bottom: 3px; }
+.rebuild-start p { margin: 0; font-size: 13px; color: var(--text-muted); }
+.rebuild-own { margin: 14px 0 4px; }
+.rebuild-own .rebuild__who { display: none; }
+.rebuild-own .rebuild__what::before { content: "Rebuilding"; margin-right: 8px; font-weight: 400; color: var(--text-muted); }
+.rebuild-modal .modal-dialog { width: min(660px, 94vw); }
+.rebuild-table { max-height: 58vh; overflow-y: auto; }
+.rebuild-row { display: grid; grid-template-columns: 1fr repeat(4, 76px); align-items: center; padding: 3px 0; border-top: 1px solid var(--border); }
+.rebuild-row--head { position: sticky; top: 0; z-index: 1; font-size: 12px; color: var(--text-muted); text-align: center; background: var(--bg-card); border-top: 0; }
+.rebuild-row__name { font-size: 14px; font-weight: 600; }
+.rebuild-row__name span { margin-left: 8px; font-weight: 400; color: var(--text-muted); }
+.rebuild-row em { grid-column: 2 / -1; font-size: 13px; font-style: normal; color: var(--text-muted); text-align: center; }
+.rebuild-pick { justify-self: center; padding: 4px 12px; background: none; border: 1px solid transparent; border-radius: var(--radius); }
+.rebuild-pick:hover, .rebuild-pick:focus-visible { border-color: var(--accent); background: var(--accent-dim); }
+.rebuild-ask { display: flex; gap: 20px; }
+.rebuild-ask > img { flex: none; width: 110px; height: 138px; object-fit: cover; object-position: top; border-radius: 8px; }
+.rebuild-ask > div { flex: 1; }
+.rebuild-ask h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 6px; font-size: 20px; font-weight: 800; }
+.rebuild-ask__says { margin: 0 0 14px; font-style: italic; color: var(--text-muted); }
+.rebuild-ask__facts > div { display: flex; align-items: center; justify-content: space-between; padding: 7px 0; font-size: 14px; border-top: 1px solid var(--border); }
+.rebuild-ask__facts > div > span { color: var(--text-muted); }

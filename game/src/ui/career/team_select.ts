@@ -16,6 +16,7 @@ import { addScreen, career, go, notify, on } from "../app.ts";
 import { cls, type Html, html } from "../html.ts";
 import { experienceOfAthlete, energyColor, flag, formArrow, mainSkills, overallBadge, setbackChip, snowSign, windFlag } from "../parts.ts";
 import { peekDot } from "../peek.ts";
+import { playMoments } from "../race.ts";
 import { newRace } from "../race_state.ts";
 import { stakesOf } from "../../career/experience.ts";
 import { closeTeams, resultsScreen } from "../results.ts";
@@ -64,7 +65,7 @@ addScreen("team_select", () => {
   const v = venue(info.venue_id)!, all = pools(), title = raceTitle(info.race_type, info.gender), weather = raceWeather(st, info), top = (action: string, label: string) => html`<button type="button" class="btn bm-topbtn" data-do="${action}">${label}</button>`;
   const total = all.length === 1 ? `${now!.picks[all[0].g].length} / ${all[0].cap} selected` : `${all.map((p) => `${now!.picks[p.g].length}${p.g}`).join(" + ")} selected (need ${all.map((p) => `${p.cap}${p.g}`).join(" + ")})`;
   return html`<div class="mode-shell"><div class="mode-topbar"><div class="mode-topbar__left">${top("team_back", "\u2190 Back")}</div><div class="mode-topbar__center"><div class="bm-topbar__title">${v.name}  \u2014  ${title}</div></div>
-      <div class="mode-topbar__right">${top("team_simulate", "Simulate")}${top("team_race", "Full Race \u2192")}</div></div>
+      <div class="mode-topbar__right">${top("team_simulate", "Simulate")}${top("team_moments", "Big Moments")}${top("team_race", "Full Race \u2192")}</div></div>
     <div style="flex:1; overflow:hidden; padding:16px; display:flex; flex-direction:column;"><div class="bm-teamselect">
       <div class="bm-teamselect__raceinfo"><div class="bm-teamselect__raceinfo-flag">${flag(v.country, 28)}</div><div class="bm-teamselect__raceinfo-text"><div class="bm-teamselect__raceinfo-venue">${v.name}</div><div class="bm-teamselect__raceinfo-meta">${eventTitle(info, st.season)}  \u2022  ${title}</div>${courseTraits(v.venue_id)}</div></div>
       ${weather && html`<div>${hasStartGroups(info.race_type) ? html`${jobSwitch(st, "groups", true)}${forecast(weather, groups(st))}` : forecast(weather, null)}</div>`}
@@ -107,6 +108,13 @@ function ready(): boolean {
   notify(relay ? "Pick a full relay team first." : "Select at least one athlete.", "warning", 3);
   return false;
 }
+function toTheRace(): boolean {
+  if (!ready()) return false;
+  const st = career(), { info, seed } = now!;
+  newRace({ career: info, race_type: info.race_type, gender: info.gender, venue_id: info.venue_id, nation: st.nation, seed, roster: careerStartlist(st, info, picked(), seed, groups(st)) });
+  go("career_race");
+  return true;
+}
 on({
   team_back() { go("career"); },
   team_pick({ gender, name }) {
@@ -117,12 +125,8 @@ on({
   // The latest choice counts most when the groups are evened out
   start_group({ name, group }) { now!.wish = new Map([[name, +group], ...[...groups(career())].filter(([n]) => n !== name)]); },
   /** Over to the race screens. */
-  team_race() {
-    if (!ready()) return;
-    const st = career(), { info, seed } = now!;
-    newRace({ career: info, race_type: info.race_type, gender: info.gender, venue_id: info.venue_id, nation: st.nation, seed, roster: careerStartlist(st, info, picked(), seed, groups(st)) });
-    go("career_race");
-  },
+  team_race() { toTheRace(); },
+  team_moments() { if (toTheRace()) playMoments(); },
   team_simulate() {
     if (!ready()) return;
     const st = career(), { info, seed } = now!, done = simulateCareerRace(st, info, picked(), seed, groups(st));
