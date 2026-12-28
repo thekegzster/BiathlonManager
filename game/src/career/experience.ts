@@ -30,5 +30,5 @@ export function experienceOf(st: Career): (name: string) => number {
 /** How much is at stake: most at the championships, and in front of the own crowd. */
 export function stakesOf(info: RaceInfo): Stakes {
   const champs = info.series === CHAMPS, small = info.series !== "World Cup" && !champs;
-  return { event: champs ? 0.25 : 0, home: champs ? 0.2 : small ? 0 : 0.1, host: venue(info.venue_id)?.country ?? "", lead: info.series === "Summer" ? 0 : small ? 0.6 : 1 };
+  return { event: champs ? 0.25 : 0, home: champs ? 0.2 : small ? 0 : 0.2, host: venue(info.venue_id)?.country ?? "", lead: info.series === "Summer" ? 0 : small ? 0.6 : 1 };
 }

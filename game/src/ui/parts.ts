@@ -129,7 +129,7 @@ export const nationButtons = (nations: string[], action: string, selected: strin
   sortBy(unique(nations), (n) => n).map((n) => html`<button type="button" class="${cls("bm-nation", n === selected && "is-selected")}" data-do="${action}" data-nation="${n}">
     <div class="bm-nation__flagwrap"><img src="CountryFlags/${n}.png" class="bm-flag" alt=""></div><div class="bm-nation__meta"><div class="bm-nation__code">${n}</div></div></button>`);
 /** When it counts: who shakes, and who doesn't. Nothing while it makes no difference. */
-export const nervesWord = (nerves: number): string => nerves >= 0.24 ? "Very nervous" : nerves >= 0.09 ? "Nervous" : nerves <= -0.07 ? "Cool head" : "";
+export const nervesWord = (nerves: number): string => nerves >= 0.24 ? "Very nervous" : nerves >= 0.1 ? "Nervous" : nerves <= -0.1 ? "Cool head" : "";
 export const nervesStyle = (nerves: number): string => nerves < 0 ? "is-calm" : nerves >= 0.24 ? "is-high" : "";
 /** How much an athlete has been through, in a word. */
 export const experienceOfAthlete = (st: Career | null, name: string): string => experienceWord(st ? experienceOf(st)(name) : realExperience(name));

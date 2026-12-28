@@ -12,7 +12,7 @@ import { FORMATS, isMassStart, isTeamRace, type RaceFormat, relayLegs, SMX_TURNS
 import { followPlan, FOLLOW, STRAIN } from "./follow.ts";
 import { type ClimbResult, DROP_SEC } from "./climb.ts";
 import { pullLapped } from "./lapping.ts";
-import { ANCHOR, lastShooting, nervesOf, PLAIN_RACE, realExperience, type Stakes } from "./nerves.ts";
+import { ANCHOR, atStake, EARLIER, nervesOf, PLAIN_RACE, realExperience, type Stakes } from "./nerves.ts";
 import { aimOn, drainOn, LEGS_TAKEN, SOFT_SLOW, speedOn, type Terrain } from "./terrain.ts";
 import { drawWeather, snowAt, snowSlow, type Weather, weatherLine } from "./weather.ts";
 import { windAt } from "./wind.ts";
@@ -180,6 +180,8 @@ export interface Draw {
   orders: Orders;
   /** Whose orders come from the player. */
   mine: boolean[];
+  /** Overall ratings: what everyone expects of them. */
+  rating: number[];
   sightX: number[][];
   sightY: number[][];
   zeroLuck: number[][];
@@ -319,7 +321,7 @@ export function drawField(all: Map<string, Athlete>, raceType: RaceType, names: 
   });
 
   return {
-    raceType, laps: format.laps, legsOver: format.laps, legsUsed, mine,
+    raceType, laps: format.laps, legsOver: format.laps, legsUsed, mine, rating: field.map((a) => a.overall_rating),
     athletes: field.map(({ fullName, nation, gender }) => ({ fullName, nation, gender })),
     lapSec: table(n, format.laps, (i) => format.skiKm[field[i].gender] / Math.max(0.1, normal(speed[i], 0.5)) * 3600),
     stages: format.shoots.map((stance) => ({
@@ -390,11 +392,10 @@ function conditions(draw: Draw, engine: Engine, i: number, k: number, clock: num
 function buildField(draw: Draw, offsets: number[], engine: Engine, fresh?: number[], last = true): RaceEvent[] {
   const format = FORMATS[draw.raceType], { orders } = draw, team = isTeamRace(draw.raceType), coached = draw.mine.includes(true), slow = snowSlow(draw.raceType);
   const km = format.skiKm[draw.athletes[0].gender], { stakes } = engine;
-  /** Everyone who has come to the last shooting: when, and the time that counts. */
-  const arrived: { at: number; time: number }[] = [];
+  const stages = draw.stages.length, better = expectations(engine);
 
   const all = draw.athletes.map((person, i) => {
-    const events: RaceEvent[] = [], usual = stakes.event + (person.nation === stakes.host ? stakes.home : 0) + (team && last ? ANCHOR : 0), experience = engine.experience(person.fullName);
+    const events: RaceEvent[] = [], big = stakes.event + (person.nation === stakes.host ? stakes.home : 0), occasion = big + (team && last ? ANCHOR : 0), experience = engine.experience(person.fullName);
     const startOffset = offsets[i];
     let clock = startOffset, legs = fresh ? fresh[i] : 1, index = 0;
 
@@ -440,22 +441,31 @@ function buildField(draw: Draw, offsets: number[], engine: Engine, fresh?: numbe
       const { seconds, ...shots } = shoot(lap - 1, breathOf(draw, i, lap), pressure);
       checkpoint("SHOOT", `Shoot ${lap} (${format.shoots[lap - 1]})`, seconds, lap, LAP_PARTS, legs, shots);
     };
-    const stages = draw.stages.length;
-    for (let lap = 1; lap <= stages; lap++) {
-      ski(lap);
-      if (lap < stages) range(lap, usual);
-    }
-    const me = { at: clock, time: clock - (engine.firstWins ? 0 : startOffset) };
-    if (stages) arrived.push(me);
-    /** From the last shooting on: by now it shows what it is about. */
-    return () => {
-      if (stages) range(stages, usual + (last && stakes.lead ? stakes.lead * lastShooting(arrived.filter((o) => o !== me && o.at <= me.at).map((o) => o.time), me.time, engine.firstWins) : 0));
-      for (let lap = stages + 1; lap <= draw.laps; lap++) ski(lap);
-      events[events.length - 1].isFinish = true;
-      return events;
-    };
+    const here = () => ({ at: clock, time: clock - (engine.firstWins ? 0 : startOffset), rating: better.get(team ? person.nation : person.fullName)! });
+    return { ski, range, here, events, big, occasion };
   });
-  return all.flatMap((finish) => finish());
+
+  // One shooting after the other: what is at stake there depends on who came before
+  for (let lap = 1; lap <= stages; lap++) {
+    for (const a of all) a.ski(lap);
+    // In a normal race it only shows at the very end what it is about; in a big one all the way, once they have settled in
+    const final = last && lap === stages, here = all.map((a) => a.here());
+    all.forEach((a, i) => {
+      const weight = stakes.lead * (final ? 1 : a.big > 0 && lap > 1 ? EARLIER : 0), stake = weight && atStake(here[i], here, engine.firstWins);
+      a.range(lap, stake && a.occasion + weight * stake);
+    });
+  }
+  return all.flatMap(({ ski, events }) => {
+    for (let lap = stages + 1; lap <= draw.laps; lap++) ski(lap);
+    events[events.length - 1].isFinish = true;
+    return events;
+  });
+}
+/** How strong everybody is, relay teams all legs together. */
+function expectations({ draws }: Engine): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const draw of draws) draw?.athletes.forEach((a, i) => { const id = isTeamRace(draw.raceType) ? a.nation : a.fullName; out.set(id, (out.get(id) ?? 0) + draw.rating[i]); });
+  return out;
 }
 
 /** Legs at the start of the next turn, for athletes with this much left after their last. */
