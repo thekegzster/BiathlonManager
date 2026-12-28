@@ -70,6 +70,8 @@ export interface RaceNow {
   clicks: Map<string, { x: number; y: number }>;
   /** How far the sights are being turned against the wind. */
   turns: Map<string, number>;
+  /** Whom the player watches through the scope when they shoot on their own. */
+  scope: Set<string>;
   /** The player's athletes who do everything themselves. */
   auto: Set<string>;
   /** By athlete: the order that counts now, for their card. */
@@ -92,7 +94,7 @@ export interface RaceNow {
 }
 const empty = (): RaceNow => ({
   career: null, league: null, race_type: "IN", gender: "M", venue_id: "OST", nation: "", roster: [], seed: null, picks: null, race: null, tab: "Setup", view: "race",
-  time: 0, running: false, speed: "auto", pace: 1, answered: new Set(), calls: [], taken: new Map(), byHand: [], climbed: new Set(), wishes: new Map(), clicks: new Map(), turns: new Map(), auto: new Set(), given: new Map(), standing: new Map(), moments: null, follow: "", viewer: "",
+  time: 0, running: false, speed: "auto", pace: 1, answered: new Set(), calls: [], taken: new Map(), byHand: [], climbed: new Set(), wishes: new Map(), clicks: new Map(), turns: new Map(), auto: new Set(), scope: new Set(), given: new Map(), standing: new Map(), moments: null, follow: "", viewer: "",
   drawer: false, drawerTab: "startlist", over: null, checkpoint: "live", focus: { k: 1, name: "" }, focusSince: -Infinity,
 });
 export let now: RaceNow = empty();

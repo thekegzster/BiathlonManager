@@ -46,7 +46,13 @@ export interface Light {
   peaks: number;
   seed: number;
   clouds: number;
+  /** 1 where only the lamps give light. */
+  night: number;
+  /** 1: the mountains stand up like walls. */
+  walls: number;
 }
+/** Where the light of the lamps falls, seen from above. */
+export interface Glow { map: WebGLTexture; box: [x: number, z: number, wide: number, deep: number] }
 export interface Camera { eye: Vec; to: Vec; /** Degrees from top to bottom. */ zoom: number }
 
 /** Dots across the picture the sun takes. */
@@ -54,11 +60,11 @@ const SHADE = 2048;
 const HEAD = "#version 300 es\nprecision highp float; precision highp sampler2DShadow;\n";
 const NOISE = `float dice(vec2 p){ p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
 float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(dice(i), dice(i + vec2(1, 0)), f.x), mix(dice(i + vec2(0, 1)), dice(i + vec2(1, 1)), f.x), f.y); }`;
-const LIGHTS = `uniform vec3 sun, direct, around, haze, eye; uniform float far, dark_; uniform mat4 sunView; uniform sampler2DShadow shade;
+const LIGHTS = `uniform vec3 sun, direct, around, haze, eye; uniform float far, dark_, night; uniform vec4 glowBox; uniform mat4 sunView; uniform sampler2DShadow shade; uniform sampler2D glow;
 float open(vec3 p, vec3 n){ vec3 q = (sunView * vec4(p + n * 0.07, 1.0)).xyz * 0.5 + 0.5; vec2 e = abs(q.xy - 0.5) * 2.0; float edge = smoothstep(0.8, 1.0, max(e.x, e.y)); if (edge >= 1.0 || q.z >= 1.0) return 1.0;
 float a = 0.0; for (int i = 0; i < 9; i++) a += texture(shade, vec3(q.xy + vec2(float(i % 3) - 1.0, float(i / 3) - 1.0) * 0.00062, q.z)); return mix(a / 9.0, 1.0, edge); }
-vec3 lit(vec3 c, vec3 n, vec3 p){ float d = max(dot(n, sun), 0.0), o = mix(1.0, d > 0.0 ? open(p, n) : 0.0, dark_); return c * (around * (0.7 + 0.3 * n.y) * (0.8 + 0.2 * o) + direct * d * o); }
-vec3 misty(vec3 c, vec3 p){ float d = length(p - eye) / far; vec3 to = normalize(p - eye); return mix(c, haze + direct * 0.14 * pow(max(dot(to, sun), 0.0), 6.0), 1.0 - exp(-d * d * 1.6)); }
+vec3 lit(vec3 c, vec3 n, vec3 p){ float d = max(dot(n, sun), 0.0), o = mix(1.0, d > 0.0 ? open(p, n) : 0.0, dark_), g = night > 0.0 ? texture(glow, (p.xz - glowBox.xy) / glowBox.zw).r : 1.0; return c * (around * (0.7 + 0.3 * n.y) * (0.8 + 0.2 * o) * mix(1.0, 0.34 + 0.8 * g, night) + direct * d * o * g); }
+vec3 misty(vec3 c, vec3 p){ float d = length(p - eye) / far; vec3 to = normalize(p - eye); return mix(c, haze + (1.0 - night) * direct * 0.14 * pow(max(dot(to, sun), 0.0), 6.0), 1.0 - exp(-d * d * 1.6)); }
 vec4 done(vec3 c){ c = mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 1.1); c = max(c, 0.0); return vec4(mix(c, c * c * (3.0 - 2.0 * min(c, 1.0)), 0.28), 1.0); }`;
 const NOTHING = `${HEAD}void main(){}`;
 const GROUND = [`${HEAD}layout(location=0) in vec3 pos; layout(location=1) in vec3 nor; layout(location=2) in vec3 col; layout(location=3) in vec2 groomed; uniform mat4 view; out vec3 p, n, c; out vec2 g;
@@ -84,13 +90,14 @@ n = normalize(x * nor.x / max(z.x, 0.001) + y * nor.y / max(z.y, 0.001) + d * no
 // A little light around the edges lifts people off the snow and the woods
 `${HEAD}${LIGHTS} in vec3 p, n; in vec4 c; uniform float round; out vec4 o; void main(){ vec3 m = normalize(n); float e = 1.0 - max(dot(m, normalize(eye - p)), 0.0); o = done(misty(lit(c.rgb, m, p) + round * around * 0.24 * e * e, p)); }`];
 const SKY = [`${HEAD}out vec2 q; void main(){ q = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4.0 - 1.0; gl_Position = vec4(q, 0.9999, 1.0); }`,
-`${HEAD}${NOISE} in vec2 q; out vec4 o; uniform vec3 haze, zenith, ahead, right, up, sun, direct; uniform float peaks, seed, clouds;
-float ridge(float a, float n){ float h = 0.0, k = 0.55, w = 1.0; for (int i = 0; i < 5; i++) { float x = a * n * w, m = n * w * 6.2831853, r = noise(vec2(mod(x, m), seed + float(i) * 7.0)); float j = noise(vec2(mod(x, m) - m, seed + float(i) * 7.0)); h += k * (1.0 - abs(2.0 * mix(r, j, smoothstep(m - 1.0, m, mod(x, m))) - 1.0)); w *= 2.0; k *= 0.5; } return h; }
+`${HEAD}${NOISE} in vec2 q; out vec4 o; uniform vec3 haze, zenith, ahead, right, up, sun, direct; uniform float peaks, seed, clouds, night, walls;
+float ridge(float a, float n){ float h = 0.0, k = 0.55, w = 1.0; for (int i = 0; i < 5; i++) { float x = a * n * w, m = n * w * 6.2831853, r = noise(vec2(mod(x, m), seed + float(i) * 7.0)); float j = noise(vec2(mod(x, m) - m, seed + float(i) * 7.0)); h += k * (1.0 - abs(2.0 * mix(r, j, smoothstep(m - 1.0, m, mod(x, m))) - 1.0)); w *= 2.0; k *= 0.5; } return mix(h, 0.62 * h + 0.36 * smoothstep(0.4, 0.62, h) + 0.13 * (noise(vec2(a * 46.0, seed)) + 0.6 * noise(vec2(a * 120.0, seed))) * smoothstep(0.4, 0.6, h), walls); }
 void main(){ vec3 d = normalize(ahead + right * q.x + up * q.y); float h = clamp(d.y * 2.4, 0.0, 1.0); vec3 c = mix(haze, zenith, pow(h, 0.62)); float s = max(dot(d, sun), 0.0);
 if (d.y > 0.0) { vec2 u = d.xz / (d.y + 0.34) * 2.4 + seed; mat2 m = mat2(0.8, 0.6, -0.6, 0.8); float b = 0.0, k = 0.5; for (int i = 0; i < 5; i++) { b += k * noise(u); u = m * u * 2.07 + 3.1; k *= 0.5; } c = mix(c, mix(vec3(0.97), haze, 0.35), smoothstep(0.44, 0.78, b) * clouds * smoothstep(0.03, 0.3, d.y)); }
-c += direct * (0.2 * pow(s, 10.0) + 0.7 * pow(s, 900.0));
+if (night > 0.0 && d.y > 0.0) { vec2 u = vec2(atan(d.z, d.x) * 210.0, d.y * 240.0), i = floor(u); float t = dice(i); c += step(0.99, t) * smoothstep(0.42, 0.05, length(fract(u) - 0.5)) * (0.08 + 0.6 * pow(fract(t * 911.0), 3.0)) * smoothstep(0.05, 0.3, d.y); }
+c += (1.0 - night) * direct * (0.2 * pow(s, 10.0) + 0.7 * pow(s, 900.0));
 float a = atan(d.z, d.x) + 3.14159265, e = d.y / length(d.xz);
-for (int i = 0; i < 2; i++) { float n = i == 0 ? 2.0 : 3.0, t = peaks * (i == 0 ? 1.0 : 0.62) * (0.25 + 1.0 * ridge(a, n)); if (e < t) { mat2 m = mat2(0.8, 0.6, -0.6, 0.8); vec2 v = m * vec2(a * 34.0, e * 26.0); float rough = 0.5 * noise(v) + 0.3 * noise(m * v * 2.3) + 0.2 * noise(v * 5.1), lean = a + (t - e) * (i == 0 ? 0.9 : -0.8) + (rough - 0.5) * 0.09, g = ridge(lean + 0.012, n) - ridge(lean - 0.012, n), white = smoothstep(0.35, 0.75, e / t + 0.7 * rough - 0.2); vec3 rock = mix(zenith * 0.62, vec3(0.94, 0.96, 1.0), white) * (0.86 + clamp(g * 0.9, -0.1, 0.09)); c = mix(rock, haze, (i == 0 ? 0.5 : 0.3) + 0.3 * (1.0 - e / t)); } }
+for (int i = 0; i < 2; i++) { float n = i == 0 ? 2.0 : 3.0, t = peaks * (i == 0 ? 1.0 : 0.62) * (0.25 + 1.0 * ridge(a, n)); if (e < t) { mat2 m = mat2(0.8, 0.6, -0.6, 0.8); vec2 v = m * vec2(a * 34.0, e * 26.0); float rough = 0.5 * noise(v) + 0.3 * noise(m * v * 2.3) + 0.2 * noise(v * 5.1), lean = a + (t - e) * (i == 0 ? 0.9 : -0.8) + (rough - 0.5) * 0.09, g = ridge(lean + 0.012, n) - ridge(lean - 0.012, n), white = smoothstep(0.35, 0.75, e / t + 0.7 * rough - 0.2); float ledge = noise(vec2(a * 9.0, e * 95.0 + rough * 5.0)), gully = noise(vec2(a * 150.0, e * 7.0)); white = mix(white, 0.85 * smoothstep(0.62, 0.8, ledge * (1.15 - 0.5 * e / t) + 0.25 * gully) + 0.9 * smoothstep(0.42, 0.2, e / t), walls); vec3 rock = mix(mix(zenith * 0.62, vec3(0.6, 0.55, 0.53) * (0.62 + 0.55 * gully), walls), vec3(0.94, 0.96, 1.0), white) * (0.86 + clamp(g * 0.9, -0.1, 0.09)); c = mix(rock, haze, ((i == 0 ? 0.5 : 0.3) + 0.3 * (1.0 - e / t)) * (1.0 - 0.5 * walls)); } }
 o = vec4(mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 1.1), 1.0); }`];
 const DOTS = [`${HEAD}layout(location=0) in vec4 at; layout(location=1) in vec2 more; uniform mat4 view; uniform float tall; out float a; void main(){ gl_Position = view * vec4(at.xyz, 1.0); gl_PointSize = clamp(at.w * tall / gl_Position.w, 1.0, 220.0); a = more.x; }`,
 `${HEAD}in float a; uniform vec3 tint; out vec4 o; void main(){ float r = length(gl_PointCoord - 0.5) * 2.0; o = vec4(tint, a * smoothstep(1.0, 0.15, r)); }`];
@@ -124,8 +131,12 @@ export class Painter {
   #tree: { points: WebGLBuffer; count: number };
   #farTree: { points: WebGLBuffer; count: number };
   #stick: { points: WebGLBuffer; count: number };
+  #disc: { points: WebGLBuffer; count: number };
   #box: { points: WebGLBuffer; count: number };
   #empty: WebGLVertexArrayObject;
+  #unlit: WebGLTexture;
+  /** The lamps of the course, at night. */
+  glow: Glow | null = null;
   #light!: Light;
   view: Matrix = new Float32Array(16);
 
@@ -162,6 +173,7 @@ export class Painter {
     gl.drawBuffers([gl.NONE]);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     this.#sunlit = { frame, map };
+    this.#unlit = this.lamps(new Uint8Array([0]), 1, [0, 0, 1, 1]).map;
     const points = (values: number[], each: number) => {
       const b = gl.createBuffer()!;
       gl.bindBuffer(gl.ARRAY_BUFFER, b);
@@ -170,7 +182,8 @@ export class Painter {
     };
     this.#tree = points(fir(true), 7);
     this.#farTree = points(fir(false), 7);
-    this.#stick = points(capsule(), 6);
+    this.#stick = points(capsule(10), 6);
+    this.#disc = points(capsule(48), 6);
     this.#box = points(cube(), 6);
     this.#empty = gl.createVertexArray()!;
     const loose = (values: Float32Array | null, parts: [number, number][]) => {
@@ -198,17 +211,27 @@ export class Painter {
     gl.bindVertexArray(null);
     return { array, buffers, count: corners.length };
   }
+  /** How bright it is under the lamps, from 0 to 255 in rows of `wide`; `box`: where on the ground. */
+  lamps(values: Uint8Array, wide: number, box: Glow["box"]): Glow {
+    const gl = this.#gl, map = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, map);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, wide, values.length / wide, 0, gl.RED, gl.UNSIGNED_BYTE, values);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    return { map, box };
+  }
   /** Gives back the memory of a world. */
   forget(world: object): void {
-    for (const x of Object.values(world)) if (x && typeof x === "object" && "buffers" in x) {
+    for (const x of Object.values(world)) if (x?.map instanceof WebGLTexture) this.#gl.deleteTexture(x.map);
+    else if (x && typeof x === "object" && "buffers" in x) {
       const { array, buffers } = x as Mesh;
       this.#gl.deleteVertexArray(array);
       for (const b of buffers) this.#gl.deleteBuffer(b);
     }
   }
   /** Things of the same form, `each` numbers for every one. */
-  many(form: "tree" | "farTree" | "stick" | "box", values?: Float32Array): Many {
-    const gl = this.#gl, array = gl.createVertexArray()!, tree = form === "tree" || form === "farTree", shape = form === "tree" ? this.#tree : form === "farTree" ? this.#farTree : form === "stick" ? this.#stick : this.#box, buffer = gl.createBuffer()!, each = tree ? 5 : EACH;
+  many(form: "tree" | "farTree" | "stick" | "disc" | "box", values?: Float32Array): Many {
+    const gl = this.#gl, array = gl.createVertexArray()!, tree = form === "tree" || form === "farTree", shape = form === "tree" ? this.#tree : form === "farTree" ? this.#farTree : form === "stick" ? this.#stick : form === "disc" ? this.#disc : this.#box, buffer = gl.createBuffer()!, each = tree ? 5 : EACH;
     gl.bindVertexArray(array);
     gl.bindBuffer(gl.ARRAY_BUFFER, shape.points);
     this.#read(tree ? [[0, 3], [1, 3], [2, 1]] : [[0, 3], [1, 3]], 0);
@@ -269,7 +292,7 @@ export class Painter {
     gl.disable(gl.BLEND);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     this.#use(this.#sky, eye);
-    this.#set(this.#sky, { zenith: light.zenith, ahead, right: right.map((x) => x * t * wide), up: up.map((x) => x * t), peaks: light.peaks, seed: light.seed, clouds: light.clouds });
+    this.#set(this.#sky, { zenith: light.zenith, ahead, right: right.map((x) => x * t * wide), up: up.map((x) => x * t), peaks: light.peaks, seed: light.seed, clouds: light.clouds, walls: light.walls });
     gl.depthMask(false);
     gl.bindVertexArray(this.#empty);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -282,9 +305,13 @@ export class Painter {
     gl.useProgram(p);
     gl.uniformMatrix4fv(this.#at(p, "view"), false, this.#casting ? this.#sunView : this.view);
     if (this.#casting) return;
-    const { sun, direct, around, haze, far, shadow } = this.#light;
-    this.#set(p, { sun, direct, around, haze, eye: this.#eye, far, dark_: shadow });
+    const { sun, direct, around, haze, far, shadow, night } = this.#light;
+    this.#set(p, { sun, direct, around, haze, eye: this.#eye, far, dark_: shadow, night, glowBox: this.glow?.box ?? [0, 0, 1, 1] });
     gl.uniformMatrix4fv(this.#at(p, "sunView"), false, this.#sunView);
+    gl.uniform1i(this.#at(p, "glow"), 1);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, this.glow?.map ?? this.#unlit);
+    gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.#sunlit.map);
   }
   #places = new Map<WebGLProgram, Map<string, WebGLUniformLocation | null>>();
@@ -300,6 +327,7 @@ export class Painter {
     for (const [name, v] of Object.entries(values)) {
       const at = this.#at(p, name);
       if (typeof v === "number") gl.uniform1f(at, v);
+      else if (v.length === 4) gl.uniform4f(at, v[0], v[1], v[2], v[3]);
       else gl.uniform3f(at, v[0], v[1], v[2]);
     }
   }
@@ -330,20 +358,33 @@ export class Painter {
     gl.bindVertexArray(many.array);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, many.count, many.amount);
   }
+  /** The shine around the lamps. */
+  shine(lamps: Specks): void {
+    if (!lamps.count) return;
+    const gl = this.#gl;
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+    gl.depthMask(false);
+    this.#specks(lamps, [0.93, 0.95, 1]);
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+  }
+  #specks(specks: Specks, tint: Color): void {
+    const gl = this.#gl;
+    this.#use(this.#dots);
+    this.#set(this.#dots, { tint, tall: this.#tall });
+    gl.bindVertexArray(this.#speck.array);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.#speck.buffer);
+    gl.bufferData(gl.ARRAY_BUFFER, specks.data.subarray(0, specks.count * SPECK), gl.DYNAMIC_DRAW);
+    gl.drawArrays(gl.POINTS, 0, specks.count);
+  }
   /** Snow in the air: what the skis throw up, and what falls (`level`: how much). Always last. */
   air(specks: Specks, level: number, wind: number, t: number): void {
-    const gl = this.#gl, { around, direct } = this.#light, tint = around.map((x, i) => Math.min(1, 0.25 + 0.75 * x + 0.5 * direct[i]));
+    const gl = this.#gl, { around, direct } = this.#light, tint = around.map((x, i) => Math.min(1, 0.25 + 0.75 * x + 0.5 * direct[i])) as Color;
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
-    if (specks.count) {
-      this.#use(this.#dots);
-      this.#set(this.#dots, { tint, tall: this.#tall });
-      gl.bindVertexArray(this.#speck.array);
-      gl.bindBuffer(gl.ARRAY_BUFFER, this.#speck.buffer);
-      gl.bufferData(gl.ARRAY_BUFFER, specks.data.subarray(0, specks.count * SPECK), gl.DYNAMIC_DRAW);
-      gl.drawArrays(gl.POINTS, 0, specks.count);
-    }
+    if (specks.count) this.#specks(specks, tint);
     if (level >= 0.3) {
       this.#use(this.#flakes);
       this.#set(this.#flakes, { tint, tall: this.#tall, t, wind });
@@ -381,8 +422,8 @@ function fir(close: boolean): number[] {
   return out;
 }
 /** A round stick along z from 0 to 1; its caps reach from -1 to 2. */
-function capsule(): number[] {
-  const out: number[] = [], sides = 10, rings: [number, number, number][] = [[-1, 0, -1], [-0.75, 0.66, -0.75], [0, 1, 0], [1, 1, 0], [1.75, 0.66, 0.75], [2, 0, 1]];
+function capsule(sides: number): number[] {
+  const out: number[] = [], rings: [number, number, number][] = [[-1, 0, -1], [-0.75, 0.66, -0.75], [0, 1, 0], [1, 1, 0], [1.75, 0.66, 0.75], [2, 0, 1]];
   for (let k = 0; k + 1 < rings.length; k++) for (let i = 0; i < sides; i++) {
     const p = ([z, r, nz]: [number, number, number], j: number) => { const t = 2 * Math.PI * j / sides, q = Math.sqrt(1 - nz * nz); return [r * Math.cos(t), r * Math.sin(t), z, q * Math.cos(t), q * Math.sin(t), nz]; };
     const [a, b] = [rings[k], rings[k + 1]];

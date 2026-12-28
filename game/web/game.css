@@ -1475,3 +1475,26 @@ button.face-off__side:hover { border-color: var(--accent); }
   .auction__lists { grid-template-columns: minmax(0, 1fr); gap: 22px 0; }
   .auction__stage { grid-template-columns: auto minmax(0, 1fr); gap: 24px; }
 }
+
+/* The moment that decided the race, once more */
+.replay { position: fixed; z-index: 4900; inset: 0; background: #0a0e15; animation: stage-in 0.3s; }
+.replay.is-leaving { opacity: 0; transition: opacity 0.4s; pointer-events: none; }
+.replay__view, .replay__view canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.replay__view .watch__passed { left: 28px; bottom: 28px; }
+.replay__tag { position: absolute; left: 28px; top: 24px; padding: 6px 14px; font-size: 14px; font-weight: 700; color: #fff; background: rgba(12, 16, 24, 0.78); border-left: 3px solid var(--red); border-radius: 4px; }
+.replay__skip { position: absolute; right: 28px; top: 22px; padding: 8px 18px; font: inherit; font-size: 14px; font-weight: 650; color: #fff; background: rgba(12, 16, 24, 0.7); border: 1px solid rgba(255, 255, 255, 0.3); border-radius: 5px; }
+.replay__skip:hover, .replay__skip:focus-visible { background: rgba(40, 52, 70, 0.95); }
+
+/* The coach at the scope */
+.ath-scope { display: grid; place-items: center; align-self: center; flex: none; width: 24px; height: 20px; margin-left: auto; padding: 0; background: none; border: 1px solid var(--border-light); border-radius: 10px; }
+.ath-scope svg { width: 14px; height: 14px; fill: none; stroke: var(--text-dim); stroke-width: 1.8; }
+.ath-scope:hover svg { stroke: var(--text); }
+.ath-scope[aria-pressed="true"] { background: var(--text-muted); border-color: var(--text-muted); }
+.ath-scope[aria-pressed="true"] svg { stroke: var(--bg-deep, #0d1220); }
+.scope__call { display: grid; grid-template-columns: 58px 104px 58px; align-items: center; transform: translateX(-50%); text-align: center; pointer-events: auto; }
+.scope__call button { height: 46px; font-size: 17px; color: #fff; background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.3); border-radius: 6px; }
+.scope__call button:hover, .scope__call button:focus-visible { background: rgba(255, 255, 255, 0.24); }
+.scope__call button:disabled { opacity: 0.35; }
+.scope__call b { font-size: 16px; }
+.scope__call b.is-late { color: #f0a36f; }
+.stage--scope .stage__wind { left: 28px; right: auto; }

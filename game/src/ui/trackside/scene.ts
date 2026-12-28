@@ -3,38 +3,43 @@
 import { hash } from "../../core/util.ts";
 import { MATS } from "../../race/live.ts";
 import { terrainOf } from "../../race/terrain.ts";
+import { type Place, placeOf } from "../places.ts";
 import { scatter } from "../stage.ts";
 import { CELL, type Course, ROAD, TARGETS, type Vec, roundLoop } from "./course.ts";
-import { type Color, hex, type Light, mixed, type Painter, Shapes } from "./draw.ts";
+import { type Color, type Glow, hex, type Light, mixed, type Painter, Shapes, Specks } from "./draw.ts";
 
 export interface Fan { p: Vec; seed: number; coat: Color; flag: boolean }
-export interface Look { light: Light; summer: boolean; trees: { dark: Color; light: Color; frost: Color } }
+export interface Look { place: Place; light: Light; summer: boolean; trees: { dark: Color; light: Color; frost: Color } }
 
 const unit = (v: Vec): Vec => { const l = Math.hypot(...v); return v.map((x) => x / l) as Vec; };
-/** Clear, late in the day, or grey with snow; the same all day long for a race. */
+/** Clear, late in the day, or grey with snow; the same all day long for a race. In some places it is always foggy, or night. */
 export function lookOf(venue: string, day: string, snow: number, summer: boolean): Look {
   const turn = 6.28 * hash(`${venue} sun`), late = hash(`${venue} ${day}`) < 0.4, dull = snow >= 0.3;
   const sun = unit([Math.cos(turn), late ? 0.36 : 0.62, Math.sin(turn)]);
-  const place = { peaks: [0.09, 0.17, 0.25][terrainOf(venue).hills + 1], seed: Math.floor(90 * hash(`${venue} peaks`)) };
-  const light: Light = dull ? { ...place, sun: unit([Math.cos(turn), 1.4, Math.sin(turn)]), direct: [0.2, 0.2, 0.2], around: [0.76, 0.8, 0.86], haze: hex("#c3ccd6"), zenith: hex("#94a2b1"), far: snow >= 1.5 ? 170 : 260, shadow: 0.55, peaks: 0, clouds: 0 }
+  const own = placeOf(venue), place = { peaks: own.peaks ?? [0.09, 0.17, 0.25][terrainOf(venue).hills + 1], walls: own.walls ?? 0, seed: Math.floor(90 * hash(`${venue} peaks`)), night: 0 };
+  const light: Light = own.night ? { ...place, sun: unit([Math.cos(turn), 1.5, Math.sin(turn)]), direct: [0.62, 0.61, 0.56], around: [0.36, 0.44, 0.6], haze: hex("#16233a"), zenith: hex("#060b18"), far: snow >= 0.3 ? 230 : 420, shadow: 0.8, peaks: 0, clouds: 0, night: 1 }
+    : own.fog ? { ...place, sun: unit([Math.cos(turn), 1.6, Math.sin(turn)]), direct: [0.14, 0.14, 0.13], around: [0.77, 0.8, 0.84], haze: hex("#cdd4db"), zenith: hex("#b4bec8"), far: own.fog * (0.75 + 0.5 * hash(`${venue} ${day} fog`)), shadow: 0.4, peaks: 0, clouds: 0 }
+    : dull ? { ...place, sun: unit([Math.cos(turn), 1.4, Math.sin(turn)]), direct: [0.2, 0.2, 0.2], around: [0.76, 0.8, 0.86], haze: hex("#c3ccd6"), zenith: hex("#94a2b1"), far: snow >= 1.5 ? 170 : 260, shadow: 0.55, peaks: 0, clouds: 0 }
     : late ? { ...place, sun, direct: [0.66, 0.46, 0.27], around: [0.6, 0.66, 0.8], haze: hex("#f1cfab"), zenith: hex("#6e97c6"), far: 640, shadow: 0.92, clouds: 0.75 }
     : { ...place, sun, direct: [0.46, 0.42, 0.34], around: [0.64, 0.71, 0.83], haze: hex("#cfe0ee"), zenith: hex("#4f8fcc"), far: 740, shadow: 0.9, clouds: 0.6 };
   const trees = summer ? { dark: hex("#2c5233"), light: hex("#4b7a41"), frost: hex("#62904d") } : { dark: hex("#2b5a49"), light: hex("#4b8066"), frost: hex("#f2f6fa") };
-  return { light, summer, trees };
+  if (own.frosty && !summer) Object.assign(trees, { dark: hex("#7d9c9a"), light: hex("#b4c8c8") });
+  return { place: own, light, summer, trees };
 }
 
 const COATS = ["#c0392b", "#2c5f9e", "#e0a526", "#2f7d5b", "#34404e", "#d8dde3", "#8a4b9c", "#d86a34"].map(hex);
 const SKINS: Color[] = ["#dcae8f", "#e8bfa0", "#c98f6b", "#8d5b3f"].map(hex), HAIR: Color[] = ["#4a3326", "#8a6a45", "#2a2523", "#c7a66b"].map(hex), SCARVES: Color[] = ["#f0f0ec", "#b8322c", "#2a3a55", "#e3b23c"].map(hex);
+const rowsOf = (loud: boolean | undefined) => loud ? 8 : 5;
 /** Everybody who came to watch: at the finish, along the range, and where it hurts most. */
-export function fans(c: Course, home: string[], many: number): Fan[] {
+export function fans(c: Course, home: string[], many: number, loud = false): Fan[] {
   const out: Fan[] = [], coats = [...COATS, ...home.flatMap((x) => [hex(x), hex(x)])];
   const put = (s: number, side: number, up: number, i: number) => {
     const { p } = c.at(s, side), y = up || c.ground(p[0], p[2]);
     out.push({ p: [p[0], up ? p[1] + up : Math.max(y, p[1] - 0.4), p[2]], seed: i, coat: coats[Math.floor(scatter(i + 3) * coats.length)], flag: scatter(i + 11) < 0.13 });
   };
   let i = 0;
-  for (let s = c.mats.from; s < c.long + 14; s += 0.85) for (let row = 0; row < 5; row++) if (scatter(++i) < 0.72 * many) put(s, -c.side * (9.2 + 1.1 * row), 0.6 + 0.55 * row, i);
-  for (let s = c.climb.from + 0.25 * (c.climb.to - c.climb.from); s < c.climb.to + 8; s += 0.8) for (const way of [-1, 1]) for (let row = 0; row < 3; row++) if (scatter(++i) < (0.75 - 0.2 * row) * many * (0.45 + 0.55 * Math.sin(s / 13) ** 2)) put(s, way * (5.4 + 0.9 * row + 0.3 * scatter(i)), 0, i);
+  for (let s = c.mats.from; s < c.long + 14; s += 0.85) for (let row = 0; row < rowsOf(loud); row++) if (scatter(++i) < 0.72 * many) put(s, -c.side * (9.2 + 1.1 * row), 0.6 + 0.55 * row, i);
+  for (let s = c.climb.from + 0.25 * (c.climb.to - c.climb.from); s < c.climb.to + 8; s += 0.8) for (const way of [-1, 1]) for (let row = 0; row < (loud ? 5 : 3); row++) if (scatter(++i) < (0.75 - (loud ? 0.1 : 0.2) * row) * many * (loud ? 1 : 0.45 + 0.55 * Math.sin(s / 13) ** 2)) put(s, way * (5.4 + 0.9 * row + 0.3 * scatter(i)), 0, i);
   return out;
 }
 /** `t`: for how they jump; `loud`: from 0 to 1. */
@@ -67,7 +72,7 @@ export function drawFan(f: Fan, t: number, loud: number, banner: Color[], out: S
     for (let k = 0; k < pieces; k++) { const u = fold(k), v = fold(k + 1); out.add([top[0] + u[0], at + u[1], top[2] + u[2]], [top[0] + v[0], at + v[1], top[2] + v[2]], 0.012, h * 0.52, c); }
   });
 }
-export const targetAt = (c: Course, mat: number, i: number): Vec => { const { p } = c.at(c.mats.from + c.mats.step * (mat - 0.5) + (i - 2) * Math.min(0.42, c.mats.step * 0.17) * c.side, c.mats.side + c.side * TARGETS); return [p[0], p[1] + 0.95, p[2]]; };
+export const targetAt = (c: Course, mat: number, i: number): Vec => { const { p } = c.at(c.mats.from + c.mats.step * (mat - 0.5) - (i - 2) * Math.min(0.42, c.mats.step * 0.17) * c.side, c.mats.side + c.side * TARGETS); return [p[0], p[1] + 0.95, p[2]]; };
 
 /** Around the penalty loop: low dividers inside, boards outside, the way in, and the officials who count the loops. */
 function penaltyArea(course: Course, boxes: Shapes, sticks: Shapes, signs: Color[], lift: (p: Vec, y: number) => Vec): void {
@@ -104,6 +109,77 @@ function penaltyArea(course: Course, boxes: Shapes, sticks: Shapes, signs: Color
   for (let i = 0; i < 4; i++) boxes.add(lift(corner(-1.9 + 0.35 * i, mid + 0.4), 2.38 + 0.14 * i), lift(corner(1.9 - 0.35 * i, mid + 0.4), 2.38 + 0.14 * i), 1.5 - 0.36 * i, 0.08, i % 2 ? white : blue);
 }
 
+interface Lamp { p: Vec; high: number; reach: number; bright: number }
+/** Posts along the track, and tall masts around the stadium and the range. */
+function floodlights(course: Course, boxes: Shapes, sticks: Shapes): Lamp[] {
+  const { at, long, mats, side, loop } = course, out: Lamp[] = [], steel: Color = [0.3, 0.33, 0.38], white: Color = [7, 7.2, 7.6];
+  const post = (s: number, x: number, high: number, reach: number, bright: number) => {
+    const { p, fx, fz } = at(s, x), way = Math.sign(x), top: Vec = [p[0], p[1] + high, p[2]], big = high > 10;
+    sticks.add(p, top, big ? 0.16 : 0.07, big ? 0.16 : 0.07, steel, 0.6);
+    // The heads look at the track
+    for (let k = big ? -2 : 0; k <= (big ? 2 : 0); k++) for (let row = 0; row < (big ? 2 : 1); row++) {
+      const a = [top[0] + fx * 0.8 * k + fz * way * 0.25, top[1] - 0.75 * row, top[2] + fz * 0.8 * k - fx * way * 0.25], half = big ? 0.32 : 0.2;
+      boxes.add([a[0] - fx * half, a[1], a[2] - fz * half], [a[0] + fx * half, a[1], a[2] + fz * half], 0.07, big ? 0.24 : 0.12, white);
+    }
+    out.push({ p, high, reach, bright });
+  };
+  for (let s = 22, i = 0; s < mats.from - 34; s += 37, i++) post(s, (i % 2 ? 1 : -1) * (ROAD + 2.6), 6.8, 17, 0.95);
+  for (let s = mats.from - 26; s < long + 24; s += 34) { post(s, -side * 17.5, 17, 34, 1); if (s < loop.s) post(s, side * (TARGETS + 14), 14, 30, 0.95); }
+  post(loop.s, side * 36, 14, 30, 0.9);
+  return out;
+}
+/** How bright it is on the ground, for the painter. */
+function pools({ box }: Course, lamps: Lamp[]): [values: Uint8Array, wide: number, box: Glow["box"]] {
+  const cell = 3, nx = Math.ceil((box.x1 - box.x0) / cell), nz = Math.ceil((box.z1 - box.z0) / cell), light = new Float32Array(nx * nz);
+  for (const { p, reach, bright } of lamps) {
+    const far = Math.ceil(2.6 * reach / cell), ci = Math.floor((p[0] - box.x0) / cell), cj = Math.floor((p[2] - box.z0) / cell);
+    for (let i = Math.max(0, ci - far); i <= Math.min(nx - 1, ci + far); i++) for (let j = Math.max(0, cj - far); j <= Math.min(nz - 1, cj + far); j++) {
+      const d = Math.hypot(box.x0 + (i + 0.5) * cell - p[0], box.z0 + (j + 0.5) * cell - p[2]) / reach;
+      light[j * nx + i] += bright * Math.exp(-d * d);
+    }
+  }
+  return [Uint8Array.from(light, (x) => 255 * Math.min(1, x)), nx, [box.x0, box.z0, nx * cell, nz * cell]];
+}
+/** A wooden house with snow on its roof. */
+function chalet(course: Course, boxes: Shapes, s: number, x: number, i: number): void {
+  const { p, fx, fz } = course.at(s, x), y = course.ground(p[0], p[2]) - 0.5, half = 5 + 1.6 * scatter(i + 50), deep = 4.2, wall = 4.4 + 1.4 * scatter(i + 60), wood = mixed(hex("#6b4329"), hex("#9a6a41"), scatter(i + 70));
+  const at = (along: number, out: number, up: number): Vec => [p[0] + fx * along - fz * out, y + up, p[2] + fz * along + fx * out];
+  boxes.add(at(-half, 0, 1.1), at(half, 0, 1.1), deep, 1.1, hex("#cfc8bd"));
+  boxes.add(at(-half, 0, 2.2 + wall / 2), at(half, 0, 2.2 + wall / 2), deep, wall / 2, wood);
+  for (let k = 0; k < 6; k++) boxes.add(at(-half - 1, 0, 2.2 + wall + 0.45 * k), at(half + 1, 0, 2.2 + wall + 0.45 * k), (deep + 1.3) * (1 - k / 6), 0.24, k < 5 ? [0.94, 0.96, 1] : [1, 1, 1]);
+  for (const way of [-1, 1]) for (const along of [-0.6, 0, 0.6]) for (const up of [3.3, 5.4]) if (up < 1.6 + wall) boxes.add(at(along * half - 0.55, way * deep, up), at(along * half + 0.55, way * deep, up), 0.06, 0.55, hex("#f3d9a0"));
+}
+/** The big hill above the range, seen from the side: the steel track they come down, the table, and the slope they land on. Says where no tree can stand. */
+function skiJump(course: Course, boxes: Shapes, sticks: Shapes, summer: boolean): (p: Vec) => boolean {
+  const { p: o, fx, fz } = course.at(course.mats.from + 88), out = TARGETS + 88, on = (a: number, u: number): [number, number] => [o[0] + fx * a - fz * course.side * (out + u), o[2] + fz * a + fx * course.side * (out + u)];
+  const base = Math.min(...[-20, 20, 60, 95].map((a) => course.ground(...on(a, 0)))), spot = (a: number, u: number, y: number): Vec => { const [x, z] = on(a, u); return [x, y, z]; };
+  const steel: Color = [0.82, 0.85, 0.89], dark = hex("#4c5865"), snow = summer ? hex("#6f9a55") : [0.95, 0.97, 1] as Color;
+  // The way down gets flatter towards the table
+  const high = (a: number) => { const t = (a + 118) / 100; return base + 19 + 49 * (1 - t) ** 1.7; }, STEPS = 16, run = Array.from({ length: STEPS + 1 }, (_, i) => -118 + 100 * i / STEPS);
+  for (let i = 0; i < STEPS; i++) {
+    const [a, b] = [run[i], run[i + 1]], ya = high(a), yb = high(b);
+    boxes.add(spot(a, 0, ya), spot(b, 0, yb), 2.6, 0.9, dark);
+    boxes.add(spot(a, 0, ya + 0.95), spot(b, 0, yb + 0.95), 1.6, 0.1, snow);
+    for (const w of [-2.7, 2.7]) boxes.add(spot(a, w, ya + 1), spot(b, w, yb + 1), 0.14, 1.7, steel);
+    if (i % 3 === 1) for (const w of [-2, 2]) sticks.add(spot(a + (i < 8 ? 10 : 2), w * 2, course.ground(...on(a, w)) - 2), spot(a, w, ya - 0.8), 0.42, 0.42, steel, 0.7);
+  }
+  // The tower at the top
+  const top = high(-118);
+  boxes.add(spot(-125, 0, (top + base) / 2 - 4), spot(-120, 0, (top + base) / 2 - 4), 2.4, (top - base) / 2 + 4, steel);
+  boxes.add(spot(-129, 0, top + 3.6), spot(-115, 0, top + 3.6), 4.6, 2.3, hex("#2f3d4d"));
+  boxes.add(spot(-130, 0, top + 6.3), spot(-114, 0, top + 6.3), 5.1, 0.45, steel);
+  boxes.add(spot(-130, 0, top + 1), spot(-114, 0, top + 1), 5.1, 0.35, steel);
+  // Where they land
+  const land = (a: number) => { const t = (a + 14) / 118; return base + 1 + 14 * (1 - t * t * (3 - 2 * t)); };
+  for (let i = 0; i < 16; i++) {
+    const a = -14 + 118 * i / 16, b = -14 + 118 * (i + 1) / 16;
+    // Snow heaped up on both sides
+    for (let k = 0; k < 6; k++) boxes.add(spot(a, 0, land(a) - 8 - 1.5 * k), spot(b, 0, land(b) - 8 - 1.5 * k), 12 + 1.9 * k, 8, snow);
+    for (const w of [-12.4, 12.4]) boxes.add(spot(a, w, land(a) + 0.3), spot(b, w, land(b) + 0.3), 0.18, 0.7, i % 2 ? steel : hex("#c9302c"));
+  }
+  return ([x, , z]) => { const dx = x - o[0], dz = z - o[2], a = dx * fx + dz * fz, u = (-dx * fz + dz * fx) * course.side - out; return Math.abs(u) < 23 && a > -134 && a < 112; };
+}
+
 /** Everything that never moves. */
 export interface World {
   course: Course;
@@ -115,6 +191,8 @@ export interface World {
   /** Trees by square: where they are in the list, and the middle of the square. */
   squares: { from: number; amount: number; x: number; z: number }[];
   boxes: ReturnType<Painter["many"]>;
+  glow: Glow | null;
+  shine: Specks;
   sticks: ReturnType<Painter["many"]>;
 }
 const SQUARE = 110;
@@ -162,7 +240,7 @@ export function build(paint: Painter, course: Course, look: Look, colors: string
   const signs = [first, white, ...main, dark];
   if (crowded) for (let s = mats.from - 26, i = 0; s < long + 26; s += 3.1, i++) board(s, -side * (ROAD + 1.6), 3, signs[i % signs.length]);
   if (crowded) for (let s = course.climb.from, i = 0; s < course.climb.to; s += 3.1, i++) if (i % 9 < 3) board(s, (i % 18 < 9 ? 1 : -1) * (ROAD + 0.75), 3, signs[i % signs.length]);
-  if (crowded) for (let row = 0; row < 5; row++) boxes.add(lift(at(mats.from - 1, -side * (9.2 + 1.1 * row)).p, 0.3 + 0.27 * row), lift(at(long + 14, -side * (9.2 + 1.1 * row)).p, 0.3 + 0.27 * row), 0.54, 0.3 + 0.27 * row, dark);
+  if (crowded) for (let row = 0; row < rowsOf(look.place.loud); row++) boxes.add(lift(at(mats.from - 1, -side * (9.2 + 1.1 * row)).p, 0.3 + 0.27 * row), lift(at(long + 14, -side * (9.2 + 1.1 * row)).p, 0.3 + 0.27 * row), 0.54, 0.3 + 0.27 * row, dark);
   penaltyArea(course, boxes, sticks, signs, lift);
   const [l, r] = [-1, 1].map((k) => at(0, k * (ROAD + 0.6)).p);
   for (const p of [l, r]) boxes.add(p, lift(p, 4.9), 0.32, 0.32, first);
@@ -176,15 +254,21 @@ export function build(paint: Painter, course: Course, look: Look, colors: string
     sticks.add(p, lift(p, 1.05), 0.022, 0.022, hex(way < 0 ? "#2b6cb8" : "#c23b34"));
   }
 
+  if (look.place.chalets) for (let i = 0; i < 6; i++) chalet(course, boxes, mats.from - 14 + 26 * i, -side * (34 + 9 * scatter(i + 40)), i);
+  const inTheWay = look.place.jump ? skiJump(course, boxes, sticks, summer) : () => false, lamps = look.light.night ? floodlights(course, boxes, sticks) : [];
+
   // The trees by square, so that only those in sight are drawn
   const groups = new Map<string, typeof course.trees>();
-  for (const t of course.trees) { const k = `${Math.floor(t.p[0] / SQUARE)} ${Math.floor(t.p[2] / SQUARE)}`; groups.set(k, [...groups.get(k) ?? [], t]); }
-  const list = new Float32Array(course.trees.length * 5), squares: World["squares"] = [];
+  const trees = course.trees.filter((t) => !inTheWay(t.p));
+  for (const t of trees) { const k = `${Math.floor(t.p[0] / SQUARE)} ${Math.floor(t.p[2] / SQUARE)}`; groups.set(k, [...groups.get(k) ?? [], t]); }
+  const list = new Float32Array(trees.length * 5), squares: World["squares"] = [];
   let k = 0;
   for (const [key, own] of groups) {
     const [i, j] = key.split(" ").map(Number);
     squares.push({ from: k, amount: own.length, x: (i + 0.5) * SQUARE, z: (j + 0.5) * SQUARE });
     for (const t of own) list.set([...t.p, t.high, t.seed], k++ * 5);
   }
-  return { course, land: paint.mesh(land, corners), track: paint.mesh(new Float32Array(verts), new Uint32Array(index)), trees: paint.many("tree", list), farTrees: paint.many("farTree", list), squares, boxes: paint.many("box", boxes.data.slice(0, boxes.count * 13)), sticks: paint.many("stick", sticks.data.slice(0, sticks.count * 13)) };
+  const shine = new Specks();
+  for (const l of lamps) shine.add([l.p[0], l.p[1] + l.high, l.p[2]], l.high * 0.36, 0.42);
+  return { course, shine, glow: lamps.length ? paint.lamps(...pools(course, lamps)) : null, land: paint.mesh(land, corners), track: paint.mesh(new Float32Array(verts), new Uint32Array(index)), trees: paint.many("tree", list), farTrees: paint.many("farTree", list), squares, boxes: paint.many("box", boxes.data.slice(0, boxes.count * 13)), sticks: paint.many("stick", sticks.data.slice(0, sticks.count * 13)) };
 }
