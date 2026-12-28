@@ -4,8 +4,8 @@ import { athletes, countryName, nationSpots } from "../../core/data.ts";
 import { pickOne } from "../../core/rng.ts";
 import { sortBy, top, unique } from "../../core/util.ts";
 import { addScreen, app, dialog, go, notify, on, render } from "../app.ts";
-import { cls, type Html, html } from "../html.ts";
-import { button, flag } from "../parts.ts";
+import { type Html, html } from "../html.ts";
+import { button, flag, flagPicks } from "../parts.ts";
 import { upgrade } from "../../career/upgrade.ts";
 import { cleanName, deleteSave, listSaves, readSave, type Save, save } from "../saves.ts";
 import { squadCard } from "../setup.ts";
@@ -110,9 +110,8 @@ function enter(): void {
 addScreen("career_setup", () => {
   const nation = app.nation!, squad = (g: string) => top(athletes.filter((a) => a.nation === nation && a.gender === g), 15, (a) => a.overall_rating).map(squadCard);
   const text = (label: string, action: string, value: string, hint = "") => html`<div class="form-group"><label class="control-label" for="${action}">${label}</label><input type="text" class="form-control" id="${action}" data-input="${action}" data-enter="career_start" value="${value}" placeholder="${hint}" maxlength="30" autocomplete="off" spellcheck="false"></div>`;
-  const list = (label: string, nations: string[]) => html`<div class="form-group"><span class="control-label">${label}</span><div class="flag-grid">${nations.map((n) => html`<button type="button" class="${cls("flag-pick", n === nation && "is-chosen")}" title="${countryName(n)}" aria-label="${countryName(n)}" data-do="career_nation" data-nation="${n}">${flag(n, 26)}</button>`)}</div></div>`;
   return html`<div class="bm-career"><div class="bm-career__header"><div class="bm-h1">Start Your Career</div></div><div class="bm-career__body"><div class="bm-panel bm-panel--right career-maker">
-      <div class="career-maker__form">${text("Your name", "new_player", form.player)}${text("Career name", "new_save", form.save, ownName())}${list("World Cup nations", NATIONS.filter(inWorldCup))}${list("IBU Cup nations", NATIONS.filter((n) => !inWorldCup(n)))}</div>
+      <div class="career-maker__form">${text("Your name", "new_player", form.player)}${text("Career name", "new_save", form.save, ownName())}${flagPicks("World Cup nations", NATIONS.filter(inWorldCup), "career_nation", nation)}${flagPicks("IBU Cup nations", NATIONS.filter((n) => !inWorldCup(n)), "career_nation", nation)}</div>
       <div class="career-maker__show"><div class="career-maker__nation" data-key="${nation}">${flag(nation, 84)}<div><b>${countryName(nation)}</b><span>${inWorldCup(nation) ? "World Cup" : "IBU Cup"}</span></div></div>
         <div class="career-maker__squads" data-key="${nation} squads">${(["M", "W"] as const).map((g) => html`<div><div class="bm-roster__title">${g === "M" ? "Men" : "Women"}</div><div class="bm-roster__squad">${squad(g)}</div></div>`)}</div></div>
       <div class="bm-actions">${button("Back", "home")}${button("Start Career \u2192", "career_start", "bm-btn--primary bm-btn--lg")}</div></div></div></div>`;

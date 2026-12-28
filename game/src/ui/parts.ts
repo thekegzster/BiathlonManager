@@ -9,6 +9,7 @@ import type { Gender } from "../core/types.ts";
 import type { TargetState } from "../race/live.ts";
 import { snowWord } from "../race/weather.ts";
 import { windLevel } from "../race/wind.ts";
+import { countryName } from "../core/data.ts";
 import { cls, type Html, html } from "./html.ts";
 import { flagColors, flagFile } from "./theme.ts";
 
@@ -125,6 +126,9 @@ export function snowSign(level: number): Html | false {
 export const nationButtons = (nations: string[], action: string, selected: string | null): Html[] =>
   sortBy(unique(nations), (n) => n).map((n) => html`<button type="button" class="${cls("bm-nation", n === selected && "is-selected")}" data-do="${action}" data-nation="${n}">
     <div class="bm-nation__flagwrap"><img src="CountryFlags/${n}.png" class="bm-flag" alt=""></div><div class="bm-nation__meta"><div class="bm-nation__code">${n}</div></div></button>`);
+/** Nations as a grid of flags. */
+export const flagPicks = (label: string, nations: string[], action: string, chosen: string | null): Html | false => nations.length > 0 && html`<div class="form-group"><span class="control-label">${label}</span><div class="flag-grid">${nations.map((n) =>
+  html`<button type="button" class="${cls("flag-pick", n === chosen && "is-chosen")}" title="${countryName(n)}" aria-label="${countryName(n)}" data-do="${action}" data-nation="${n}">${flag(n, 26)}</button>`)}</div></div>`;
 /** Text tabs. */
 export const textTabs = (options: readonly string[], chosen: string, action: string, style = "", labels: Record<string, string> = {}): Html =>
   html`<div class="series-tabs ${style}"><div class="shiny-options-group">${options.map((o) => html`<label class="radio-inline"><input type="radio" name="${action}" value="${o}" ${o === chosen && html`checked`} data-change="${action}"><span>${labels[o] ?? o}</span></label>`)}</div></div>`;

@@ -981,6 +981,23 @@ select.form-control option { background: var(--bg-panel); color: var(--text); }
 @media (max-width: 1150px) { .career-maker__squads { grid-template-columns: minmax(0, 1fr); align-content: start; } }
 @media (max-width: 1000px) { .career-maker { grid-template-columns: 300px minmax(0, 1fr); gap: 16px 20px; padding: 18px; } }
 
+/* Setting up a quick race */
+.race-maker { grid-template-columns: 372px 240px minmax(0, 1fr); gap: 20px 32px; }
+.race-maker__race { min-height: 0; padding: 2px; overflow: auto; }
+.race-maker .venue-pick { margin-top: 6px; }
+.race-maker .course-traits { margin-top: 8px; }
+.plain-picks { display: flex; gap: 6px; margin-top: 6px; }
+.plain-picks.is-list { flex-direction: column; gap: 5px; }
+.plain-pick { flex: 1; min-height: 38px; padding: 0 13px; font: 600 14px var(--font); color: var(--text); background: var(--bg-hover); border: 1px solid var(--border); border-radius: 6px; }
+.is-list .plain-pick { flex: none; min-height: 34px; text-align: left; }
+.plain-pick:hover:not(:disabled) { border-color: var(--text-muted); }
+.plain-pick.is-chosen { color: #fff; background: color-mix(in srgb, var(--accent-dark) 55%, #0b1020); border-color: #fff; box-shadow: 0 0 0 1px #fff; }
+.plain-pick:disabled { opacity: 0.35; }
+.race-maker__squads { flex: 1; min-height: 0; padding-right: 8px; overflow: auto; }
+.race-maker__squad { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 8px; }
+.race-maker__squad + .bm-roster__title { margin-top: 18px; }
+@media (max-width: 1150px) { .race-maker { grid-template-columns: 250px 200px minmax(0, 1fr); gap: 16px 20px; } }
+
 /* Making a club */
 .ult-maker { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: 1fr auto; gap: 24px 48px; padding: 26px 30px; overflow: auto; }
 .ult-maker .bm-actions { grid-column: 1 / -1; }
