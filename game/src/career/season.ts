@@ -5,6 +5,7 @@ import { athletes, nations } from "../core/data.ts";
 import { sum } from "../core/util.ts";
 import { firstBudgets, budgetLeft } from "./budget.ts";
 import { newCalendar, seasonWeeks, weeksToChamps } from "./calendar.ts";
+import { champsWeek, mustName } from "./champs_team.ts";
 import { nextOwnRace } from "./career_race.ts";
 import { runCoaches, runsJob, scoutWeek, setJob, squadChanges } from "./coach_jobs.ts";
 import { comebackStatus, restComebacks, setComebacks } from "./comebacks.ts";
@@ -17,6 +18,7 @@ import { newTeamLife, weeklyMoods } from "./mood.ts";
 import { challengePay, settleObjectives } from "./objectives.ts";
 import { newPeaks } from "./peaks.ts";
 import { watchTeam, withPotential } from "./potential.ts";
+import { chooseRivals, rivalMoods } from "./rival_teams.ts";
 import { summerRivals, weeklyRivals } from "./rivals.ts";
 import { ensureRoots, skierWaits } from "./recruits.ts";
 import { ensureScouting, newScouting, scoutingWaits } from "./scouting.ts";
@@ -38,7 +40,7 @@ export function newCareer(saveName: string, playerName: string, nation: string):
   const now = new Date().toISOString(), season = 2026;
   const st: Career = {
     meta: { save_name: saveName, player_name: playerName, created_at: now, last_saved_at: now, version: SAVE_VERSION },
-    nation, season, week: 0, squads: { M: noSquads(), W: noSquads() }, devs: {}, plans: {},
+    nation, season, week: 0, squads: { M: noSquads(), W: noSquads() }, devs: {}, blocks: {}, plans: {},
     world: { athletes: athletes.map(withPotential), nations: nations.map((n) => ({ ...n })) }, calendar: newCalendar(season),
     history: { races: [], results: {} }, standings: {}, previous_standings: {}, medals: [], goals: null, objectives: {}, last_topics: [], first_strength: null,
     budgets: {}, money: { income: {}, saved: 0 }, staff: {}, pupils: {}, bonds: {}, alumni: [], sponsor: null, skis: { today: null, past: [] }, jobs: {}, scouting: newScouting(), looks: {}, slow_looks: true, unseen: {}, roots: {}, peaks: {}, rivals: {}, inbox: [],
@@ -55,6 +57,7 @@ export function newCareer(saveName: string, playerName: string, nation: string):
   firstJuniors(st);
   ensureScouting(st);
   ensureRoots(st);
+  chooseRivals(st);
   settleSquads(st);
   st.job = newJob(st);
   st.first_strength = teamStrength(st);
@@ -84,10 +87,12 @@ export function nextWeek(st: Career): void {
   trainingWeek(st);
   watchTeam(st);
   st.week++;
+  champsWeek(st);
   restComebacks(st);
   st.team_life.cheered.push(...comebackStatus(st).filter((g) => g.done));
   weeklyMoods(st);
   weeklyRivals(st);
+  rivalMoods(st);
   decideBid(st);
   runCoaches(st);
   nextMoment(st);
@@ -95,27 +100,28 @@ export function nextWeek(st: Career): void {
   ensureScouting(st);
 }
 /**
- * Weeks that go by on the way to a race the player has chosen. The ski coach looks after the training
- * for that long, or the tired rest if there is none. Nobody holds it against the player that they
+ * Weeks that go by on the way to a race the player has chosen. The team follows its plan, or the ski
+ * coach makes one if there is none, and the tired rest. Nobody holds it against the player that they
  * couldn't be asked.
  */
 export async function passWeeks(st: Career, until: number, races: () => Promise<void>): Promise<void> {
-  const { training } = st.jobs, plans = { ...st.plans };
-  if (!training && st.week < until) setJob(st, "training", true);
+  const { training } = st.jobs, plans = { ...st.plans }, own = Object.keys(st.blocks).some((w) => +w >= st.week);
+  if (!training && !own && st.week < until) setJob(st, "training", true);
   while (st.week < until) {
     await races();
     st.team_life.moment = null;
-    if (!runsJob(st, "training")) for (const n of squadNames(st)) st.plans[n] = getDev(st, n).energy < TIRED_BELOW + 10 ? "rest" : plans[n] ?? "rest";
+    if (!runsJob(st, "training")) st.plans = { ...plans, ...Object.fromEntries(squadNames(st).filter((n) => getDev(st, n).energy < TIRED_BELOW).map((n) => [n, "rest"])) };
     nextWeek(st);
   }
   if (training) return;
   st.jobs.training = training;
   st.plans = plans;
+  if (!own) st.blocks = Object.fromEntries(Object.entries(st.blocks).filter(([w]) => +w < st.week));
 }
 /** Something in this week is for the player to decide or to see. */
-export const needsPlayer = (st: Career): boolean => !!st.team_life.moment || (skierWaits(st) && st.scouting.skier!.week === st.week) || [0, -2].includes(weeksToChamps(st));
-/** Weeks without a race of their own pass by themselves when a coach runs the training. */
-export const stopsAdvance = (st: Career): boolean => !runsJob(st, "training") || !!nextOwnRace(st) || scoutingWaits(st);
+export const needsPlayer = (st: Career): boolean => !!st.team_life.moment || mustName(st) || (skierWaits(st) && st.scouting.skier!.week === st.week) || [0, -2].includes(weeksToChamps(st));
+/** Weeks without a race of their own pass by themselves when the training is planned. */
+export const stopsAdvance = (st: Career): boolean => !(runsJob(st, "training") || st.week in st.blocks) || !!nextOwnRace(st) || scoutingWaits(st);
 export const seasonOver = (st: Career): boolean => st.week >= seasonWeeks(st);
 
 /** What to compare with, for weekNews(). */
@@ -182,6 +188,7 @@ export function leaveTeamDay(st: Career): boolean {
   closeTeamDay(st);
   ensureScouting(st);
   ensureRoots(st);
+  chooseRivals(st);
   st.first_strength ??= teamStrength(st);
   makeGoals(st);
   st.offseason!.summer = newSummer(st);

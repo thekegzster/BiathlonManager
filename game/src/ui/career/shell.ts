@@ -1,9 +1,10 @@
 // The frame of the career: the sidebar with its tabs, and going from week to week.
-import { CHAMPS, champsName, nextPendingRace, pendingRaces, raceInfo, raceKey, seasonWeeks, seriesTitle, weeksToChamps } from "../../career/calendar.ts";
+import { champsName, nextPendingRace, pendingRaces, raceInfo, raceKey, seasonWeeks, seriesTitle, weeksToChamps } from "../../career/calendar.ts";
 import { canEnter, nextOwnRace, simulateWeek } from "../../career/career_race.ts";
 import { canSkip, jobCoach } from "../../career/coach_jobs.ts";
 import { comebackStatus } from "../../career/comebacks.ts";
-import { eventGoals, goalsStatus } from "../../career/goals.ts";
+import { mustName } from "../../career/champs_team.ts";
+import { goalsStatus } from "../../career/goals.ts";
 import { givenObjectives } from "../../career/objectives.ts";
 import { scoutingWaits } from "../../career/scouting.ts";
 import { openJobs } from "../../career/staff.ts";
@@ -11,7 +12,6 @@ import { mail, tell } from "../../career/inbox.ts";
 import { DEPARTMENTS } from "../../career/budget.ts";
 import { inSummer } from "../../career/summer.ts";
 import { type Before, inPreseason, needsPlayer, nextWeek, passWeeks, rememberWeek, seasonOver, startSeason, stopsAdvance, weekNews } from "../../career/season.ts";
-import { seasonMedals } from "../../career/standings.ts";
 import type { CalendarRace, Career, CheerLine, RaceInfo, Series } from "../../career/types.ts";
 import { raceTitle } from "../../race/formats.ts";
 import { addScreen, afterRender, app, career, dialog, go, notify, on, render, working } from "../app.ts";
@@ -24,7 +24,8 @@ import { calendar, drawGlobe, followWeek } from "./calendar.ts";
 import { canJump } from "./jump.ts";
 import { hq } from "./hq.ts";
 import { scouting } from "./scouting.ts";
-import { goalLine, medalTableView, nav, openTab, type Tab } from "./shared.ts";
+import { ceremony, homecoming, nextScene, openingScene } from "./champs.ts";
+import { nav, openTab, type Tab } from "./shared.ts";
 import { staff, staffWaits } from "./staff.ts";
 import { results, standings } from "./tables.ts";
 import { myTeam, training } from "./team.ts";
@@ -60,23 +61,19 @@ afterRender(() => {
 
 let warned = "";
 const lineOf = (g: { from?: string; label: string }) => `${g.from} ${g.label}`;
-let known: { career: Career; season: number; records: number; goals: Set<string>; met: Set<string>; happy: Set<string> } | null = null;
+let known: { career: Career; season: number; records: number; medals: number; goals: Set<string>; met: Set<string>; happy: Set<string> } | null = null;
 /** Tells about goals, challenges and records that came true since the last call. Places in the standings can still change, so those are only settled at the end of the season. */
 export function cheer(st: Career, quiet = false, more: CheerLine[] = []): void {
   const done = goalsStatus(st).filter((g) => g.done && g.kind === "finishes"), met = givenObjectives(st).filter((g) => g.level === "challenge"), happy = [...more, ...comebackStatus(st).filter((g) => g.done)];
   if (!quiet && known?.career === st && known.season === st.season) {
     for (const r of st.records.slice(known.records)) tell(st, { kind: "record", record: r });
+    const won = st.medals.slice(known.medals).filter((m) => m.nation === st.nation);
+    if (won.length) ceremony(st, won);
     for (const g of done) if (!known.goals.has(lineOf(g))) tell(st, { kind: "goal", goal: g });
     for (const g of met) if (!known.met.has(lineOf(g))) tell(st, { kind: "challenge", goal: g });
     for (const g of happy) if (!known.happy.has(g.from)) tell(st, { kind: "goal", goal: g });
   }
-  known = { career: st, season: st.season, records: st.records.length, goals: new Set(done.map(lineOf)), met: new Set(met.map(lineOf)), happy: new Set(happy.map((g) => g.from)) };
-}
-/** Opening and closing screens of the championships. */
-function champsDialog(st: Career, closing: boolean): void {
-  const { country, name } = st.calendar.championships!;
-  app.modal = dialog("", html`<div class="champs-modal">${flag(country, 54)}<div class="champs-modal__name">${champsName(st.season)} ${st.season}</div><div class="champs-modal__venue">${name}</div>
-    ${closing && medalTableView(seasonMedals(st), st.nation, 6)}${eventGoals(st, CHAMPS).map((g) => goalLine(g))}</div>`, html`<button type="button" class="btn btn-default" data-do="modal_close">Continue</button>`, "");
+  known = { career: st, season: st.season, records: st.records.length, medals: st.medals.length, goals: new Set(done.map(lineOf)), met: new Set(met.map(lineOf)), happy: new Set(happy.map((g) => g.from)) };
 }
 
 // ---- Weeks -------------------------------------------------------------------
@@ -102,6 +99,13 @@ async function startRace(st: Career, info: RaceInfo): Promise<void> {
   save();
   prepareRace(info);
 }
+/** The championship team has to be named before this week ends. */
+function nameFirst(st: Career): boolean {
+  if (!mustName(st)) return false;
+  openTab("HQ");
+  notify(`Name your team for the ${champsName(st.season)} first.`, "warning");
+  return true;
+}
 /** To the next week, and on until the player is needed or `stop` says so. */
 async function moveOn(st: Career, stop: (st: Career) => boolean): Promise<void> {
   const before = rememberWeek(st);
@@ -112,7 +116,8 @@ async function moveOn(st: Career, stop: (st: Career) => boolean): Promise<void> 
   }
   arrive(st, before);
   const until = weeksToChamps(st);
-  if (until === 0 || until === -2) champsDialog(st, until === -2);
+  if (until === 0) openingScene(st);
+  if (until === -2) homecoming(st);
 }
 /** News of what has happened since `before`. */
 function arrive(st: Career, before: Before): void {
@@ -141,6 +146,7 @@ const then = (work: (st: Career) => Promise<void>) => (): void => {
   const st = career();
   if (known?.career !== st) cheer(st, true);
   work(st).catch((e) => notify(`Something went wrong: ${(e as Error).message}`, "error", 12)).finally(() => {
+    nextScene();
     save();
     render();
   });
@@ -170,6 +176,7 @@ on({
     if (own) return await startRace(st, own);
     await runRaces(st);
     if (seasonOver(st)) return go("season");
+    if (nameFirst(st)) return;
     await moveOn(st, stopsAdvance);
   }),
   // With the coaches in charge: race and train until something needs the player
@@ -177,6 +184,7 @@ on({
     if (inPreseason(st) || !canSkip(st)) return;
     await runRaces(st);
     if (seasonOver(st)) return go("season");
+    if (nameFirst(st)) return;
     await moveOn(st, () => false);
   }),
   // Let the rest of this week's races run without watching them
@@ -211,5 +219,6 @@ afterRace(() => {
   openTab("HQ");
   go("career");
   cheer(career());
+  nextScene();
   save();
 });

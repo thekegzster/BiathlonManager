@@ -2,11 +2,11 @@
 // next week they decide again. How well they do it depends on their planning, and some of it on their
 // character. Without a coach a job is the player's.
 import type { Gender } from "../core/types.ts";
-import { chance, normal, pickOne, shuffle } from "../core/rng.ts";
-import { best, clamp, count, mean, round, sortBy, top, unique, without } from "../core/util.ts";
+import { chance, normal, shuffle } from "../core/rng.ts";
+import { best, count, hash, mean, range, round, sortBy, top, unique, without } from "../core/util.ts";
 import type { Engine } from "../race/simulate.ts";
 import { CLICK } from "../race/simulate.ts";
-import { groupSize, weatherCost } from "../race/weather.ts";
+import { groupSize, hasStartGroups, weatherCost } from "../race/weather.ts";
 import { champsName, champsOn, juniorWeek, raceWeather, seasonWeeks, weeksToChamps } from "./calendar.ts";
 import { projectedEnergy } from "./career_race.ts";
 import { anyOf, away, base, type Context, energy, form, type Found, moment, momentContext, mood, option, perhaps, swap, weakest } from "./moments.ts";
@@ -16,8 +16,9 @@ import { impression } from "./potential.ts";
 import { holdTryout, raceSeen, regionMap, watchRace } from "./scouting.ts";
 import { ATTENTION, atLevel, isPupil, PUPILS, pupilsOf, skillLevel } from "./staff.ts";
 import { arrangeSquads, GENDERS, IBU_READY, isJunior, ownPlaces, ownTeam, squadNames, squadOf } from "./squads.ts";
-import { SKILLS, TIRED_BELOW } from "./training.ts";
-import type { Career, Coach, CoachJob, Current, Duty, Moment, Plan, RaceInfo, Skill, Squads } from "./types.ts";
+import { draftBlock, planBlock, teamBlock } from "./blocks.ts";
+import { TIRED_BELOW } from "./training.ts";
+import type { Career, Coach, CoachJob, Current, Duty, Moment, RaceInfo, Squads } from "./types.ts";
 
 export const COACH_DUTIES: Record<Duty, { label: string; coach: CoachJob }> = {
   training: { label: "Training", coach: "ski_coach" }, squads: { label: "Squads", coach: "ski_coach" },
@@ -28,10 +29,11 @@ export const DUTIES = Object.keys(COACH_DUTIES) as Duty[];
 // How far off they are, by level
 const SEES_ENERGY = [14, 8, 4, 1]; // judging how tired somebody is
 const SEES_SHAPE = [4, 2.5, 1.2, 0.4]; // comparing two athletes, in rating points
-const KNOWS_WORK = [0.3, 0.8, 1.3, 2]; // training what helps most: 0 is a guess
+const TIMES_WORK = [2.6, 1.7, 0.9, 0.3]; // the hard weeks before a big event, in weeks
 const TRAINS_ILL = [0.4, 0.2, 0.05, 0]; // chance to send someone ill to training
 const READS_SKY = [0.65, 0.8, 0.92, 1]; // chance to read the forecast well
 const CLICKS_OFF = [1.6, 1, 0.6, 0.25]; // sights, in clicks
+const TRUSTS_SKY = [0.2, 0.4, 0.6, 0.75]; // how far the sights are set for the wind that is expected
 const PLANS_TRIPS = [3, 1.6, 0.8, 0.3]; // choosing where to go: 0 is always the best place
 const by = (skill: number[], coach: Coach) => atLevel(skill, skillLevel(coach, "judgement" in coach.skills ? "judgement" : "planning"), 1);
 
@@ -57,18 +59,16 @@ const champsNear = (st: Career) => [1, 2].includes(weeksToChamps(st));
 
 function coachTraining(st: Career): void {
   const coach = jobCoach(st, "training")!, mine = new Set(squadNames(st)), team = ownTeam(st).filter((a) => mine.has(a.fullName)), first = new Set(squadOf(st, "wc"));
+  // The rest of the season, in blocks
+  const late = round((2 * hash(`${coach.name}|${st.season}`) - 1) * by(TIMES_WORK, coach));
+  for (const w of range(seasonWeeks(st) - st.week + 1, st.week)) planBlock(st, w, 1, draftBlock(st, st.nation, w, late));
   // Where everyone's energy would be after next week's races
-  const after = projectedEnergy(st, () => "prone"), usual = { strict: 48, careful: 68, friend: 63 }[coach.trait] ?? 58, room = (rating: number) => clamp((99 - rating) / 25, 0.15, 1.2);
+  const after = projectedEnergy(st, () => "range"), usual = { strict: 42, careful: 62, friend: 57 }[coach.trait] ?? 52, hard = teamBlock(st) === "ski" ? 12 : 0;
   for (const a of team) {
     // The best go fresh into the championships
-    const below = champsNear(st) && first.has(a.fullName) ? coach.trait === "big" ? 84 : 74 : usual, ill = a.setback && (a.out || !chance(by(TRAINS_ILL, coach)));
-    let plan: Plan = "rest";
-    if (!ill && after[a.fullName] + normal(0, by(SEES_ENERGY, coach)) >= below) {
-      const weak = a.prone_rating < a.stand_rating;
-      const worth = [0.6 * room(a.ski_rating), (weak ? 0.3 : 0.12) * room(a.prone_rating), (weak ? 0.12 : 0.3) * room(a.stand_rating)];
-      plan = pickOne<Skill>(SKILLS, worth.map((w) => w ** by(KNOWS_WORK, coach)));
-    }
-    st.plans[a.fullName] = plan;
+    const below = champsNear(st) && first.has(a.fullName) ? coach.trait === "big" ? 84 : 74 : usual - hard, ill = a.setback && (a.out || !chance(by(TRAINS_ILL, coach)));
+    if (ill || after[a.fullName] + normal(0, by(SEES_ENERGY, coach)) < below) st.plans[a.fullName] = "rest";
+    else delete st.plans[a.fullName];
   }
 }
 
@@ -140,7 +140,7 @@ export function squadChanges(before: Record<Gender, Squads>, st: Career): { up: 
 export const readsSky = (st: Career): boolean => chance(by(READS_SKY, jobCoach(st, "groups")!));
 /** The best athletes start when the forecast is best. */
 export function coachGroups(st: Career, info: RaceInfo, picks: { fullName: string; overall_rating: number }[], reads = readsSky(st)): Map<string, number> {
-  const weather = raceWeather(st, info), out = new Map<string, number>();
+  const weather = hasStartGroups(info.race_type) ? raceWeather(st, info) : null, out = new Map<string, number>();
   if (!weather || !picks.length) return out;
   const cost = weatherCost(weather.says);
   if (Math.max(...cost) - Math.min(...cost) < 5) return out;
@@ -150,11 +150,11 @@ export function coachGroups(st: Career, info: RaceInfo, picks: { fullName: strin
   return out;
 }
 
-/** Clicks that bring an athlete's shots to the middle, about. */
-export function coachClicks(st: Career, engine: Engine, name: string): { clickX: number; clickY: number } {
+/** Clicks that bring an athlete's shots to the middle, about, and the wind they are set for. `later`: the wind expected at the first shooting. */
+export function coachClicks(st: Career, engine: Engine, name: string, later: number): { clickX: number; clickY: number; turn: number } {
   const draw = engine.draws.find((d) => d?.athletes.some((a) => a.fullName === name))!, i = draw.athletes.findIndex((a) => a.fullName === name);
   const click = (sight: number[][]) => round(-sight[i][0] / CLICK + normal(0, by(CLICKS_OFF, jobCoach(st, "sights")!)));
-  return { clickX: click(draw.sightX), clickY: click(draw.sightY) };
+  return { clickX: click(draw.sightX), clickY: click(draw.sightY), turn: by(TRUSTS_SKY, jobCoach(st, "sights")!) * (later - engine.zero) };
 }
 
 // ---- Scouting ----------------------------------------------------------------

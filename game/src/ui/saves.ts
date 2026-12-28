@@ -9,10 +9,10 @@ export interface Save {
   changed: number;
 }
 /** Ultimate Teams are files of their own, next to the careers. No career can have a "." in its name. */
-const ULTIMATE = "Ultimate.";
+const ULTIMATE = "Ultimate.", PRO = "Pro."; // Pro Biathlete lives on the branch pro-biathlete
 const address = (name: string) => `saves/${encodeURIComponent(name)}`;
 const all = async () => sortBy(await (await fetch("saves")).json() as Save[], (s) => -s.changed);
-export const listSaves = async (): Promise<Save[]> => (await all()).filter((s) => !s.name.startsWith(ULTIMATE));
+export const listSaves = async (): Promise<Save[]> => (await all()).filter((s) => ![ULTIMATE, PRO].some((p) => s.name.startsWith(p)));
 export const listUltimates = async (): Promise<Save[]> => (await all()).filter((s) => s.name.startsWith(ULTIMATE)).map((s) => ({ ...s, name: s.name.slice(ULTIMATE.length) }));
 export const readUltimate = (name: string): Promise<Ultimate> => read(ULTIMATE + name);
 export const deleteUltimate = (name: string): Promise<void> => deleteSave(ULTIMATE + name);

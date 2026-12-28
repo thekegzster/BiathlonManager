@@ -165,8 +165,6 @@ export interface Call {
   lap: number;
   /** Climbs: only one of the team is asked for each of these. */
   slot?: string;
-  /** The legs are far from what the plan needs: ease off, or give more. */
-  legs?: "short" | "plenty";
 }
 const call = (e: RaceEvent, kind: Call["kind"], at: number, title: string, note = "", target = ""): Call => (
   { key: [e.fullName, kind, e.lap, round(e.startOffset)].join("|"), name: e.fullName, kind, at, title, note, target, lap: e.lap }
@@ -306,18 +304,21 @@ export function shortNames(names: string[]): Map<string, string> {
 
 /**
  * All shootings of a race. Where the first across the line wins, mats fill up in the order they
- * arrive. Otherwise athletes choose: the first half of the range is for prone, the second for
+ * arrive: the leader takes the first. When everybody starts together (`bibs`), the first shooting
+ * is on the mat with their own number. Otherwise athletes choose: the first half of the range is for prone, the second for
  * standing, and they have a favourite there.
  */
-export function shootings(events: Events, firstWins: boolean): Shoot[] {
+export function shootings(events: Events, firstWins: boolean, bibs?: Record<string, number>): Shoot[] {
   const own = events.filter(isShoot), names = shortNames(own.map((e) => e.fullName)), half = MATS / 2;
   const out: Shoot[] = own.map((e) => ({ ...e, shootEnd: e.tStart + sum(e.shotTimes!) + RANGE_EXIT_SEC, mat: 0, short: names.get(e.fullName)! }));
+  const opening = Math.min(...own.map((e) => e.checkpointIndex));
   const free = Array(MATS + 1).fill(-Infinity) as number[], arrived = new Map<number, number>(); // when each mat is free again
   for (const s of sortBy(out, (s) => s.tStart)) {
     const nth = arrived.get(s.checkpointIndex) ?? 0;
     arrived.set(s.checkpointIndex, nth + 1);
     const first = firstWins || isProne(s) ? 1 : half + 1, size = firstWins ? MATS : half;
-    const wish = firstWins ? nth % MATS : sum([...s.fullName].map((c, i) => c.codePointAt(0)! * (i + 1))) % half;
+    const bib = s.checkpointIndex === opening ? bibs?.[s.id] : undefined;
+    const wish = firstWins ? (bib ? bib - 1 : nth) % MATS : sum([...s.fullName].map((c, i) => c.codePointAt(0)! * (i + 1))) % half;
     // From their wish on to the right, then round again
     const order = Array.from({ length: size }, (_, i) => first + (wish + i) % size);
     s.mat = order.find((m) => free[m] <= s.tStart) ?? order.reduce((a, b) => free[b] < free[a] ? b : a);

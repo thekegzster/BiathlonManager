@@ -24,7 +24,9 @@ import { raceRivals, type Wish } from "./rivals.ts";
 import { noteRecords, recordBook } from "./records.ts";
 import { CHAMPS_SPOTS, champsSpots, GENDERS, isJunior, JUNIOR_SPOTS, juniorTeams, ownAthletes, ownSpots, ownTeam, skipsForChamps, squadFor, squadNames, squadOf } from "./squads.ts";
 import { addToStandings, eventPoints, raceMedals, soloOf, standingsKey } from "./standings.ts";
-import { addEnergy, availableAthletes, currentAthletes, getDev, getPlan, raceEffects, raceField, RACE_ENERGY, tiredness, TRAINING_PLANS } from "./training.ts";
+import { PLANS } from "./blocks.ts";
+import { champsAllowed, champsTeam } from "./champs_team.ts";
+import { addEnergy, availableAthletes, currentAthletes, getDev, getPlan, raceEffects, raceField, RACE_ENERGY, tiredness } from "./training.ts";
 import type { Career, Current, Dev, Plan, RaceInfo, Standing } from "./types.ts";
 
 export interface Pool {
@@ -53,12 +55,14 @@ export function careerPools(st: Career, info: RaceInfo, open = false, team = own
     seed = sprintTop60(sprint);
   }
   const relay = isTeamRace(info.race_type), legs = relay ? relayLegs(info.race_type, info.gender === "X" ? "M" : info.gender) : null;
-  const genders = info.gender === "X" ? legs!.map(([g]) => g) : [info.gender], resting = squadOf(st, "practice"), gone = awayNow(st), key = squadFor(info.series);
+  const genders = info.gender === "X" ? legs!.map(([g]) => g) : [info.gender], resting = info.series === CHAMPS && champsTeam(st) ? [] : squadOf(st, "practice"), gone = awayNow(st), key = squadFor(info.series);
   const qualified = isMassStart(info.race_type) && !open ? new Set(massStartQualifiers(st, info).map((a) => a.fullName)) : null, best = bestFirst(team);
 
   const pools: Pools["pools"] = {};
   for (const g of genders) {
     let athletes = best.filter((a) => a.gender === g && !a.out && !gone.includes(a.fullName) && (info.series !== JUNIOR || isJunior(a)));
+    const named = info.series === CHAMPS ? champsAllowed(st, g, athletes) : null;
+    if (named) athletes = athletes.filter((a) => named.has(a.fullName));
     if (seed) {
       athletes = athletes.filter((a) => seed!.some((s) => s.fullName === a.fullName));
       pools[g] = { athletes, cap: athletes.length, default: without(athletes.map((a) => a.fullName), ...resting) };
@@ -101,11 +105,11 @@ export function busyAthletes(st: Career, info: RaceInfo): string[] {
  * which is what makes projectedEnergy() right.
  */
 export function autoPicks(st: Career, info: RaceInfo, pools: Pools["pools"]): Current[] {
-  const busy = new Set(busyAthletes(st, info)), relay = isTeamRace(info.race_type), key = squadFor(info.series);
+  const busy = new Set(busyAthletes(st, info)), named = info.series === CHAMPS && !!champsTeam(st), relay = isTeamRace(info.race_type), key = squadFor(info.series);
   const spared = relay ? relayPromise(st, info, "no_relay") : undefined, anchor = relay ? relayPromise(st, info, "anchor") : undefined;
   return (Object.entries(pools) as [Gender, Pool][]).flatMap(([g, pool]) => {
     const inSquad = (a: Current) => key === null || st.squads[g][key].includes(a.fullName) || (isHost(st, info) && st.squads[g].ibu.includes(a.fullName));
-    const entry = pool.athletes.filter((a) => !st.squads[g].practice.includes(a.fullName) && (info.race_type === "PU" || (!busy.has(a.fullName) && (relay || inSquad(a)))));
+    const entry = pool.athletes.filter((a) => (named || !st.squads[g].practice.includes(a.fullName)) && (info.race_type === "PU" || (!busy.has(a.fullName) && (relay || inSquad(a)))));
     const shape = (a: Current) => round(a.overall_rating) - 8 * tiredness(a.energy) - 1.5 * (a.setback?.cost ?? 0), is = (yes: boolean) => yes ? 0 : 1;
     const team = sortBy(entry, (a) => is(a.fullName !== spared), (a) => is(a.fullName === anchor), (a) => is(inSquad(a)), (a) => -shape(a), (a) => a.fullName).slice(0, pool.cap);
     return sortBy(team, (a) => a.fullName === anchor ? 1 : 0);
@@ -126,7 +130,7 @@ export function projectedEnergy(st: Career, plan: (name: string) => Plan = (n) =
   if (copy.week < seasonWeeks(copy)) {
     for (const n of mine) {
       const d = devs[n];
-      addEnergy(copy, n, TRAINING_PLANS[plan(n)].energy);
+      addEnergy(copy, n, PLANS[plan(n)].energy);
       if (d.setback && --d.setback.weeks <= 0) d.setback = null;
     }
     copy.week++;

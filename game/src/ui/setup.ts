@@ -8,7 +8,7 @@ import { addScreen, go, notify, on, render } from "./app.ts";
 import { courseTraits } from "./course.ts";
 import { draggable } from "./drag.ts";
 import { cls, type Html, html } from "./html.ts";
-import { bust, button, flag, formArrow, headshot, nationButtons, ratingBadge, searchBox, setbackChip, skillChips, withInitials } from "./parts.ts";
+import { bust, button, flag, formArrow, headshot, mainSkills, nationButtons, ratingBadge, searchBox, setbackChip, withInitials } from "./parts.ts";
 import { peekDot } from "./peek.ts";
 import { asCurrent, findAthlete, isQuick, loadRace, newRace, now, raceAthletes, startRace } from "./race_state.ts";
 import { venuePicker } from "./venue_picker.ts";
@@ -25,7 +25,7 @@ const teamName = (g: string, nation: string) => `${nation} ${g === "M" ? "Men" :
 export function squadCard(a: Athlete): Html {
   const face = headshot(a.fullName);
   return html`<div class="bm-squad__card" data-key="${a.fullName}">${face ? html`<img class="bm-squad__photo" src="${face}" alt="" loading="lazy">` : bust(a.nation, a.gender, "bm-squad__photo")}
-    <div class="bm-squad__info"><div class="bm-squad__name">${a.fullName}</div>${skillChips({ Ski: a.ski_rating, Shoot: a.shoot_accuracy_rating, Speed: a.shoot_speed_rating })}</div>${ratingBadge(a.overall_rating)}</div>`;
+    <div class="bm-squad__info"><div class="bm-squad__name">${a.fullName}</div>${mainSkills(a)}</div>${ratingBadge(a.overall_rating)}</div>`;
 }
 
 addScreen("team", () => {
@@ -178,7 +178,7 @@ function startlistCards(): Html {
     const a = all.get(s.fullName)!;
     return html`<div class="${cls("bm-athrow", s.nation === now.nation && "is-highlight")}" data-key="${s.fullName}" role="button" tabindex="0" data-do="open_biathlete" data-name="${s.fullName}"><div class="bm-athrow__left"><span class="bm-athrow__bib">${s.order}</span><div class="bm-athrow__flag">${flag(s.nation, 18)}</div>
       <div class="bm-athrow__namewrap"><div class="bm-athrow__name">${s.fullName}${shape(s.fullName)}</div><div class="bm-athrow__sub">${s.nation}</div></div></div>
-      <div class="bm-athrow__right">${now.seed && html`<span class="bm-pill">${formatGap(s.order, times.get(s.fullName)! - first)}</span>`}${skillChips({ Ski: a.ski_rating, Shoot: a.shoot_accuracy_rating, Speed: a.shoot_speed_rating })}${ratingBadge(a.overall_rating)}
+      <div class="bm-athrow__right">${now.seed && html`<span class="bm-pill">${formatGap(s.order, times.get(s.fullName)! - first)}</span>`}${mainSkills(a)}${ratingBadge(a.overall_rating)}
         ${isQuick() && html`<button class="bm-athrow__remove" type="button" title="Remove from startlist" data-do="remove_athlete" data-name="${s.fullName}">\u00d7</button>`}</div></div>`;
   })}</div>`;
 }

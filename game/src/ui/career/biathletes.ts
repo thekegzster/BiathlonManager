@@ -7,9 +7,11 @@ import { objectivesStatus } from "../../career/objectives.ts";
 import { isUnseen } from "../../career/potential.ts";
 import { GENDERS, squadKeyOf, SQUADS } from "../../career/squads.ts";
 import { pastGlobes, racesOf } from "../../career/standings.ts";
-import { currentAthletes, getPlan, TIRED_BELOW, TRAINING_PLANS } from "../../career/training.ts";
+import { currentAthletes, getPlan, TIRED_BELOW } from "../../career/training.ts";
+import { PLANS } from "../../career/blocks.ts";
 import type { Career, Current, SeasonLine } from "../../career/types.ts";
 import type { SoloResult } from "../../race/results.ts";
+import { shootingFrom } from "../../core/ratings.ts";
 import { ordinal, round } from "../../core/util.ts";
 import { venue } from "../../race/venues.ts";
 import { raceLabel } from "../../race/formats.ts";
@@ -43,6 +45,7 @@ on({
   // The flag on a profile leads to the team
   country_open({ nation }) {
     view.country = nation;
+    nav.tab = "Biathletes";
     nav.athlete = nav.back = null;
     setTimeout(() => document.querySelector("#country_list .is-selected")?.scrollIntoView({ block: "nearest" }));
   },
@@ -79,13 +82,13 @@ function profile(st: Career, a: Current): Html {
       <button type="button" class="bm-ath-header__flag" aria-label="Teams of ${a.nation}" data-do="country_open" data-nation="${a.nation}">${flag(a.nation, 52)}</button>
       <div class="bm-ath-header__info"><div class="bm-ath-header__name">${name}</div><div class="bm-ath-header__sub"><span class="bm-ath-header__nat">${a.nation}</span>${flag(st.roots[name], 14)}${a.age !== null && html`<span>Age ${a.age}</span>`}
         <span class="${cls("bm-ath-header__level", own && `bm-ath-header__level--${squad === "wc" || squad === "ibu" ? squad : "none"}`)}">${squad ? SQUADS[squad] : own && "\u2014"}</span>${setbackChip(a.setback)}${pastGlobes(st, name).map((x) => html`<span class="globe-chip">${x}</span>`)}</div></div>
-      <div class="bm-ath-header__status">${own && html`<div class="bm-ath-status">${status("Training", TRAINING_PLANS[getPlan(st, name)].label)}${status("Energy", energy, `bm-ath-status__val--${energy >= TIRED_BELOW ? "good" : energy >= TIRED_BELOW / 2 ? "warn" : "bad"}`)}${status("Mood", moodFace(a.mood))}</div>
+      <div class="bm-ath-header__status">${own && html`<div class="bm-ath-status">${status("Training", PLANS[getPlan(st, name)].label)}${status("Energy", energy, `bm-ath-status__val--${energy >= TIRED_BELOW ? "good" : energy >= TIRED_BELOW / 2 ? "warn" : "bad"}`)}${status("Mood", moodFace(a.mood))}</div>
         <div class="bm-ath-header__potential"><span>Potential</span>${potentialBadge(st, a)}</div>`}<div class="bm-ath-header__ovr">${overallBadge(st, name, a.overall_rating)}</div></div></div>
     ${own && a.mood < UNHAPPY && unhappy(st, name)}${goals.length > 0 && html`<div class="ath-objectives"><div class="bm-ath-season__title">Objectives</div>${goals.map((o) => objectiveLine(o))}</div>`}
     <div class="bm-ath-body"><div class="bm-ath-attrs"><div class="bm-ath-attrs__title">Ratings</div>${skillRatings(a, true, !isUnseen(st, name))}
         <div class="sp-medals ath-stats">${tile(stats.ski === null ? "\u2013" : ordinal(stats.ski), "Ski Percentile")}${tile(percentText(stats.prone), "Prone Shooting")}${tile(percentText(stats.stand), "Standing Shooting")}</div>${byHandLine(st, name)}${lastRaces(st, name)}</div>
       <div class="bm-ath-season"><div class="bm-ath-season__title">This Season</div>${cups.length ? cups : html`<div class="bm-ath-season__none">No races yet</div>`}${own && st.rivals[name] && html`<div class="bm-ath-season__title">Rival</div>${duel(st, name, st.rivals[name])}`}${medals.length > 0 && html`<div class="bm-ath-season__title">Medals</div>${medalLines(medals, false)}`}</div></div>
-    ${pastSeasons(st, name)}${raceList(st, name)}</div>`;
+    ${pastSeasons(st, a)}${raceList(st, name)}</div>`;
 }
 /** Every race of this season with their result in it, the latest at the end. */
 const racesRun = (st: Career, name: string) => racesOf(st.history).flatMap((r) => { const me = (r.results as SoloResult[]).find((x) => x.fullName === name); return me ? [{ ...r, me }] : []; });
@@ -101,8 +104,8 @@ function raceList(st: Career, name: string): Html {
   return html`<div class="bm-ath-results"><div class="bm-ath-results__header"><div class="bm-ath-results__title">Races This Season</div></div>${rows.length ? html`<div class="bm-ath-result__table">${cells("bm-ath-result__head", "Week", "Series", "Race", "Place", "Misses", "Gap")}
     ${rows.map(({ key, series, race_type, me }) => cells("bm-ath-result__row", weeks.get(key)!, seriesTitle(series, st.season), raceLabel(race_type), ordinal(me.rank), me.total_misses, me.gap, medalClass(me.rank)))}</div>` : html`<div class="bm-ath-results__none">No races yet</div>`}</div>`;
 }
-function pastSeasons(st: Career, name: string): Html | false {
-  const rows = careerHistory(st, name);
+function pastSeasons(st: Career, a: Current): Html | false {
+  const rows = careerHistory(st, a.fullName);
   if (!rows.length) return false;
   const cell = (x: Html | string | number | false | null, style = "") => html`<td class="${style}">${x}</td>`, ibu = rows.some((r) => r.ibu_starts > 0), wc = !ibu || rows.some((r) => r.wc_starts > 0), badge = (x: number | null | undefined) => cell(x != null && ratingBadge(x));
   // A series without a start stays empty
@@ -115,6 +118,6 @@ function pastSeasons(st: Career, name: string): Html | false {
   const columns = html`<th class="is-first">Overall</th>${["Points", "Starts", "Wins", "Podiums", "Top 10"].map((x) => html`<th>${x}</th>`)}`, share = (x: number | null | undefined) => x == null ? "" : percentText(x);
   return html`<div class="ath-history"><div class="bm-ath-season__title">Past Seasons</div><div class="ath-history__wrap"><table><thead><tr><th></th><th colspan="3">Ratings</th>${wc && html`<th class="is-first" colspan="6">World Cup</th>`}${ibu && html`<th class="is-first" colspan="6">IBU Cup</th>`}
       <th class="is-first" colspan="2">Shooting</th><th class="is-first">Medals</th></tr><tr><th>Season</th><th></th><th>Ski</th><th>Shoot</th>${wc && columns}${ibu && columns}<th class="is-first">Prone</th><th>Standing</th><th class="is-first"></th></tr></thead>
-    <tbody>${rows.map((r) => html`<tr>${cell(r.season, "is-year")}${badge(r.overall)}${badge(r.ski)}${badge(r.shooting)}${wc && series(r, "wc")}${ibu && series(r, "ibu")}${cell(share(r.prone), "is-first")}${cell(share(r.stand))}
+    <tbody>${rows.map((r) => html`<tr>${cell(r.season, "is-year")}${badge(r.overall)}${badge(r.ski)}${badge(r.shooting && shootingFrom(r.shooting, a.shoot_speed_rating))}${wc && series(r, "wc")}${ibu && series(r, "ibu")}${cell(share(r.prone), "is-first")}${cell(share(r.stand))}
       <td class="is-first">${[r.gold, r.silver, r.bronze].map((n, i) => n > 0 && html`<span class="ath-history__medal">${medalDot(i + 1)}${n > 1 && n}</span>`)}</td></tr>`)}</tbody></table></div></div>`;
 }

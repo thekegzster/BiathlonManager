@@ -95,6 +95,16 @@ export interface Duel {
   races: { type: string; gender: string; winner: string; gap: number | null }[];
   winner?: string;
 }
+/** Who the other club of the player's duel is expected to send out, what they may change, and who really comes. */
+export interface Sheet {
+  weekend: number;
+  slot: number;
+  club: string;
+  /** In running order. */
+  team: string[];
+  others: { leg: number; name: string }[];
+  real: string[];
+}
 /** The season of one league, from the draw of the groups on. */
 export interface Cup {
   /** Clubs in the order of the seeding races. */
@@ -112,6 +122,8 @@ export interface Market {
   round: number;
   /** Whoever is still to be had: the club they were with, and where the bidding starts. */
   lots: Record<string, { from: string; start: number }>;
+  /** Who would like to join the player: only they can be bid for. */
+  keen?: string[];
   marked: string[];
   /** Names still to come in the round that is running. */
   queue: string[] | null;
@@ -179,6 +191,7 @@ export interface Ultimate {
   elsewhere: Raced[];
   cups?: Partial<Record<League, Cup>>;
   market?: Market;
+  sheet?: Sheet;
   /** Who can be borrowed this season, and the last season somebody was. */
   loans?: string[];
   loaned?: number;

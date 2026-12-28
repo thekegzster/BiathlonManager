@@ -6,6 +6,7 @@ import type { Nation } from "../core/types.ts";
 import { binomial, exponential, pickOne } from "../core/rng.ts";
 import { clamp, count, mapValues, round, sum, unique } from "../core/util.ts";
 import { hostIncome } from "./hosting.ts";
+import { rivalBonus } from "./rival_teams.ts";
 import { juniorMedals, medalTable, seasonGlobes, seasonMedals } from "./standings.ts";
 import { GENDERS, settleSquads, SQUAD_LEVELS, teamFits } from "./squads.ts";
 import type { Career, CoachJob, Department, Levels, Sponsor } from "./types.ts";
@@ -45,6 +46,7 @@ export const federationPay = (nations: Nation[], nation: string): number =>
 interface Earned {
   goals?: number;
   challenges?: number;
+  rivals?: number;
   medals?: number;
   globes?: number;
   juniors?: number;
@@ -55,7 +57,7 @@ type Income = Record<string, number>;
 /** What a nation earned, by source. */
 function seasonIncome(nations: Nation[], nation: string, e: Earned): Income {
   const lines = {
-    Federation: federationPay(nations, nation), Goals: e.goals ?? 0, Challenges: e.challenges ?? 0, Medals: Math.min(MAX_MEDAL_PAY, e.medals ?? 0),
+    Federation: federationPay(nations, nation), Goals: e.goals ?? 0, Challenges: e.challenges ?? 0, Rivals: e.rivals ?? 0, Medals: Math.min(MAX_MEDAL_PAY, e.medals ?? 0),
     Globes: Math.min(MAX_GLOBE_PAY, e.globes ?? 0), "Junior medals": Math.min(MAX_JUNIOR_PAY, e.juniors ?? 0), "World Cup spot": SPOT_PAY * (e.movedUp ?? 0),
     Sponsor: SPONSOR_PAY, "Sponsor bonus": e.sponsor ?? 0,
   };
@@ -132,7 +134,7 @@ const sponsorBonus = (s: Sponsor | null): number => s ? sum(s.goals.map((g, i) =
 export function seasonBudgets(st: Career, goals: number, challenges: number, before: Nation[], now: Nation[]): void {
   const medals = medalTable(seasonMedals(st)), globes = seasonGlobes(st), young = juniorMedals(st);
   const income = Object.fromEntries(unique(now.map((n) => n.nat)).map((nation) => [nation, seasonIncome(now, nation, {
-    ...(nation === st.nation ? { goals, challenges, sponsor: sponsorBonus(st.sponsor) } : rivalPay(st, nation)),
+    ...(nation === st.nation ? { goals, challenges, sponsor: sponsorBonus(st.sponsor), rivals: rivalBonus(st) } : rivalPay(st, nation)),
     medals: medals.find((m) => m.nation === nation)?.total, globes: count(globes, (g) => g.nation === nation), juniors: count(young, (n) => n === nation),
     movedUp: count(now, (n) => n.nat === nation && n.wc_spots > 0 && before.find((b) => b.nat === nation && b.gender === n.gender)?.wc_spots === 0),
   })]));

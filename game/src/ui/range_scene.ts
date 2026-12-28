@@ -2,9 +2,9 @@
 // bullets land; here it gets a picture, a sound and a trigger.
 import { formatHMS, sum, surname } from "../core/util.ts";
 import { aloneShot, bullet, isHit, LEVELS, type Point, swayAt, takeRifle } from "../race/aiming.ts";
-import { aimedAt } from "../race/live.ts";
-import { MIN_SHOT_SEC, type OwnShots, RELOAD_SEC, type ShotPlan } from "../race/simulate.ts";
-import { html } from "./html.ts";
+import { aimedAt, MATS, type Shoot, targetStates } from "../race/live.ts";
+import { MIN_SHOT_SEC, type OwnShots, RELOAD_SEC, type ShotPlan, WIND_CLICK } from "../race/simulate.ts";
+import { cls, html } from "./html.ts";
 import { DOTS, flag, PRONE_RING, spareRounds, sparesLeft, windFlag } from "./parts.ts";
 import { drawReload, lowered, RELOAD_SOUNDS, ROUND_TAKEN } from "./reload.ts";
 import { crowded } from "./race_state.ts";
@@ -13,6 +13,8 @@ import { loop, play } from "./sound.ts";
 import { forest, groundColors, hint, hintSeen, openStage, sky, snowfall, type Stage } from "./stage.ts";
 
 const LIE_DOWN = 2.2; // seconds on the screen; on the race clock it takes as long as it takes the athlete
+const SOONEST = 10; // nobody has the first shot away sooner, however quick the player is
+const CLICK_TAKES = 0.6; // seconds for a click of the sights
 const NEXT_AFTER = 0.38, SHOW_RESULT = 1.7;
 
 export interface About {
@@ -23,16 +25,35 @@ export interface About {
   /** Whether the home crowd is with this athlete at that time of the race, and what else it sees happen from one time to another. */
   watched?: (t: number) => boolean;
   others?: (from: number, to: number) => boolean[];
+  mat: number;
+  /** Who shoots on the mats to the left and right, as they really do. */
+  next?: (Shoot | undefined)[];
+  /** The rival to watch on either side; not always on the very next mat. */
+  beside?: (Shoot | undefined)[];
 }
-export function shootYourself(plan: ShotPlan, about: About, done: (shots: OwnShots, byHand: boolean[]) => void): void {
+/** `done`: also gets how far the sights were turned against the wind. */
+export function shootYourself(given: ShotPlan, about: About, done: (shots: OwnShots, byHand: boolean[], turn: number) => void): void {
+  const plan = { ...given }; // the sights can be turned
   let mine = 0; // shots by the player; the athlete may take over
   const { event, prone } = plan, rifle = takeRifle(plan, LEVELS[settings.level]), shots: OwnShots = { times: [], x: [], y: [] }, hits: boolean[] = [];
-  const arrive = Math.max(MIN_SHOT_SEC, plan.times[0] - rifle.rhythm);
+  const arrive = Math.max(SOONEST - MIN_SHOT_SEC, plan.times[0] - rifle.rhythm); // on the race clock, until the sight is up
   let live = -LIE_DOWN, since = -LIE_DOWN, kick = 0, flash = 0, finished = 0, wait = 0, beats = 0, target = 0, slide = 0, hold: Point = { x: 0.5, y: -1.6 }, origin: Point | null = null, at: Point = { x: 9, y: 9 }, heard = event.tStart;
+  const beside = about.beside ?? [], next = about.next ?? [], heardToo = new Set([...beside, ...next].filter((e) => e !== undefined));
+  let race = event.tStart; // the race clock
   let asking = false, waited = 0; // whether the player really wants to stop; the race stands still meanwhile
   const wind = loop(430, 0.03 + 0.16 * Math.abs(plan.wind)), murmur = loop(620, !crowded() ? 0 : about.home ? 0.07 : 0.035);
   hintSeen("shoot");
   play("bolt");
+
+  let busy = 0; // seconds until the hand is back from the sights
+  function turnSights(by: number): void {
+    const to = Math.max(-1.25, Math.min(1.25, plan.zeroed + by * WIND_CLICK));
+    if (finished || asking || to === plan.zeroed) return;
+    plan.offX -= plan.drift * (to - plan.zeroed);
+    plan.zeroed = to;
+    busy = CLICK_TAKES;
+    play("bolt", 0.4);
+  }
 
   const over = () => hits.length >= 5 + plan.spares || (hits.length >= 5 && hits.filter(Boolean).length === 5);
   /** The target the next shot is for. */
@@ -50,7 +71,7 @@ export function shootYourself(plan: ShotPlan, about: About, done: (shots: OwnSho
     if (over()) finished = 0.001;
   }
   function fire(): void {
-    if (finished || live < 0 || since < MIN_SHOT_SEC || wait > 0) return;
+    if (finished || live < 0 || since < MIN_SHOT_SEC || wait > 0 || busy > 0) return;
     const p = bullet(rifle, hits.length, at);
     land(p, passed());
     mine++;
@@ -93,6 +114,7 @@ export function shootYourself(plan: ShotPlan, about: About, done: (shots: OwnSho
     const dt = asking ? 0 : passing;
     live += dt;
     since += dt;
+    busy = Math.max(0, busy - dt);
     kick *= Math.exp(-dt * 6.5);
     flash *= Math.exp(-dt * 18);
     if (wait > 0) {
@@ -117,7 +139,7 @@ export function shootYourself(plan: ShotPlan, about: About, done: (shots: OwnSho
       wind?.(null);
       murmur?.(null);
       s.close();
-      done(shots, hits.slice(0, mine));
+      done(shots, hits.slice(0, mine), plan.zeroed - given.zeroed);
     }
   }, {
     pointermove(e, s) { if (!asking) move(e, s); },
@@ -128,13 +150,18 @@ export function shootYourself(plan: ShotPlan, about: About, done: (shots: OwnSho
     },
     click(e) {
       const what = (e.target as Element).closest("button")?.dataset.range;
-      if (what === "ask") asking = !finished;
+      if (what === "left" || what === "right") turnSights(what === "left" ? -1 : 1);
+      else if (what === "ask") asking = !finished;
       else if (what === "stay") goOn();
       else if (what === "leave") hand();
     },
     keydown(e) {
       const { key, repeat } = e as KeyboardEvent;
       if (key === "Escape" && !repeat) { if (asking) goOn(); else asking = !finished; }
+      if (key === "ArrowLeft" || key === "ArrowRight") {
+        e.preventDefault();
+        turnSights(key === "ArrowLeft" ? -1 : 1);
+      }
       if (key !== " " || asking) return;
       e.preventDefault();
       if (!repeat) fire();
@@ -156,18 +183,30 @@ export function shootYourself(plan: ShotPlan, about: About, done: (shots: OwnSho
       c.fillRect(0, 0, w, h);
     }
     const total = sum(shots.times), clock = event.tStart + total + (finished ? 0 : live < 0 ? arrive * (1 + live / LIE_DOWN) : passed());
+    race = Math.max(race, clock);
     // The others go on shooting; while the athlete lies down the clock runs too fast to listen
     if (clock > heard) {
+      if (live >= 0 && !finished) for (const e of heardToo) {
+        let shot = e.tStart;
+        e.shotTimes!.forEach((s, i) => {
+          shot += s;
+          if (shot <= heard || shot > clock) return;
+          play("shot", 0.16);
+          play(e.shotHits![i] ? "hit" : "miss", 0.3);
+        });
+      }
       if (live >= 0 && !finished) for (const hit of about.others?.(heard, clock) ?? []) play(hit ? "roar" : "groan", 0.7);
       heard = clock;
     }
     const pulse = Math.round(rifle.pulse - Math.min(14, Math.max(0, live) * 0.7)), missed = 5 - hits.filter(Boolean).length;
-    s.hud(html`<div class="stage__who">${flag(about.nation, 20)}<b>${event.fullName}</b><span>${prone ? "Prone" : "Standing"}</span></div><div class="stage__clock">${formatHMS(clock)}</div>
+    s.hud(html`<div class="stage__who">${flag(about.nation, 20)}<b>${event.fullName}</b><span>${prone ? "Prone" : "Standing"} · Mat ${about.mat}</span></div><div class="stage__clock">${formatHMS(clock)}</div>
       <div class="stage__pulse" style="--beat:${(60 / rifle.pulse).toFixed(2)}s"><svg viewBox="0 0 24 22" aria-hidden="true"><path d="M12 21C5 15 1 11 1 6.6 1 3.4 3.4 1 6.4 1 8.700 1 10.800 2.300 12 4.300 13.200 2.300 15.300 1 17.600 1 20.600 1 23 3.400 23 6.600 23 11 19 15 12 21Z"/></svg><b>${pulse}</b></div>
       <div class="stage__shots">${[0, 1, 2, 3, 4].map((i) => {
         const mine = aimedAt(hits).flatMap((t, k) => t === i ? [hits[k]] : []);
         return html`<span class="${mine.includes(true) ? DOTS.hit : mine.length ? DOTS.miss : DOTS.pending}"></span>`;
-      })}${plan.spares > 0 && spareRounds(sparesLeft(hits.length) - (!finished && hits.length >= 5 && reload() >= ROUND_TAKEN ? 1 : 0))}</div><div class="stage__wind">${windFlag(plan.wind)}</div>
+      })}${plan.spares > 0 && spareRounds(sparesLeft(hits.length) - (!finished && hits.length >= 5 && reload() >= ROUND_TAKEN ? 1 : 0))}</div><div class="${cls("stage__wind", Math.abs(plan.wind - plan.zeroed) > WIND_CLICK * 0.75 && "is-off")}"><span>Wind</span>${windFlag(plan.wind, true)}<span>Sights set for</span>${windFlag(plan.zeroed, true)}
+        ${!finished && html`<div class="stage__turn"><button type="button" data-range="left" aria-label="Set for more wind to the left">\u25c0</button><button type="button" data-range="right" aria-label="Set for more wind to the right">\u25b6</button></div>`}</div>
+      ${beside.map((e, i) => e && race >= e.tStart && html`<div class="${cls("stage__rival", i ? "is-right" : "is-left", race > e.shootEnd + 1 && "is-gone")}">${flag(e.nation, 20)}<b>${surname(e.fullName)}</b><div>${targetStates(e, race).map((t) => html`<span class="${DOTS[t]}"></span>`)}</div></div>`)}
       ${live < 0.6 && !hits.length && hint("shoot", "Move the mouse to aim, click to shoot")}${finished > 0 && html`<div class="stage__result"><b>${missed === 0 ? "Clean" : `${5 - missed} / 5`}</b><span>${total.toFixed(1)} s</span></div>`}
       ${!finished && !asking && html`<button type="button" class="stage__leave" data-range="ask">Let them ${hits.length ? "finish" : "shoot"}</button>`}
       ${asking && html`<div class="stage__ask"><div role="alertdialog" aria-label="Are you sure?"><b>Are you sure?</b><span>${surname(event.fullName)} takes ${hits.length ? "the shots that are left" : "all the shots"}.</span>
@@ -197,6 +236,8 @@ export function shootYourself(plan: ShotPlan, about: About, done: (shots: OwnSho
     // This box and the ones to the left and right
     const first = x - target * gap, wide = 4 * gap + size * 3.4;
     for (const box of [-1, 0, 1]) {
+      const number = about.mat + box;
+      if (number < 1 || number > MATS) continue;
       const left = first - size * 1.7 + box * (wide + size * 5);
       if (left > w || left + wide < 0) continue;
       c.fillStyle = "rgba(40,60,80,0.2)";
@@ -209,16 +250,21 @@ export function shootYourself(plan: ShotPlan, about: About, done: (shots: OwnSho
       c.strokeStyle = "#a9b6c2";
       c.lineWidth = Math.max(1, size * 0.04);
       c.strokeRect(left, y - size * 1.62, wide, size * 3.24);
-      const board = about.board && box === 0;
+      const board = about.board && box === 0, rival = box ? next[box < 0 ? 0 : 1] : undefined, there = rival && race >= rival.tStart && race < rival.shootEnd + 1 ? rival : undefined, theirs = rival && race >= rival.tStart ? targetStates(rival, race) : null;
       c.fillStyle = board ? "#17325c" : "#2f3a46";
       c.fillRect(left, y - size * 2.55, wide, size * 0.8);
       c.fillStyle = "#fff";
       c.font = `700 ${size * 0.5}px Inter, "Segoe UI", sans-serif`;
-      c.textAlign = "center";
+      // The name of a rival is at the end of the board that can be seen from here
+      const aside = there ? box * (wide / 2 - size * 0.6) : 0;
+      c.textAlign = there ? box < 0 ? "right" : "left" : "center";
       c.textBaseline = "middle";
-      c.fillText(board ? about.board.toUpperCase() : String(event.checkpointIndex % 9 + 11 + box), left + wide / 2, y - size * 2.13);
+      c.fillText(board ? about.board.toUpperCase() : there ? box < 0 ? `${there.nation} ${surname(there.fullName).toUpperCase()}   ${number}` : `${number}   ${there.nation} ${surname(there.fullName).toUpperCase()}` : "", left + wide / 2 - aside, y - size * 2.13);
+      // The number of the mat
+      c.textAlign = "center";
+      if (!there) c.fillText(String(number), board ? left + size * 0.6 : left + wide / 2, y - size * 2.13);
       for (let i = 0; i < 5; i++) {
-        const px = left + size * 1.7 + i * gap, own = box === 0 ? aimedAt(hits).flatMap((at, k) => at === i ? [k] : []) : [], down = own.some((k) => hits[k]);
+        const px = left + size * 1.7 + i * gap, own = box === 0 ? aimedAt(hits).flatMap((at, k) => at === i ? [k] : []) : [], down = own.some((k) => hits[k]) || theirs?.[i] === "hit";
         c.beginPath();
         c.arc(px, y, radius * black, 0, 7);
         c.fillStyle = down ? "#f1f4f7" : "#0c0f13";

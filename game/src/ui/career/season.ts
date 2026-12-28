@@ -8,6 +8,7 @@ import { getMood } from "../../career/mood.ts";
 import { objectivesStatus } from "../../career/objectives.ts";
 import { isUnseen, knownRating } from "../../career/potential.ts";
 import { answerGuest } from "../../career/recruits.ts";
+import { answerWanted, wentOver } from "../../career/rival_teams.ts";
 import { scoutTryouts, seenResults } from "../../career/scouting.ts";
 import { finishSeason, leaveTeamDay } from "../../career/season.ts";
 import { allOf, GENDERS, ownAthletes, ownPlaces, ownTeam, SQUAD_KEYS, SQUADS, teamFits, teamLimit } from "../../career/squads.ts";
@@ -15,14 +16,15 @@ import { nationsCup, seasonGlobes, seasonMedals } from "../../career/standings.t
 import { canPay, makeOffer, nextSquads, OFFER_PAY, OFFERS, releaseAthlete, signProspect, teamReady } from "../../career/team_day.ts";
 import type { Career, JobOffer, Leaving, Person } from "../../career/types.ts";
 import type { Gender } from "../../core/types.ts";
-import { nationSpots } from "../../core/data.ts";
+import { countryName, nationSpots } from "../../core/data.ts";
 import { count, mean, round, sortBy, sum, top } from "../../core/util.ts";
 import { addScreen, career, go, on } from "../app.ts";
 import { cls, type Html, html } from "../html.ts";
-import { flag, headshot, moodFace, overallBadge, potentialBadge, ratingBadge, skillChips } from "../parts.ts";
+import { flag, headshot, mainSkills, moodFace, overallBadge, potentialBadge, ratingBadge } from "../parts.ts";
 import { peekDot } from "../peek.ts";
 import { save } from "../saves.ts";
 import { ownRanks, trustBar } from "./hq.ts";
+import { rivalReview } from "./rival_teams.ts";
 import { squadRow } from "./staff.ts";
 import { placesSeen, prospectPanel, starButton } from "./scouting.ts";
 import { change, coins, goalLine, line, medalTableView, numberOf, objectiveLine, openTab, panel, picture, pips, press } from "./shared.ts";
@@ -58,6 +60,7 @@ on({
   team_prospect({ value }) { view.open = view.open === value ? null : value; },
   team_offer: change((st, offer, { name }) => makeOffer(st, name, offer)),
   team_guest: change((st, answer) => answerGuest(st, answer === "yes")),
+  team_wanted: change((st, offer) => answerWanted(st, offer)),
   team_release: change((st, name) => releaseAthlete(st, name)),
   team_sign: change((st, name) => signProspect(st, name)),
   team_done() {
@@ -82,7 +85,7 @@ function review(st: Career): Html {
   const before = new Map(ownAthletes(st).map((a) => [a.fullName, a.overall_rating])), better = ownTeam(st).filter((a) => round(a.overall_rating) > round(before.get(a.fullName)!) && !isUnseen(st, a.fullName));
   const soFar = seasonSoFar(st, true), met = Object.keys(st.objectives).flatMap((n) => objectivesStatus(st, n, soFar)).filter((g) => g.level === "challenge" && (g.given || g.done));
   return html`<div class="season-grid">${panel("Crystal Globes", html`<div class="champions">${champion("M")}${champion("W")}</div>`, lines, cup ? line(cup.nation, cup.nation, "Nations Cup", cup.nation === nation) : html``)}
-    <div>${federationPanel(st)}${st.calendar.championships && panel(champsName(st.season), medalTableView(seasonMedals(st), nation, 5))}${panel("Your Goals", [...goalsStatus(st), ...(st.sponsor?.goals ?? []).map((g) => goalStatus(g, st))].map((g) => goalLine(g)))}
+    <div>${federationPanel(st)}${st.calendar.championships && panel(champsName(st.season), medalTableView(seasonMedals(st), nation, 5))}${rivalReview(st)}${panel("Your Goals", [...goalsStatus(st), ...(st.sponsor?.goals ?? []).map((g) => goalStatus(g, st))].map((g) => goalLine(g)))}
       ${met.length > 0 && panel("Challenges Met", met.map((g) => objectiveLine({ ...g, done: true }, true)))}
       ${panel("Your Season", html`<div class="sp-medals">${medal("gold", "Gold", count(ranks, (r) => r === 1))}${medal("silver", "Silver", count(ranks, (r) => r === 2))}${medal("bronze", "Bronze", count(ranks, (r) => r === 3))}${medal("top10", "Top 10", count(ranks, (r) => r <= 10))}</div>`)}
       ${better.length > 0 && panel("Most Improved", top(better, 4, (a) => a.overall_rating - before.get(a.fullName)!).map((a) => line(nation, a.fullName, `${round(before.get(a.fullName)!)} \u2192 ${round(a.overall_rating)}`)))}</div></div>`;
@@ -145,11 +148,20 @@ function guestCard(st: Career): Html | false {
   if (!guest) return false;
   const { athlete: a, answer } = guest;
   return talk("guest", a.fullName, html`${flag(a.nation, 14)}${flag(st.nation, 14)}<span class="hq-moment__name">${a.fullName}</span>${a.age !== null && html`<span class="leaving__age">${a.age}</span>`}${ratingBadge(a.overall_rating)}`, guest.quote,
-    skillChips({ Ski: a.ski_rating, Prone: a.prone_rating, Stand: a.stand_rating }), answer && (answer === "yes" ? "Joins your team" : "Turned down"),
-    html`${press("team_guest", "yes", "hq-moment__option", "Welcome")}${press("team_guest", "no", "hq-moment__option", "No, thanks")}`);
+    mainSkills(a), answer && { yes: "Joins your team", no: guest.invite ? "Stays there" : "Turned down", refused: `Stays with ${countryName(a.nation)}` }[answer],
+    html`${press("team_guest", "yes", "hq-moment__option", guest.invite ? "Ask them to join" : "Welcome")}${press("team_guest", "no", "hq-moment__option", "No, thanks")}`);
+}
+/** An athlete a rival would like to have. */
+function wantedCard(st: Career): Html | false {
+  const w = st.offseason!.team!.wanted, a = w && ownAthletes(st).find((x) => x.fullName === w.fullName);
+  if (!a) return false;
+  const { answer } = w, stays = !!answer && answer in OFFERS;
+  return talk("wanted", a.fullName, html`${flag(st.nation, 14)}${flag(w.nation, 14)}<span class="hq-moment__name">${a.fullName}</span><span class="leaving__age">${a.age}</span>${peekDot(a.fullName)}${overallBadge(st, a.fullName, a.overall_rating)}${moodFace(getMood(st, a.fullName))}`,
+    !answer ? w.quote : stays ? "Then I'll tell them no." : answer === "go" ? "Thank you. See you at the start." : "I'm sorry. I'll go.", null, answer && (stays ? "Stays" : `Races for ${countryName(w.nation)}`),
+    html`${press("team_wanted", "place", "hq-moment__option", OFFERS.place.label)}${press("team_wanted", "pay", "hq-moment__option", html`${OFFERS.pay.label}${coins(OFFER_PAY)}`, html`${!canPay(st) && html`disabled`}`)}${press("team_wanted", "go", "hq-moment__option leaving__go", "Let them go")}`);
 }
 function teamDay(st: Career): Html {
-  const team = st.offseason!.team!, s = st.scouting, g = view.gender, results = seenResults(s), stops = team.leaving.filter((l) => l.answer === "no" || l.answer === "go").map((l) => l.fullName), undecided = team.leaving.filter((l) => !l.answer).map((l) => l.fullName);
+  const team = st.offseason!.team!, s = st.scouting, g = view.gender, results = seenResults(s), stops = team.leaving.filter((l) => l.answer === "no" || l.answer === "go").map((l) => l.fullName), undecided = [...team.leaving, ...team.wanted ? [team.wanted] : []].filter((l) => !l.answer).map((l) => l.fullName), over = team.wanted?.answer ? wentOver(st)?.fullName : undefined;
   const own = sortBy(ownAthletes(st).filter((a) => a.gender === g), (a) => -knownRating(st, a)), seen = new Set([...results.map((r) => r.fullName), ...Object.keys(s.tests)]);
   // The shortlist first, then by how they usually finished
   const usual = (name: string) => { const r = results.filter((x) => x.fullName === name); return r.length ? mean(r.map((x) => x.rank / x.starters)) : Infinity; };
@@ -157,15 +169,15 @@ function teamDay(st: Career): Html {
   const squads = nextSquads(st, g), places = ownPlaces(st, g), size = allOf(squads).length, limit = teamLimit(st, g);
   const ownRow = (a: Person) => {
     const name = a.fullName, gone = team.released.includes(name);
-    return html`<div class="${cls("day-row", (gone || stops.includes(name)) && "is-gone")}">${overallBadge(st, name, a.overall_rating)}<span class="day-row__name">${name}<span class="scout-age">${a.age}</span></span>${peekDot(name)}${potentialBadge(st, a)}
-      ${stops.includes(name) ? html`<span class="day-row__note">Stops</span>` : undecided.includes(name) ? html`<span class="day-row__note">Undecided</span>` : press("team_release", name, "day-btn", gone ? "Keep" : "Let go", html`aria-pressed="${String(gone)}"`)}</div>`;
+    return html`<div class="${cls("day-row", (gone || stops.includes(name) || name === over) && "is-gone")}">${overallBadge(st, name, a.overall_rating)}<span class="day-row__name">${name}<span class="scout-age">${a.age}</span></span>${peekDot(name)}${potentialBadge(st, a)}
+      ${stops.includes(name) ? html`<span class="day-row__note">Stops</span>` : name === over ? html`<span class="day-row__note">Leaves</span>` : undecided.includes(name) ? html`<span class="day-row__note">Undecided</span>` : press("team_release", name, "day-btn", gone ? "Keep" : "Let go", html`aria-pressed="${String(gone)}"`)}</div>`;
   };
   const prospectRow = (a: Person) => {
     const name = a.fullName, signed = team.signed.includes(name), open = view.open === name;
     return html`<div class="${cls("day-row", signed && "is-signed")}">${starButton(s, name)}${press("team_prospect", name, "sheet__name day-row__name", [name, html`<span>${a.age}</span>`], html`aria-expanded="${String(open)}"`)}
       ${placesSeen(results, name)}${potentialBadge(st, a)}${press("team_sign", name, "day-btn", signed ? "\u2713 Signed" : "Sign", html`aria-pressed="${String(signed)}"`)}</div>${open && html`<div class="day-more">${prospectPanel(st, name, false)}</div>`}`;
   };
-  return html`<div class="team-day">${guestCard(st)}${team.leaving.map((l) => leavingCard(st, l))}<div class="team-day__bar"><div class="day-tabs" role="tablist">
+  return html`<div class="team-day">${wantedCard(st)}${guestCard(st)}${team.leaving.map((l) => leavingCard(st, l))}<div class="team-day__bar"><div class="day-tabs" role="tablist">
       ${GENDERS.map((x) => press("day_gender", x, cls("day-tab", x === g && "is-on", !teamFits(st, x, nextSquads(st, x)) && "is-over"), x === "M" ? "Men" : "Women", html`role="tab" aria-selected="${String(x === g)}"`))}</div>
     <div class="mt-places"><div class="${cls("mt-place mt-place--team", size > limit && "is-over")}"><span>Team</span><span class="mt-place__n">${size} / ${limit}</span></div>${SQUAD_KEYS.map((k) => html`<div class="${cls("mt-place", `mt-place--${k}`, squads[k].length > places[k] && "is-over")}">
       <span>${SQUADS[k]}</span><span class="mt-place__n">${squads[k].length}${Number.isFinite(places[k]) && ` / ${places[k]}`}</span></div>`)}</div>

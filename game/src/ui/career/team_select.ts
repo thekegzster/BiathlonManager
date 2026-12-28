@@ -11,10 +11,10 @@ import { fieldCap, isMassStart, isTeamRace, raceTitle } from "../../race/formats
 import type { Result } from "../../race/results.ts";
 import type { Race } from "../../race/simulate.ts";
 import { venue } from "../../race/venues.ts";
-import { settleGroups, snowWord, START_GROUPS, type Weather } from "../../race/weather.ts";
+import { hasStartGroups, RACE_PARTS, settleGroups, START_GROUPS, type Weather } from "../../race/weather.ts";
 import { addScreen, career, go, notify, on } from "../app.ts";
 import { cls, type Html, html } from "../html.ts";
-import { energyColor, flag, formArrow, overallBadge, setbackChip, skillChips, windFlag } from "../parts.ts";
+import { energyColor, flag, formArrow, mainSkills, overallBadge, setbackChip, snowSign, windFlag } from "../parts.ts";
 import { peekDot } from "../peek.ts";
 import { newRace } from "../race_state.ts";
 import { closeTeams, resultsScreen } from "../results.ts";
@@ -66,7 +66,7 @@ addScreen("team_select", () => {
       <div class="mode-topbar__right">${top("team_simulate", "Simulate")}${top("team_race", "Full Race \u2192")}</div></div>
     <div style="flex:1; overflow:hidden; padding:16px; display:flex; flex-direction:column;"><div class="bm-teamselect">
       <div class="bm-teamselect__raceinfo"><div class="bm-teamselect__raceinfo-flag">${flag(v.country, 28)}</div><div class="bm-teamselect__raceinfo-text"><div class="bm-teamselect__raceinfo-venue">${v.name}</div><div class="bm-teamselect__raceinfo-meta">${eventTitle(info, st.season)}  \u2022  ${title}</div>${courseTraits(v.venue_id)}</div></div>
-      ${weather && html`<div>${jobSwitch(st, "groups", true)}${forecast(weather, groups(st))}</div>`}
+      ${weather && html`<div>${hasStartGroups(info.race_type) ? html`${jobSwitch(st, "groups", true)}${forecast(weather, groups(st))}` : forecast(weather, null)}</div>`}
       <div class="bm-teamselect__top"><div class="bm-teamselect__hint">${hint(info, all[0].cap)}</div><div class="bm-teamselect__count">${total}</div></div>
       ${all.length > 1 ? html`<div class="bm-teamselect__split">${all.map((p) => html`<div class="bm-teamselect__split-col"><div class="bm-teamselect__split-label">${p.g === "W" ? "\u2640 Women" : "\u2642 Men"}</div>${list(st, p.g, p.athletes)}</div>`)}</div>`
         : html`<div class="bm-teamselect__table">${list(st, all[0].g, all[0].athletes)}</div>`}</div></div></div>`;
@@ -86,18 +86,17 @@ function list(st: Career, g: Gender, athletes: Current[]): Html {
   return html`<div class="dataTables_wrapper"><table class="dataTable"><tbody>${athletes.map((a) => {
     const at = picks.indexOf(a.fullName);
     return html`<tr class="${at >= 0 && "selected"}" data-key="${a.fullName}" data-do="team_pick" data-gender="${g}" data-name="${a.fullName}"><td class="bm-teamselect-col"><div class="bm-athpick bm-athpick--row"><div class="bm-athpick__left"><div class="bm-athpick__name">${relay && at >= 0 && html`<span class="pill pill-bib">${at + 1}</span> `}${a.fullName}${formArrow(a.form)}${setbackChip(a.setback)}${peekDot(a.fullName)}</div></div>
-      <div class="bm-athpick__right"><span class="skill-chip">Energy <b style="color:${energyColor(a.energy)};">${round(a.energy)}</b></span>${!isUnseen(st, a.fullName) && skillChips({ Ski: a.ski_rating, Shoot: a.shoot_accuracy_rating, Speed: a.shoot_speed_rating })}${overallBadge(st, a.fullName, a.overall_rating)}</div></div></td></tr>`;
+      <div class="bm-athpick__right"><span class="skill-chip">Energy <b style="color:${energyColor(a.energy)};">${round(a.energy)}</b></span>${!isUnseen(st, a.fullName) && mainSkills(a)}${overallBadge(st, a.fullName, a.overall_rating)}</div></div></td></tr>`;
   })}${!athletes.length && html`<tr><td>No eligible athletes</td></tr>`}</tbody></table></div>`;
 }
-/** The forecast before a sprint or individual, and who starts when. */
-function forecast({ says }: Weather, who: Map<string, number>): Html {
-  const flake = html`<svg viewBox="0 0 20 20"><path d="M10 1 V19 M2.2 5.5 L17.8 14.5 M17.8 5.5 L2.2 14.5 M7.5 2.5 L10 5 L12.5 2.5 M7.5 17.5 L10 15 L12.5 17.5"/></svg>`;
-  return html`<div class="forecast" role="group" aria-label="Forecast and start groups">${START_GROUPS.map((name, i) => html`<div class="forecast__part"><div class="forecast__top"><span class="forecast__name">${name}</span>${windFlag(says.wind[i])}
-      ${says.snow[i] > 0 && html`<span class="snow" role="img" aria-label="${snowWord(says.snow[i])}">${Array.from({ length: Math.round(says.snow[i]) }, () => flake)}<span>${snowWord(says.snow[i])}</span></span>`}${!says.sure && i === 2 && html`<span class="forecast__unsure">Uncertain</span>`}</div>
-    <div class="forecast__who">${[...who].filter(([, g]) => g === i).map(([n]) => {
+/** The forecast; before a sprint or individual also who starts when. */
+function forecast({ says }: Weather, who: Map<string, number> | null): Html {
+  return html`<div class="${cls("forecast", !who && "is-plain")}" role="group" aria-label="${who ? "Forecast and start groups" : "Forecast"}">${(who ? START_GROUPS : RACE_PARTS).map((name, i) => html`<div class="forecast__part"><div class="forecast__top"><span class="forecast__name">${name}</span>${windFlag(says.wind[i])}
+      ${snowSign(says.snow[i])}${!says.sure && i === 2 && html`<span class="forecast__unsure">Uncertain</span>`}</div>
+    ${who && html`<div class="forecast__who">${[...who].filter(([, g]) => g === i).map(([n]) => {
       const move = (to: number, sign: string, label: string) => html`<button type="button" class="starter__move" ${(to < 0 || to > 2) && html`disabled`} aria-label="${n} ${label}" data-do="start_group" data-name="${n}" data-group="${to}">${sign}</button>`;
       return html`<div class="starter" data-key="${n}">${move(i - 1, "\u2039", "earlier")}<span>${n}</span>${move(i + 1, "\u203a", "later")}</div>`;
-    })}</div></div>`)}</div>`;
+    })}</div>`}</div>`)}</div>`;
 }
 
 function ready(): boolean {

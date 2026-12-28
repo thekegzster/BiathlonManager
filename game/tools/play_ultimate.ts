@@ -8,7 +8,7 @@ import { DEADLINE, SQUAD, WEEKENDS } from "../src/ultimate/clubs.ts";
 import { buyPack, cantSign, openStored, PACKS, sellCard, signCard, tryout } from "../src/ultimate/packs.ts";
 import { finishWeekend, firstWeekend, newUltimate, release, starters, startSeason } from "../src/ultimate/season.ts";
 import { placesOf } from "../src/ultimate/cup.ts";
-import { answer, bid, cantTake, lotsNow, nextBid, pass, runOn, signFor } from "../src/ultimate/market.ts";
+import { answer, bid, cantTake, lotsForMe, lotsNow, nextBid, pass, runOn, signFor } from "../src/ultimate/market.ts";
 import { borrow, cantBorrow, lendable } from "../src/ultimate/loans.ts";
 import { acceptOffer, fairness, propose } from "../src/ultimate/trades.ts";
 import type { Deal, Ultimate } from "../src/ultimate/types.ts";
@@ -42,7 +42,7 @@ function swap(st: Ultimate): void {
 }
 function manage(): void {
   while (st.packs.length) { openStored(st, st.packs[0]); deal(); }
-  for (const n of squadOf(st, st.me)) while (canUpgrade(st.cards[n])) upgradeCard(st.cards[n], "shoot");
+  for (const n of squadOf(st, st.me)) while (canUpgrade(st.cards[n])) upgradeCard(st.cards[n], st.cards[n].up.prone > st.cards[n].up.stand ? "stand" : "prone");
   const [help] = lendable(st).filter((n) => !cantBorrow(st, n));
   if (help) { borrow(st, help); console.log("loan", help, round(overall(st, help)), "team", round(power(st.me))); }
   const reserve = 1.5 * wagesOf(st, st.me), kinds = way === "saver" ? ["ultimate", "rare"] as const : ["rare", "standard"] as const;
@@ -60,7 +60,7 @@ function auction(): string {
   let clicks = 0, live = 0;
   while (m.round < 3) {
     const g4 = (g: Gender) => overall(st, bestFirst(st, squadOf(st, st.me, g))[3] ?? "") || 0, want = (n: string) => overall(st, n) > (squadOf(st, st.me, baseOf(st, n).gender).length > 3 ? g4(baseOf(st, n).gender) : 45);
-    m.marked = lotsNow(st).filter((n) => !cantTake(st, n) && want(n)).slice(0, 14);
+    m.marked = lotsForMe(st).filter((n) => !cantTake(st, n) && want(n)).slice(0, 14);
     do {
       runOn(st);
       const l = m.live;

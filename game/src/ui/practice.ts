@@ -43,5 +43,5 @@ export function practise(drill: Drill, done: () => void): void {
   const { x, y } = zeroShots(race.engine, one.fullName);
   race = orderAthlete(race, one.fullName, { clickX: -Math.round(mean(x) / CLICK), clickY: -Math.round(mean(y) / CLICK) }, 0);
   const at = race.events.find((e) => e.fullName === one.fullName && e.checkpointType === "SHOOT" && e.checkpointLabel.includes(drill === "prone" ? "prone" : "stand"))!.tStart;
-  shootYourself(shotPlan(race, one.fullName, at)!, { nation: one.nation, snow: snowAt(race.engine, at), board: "" }, done);
+  shootYourself(shotPlan(race, one.fullName, at)!, { nation: one.nation, snow: snowAt(race.engine, at), board: "", mat: 12 }, done);
 }

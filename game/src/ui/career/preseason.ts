@@ -1,5 +1,6 @@
 // The decisions and news before a season, below the first event at HQ, and when the team should
 // peak. Staff and money have a screen of their own.
+import { rivalPanel } from "./rival_teams.ts";
 import { budgetLeft } from "../../career/budget.ts";
 import { CHAMPS, champsName, seasonWeeks } from "../../career/calendar.ts";
 import { choosePeak, peakCurve } from "../../career/peaks.ts";
@@ -12,7 +13,7 @@ import { clamp, groupBy, range, round, sortBy, unique } from "../../core/util.ts
 import { on } from "../app.ts";
 import { cls, type Html, html } from "../html.ts";
 import { peekDot } from "../peek.ts";
-import { flag, overallBadge, skillChips } from "../parts.ts";
+import { flag, mainSkills, overallBadge } from "../parts.ts";
 import { hostPanel } from "./hosting.ts";
 import { change, coins, goalLine, line, nobody, numberOf, objectiveLine, panel } from "./shared.ts";
 import { logo } from "./staff.ts";
@@ -26,9 +27,9 @@ export function preseason(st: Career): Html {
   const juniors = news.juniors.map((j) => {
     const a = all.get(j.fullName);
     return html`<div class="junior"><div class="junior__name">${j.fullName}${j.age !== null && html`<span class="junior__age">${j.age}</span>`}${a && peekDot(j.fullName)}</div>
-      ${a && !isUnseen(st, j.fullName) && skillChips({ Ski: a.ski_rating, Prone: a.prone_rating, Stand: a.stand_rating })}${overallBadge(st, j.fullName, j.overall_rating)}</div>`;
+      ${a && !isUnseen(st, j.fullName) && mainSkills(a)}${overallBadge(st, j.fullName, j.overall_rating)}</div>`;
   });
-  return html`<div class="preseason">${hostPanel(st)}${peaks(st)}<div class="season-grid"><div>${staffLink(st)}${panel("New Athletes", juniors.length ? juniors : nobody())}</div>
+  return html`<div class="preseason">${hostPanel(st)}${peaks(st)}<div class="season-grid"><div>${staffLink(st)}${rivalPanel(st)}${panel("New Athletes", juniors.length ? juniors : nobody())}</div>
     <div>${goals}${news.moves.length > 0 && panel("World Cup Spots", news.moves.map((m) => line(m.nation, `${m.nation} ${m.gender === "M" ? "men" : "women"}`, html`<span class="move is-${m.up ? "up" : "down"}">${m.up ? "\u2191 World Cup" : "\u2193 IBU Cup"}</span>`, m.nation === st.nation)))}
       ${panel("Retired From Your Team", aged(news.retired))}${panel("Retired Stars", aged(news.stars.slice(0, 8)))}</div></div></div>`;
 }
@@ -50,7 +51,7 @@ function staffLink(st: Career): Html {
 // ---- Peak form ---------------------------------------------------------------
 
 /** A smooth line through the points (x evenly spaced). */
-function smooth(ys: number[], x: (i: number) => number, y: (v: number) => number): string {
+export function smooth(ys: number[], x: (i: number) => number, y: (v: number) => number): string {
   const at = (i: number) => ys[clamp(i, 0, ys.length - 1)], points: string[] = [];
   for (let i = 0; i < ys.length - 1; i++) {
     for (let k = 0; k < 10; k++) {

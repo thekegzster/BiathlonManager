@@ -4,8 +4,10 @@ import { isUnseen, potentialRange, unseenRange } from "../career/potential.ts";
 import { TIRED_BELOW } from "../career/training.ts";
 import { moodWord } from "../career/mood.ts";
 import { clamp, level, mean, range, realNation, round, sortBy, unique } from "../core/util.ts";
+import { shootingRating } from "../core/ratings.ts";
 import type { Gender } from "../core/types.ts";
 import type { TargetState } from "../race/live.ts";
+import { snowWord } from "../race/weather.ts";
 import { windLevel } from "../race/wind.ts";
 import { cls, type Html, html } from "./html.ts";
 import { flagColors, flagFile } from "./theme.ts";
@@ -66,13 +68,16 @@ interface Rated {
   prone_form?: number;
   stand_form?: number;
 }
-/** The four skills of one athlete side by side. `known`: false for a junior who has to race first. */
+/** Skiing and shooting side by side, and what shooting is made of below. `known`: false for a junior who has to race first. */
 export function skillRatings(a: Rated, arrows = false, known = true): Html {
   const skill = (label: string, value: number, form?: number) => html`<div class="skill">${known ? ratingBadge(value) : unknownBadge()}<div class="skill__name">${label}${arrows && formArrow(form ?? 0)}</div></div>`;
-  return html`<div class="skills">${skill("Skiing", a.ski_rating, a.ski_form)}${skill("Prone", a.prone_rating, a.prone_form)}${skill("Standing", a.stand_rating, a.stand_form)}${skill("Speed", a.shoot_speed_rating)}</div>`;
+  const shooting = a.prone_form === undefined || a.stand_form === undefined ? undefined : (a.prone_form + a.stand_form) / 2;
+  return html`<div class="skills">${skill("Skiing", a.ski_rating, a.ski_form)}${skill("Shooting", shootingRating(a), shooting)}<div class="skills__parts">${skill("Prone", a.prone_rating)}${skill("Standing", a.stand_rating)}${skill("Speed", a.shoot_speed_rating)}</div></div>`;
 }
+/** Both in a list row. */
+export const mainSkills = (a: Rated): Html => skillChips({ Ski: a.ski_rating, Shoot: shootingRating(a) });
 /** The same in a list row: names and small numbers. */
-export const skillChips = (values: Record<string, number>): Html =>
+const skillChips = (values: Record<string, number>): Html =>
   html`<span class="skill-chips">${Object.entries(values).map(([label, value]) => html`<span class="skill-chip">${label}${ratingBadge(value)}</span>`)}</span>`;
 
 // ---- How athletes are --------------------------------------------------------
@@ -102,10 +107,16 @@ export const spareRounds = (left: number): Html =>
   html`<span class="spares" role="img" aria-label="${left} spare rounds left">${range(3).map((i) => html`<i class="${cls("spare", i < left && "is-left")}"></i>`)}</span>`;
 export const missesText = (n: number): string => n === 1 ? "1 miss" : `${n} misses`;
 
-/** Shows where the wind blows and how hard. */
-export function windFlag(w: number): Html {
+/** Shows where the wind blows and how hard. `side`: also says it, where two of them are compared. */
+export function windFlag(w: number, side = false): Html {
   const word = windLevel(w), long = (w < 0 ? -1 : 1) * (8 + 20 * Math.abs(w)), drop = 8 + 12 * (1 - Math.abs(w)) ** 2;
-  return html`<span class="wind wind--${word.toLowerCase()}"><svg viewBox="0 0 64 26"><line x1="32" x2="32" y1="2" y2="25"/><path d="M32 3 L${(32 + long).toFixed(1)} ${drop.toFixed(1)} L32 13 Z"/></svg>${word}</span>`;
+  return html`<span class="wind wind--${word.toLowerCase()}"><svg viewBox="0 0 64 26"><line x1="32" x2="32" y1="2" y2="25"/><path d="M32 3 L${(32 + long).toFixed(1)} ${drop.toFixed(1)} L32 13 Z"/></svg>${word}${side && word !== "Calm" && (w > 0 ? " right" : " left")}</span>`;
+}
+
+const flake = html`<svg viewBox="0 0 20 20"><path d="M10 1 V19 M2.2 5.5 L17.8 14.5 M17.8 5.5 L2.2 14.5 M7.5 2.5 L10 5 L12.5 2.5 M7.5 17.5 L10 15 L12.5 17.5"/></svg>`;
+export function snowSign(level: number): Html | false {
+  const word = snowWord(level);
+  return word !== null && html`<span class="snow" role="img" aria-label="${word}">${range(level >= 1.5 ? 2 : 1).map(() => flake)}<span>${word}</span></span>`;
 }
 
 // ---- Choosing ----------------------------------------------------------------

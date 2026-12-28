@@ -9,6 +9,7 @@ import { chance, exponential, pickOne, shuffle, uniform } from "../core/rng.ts";
 import { clamp, groupBy, interpolate, mean, range, realNation, round, sortBy, sparring, sumBy, top, without } from "../core/util.ts";
 import { computeResults, type SoloResult } from "../race/results.ts";
 import { runRace } from "../race/simulate.ts";
+import { drawWeather, withoutSnow } from "../race/weather.ts";
 import { applyVenue, HOME_TRACK, LOOP_ONE } from "../race/venues.ts";
 import { careerHistory, REAL_SEASONS } from "./history.ts";
 import { changeMood } from "./mood.ts";
@@ -268,7 +269,7 @@ export function simulateSummerRace(st: Career, g: Gender): void {
   const race = summerRace(st, g);
   if (!race) return;
   const { race_type, venue_id } = race.info, type = race_type as RaceType;
-  storeSummerRace(st, g, computeResults(runRace(applyVenue(raceField(st, race.info), venue_id), type, race.roster), type) as SoloResult[]);
+  storeSummerRace(st, g, computeResults(runRace(applyVenue(raceField(st, race.info), venue_id), type, race.roster, { weather: withoutSnow(drawWeather()) }), type) as SoloResult[]);
 }
 /** On to the second camp. */
 export function leaveLoop(st: Career): void {
