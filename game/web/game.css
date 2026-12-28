@@ -1361,3 +1361,19 @@ button.face-off__side:hover { border-color: var(--accent); }
 .rebuild-ask__says { margin: 0 0 14px; font-style: italic; color: var(--text-muted); }
 .rebuild-ask__facts > div { display: flex; align-items: center; justify-content: space-between; padding: 7px 0; font-size: 14px; border-top: 1px solid var(--border); }
 .rebuild-ask__facts > div > span { color: var(--text-muted); }
+
+/* ---- Races in a small window ------------------------------------------------------ */
+/* Zeroing scrolls, and the button to start is always there */
+.race-col:has(.zero-room) { overflow-y: auto; }
+.race-col:has(.zero-room) > * { flex-shrink: 0; }
+.zero-room__start { position: sticky; bottom: 10px; z-index: 5; box-shadow: 0 0 0 10px var(--bg-active); }
+/* No room for three columns: below each other, the race first */
+@media (max-width: 1000px) {
+  .race-body { display: flex; flex-direction: column; overflow-y: auto; }
+  .race-body:is(.is-range, .is-finish) { overflow: hidden; }
+  .race-body > .race-col { flex: none; overflow: visible; border-right: 0; }
+  .race-body > .race-col:nth-child(2) { order: -1; }
+  .race-body > .race-col .race-col__body { flex: none; max-height: 60vh; }
+  .race-body:is(.is-range, .is-finish) > .race-col { height: 0; overflow: hidden; }
+  .race-controls { flex-wrap: wrap; }
+}
