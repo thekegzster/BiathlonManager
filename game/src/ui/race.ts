@@ -15,7 +15,7 @@ import { raceTitle } from "../race/formats.ts";
 import { type Shoot, type Call, CALL_LEAD, aimedAt, autoSpeed, checkpointName, coursePositions, type FinishBoard, finishBoard, focusCheckpoint, hangTime, lapMargin, latestPlaces, leaderboardAt, livePlaces, MATS, nextStop, type OnRange, type Place, rangeNow, rivalsToFollow, RANGE_AT, statusAt, targetStates,  } from "../race/live.ts";
 import { lappedBy } from "../race/lapping.ts";
 import { computeResults, type Result, type SoloResult, spares, sprintTop60 } from "../race/results.ts";
-import { aimNow, athleteFeeling, CLICK, LAP_PARTS, leaveAlone, type Order, orderAthlete, ownSights, type RaceEvent, shotPlan, STANCE_SCALE, STYLES, WIND_CLICK, WIND_CLICK_SEC, zeroShots } from "../race/simulate.ts";
+import { aimNow, athleteFeeling, CLICK, LAP_PARTS, leaveAlone, nervesNow, type Order, orderAthlete, ownSights, type RaceEvent, shotPlan, STANCE_SCALE, STYLES, WIND_CLICK, WIND_CLICK_SEC, zeroShots } from "../race/simulate.ts";
 import { pursuitRoster } from "../race/startlists.ts";
 import { coursePath, venue } from "../race/venues.ts";
 import { snowAt, snowSlow, snowWord } from "../race/weather.ts";
@@ -24,7 +24,7 @@ import { addScreen, afterRender, app, career, dialog, go, notify, on, press, ren
 import { athletePanel } from "./athlete.ts";
 import { climbYourself, hillOf } from "./climb_scene.ts";
 import { cls, type Html, html } from "./html.ts";
-import { button, DOTS, flag, headshot, missesText, PRONE_RING, snowSign, spareRounds, sparesLeft, table, tabs, windFlag } from "./parts.ts";
+import { button, DOTS, flag, headshot, missesText, nervesStyle, nervesWord, PRONE_RING, snowSign, spareRounds, sparesLeft, table, tabs, windFlag } from "./parts.ts";
 import { atHome, bibs, chasesHere, crowded, derived, findAthlete, firstWins, globeFoe, hostCountry, inSummer, isPursuit, isQuick, isTeam, newRace, racing, rivalHere, now, raceAthletes, startRace, PACE_WORDS, type Pace } from "./race_state.ts";
 import { finishOf } from "./practice.ts";
 import { noteCareerShots, noteShots } from "./record.ts";
@@ -496,6 +496,7 @@ interface TeamRow {
   order: string;
   level: string;
   feeling: string;
+  nerves: number;
   legs: number | null;
   target: number | null;
   aim: number | null;
@@ -518,7 +519,7 @@ function teamRows(): TeamRow[] {
     const margin = firstWins() ? lapMargin(events(), front, isTeam() ? now.nation : name, t) : Infinity;
     return {
       name, status, place: places.get(name) ?? null, shooting, where: shooting ? "On the range" : !e ? "" : e.lap === laps ? "Last lap" : `Lap ${e.lap} of ${e.laps}`, shots: isTeam() ? `${misses}+${sum(shot.map(spares))}` : missesText(misses),
-      order: order && t < order.until ? order.label : "", level: feel?.level ?? "", feeling: feel?.text ?? "", legs: feel ? rounded(feel.legs) : null, target: feel ? rounded(feel.target) : null,
+      order: order && t < order.until ? order.label : "", level: feel?.level ?? "", feeling: feel?.text ?? "", nerves: nervesNow(now.race!, name, t), legs: feel ? rounded(feel.legs) : null, target: feel ? rounded(feel.target) : null,
       aim: aim === null ? null : rounded(aim),
       // The leader is about to lap them; in steps of five seconds
       startsIn: isTeam() || !own.length ? null : Math.max(0, Math.min(...own.map((e) => e.tStart)) - t),
@@ -553,7 +554,8 @@ function chasePanel(): Html | false {
     ${chaseLines(chase, live, now.nation).map((s) => html`<div class="${cls("chase__line", s.nation === now.nation && "is-mine", s.rank === 1 && "is-first", s.rank === chase.line && "is-line")}" data-key="${s.fullName}" role="button" tabindex="0" data-do="view_athlete" data-name="${s.fullName}"><span class="chase__place">${s.rank}</span>${flag(s.nation, 12)}<span class="chase__name">${surname(s.fullName)}</span>
       <span class="${cls("chase__up", s.up > 0 ? "is-up" : s.up < 0 && "is-down")}">${s.up !== 0 && `${s.up > 0 ? "\u25b2" : "\u25bc"}${Math.abs(s.up)}`}</span><span class="chase__won">${s.won > 0 && `+${s.won}`}</span><b>${s.points}</b></div>`)}</section>`)}</div>`;
 }
-const feelingLine = (a: TeamRow) => a.feeling && html`<div class="feeling feeling--${a.level}">\u201c${a.feeling}\u201d</div>`;
+const nervesTag = ({ nerves }: TeamRow) => { const word = nervesWord(nerves); return word && html`<span class="nerves ${nervesStyle(nerves)}"><svg viewBox="0 0 24 22"><path d="M12 21 C3 14 1 10 1 6.5 A5.5 5.5 0 0 1 12 5 A5.5 5.5 0 0 1 23 6.5 C23 10 21 14 12 21 Z"/></svg>${word}</span>`; };
+const feelingLine = (a: TeamRow) => a.feeling && html`<div class="feeling feeling--${a.level}">\u201c${a.feeling}\u201d</div>${nervesTag(a)}`;
 /** How far the rival is ahead or behind, now or at the last checkpoint both have passed. */
 function rivalLine(name: string): Html | false {
   const rival = rivalHere(name);

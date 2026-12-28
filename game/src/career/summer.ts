@@ -4,6 +4,7 @@
 // Loop One Festival between the camps: a super sprint on roller skis, two men and two women from
 // every one of the best teams. The summer ends with a scrimmage of the whole team, the first look at
 // who is in shape. It takes no energy. The player can race both, or have them simulated.
+import { experienceOf, stakesOf } from "./experience.ts";
 import type { Gender, RaceType, Starter } from "../core/types.ts";
 import { chance, exponential, pickOne, shuffle, uniform } from "../core/rng.ts";
 import { clamp, groupBy, interpolate, mean, range, realNation, round, sortBy, sparring, sumBy, top, without } from "../core/util.ts";
@@ -269,7 +270,7 @@ export function simulateSummerRace(st: Career, g: Gender): void {
   const race = summerRace(st, g);
   if (!race) return;
   const { race_type, venue_id } = race.info, type = race_type as RaceType;
-  storeSummerRace(st, g, computeResults(runRace(applyVenue(raceField(st, race.info), venue_id), type, race.roster, { weather: withoutSnow(drawWeather()) }), type) as SoloResult[]);
+  storeSummerRace(st, g, computeResults(runRace(applyVenue(raceField(st, race.info), venue_id), type, race.roster, { weather: withoutSnow(drawWeather()), stakes: stakesOf(race.info), experience: experienceOf(st) }), type) as SoloResult[]);
 }
 /** On to the second camp. */
 export function leaveLoop(st: Career): void {

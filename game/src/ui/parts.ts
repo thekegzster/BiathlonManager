@@ -1,12 +1,14 @@
 // Small pieces that many screens use.
 import type { Career, Person, Setback } from "../career/types.ts";
 import { isUnseen, potentialRange, unseenRange } from "../career/potential.ts";
+import { experienceOf } from "../career/experience.ts";
 import { TIRED_BELOW } from "../career/training.ts";
 import { moodWord } from "../career/mood.ts";
 import { clamp, level, mean, range, realNation, round, sortBy, unique } from "../core/util.ts";
 import { shootingRating } from "../core/ratings.ts";
 import type { Gender } from "../core/types.ts";
 import type { TargetState } from "../race/live.ts";
+import { experienceWord, realExperience } from "../race/nerves.ts";
 import { snowWord } from "../race/weather.ts";
 import { windLevel } from "../race/wind.ts";
 import { countryName } from "../core/data.ts";
@@ -126,6 +128,11 @@ export function snowSign(level: number): Html | false {
 export const nationButtons = (nations: string[], action: string, selected: string | null): Html[] =>
   sortBy(unique(nations), (n) => n).map((n) => html`<button type="button" class="${cls("bm-nation", n === selected && "is-selected")}" data-do="${action}" data-nation="${n}">
     <div class="bm-nation__flagwrap"><img src="CountryFlags/${n}.png" class="bm-flag" alt=""></div><div class="bm-nation__meta"><div class="bm-nation__code">${n}</div></div></button>`);
+/** When it counts: who shakes, and who doesn't. Nothing while it makes no difference. */
+export const nervesWord = (nerves: number): string => nerves >= 0.24 ? "Very nervous" : nerves >= 0.09 ? "Nervous" : nerves <= -0.07 ? "Cool head" : "";
+export const nervesStyle = (nerves: number): string => nerves < 0 ? "is-calm" : nerves >= 0.24 ? "is-high" : "";
+/** How much an athlete has been through, in a word. */
+export const experienceOfAthlete = (st: Career | null, name: string): string => experienceWord(st ? experienceOf(st)(name) : realExperience(name));
 /** Nations as a grid of flags. */
 export const flagPicks = (label: string, nations: string[], action: string, chosen: string | null): Html | false => nations.length > 0 && html`<div class="form-group"><span class="control-label">${label}</span><div class="flag-grid">${nations.map((n) =>
   html`<button type="button" class="${cls("flag-pick", n === chosen && "is-chosen")}" title="${countryName(n)}" aria-label="${countryName(n)}" data-do="${action}" data-nation="${n}">${flag(n, 26)}</button>`)}</div></div>`;

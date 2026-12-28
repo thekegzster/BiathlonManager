@@ -7,11 +7,12 @@
 // staying exactly as it was.
 import type { Athlete, Gender, RaceType, Starter, Stance } from "../core/types.ts";
 import { normal, pickOne, random, uniform } from "../core/rng.ts";
-import { clamp, count, groupBy, level, round, sortBy, sum } from "../core/util.ts";
+import { clamp, count, groupBy, last, level, round, sortBy, sum } from "../core/util.ts";
 import { FORMATS, isMassStart, isTeamRace, type RaceFormat, relayLegs, SMX_TURNS } from "./formats.ts";
 import { followPlan, FOLLOW, STRAIN } from "./follow.ts";
 import { type ClimbResult, DROP_SEC } from "./climb.ts";
 import { pullLapped } from "./lapping.ts";
+import { ANCHOR, lastShooting, nervesOf, PLAIN_RACE, realExperience, type Stakes } from "./nerves.ts";
 import { aimOn, drainOn, LEGS_TAKEN, SOFT_SLOW, speedOn, type Terrain } from "./terrain.ts";
 import { drawWeather, snowAt, snowSlow, type Weather, weatherLine } from "./weather.ts";
 import { windAt } from "./wind.ts";
@@ -213,6 +214,9 @@ export interface Engine {
   forecast: { wind: number[]; snow: number[]; sure: boolean };
   firstWins: boolean;
   course?: Terrain;
+  stakes: Stakes;
+  /** How much the athletes have been through, 0-1. */
+  experience: (name: string) => number;
   /** Start times; not in relays. */
   offsets?: number[];
   moves?: Move[];
@@ -249,6 +253,8 @@ export interface RaceEvent extends Person {
   effort: number | null;
   /** The rest only at a shooting. `aim`: extra misses from the way they skied and from heavy legs. */
   aim: number | null;
+  /** The part of `aim` that comes from the occasion; negative for a cool head. */
+  nerves: number | null;
   misses: number | null;
   shotTimes: number[] | null;
   shotHits: boolean[] | null;
@@ -366,9 +372,9 @@ const breathOf = (draw: Draw, i: number, lap: number) => sum(BREATH.map((w, part
 export const spread = (luck: number, pMiss: number) => Math.sqrt(Math.log(1 - luck) / Math.log(clamp(pMiss, 0.01, 0.95)));
 
 /** `byHand`: for a shooting the player does. The chance to miss, and where the middle of the group is, at shooting `k` of athlete `i`. `order`: extra misses from the way they skied. */
-function conditions(draw: Draw, engine: Engine, i: number, k: number, clock: number, legs: number, order: number, byHand = false) {
+function conditions(draw: Draw, engine: Engine, i: number, k: number, clock: number, legs: number, order: number, nerves: number, byHand = false) {
   const { orders } = draw, stage = draw.stages[k], mine = draw.mine[i] && !orders.alone?.[i][k], self = mine && !!orders.self?.[i][k], style = orders.shoot[i][k] + 1, now = windAt(engine.wind, clock), rest = self && k ? SELF_SIGHT : 1, alike = self && !byHand;
-  const zeroed = engine.zero + orders.turn[i][k], aim = (1 + order) * (1 + HEAVY_AIM * heavy(legs));
+  const zeroed = engine.zero + orders.turn[i][k], aim = (1 + order) * (1 + HEAVY_AIM * heavy(legs)) * (1 + nerves);
   return {
     aim, style, now, zeroed,
     pMiss: (1 - stage.pHit[i]) * STYLE_MISSES[style] * (1 + WIND_MISSES * (Math.abs(now) - WIND_MEAN) * STYLE_WIND[style]) * aim * (alike ? SELF_MISSES : mine ? COACHED_MISSES : 1),
@@ -377,12 +383,18 @@ function conditions(draw: Draw, engine: Engine, i: number, k: number, clock: num
   };
 }
 
-/** One event per athlete and checkpoint. `offsets`: start times; `legs`: what is left in everyone's legs at the start. */
-function buildField(draw: Draw, offsets: number[], engine: Engine, fresh?: number[]): RaceEvent[] {
+/**
+ * One event per athlete and checkpoint. `offsets`: start times; `legs`: what is left in everyone's legs at the start;
+ * `last`: whether the race ends with this field, or another relay leg follows.
+ */
+function buildField(draw: Draw, offsets: number[], engine: Engine, fresh?: number[], last = true): RaceEvent[] {
   const format = FORMATS[draw.raceType], { orders } = draw, team = isTeamRace(draw.raceType), coached = draw.mine.includes(true), slow = snowSlow(draw.raceType);
-  const km = format.skiKm[draw.athletes[0].gender], events: RaceEvent[] = [];
+  const km = format.skiKm[draw.athletes[0].gender], { stakes } = engine;
+  /** Everyone who has come to the last shooting: when, and the time that counts. */
+  const arrived: { at: number; time: number }[] = [];
 
-  draw.athletes.forEach((person, i) => {
+  const all = draw.athletes.map((person, i) => {
+    const events: RaceEvent[] = [], usual = stakes.event + (person.nation === stakes.host ? stakes.home : 0) + (team && last ? ANCHOR : 0), experience = engine.experience(person.fullName);
     const startOffset = offsets[i];
     let clock = startOffset, legs = fresh ? fresh[i] : 1, index = 0;
 
@@ -392,12 +404,13 @@ function buildField(draw: Draw, offsets: number[], engine: Engine, fresh?: numbe
       events.push({
         ...person, id: team ? person.nation : person.fullName, checkpointIndex: ++index, checkpointType: type, checkpointLabel: label,
         segmentSeconds: seconds, tStart, tEnd: clock, startOffset, raceTime: clock - (engine.firstWins ? 0 : startOffset), isFinish: false, lapped: false,
-        lap, laps: draw.laps, part, legsFrom: before, legs, effort: null, aim: null, misses: null, shotTimes: null, shotHits: null, shotX: null, shotY: null, ...more,
+        lap, laps: draw.laps, part, legsFrom: before, legs, effort: null, aim: null, nerves: null, misses: null, shotTimes: null, shotHits: null, shotX: null, shotY: null, ...more,
       });
     };
 
-    const shoot = (k: number, order: number) => {
-      const stage = draw.stages[k], { aim, style, pMiss, offX, offY } = conditions(draw, engine, i, k, clock, legs, order), own = orders.own?.[i]?.[k];
+    const shoot = (k: number, order: number, pressure: number) => {
+      const nerves = nervesOf(person.fullName, experience, pressure);
+      const stage = draw.stages[k], { aim, style, pMiss, offX, offY } = conditions(draw, engine, i, k, clock, legs, order, nerves), own = orders.own?.[i]?.[k];
       const times: number[] = [], hits: boolean[] = [], xs: number[] = [], ys: number[] = [];
       let misses = 5;
       // Relay spares are only used while targets are still standing
@@ -410,10 +423,10 @@ function buildField(draw: Draw, offsets: number[], engine: Engine, fresh?: numbe
         xs.push(x);
         ys.push(y);
       }
-      return { seconds: sum(times) + RANGE_EXIT_SEC + format.penalty * misses, aim: aim - 1, misses, shotTimes: times, shotHits: hits, shotX: coached ? xs : null, shotY: coached ? ys : null };
+      return { seconds: sum(times) + RANGE_EXIT_SEC + format.penalty * misses, aim: aim - 1, nerves, misses, shotTimes: times, shotHits: hits, shotX: coached ? xs : null, shotY: coached ? ys : null };
     };
 
-    for (let lap = 1; lap <= draw.laps; lap++) {
+    const ski = (lap: number) => {
       for (let part = 1; part <= LAP_PARTS; part++) {
         const at = LAP_PARTS * (lap - 1) + part - 1, before = legs, effort = orders.speed[i][at];
         legs = clamp(legs - draw.legsUsed[i] / (LAP_PARTS * draw.legsOver) * (1 + orders.drain[i][at]), 0, 1);
@@ -422,14 +435,27 @@ function buildField(draw: Draw, offsets: number[], engine: Engine, fresh?: numbe
         if (part < LAP_PARTS) checkpoint("SPLIT", `${round(km * (lap - 1 + part / LAP_PARTS), 1)} km`, seconds, lap, part, before, { effort });
         else checkpoint("LAP", `Lap ${lap}`, seconds, lap, part, before, { effort });
       }
-      if (lap <= draw.stages.length) {
-        const { seconds, ...shots } = shoot(lap - 1, breathOf(draw, i, lap));
-        checkpoint("SHOOT", `Shoot ${lap} (${format.shoots[lap - 1]})`, seconds, lap, LAP_PARTS, legs, shots);
-      }
+    };
+    const range = (lap: number, pressure: number) => {
+      const { seconds, ...shots } = shoot(lap - 1, breathOf(draw, i, lap), pressure);
+      checkpoint("SHOOT", `Shoot ${lap} (${format.shoots[lap - 1]})`, seconds, lap, LAP_PARTS, legs, shots);
+    };
+    const stages = draw.stages.length;
+    for (let lap = 1; lap <= stages; lap++) {
+      ski(lap);
+      if (lap < stages) range(lap, usual);
     }
-    events[events.length - 1].isFinish = true;
+    const me = { at: clock, time: clock - (engine.firstWins ? 0 : startOffset) };
+    if (stages) arrived.push(me);
+    /** From the last shooting on: by now it shows what it is about. */
+    return () => {
+      if (stages) range(stages, usual + (last && stakes.lead ? stakes.lead * lastShooting(arrived.filter((o) => o !== me && o.at <= me.at).map((o) => o.time), me.time, engine.firstWins) : 0));
+      for (let lap = stages + 1; lap <= draw.laps; lap++) ski(lap);
+      events[events.length - 1].isFinish = true;
+      return events;
+    };
   });
-  return events;
+  return all.flatMap((finish) => finish());
 }
 
 /** Legs at the start of the next turn, for athletes with this much left after their last. */
@@ -448,7 +474,7 @@ export function buildRace(engine: Engine): Race {
     let passed = 0;
     engine.draws.forEach((draw, i) => {
       if (!draw) return;
-      const leg = buildField(draw, draw.athletes.map((a) => handover.get(a.nation) ?? 0), engine, draw.athletes.map((a) => BREAK_BETWEEN(tired.get(a.fullName) ?? 1)));
+      const leg = buildField(draw, draw.athletes.map((a) => handover.get(a.nation) ?? 0), engine, draw.athletes.map((a) => BREAK_BETWEEN(tired.get(a.fullName) ?? 1)), i === engine.draws.length - 1);
       let highest = passed;
       for (const e of leg) {
         if (e.isFinish) {
@@ -477,8 +503,8 @@ export interface SeedLine {
  * Runs any race. `seed`: a sprint gives a pursuit its staggered start; without it a pursuit is
  * run as an interval start. `coached`: the nation that gets its orders from the player.
  */
-export function runRace(field: readonly Athlete[], raceType: RaceType, roster: Starter[], options: { seed?: SeedLine[] | null; coached?: string; weather?: Weather | null; course?: Terrain } = {}): Race {
-  const { seed, coached = "", course } = options, weather = options.weather ?? drawWeather(course), all = new Map(field.map((a) => [a.fullName, a]));
+export function runRace(field: readonly Athlete[], raceType: RaceType, roster: Starter[], options: { seed?: SeedLine[] | null; coached?: string; weather?: Weather | null; course?: Terrain; stakes?: Stakes; experience?: (name: string) => number } = {}): Race {
+  const { seed, coached = "", course, stakes = PLAIN_RACE, experience = realExperience } = options, weather = options.weather ?? drawWeather(course), all = new Map(field.map((a) => [a.fullName, a]));
   const sky = (n: number) => {
     const line = (values: number[]) => weatherLine(values, n, raceType), { says } = weather;
     return { wind: drawWind(line(weather.wind)), snow: line(weather.snow), zero: weather.before ?? says.wind[0], forecast: { wind: line(says.wind), snow: line(says.snow), sure: says.sure } };
@@ -489,7 +515,7 @@ export function runRace(field: readonly Athlete[], raceType: RaceType, roster: S
     const draws = raceType === "SMX"
       ? drawTurns(all, raceType, starters, coached, course)
       : Array.from({ length: legs }, (_, i) => drawField(all, raceType, starters.filter((s) => s.leg === i + 1).map((s) => s.fullName), coached, course));
-    return buildRace({ draws, firstWins: true, course, ...sky(0), bibs: Object.fromEntries(starters.map((s) => [s.nation, s.team_order!])) });
+    return buildRace({ draws, firstWins: true, course, stakes, experience, ...sky(0), bibs: Object.fromEntries(starters.map((s) => [s.nation, s.team_order!])) });
   }
 
   const names = sortBy(roster, (s) => s.order).map((s) => s.fullName).filter((n) => all.has(n));
@@ -500,7 +526,7 @@ export function runRace(field: readonly Athlete[], raceType: RaceType, roster: S
   } else if (isMassStart(raceType)) offsets = names.map(() => 0);
   return buildRace({
     bibs: Object.fromEntries(roster.map((s) => [s.fullName, s.order])),
-    course, draws: [drawField(all, raceType, names, coached, course)], ...sky(names.length),
+    course, stakes, experience, draws: [drawField(all, raceType, names, coached, course)], ...sky(names.length),
     firstWins: isMassStart(raceType) || (raceType === "PU" && !!seed), offsets,
   });
 }
@@ -707,7 +733,7 @@ export function shotPlan({ events, engine }: Race, name: string, now: number): S
   const event = events.find((e) => e.fullName === name && e.checkpointType === "SHOOT" && e.tStart >= now - 1e-6);
   if (!event) return null;
   const draw = engine.draws[(event.leg ?? 1) - 1]!, i = draw.athletes.findIndex((a) => a.fullName === name), k = event.lap - 1, stage = draw.stages[k];
-  const { pMiss, offX, offY, style, now: wind, zeroed, aim } = conditions(draw, engine, i, k, event.tStart, event.legs, breathOf(draw, i, event.lap), true), strain = clamp(3 * (aim - 1), -1, 2);
+  const { pMiss, offX, offY, style, now: wind, zeroed, aim } = conditions(draw, engine, i, k, event.tStart, event.legs, breathOf(draw, i, event.lap), event.nerves!, true), strain = clamp(3 * (aim - 1), -1, 2);
   return {
     event, prone: FORMATS[draw.raceType].shoots[k] === "prone", pMiss: clamp(pMiss, 0.01, 0.95), offX, offY, wind, zeroed, drift: stage.scale * WIND_DRIFT, strain, quick: stage.quick[i], spares: FORMATS[draw.raceType].spares,
     times: stage.times[i].map((t, shot) => shotSeconds(shot, t * STYLE_TIME[style])), luck: stage.luck[i], angle: stage.angle[i],
@@ -748,7 +774,15 @@ export function aimNow({ events, engine }: Race, name: string, t: number): numbe
   const draw = engine.draws[(shot.leg ?? 1) - 1]!, i = draw.athletes.findIndex((a) => a.fullName === name), { lap } = shot;
   const skied = events.filter((e) => e.fullName === name && e.leg === shot.leg && e.lap === lap && e.checkpointType !== "SHOOT").map((e) => clamp((t - e.tStart) / e.segmentSeconds, 0, 1));
   const breath = sum(skied.map((part, p) => part * BREATH[p] * draw.orders.aim[i][LAP_PARTS * (lap - 1) + p])), before = lap > 1 ? breathOf(draw, i, lap - 1) * Math.max(0, 1 - sum(skied) / 2) : 0;
-  return (1 + breath + before) * (1 + HEAVY_AIM * heavy(legsAt(events, t).get(name)!)) - 1;
+  // The heart goes up on the way in
+  return (1 + breath + before) * (1 + HEAVY_AIM * heavy(legsAt(events, t).get(name)!)) * (1 + shot.nerves! * (last(skied) ?? 0)) - 1;
+}
+
+/** How the occasion gets to an athlete who is on the way to the range, or on it: extra misses as a share. */
+export function nervesNow({ events }: Race, name: string, t: number): number {
+  const at = events.findIndex((e) => e.fullName === name && e.tStart <= t && e.tEnd > t), e = events[at], next = events[at + 1];
+  if (!e) return 0;
+  return e.nerves ?? (e.part === LAP_PARTS && next?.fullName === name && next.nerves || 0);
 }
 
 const FEELINGS = {

@@ -4,6 +4,7 @@
 //   overall, ski, shooting           ratings
 //   wc_ and ibu_ place, points, starts, wins, podiums, top10, best
 //   relays, relay_podiums            World Cup and championships
+//   champs_starts, junior_starts     only of seasons played here
 //   gold, silver, bronze             at championships, relays included
 //   prone, stand                     hit rates
 import { athlete } from "../core/data.ts";
@@ -12,6 +13,7 @@ import { count, groupBy, round, sortBy, sum, unique } from "../core/util.ts";
 import { FORMATS } from "../race/formats.ts";
 import type { SoloResult } from "../race/results.ts";
 import realSeasons from "../../data/seasons.json" with { type: "json" };
+import { CHAMPS, JUNIOR } from "./calendar.ts";
 import { isUnseen } from "./potential.ts";
 import { countsForNations, pointsFor, racesOf, seasonMedals, soloOf, teamsOf } from "./standings.ts";
 import { currentAthletes } from "./training.ts";
@@ -57,6 +59,10 @@ export function playedSeason(st: Career): SeasonLine[] {
         [`${prefix}starts`]: ranks.length, [`${prefix}wins`]: count(ranks, (r) => r === 1), [`${prefix}podiums`]: count(ranks, (r) => r <= 3), [`${prefix}top10`]: count(ranks, (r) => r <= 10),
         [`${prefix}best`]: Math.min(...ranks), [`${prefix}points`]: won, ...(won > 0 ? { [`${prefix}place`]: 1 + count(points.get(series + own[0].gender)!, (p) => p > won) } : {}),
       });
+    }
+    for (const [series, what] of [[CHAMPS, "champs_starts"], [JUNIOR, "junior_starts"]]) {
+      const n = count(own, (r) => r.series === series);
+      if (n) line[what] = n;
     }
     const ran = relays.get(fullName), won = medals.get(fullName), a = rated.get(fullName), stages = own.flatMap((r) => stagesOf(r.shooting, r.race_type));
     if (ran) Object.assign(line, { relays: ran.length, relay_podiums: count(ran, (r) => r <= 3) });

@@ -14,9 +14,10 @@ import { venue } from "../../race/venues.ts";
 import { hasStartGroups, RACE_PARTS, settleGroups, START_GROUPS, type Weather } from "../../race/weather.ts";
 import { addScreen, career, go, notify, on } from "../app.ts";
 import { cls, type Html, html } from "../html.ts";
-import { energyColor, flag, formArrow, mainSkills, overallBadge, setbackChip, snowSign, windFlag } from "../parts.ts";
+import { experienceOfAthlete, energyColor, flag, formArrow, mainSkills, overallBadge, setbackChip, snowSign, windFlag } from "../parts.ts";
 import { peekDot } from "../peek.ts";
 import { newRace } from "../race_state.ts";
+import { stakesOf } from "../../career/experience.ts";
 import { closeTeams, resultsScreen } from "../results.ts";
 import { save } from "../saves.ts";
 import { jobSwitch, openTab } from "./shared.ts";
@@ -82,11 +83,12 @@ function hint(info: RaceInfo, cap: number): Html | string {
 }
 /** The athletes to choose from; in a relay with the leg they run. */
 function list(st: Career, g: Gender, athletes: Current[]): Html {
+  const { event, home, host } = stakesOf(now!.info), counts = event > 0 || isTeamRace(now!.info.race_type) || (home > 0 && host === st.nation); // where nerves matter most
   const picks = now!.picks[g], relay = isTeamRace(now!.info.race_type) && now!.info.race_type !== "SMX";
   return html`<div class="dataTables_wrapper"><table class="dataTable"><tbody>${athletes.map((a) => {
     const at = picks.indexOf(a.fullName);
     return html`<tr class="${at >= 0 && "selected"}" data-key="${a.fullName}" data-do="team_pick" data-gender="${g}" data-name="${a.fullName}"><td class="bm-teamselect-col"><div class="bm-athpick bm-athpick--row"><div class="bm-athpick__left"><div class="bm-athpick__name">${relay && at >= 0 && html`<span class="pill pill-bib">${at + 1}</span> `}${a.fullName}${formArrow(a.form)}${setbackChip(a.setback)}${peekDot(a.fullName)}</div></div>
-      <div class="bm-athpick__right"><span class="skill-chip">Energy <b style="color:${energyColor(a.energy)};">${round(a.energy)}</b></span>${!isUnseen(st, a.fullName) && mainSkills(a)}${overallBadge(st, a.fullName, a.overall_rating)}</div></div></td></tr>`;
+      <div class="bm-athpick__right">${counts && html`<span class="skill-chip experience">${experienceOfAthlete(st, a.fullName)}</span>`}<span class="skill-chip">Energy <b style="color:${energyColor(a.energy)};">${round(a.energy)}</b></span>${!isUnseen(st, a.fullName) && mainSkills(a)}${overallBadge(st, a.fullName, a.overall_rating)}</div></div></td></tr>`;
   })}${!athletes.length && html`<tr><td>No eligible athletes</td></tr>`}</tbody></table></div>`;
 }
 /** The forecast; before a sprint or individual also who starts when. */

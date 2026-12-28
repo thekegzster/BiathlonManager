@@ -15,7 +15,7 @@ import { afterRender, app, on } from "./app.ts";
 import { percentText, seasonStats } from "./athlete.ts";
 import { objectiveLine } from "./career/shared.ts";
 import { type Html, html, morph } from "./html.ts";
-import { bust, flag, headshot, overallBadge, potentialBadge, setbackChip, skillRatings } from "./parts.ts";
+import { bust, experienceOfAthlete, flag, headshot, overallBadge, potentialBadge, setbackChip, skillRatings } from "./parts.ts";
 import { findAthlete } from "./race_state.ts";
 
 /** `quick`: in a race without a career around it. */
@@ -61,7 +61,7 @@ function peekCard(st: Career | null, a: Athlete & Partial<Current>): Html {
       <div><div class="peek__name">${a.fullName}</div><div class="peek__from">${flag(a.nation, 14)}${a.nation}${a.age != null && html`<span>Age ${a.age}</span>`}</div>${setbackChip(a.setback)}</div>${overallBadge(st, a.fullName, a.overall_rating)}</div>
     <div class="peek__ranks">${places.length ? places : html`<div class="peek__rank"><span>Ranking</span><b>\u2013</b></div>`}</div>${skillRatings(a, false, !st || !isUnseen(st, a.fullName))}
     ${own && html`<div class="peek__rank peek__potential"><span>Potential</span>${potentialBadge(own, a as Current)}</div>`}
-    <div class="peek__facts">${fact(`Prone hits${when}`, percentText(hits.prone))}${fact(`Standing hits${when}`, percentText(hits.stand))}${own && a.energy !== undefined && fact("Energy", round(a.energy))}</div>
+    <div class="peek__facts">${fact(`Prone hits${when}`, percentText(hits.prone))}${fact(`Standing hits${when}`, percentText(hits.stand))}${fact("Experience", experienceOfAthlete(st, a.fullName))}${own && a.energy !== undefined && fact("Energy", round(a.energy))}</div>
     ${own && html`<div class="peek__goal">${objectivesStatus(own, a.fullName, seasonSoFar(own, true)).filter((o) => o.level === "challenge").map((o) => objectiveLine(o))}</div>`}</div>`;
 }
 

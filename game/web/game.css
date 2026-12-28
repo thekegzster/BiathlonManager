@@ -981,6 +981,18 @@ select.form-control option { background: var(--bg-panel); color: var(--text); }
 @media (max-width: 1150px) { .career-maker__squads { grid-template-columns: minmax(0, 1fr); align-content: start; } }
 @media (max-width: 1000px) { .career-maker { grid-template-columns: 300px minmax(0, 1fr); gap: 16px 20px; padding: 18px; } }
 
+/* Nerves */
+.nerves { display: inline-flex; align-items: center; gap: 6px; margin: 2px 0 4px; font-size: 13px; font-weight: 700; color: var(--yellow); }
+.nerves svg { width: 14px; fill: currentColor; animation: heartbeat 0.62s ease-in-out infinite; }
+.nerves.is-high { color: var(--red); }
+.nerves.is-high svg { animation-duration: 0.45s; }
+.nerves.is-calm { color: var(--green); }
+.nerves.is-calm svg { animation-duration: 1.2s; }
+.stage__pulse .nerves { margin: 0; font-size: 17px; }
+.experience { color: var(--text-muted); font-size: 12px; }
+@keyframes heartbeat { 0%, 60%, 100% { transform: none; } 25% { transform: scale(1.25); } }
+@media (prefers-reduced-motion: reduce) { .nerves svg { animation: none; } }
+
 /* Setting up a quick race */
 .race-maker { grid-template-columns: 372px 240px minmax(0, 1fr); gap: 20px 32px; }
 .race-maker__race { min-height: 0; padding: 2px; overflow: auto; }

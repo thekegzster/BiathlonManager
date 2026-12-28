@@ -6,6 +6,7 @@ import { mean, sortBy, top } from "../core/util.ts";
 import { REACH, SPRINT_SEC } from "../race/aiming.ts";
 import { climbTime, hasClimb } from "../race/climb.ts";
 import { FORMATS } from "../race/formats.ts";
+import { PLAIN_RACE } from "../race/nerves.ts";
 import { CLICK, LAP_PARTS, legsAt, orderAthlete, type Race, runRace, shotPlan, zeroShots } from "../race/simulate.ts";
 import { venues } from "../race/venues.ts";
 import { snowAt } from "../race/weather.ts";
@@ -28,7 +29,7 @@ export type Drill = "prone" | "stand" | "sprint" | "climb";
 export function practise(drill: Drill, done: () => void): void {
   const gender = pickOne(["W", "M"] as const), field = shuffle(top(athletes.filter((a) => a.gender === gender), 30, (a) => a.overall_rating));
   const roster = field.map((a, i) => ({ fullName: a.fullName, nation: a.nation, gender: a.gender, order: i + 1 })), one = field[0];
-  let race = runRace(athletes, "MS", roster, { coached: one.nation });
+  let race = runRace(athletes, "MS", roster, { coached: one.nation, stakes: { ...PLAIN_RACE, lead: 0 } });
   if (drill === "sprint") {
     // Somebody with a place to win, as near the front as there is one
     const home = sortBy(race.events.filter((e) => e.isFinish && !e.lapped), (e) => e.tEnd), e = home.find((e, i) => i > 0 && e.tEnd - home[i - 1].tEnd < REACH.ahead) ?? home[1];
