@@ -5,6 +5,7 @@ import { aimedAt, checkpointName, firedBy, leaderboardAt, MATS, type Place, type
 import type { RaceEvent } from "../../race/simulate.ts";
 import type { TurningPoint } from "../../race/turning_point.ts";
 import type { RaceType } from "../../core/types.ts";
+import { PRONE_RING } from "../parts.ts";
 import { flagColors, flagFile } from "../theme.ts";
 import { type Course, courseOf, type Vec } from "./course.ts";
 import { type Camera, type Color, hex, Painter, project, Shapes, Specks } from "./draw.ts";
@@ -83,7 +84,7 @@ export function tracksideWorks(): boolean {
   return !broken;
 }
 /** A short piece of the race once more, slowly. */
-interface Film extends TurningPoint { to: number; slow: number; puffed: boolean; done: () => void; /** From where it is filmed until `at`, and from then on. */ views?: [Shot, Shot] }
+interface Film extends TurningPoint { to: number; slow: number; done: () => void; /** From where it is filmed until `at`, and from then on. */ views?: [Shot, Shot] }
 let film: Film | null = null;
 export function filmAgain(box: HTMLElement, point: TurningPoint, sceneAt: (time: number) => Scene, done: () => void): void {
   const [before, after] = { sprint: [3.9, 0.9], pass: [4.4, 2.6], shot: [2.3, 2.3] }[point.kind], set = (at: number) => updateTrackside(box, { ...sceneAt(at), time: at - before, running: true, pace: 1, follow: point.name, places: new Map() });
@@ -95,7 +96,7 @@ export function filmAgain(box: HTMLElement, point: TurningPoint, sceneAt: (time:
   let { at } = point;
   if (point.kind === "pass") for (let t = at - 25; t < at + 25; t += 0.1) { const was = ahead(t), is = ahead(t + 0.1); if (was !== null && is !== null && was <= 0 && is > 0) { at = t; break; } }
   if (at !== point.at) set(at);
-  film = { ...point, at, to: at + after, slow: point.kind === "pass" ? 0.68 : 0.46, puffed: false, done };
+  film = { ...point, at, to: at + after, slow: point.kind === "pass" ? 0.68 : 0.46, done };
   [clock, fade, focus, cut, jump] = [at - before, 0, "", 0, true];
   held!.style.opacity = "0";
   bits = [];
@@ -107,7 +108,7 @@ export function filmGlimpse(box: HTMLElement, sceneAt: (time: number) => Scene, 
   if (film) hold(0.45);
   film = null;
   updateTrackside(box, { ...sceneAt(g.from), time: g.from, follow: g.name });
-  film = { kind: "sprint", name: g.name, other: "", at: g.turn, to: g.to, slow: 1, puffed: true, done, views: [g.first, g.second] };
+  film = { kind: "sprint", name: g.name, other: "", at: g.turn, to: g.to, slow: 1, done, views: [g.first, g.second] };
   [clock, focus, cut, jump] = [g.from, "", 0, true];
   bits = [];
   if (!frame) { last = performance.now(); frame = requestAnimationFrame(run); }
@@ -119,7 +120,7 @@ export function stopFilm(): void {
 /** From where it is filmed. */
 function filmed({ kind, at, views }: Film): Shot {
   if (views) return views[clock < at ? 0 : 1];
-  if (kind === "shot") return clock < at - 0.75 || clock > at + 0.95 ? "face" : "plate";
+  if (kind === "shot") return clock < at - 0.75 || clock > at + 1.25 ? "face" : "plate";
   if (kind === "sprint") return clock < at - 2.1 ? "beside" : "line";
   return clock < at + 0.2 ? "front" : "beside";
 }
@@ -363,10 +364,11 @@ function picture(dt: number): void {
       for (let i = 0; i < 5; i++) {
         if (states?.[i] === "hit" || states?.[i] === "spare") continue; // white, like what is behind it
         const p = targetAt(course, m, i);
-        // Close up they are really round
-        (shot === "plate" ? discs : sticks).add([p[0] + dx * 0.04, p[1], p[2] + dz * 0.04], [p[0] + dx * 0.075, p[1], p[2] + dz * 0.075], 0.17, 0.17, [0.06, 0.07, 0.09]);
+        // Close up they are really round, and flat
+        (shot === "plate" ? discs : sticks).add([p[0] + dx * 0.04, p[1], p[2] + dz * 0.04], [p[0] + dx * 0.075, p[1], p[2] + dz * 0.075], DISC, DISC, BLACK);
       }
     }
+    if (film?.kind === "shot" && f?.shot) bulletHoles(f.shot, course);
   }
   const { fx, fz } = f?.spot ?? { fx: 1, fz: 0 }, banner = flagColors(s.home).map(hex), loud = f && s.running ? clamp(1.2 - Math.min(...crowd.length ? [away(f.spot.p) / 60] : [1]), 0.25, 1) * (look.place.loud ? 1.4 : 1) : 0.15;
   // Nobody stands right in front of the camera
@@ -374,7 +376,6 @@ function picture(dt: number): void {
   const inTheWay = (p: Vec) => { const x = p[0] - eye[0], z = p[2] - eye[2], k = (x * view[0] + z * view[1]) / far; return Math.hypot(x, z) < 1.6 || (shot !== "sky" && k > 0 && k < far && Math.abs(x * view[1] - z * view[0]) / far < 0.9 + 0.12 * k && k < 9); };
   for (const c of crowd) if (!inTheWay(c.p) && away(c.p) < (shot === "sky" ? 130 : 85)) drawFan(c, air, loud, banner, sticks, [fx, 0, fz], away(c.p) * sharpness < 11);
 
-  if (film?.kind === "shot" && !film.puffed && clock >= film.at && f?.shot) miss(f.shot, film.shot!, course);
   drift(dt * (film?.slow ?? 1));
   watched = f ? f.spot.p : aim;
   paintAll();
@@ -451,11 +452,30 @@ function spray(id: string, { feet, tips, head, look: face }: Touch, o: Now, beat
   }
   if (Math.sin(air * 2.6 + 9 * ownOf(id)) > 0.55 && Math.random() < dt * 22 && bits.length < 700) bits.push({ p: [head[0] + face[0] * 0.16, head[1] - 0.03, head[2] + face[2] * 0.16], v: [fx * o.speed * 0.8 + face[0] * 0.5, 0.18, fz * o.speed * 0.8 + face[2] * 0.5], age: 0, life: 0.8, size: 0.13, alpha: 0.13 });
 }
-/** A bullet that went past: it throws up a little snow at the edge of its target. */
-function miss(shot: Shoot, k: number, course: Course): void {
-  film!.puffed = true;
-  const [x, y, z] = targetAt(course, shot.mat, aimedAt(shot.shotHits!)[k]), { fx, fz } = course.at(course.mats.from), dx = fz * course.side, dz = -fx * course.side, turn = 6.28 * hash(`${shot.fullName} ${k}`), a = 0.24 * Math.cos(turn), b = 0.24 * Math.sin(turn);
-  for (let i = 0; i < 26; i++) { const wild = () => Math.random() - 0.5; bits.push({ p: [x + fx * a + dx * 0.1, y + b, z + fz * a + dz * 0.1], v: [dx * 0.9 * Math.random() + wild(), 0.9 * Math.random(), dz * 0.9 * Math.random() + wild()], age: 0, life: 0.5 + 0.5 * Math.random(), size: 0.07, alpha: 0.5 }); }
+const DISC = 0.17, HOLE = 0.024, BLACK: Color = [0.06, 0.07, 0.09], BARE: Color = [0.8, 0.82, 0.84]; // metres; a little larger than life
+/** Where the bullets that missed have hit, for the replay. In prone only the middle counts, so it gets a ring. */
+function bulletHoles(shot: Shoot, course: Course): void {
+  const { fx, fz } = course.at(course.mats.from), dx = fz * course.side, dz = -fx * course.side, prone = shot.checkpointLabel.includes("prone"), scale = prone ? PRONE_RING : 1, aimed = aimedAt(shot.shotHits!), states = targetStates(shot, clock);
+  // `x` to the right and `y` up as the shooter sees it, `out` towards them
+  const spot = (i: number, x: number, y: number, out: number, wide: number, color: Color) => {
+    const p = targetAt(course, shot.mat, i), q: Vec = [p[0] - fx * course.side * x, p[1] + y, p[2] - fz * course.side * x];
+    discs.add([q[0] + dx * 0.04, q[1], q[2] + dz * 0.04], [q[0] + dx * out, q[1], q[2] + dz * out], wide, wide, color);
+  };
+  if (prone) states.forEach((state, i) => {
+    if (i > 4 || state === "hit" || state === "spare") return;
+    spot(i, 0, 0, 0.077, DISC * PRONE_RING + 0.004, BARE);
+    spot(i, 0, 0, 0.079, DISC * PRONE_RING, BLACK);
+  });
+  let fired = shot.tStart;
+  shot.shotHits!.forEach((hit, k) => {
+    fired += shot.shotTimes![k];
+    if (hit || fired > clock) return;
+    const turn = 6.28 * hash(`${shot.fullName} ${k}`), x = shot.shotX?.[k] ?? 1.3 * Math.cos(turn), y = shot.shotY?.[k] ?? 1.3 * Math.sin(turn), far = Math.hypot(x, y) || 1;
+    // Never further away than the plate is wide, and clear of the edge
+    const off = DISC * clamp(scale * far, scale + 0.17, 1.42) / far, pop = 1 + 1.2 * Math.max(0, 1 - (clock - fired) / 0.12);
+    spot(aimed[k], off * x, off * y, 0.081, 1.45 * HOLE * pop, BARE);
+    spot(aimed[k], off * x, off * y, 0.083, HOLE * pop, BLACK);
+  });
 }
 function drift(dt: number): void {
   const go = scene!.running || rate > 0 ? dt : 0, slow = Math.exp(-2.4 * go);
@@ -492,7 +512,7 @@ function paintAll(): void {
   g.shapes(w.boxes, false);
   g.shapes(w.sticks, true);
   g.shapes(many, true);
-  g.shapes(round, true);
+  g.shapes(round, false);
   g.shine(w.shine);
   g.air(specks, scene!.summer ? 0 : scene!.snow, scene!.wind, air);
 }

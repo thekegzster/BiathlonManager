@@ -234,10 +234,11 @@ function onToTheNext(): void {
 }
 /** When they are done at the range; minutes added to their time are no longer spent there. */
 const offRange = (e: RaceEvent): number => { const { penalty } = FORMATS[now.race!.engine.draws[0]!.raceType]; return e.checkpointType === "SHOOT" && penalty > 30 ? e.tEnd - penalty * e.misses! : e.tEnd; };
-/** Until when it goes on, with what the player has done in it: one penalty loop is enough to see. */
+const UP_AGAIN = 5; // seconds after the last shot, before anyone is in the penalty loop
+/** Until when it goes on, with what the player has done in it. Nobody has to watch the penalty loops. */
 function overAt(m: BigMoment): number {
-  const { penalty } = FORMATS[now.race!.engine.draws[0]!.raceType], e = m.kind !== "climb" && events().find((e) => e.fullName === m.name && e.checkpointIndex === m.checkpoint);
-  return Math.min(derived().end, !e ? m.to : 4 + (penalty > 30 ? offRange(e) : e.tEnd - penalty * Math.max(0, (e.misses ?? 0) - 1)));
+  const e = m.kind !== "climb" && events().find((e) => e.fullName === m.name && e.checkpointIndex === m.checkpoint);
+  return Math.min(derived().end, !e ? m.to : e.misses ? e.tStart + sum(e.shotTimes!) + UP_AGAIN : 4 + e.tEnd);
 }
 /** The athletes race by themselves, and the player is there when it counts. */
 export function playMoments(): void {
