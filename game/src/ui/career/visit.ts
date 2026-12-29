@@ -29,7 +29,7 @@ export function watchVisit(st: Career, visit: Visit, spot: "range" | "climb" | "
   document.body.append(el);
   let at = -1, timer = 0, heard = 0;
   const scene = (time: number): Scene => ({
-    events, shoots, type: visit.type, venue: visit.venue, km: visit.km, day: `${st.season} ${st.week}`, time, pace: 1, running: true, nation: st.nation, follow: "", together: false, team: false, places: new Map(), bibs: new Map(), known: new Set(),
+    events, shoots, type: visit.type, venue: visit.venue, km: visit.km, day: `${st.season} ${st.week}`, time, pace: 1, running: true, nation: st.nation, follow: "", together: false, team: false, places: new Map(), bibs: new Map(), numbers: engine.bibs, known: new Set(),
     snow: snowAt(engine, time), wind: windAt(engine.wind, time), summer: false, crowded: false, home: st.nation, own: false,
   });
   close = () => {

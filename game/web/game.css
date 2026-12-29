@@ -1643,3 +1643,106 @@ button.face-off__side:hover { border-color: var(--accent); }
 .visit__who { font-size: 13px; color: rgba(255,255,255,0.65); }
 .visit__says p { margin: 2px 0 8px; font-size: 16.5px; font-weight: 600; line-height: 1.4; }
 @media (max-width: 760px) { .spots, .home-talk__answers { grid-template-columns: 1fr; } .visit__says { bottom: 124px; right: 14px; max-width: 80vw; } .visit__card { left: 14px; } }
+
+/* A button that can't be used now says why */
+.why { position: relative; display: inline-block; outline: none; }
+.why > * { pointer-events: none; }
+.why > button, .why > button:disabled { opacity: 0.5; }
+.why::after { content: attr(data-why); position: absolute; left: calc(50% + var(--over, 0px)); bottom: calc(100% + 8px); z-index: 60; width: max-content; max-width: 230px; padding: 9px 12px; font-size: 13px; font-weight: 550; line-height: 1.4; text-align: left; text-transform: none; letter-spacing: 0; white-space: normal; color: #14181f; background: #f4f6f9; border-radius: 5px; box-shadow: 0 6px 20px rgba(0,0,0,0.45); transform: translate(-50%, 4px); opacity: 0; visibility: hidden; transition: opacity 0.12s, transform 0.12s; pointer-events: none; }
+.why:hover::after, .why:focus::after { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
+.career-nav .why { display: block; }
+.career-nav .why::after { left: 8px; bottom: auto; top: calc(100% - 4px); transform: none; }
+
+/* ---- The race on the big screen ----------------------------------------------------- */
+@media (min-width: 1001px) {
+  .race-body.is-big { --side: clamp(300px, 24vw, 330px); --glass: rgba(12, 17, 26, 0.86); display: block; background: #0c111a; }
+  .is-big > .race-col { position: absolute; z-index: 5; border: 0; }
+  .is-big > .race-col:nth-child(1) { top: 12px; left: 12px; width: var(--side); max-height: calc(100% - 24px); }
+  .is-big > .race-col:nth-child(1) > .race-col__title { display: none; }
+  .is-big > .race-col:nth-child(1) > .race-col__body { flex: 0 1 auto; }
+  .is-big .your-athletes-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 0; background: none; }
+  .is-big :is(.ath-card, .ath-line) { margin: 0; background: var(--glass); border: 0; border-radius: 8px; }
+  .is-big .ath-line { padding: 7px 11px; opacity: 1; color: #d5dce6; }
+  .is-big .ath-line__note { color: #a9b5c4; }
+  .is-big > .race-col:nth-child(3):not(:has(.feed-item, .range-row, .duel, .chase)) { display: none; }
+  .is-big .ath-card.is-shooting { box-shadow: inset 0 0 0 1.5px var(--yellow); }
+  .is-big > .race-col:nth-child(2) { z-index: 1; inset: 0; display: block; overflow: hidden; }
+  .is-big .watch.is-track { position: absolute; inset: 0; height: auto; border: 0; }
+  .is-big .sky { position: absolute; z-index: 5; top: 12px; left: 50%; width: max-content; max-width: calc(100% - 2 * var(--side) - 48px); background: var(--glass); border: 0; border-radius: 8px; transform: translateX(-50%); container-type: normal; }
+  .is-big .sky__next { white-space: normal; }
+  .is-big .race-col:nth-child(2) > .race-col__title { position: absolute; z-index: 6; top: 12px; right: 12px; width: var(--side); height: 38px; background: var(--glass); border-radius: 8px 8px 0 0; }
+  .is-big .race-col__title--split select.form-control { width: 128px; }
+  .is-big .race-col__title--split > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .is-big #leaderboard { position: absolute; z-index: 6; top: 50px; right: 12px; width: var(--side); max-height: calc(58% - 50px); background: var(--glass); border-radius: 0 0 8px 8px; }
+  .is-big #leaderboard table { background: none; }
+  .is-big #leaderboard :is(th, td) { padding: 5px 4px; font-size: 13px; }
+  .is-big #leaderboard :is(th, td):first-child { padding-left: 11px; }
+  .is-big #leaderboard th { font-size: 10px; letter-spacing: 0.04em; }
+  .is-big #leaderboard { overflow-x: hidden; }
+  .is-big #leaderboard td:nth-child(2) { width: 60%; max-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .is-big #leaderboard thead th { background: #111824; }
+  .is-big > .race-col:nth-child(3) { right: 12px; bottom: 12px; width: var(--side); max-height: calc(42% - 24px); background: var(--glass); border-radius: 8px; }
+  .is-big > .race-col:nth-child(3) .race-col__title { background: none; }
+  .is-big > .race-col:nth-child(3) .race-range { flex: 0 1 auto; overflow-y: auto; }
+  .is-big #own_range, .is-big #coach_call { position: absolute; z-index: 7; left: 50%; bottom: 64px; width: min(640px, calc(100% - 2 * var(--side) - 48px)); max-height: calc(100% - 150px); overflow-y: auto; border-radius: 8px; transform: translateX(-50%); }
+  .is-big #own_range > * { background: var(--glass); }
+  .is-big .race-col:has(#coach_call > *) #own_range { top: 84px; bottom: auto; }
+  .is-big #zero_room { position: absolute; z-index: 8; top: 12px; bottom: 12px; left: calc(var(--side) + 24px); right: calc(var(--side) + 24px); overflow-y: auto; border-radius: 8px; }
+  .is-big .race-col:has(.zero-room) { overflow: hidden; }
+  .is-big .race-col:has(.zero-room) .sky { display: none; }
+  .is-big .watch__who { left: calc(var(--side) + 24px); bottom: 12px; max-width: calc(100% - 2 * var(--side) - 260px); }
+  .is-big .watch__passed { left: calc(var(--side) + 24px); bottom: 58px; }
+  .is-big .race-col:has(#coach_call > *) .watch__passed { top: 84px; bottom: auto; }
+  .is-big .race-col:has(#coach_call > *):has(#own_range > *) .watch__passed { display: none; }
+  .is-big .watch.is-track .course { right: calc(var(--side) + 24px); bottom: 12px; }
+  .is-big .watch__ways { top: auto; right: calc(var(--side) + 24px); bottom: 88px; }
+  .is-big .race-col:has(:is(#coach_call, #own_range) > *) .watch__ways { display: none; }
+  .is-big .race-drawer { z-index: 12; }
+  .is-big .race-col__body { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.25) transparent; }
+}
+/* Names never push a zeroing card over the edge */
+.zero-pads > * { min-width: 0; overflow: hidden; }
+
+/* ---- The stadium behind a page ------------------------------------------------------- */
+.place-view { position: absolute; inset: 0; overflow: hidden; opacity: 0; transition: opacity 0.9s; }
+.place-view.is-there { opacity: 1; }
+.place-view canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.place-view canvas + canvas, .place-view .watch__passed { display: none; }
+.home-visual { position: relative; padding: 0; overflow: hidden; }
+.home-visual::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, var(--bg-darkest), transparent 22%); pointer-events: none; }
+.home-place { position: absolute; z-index: 1; right: 22px; bottom: 20px; display: flex; align-items: center; gap: 10px; padding: 8px 15px; font-size: 15px; font-weight: 650; color: #fff; background: rgba(12, 16, 24, 0.7); border-radius: 6px; }
+.hq-week.has-view { position: relative; overflow: hidden; }
+.hq-week.has-view::before { content: ""; position: absolute; z-index: 1; inset: 0; background: linear-gradient(90deg, color-mix(in srgb, var(--nation) 94%, #000) 0, color-mix(in srgb, var(--nation) 80%, transparent) 330px, rgba(10, 14, 22, 0.12) 62%); pointer-events: none; }
+.hq-week.has-view > .hq-event { position: relative; z-index: 2; }
+.hq-week.has-view > .hq-event:not(.hq-event--second) { min-height: 290px; align-items: end; }
+.hq-week.has-view > .hq-event--second { background: rgba(8, 12, 20, 0.6); }
+.hq-week.has-view > .hq-event:not(.hq-event--second) .hq-programme { padding: 14px 6px; background: rgba(12, 16, 24, 0.74); border-radius: 8px; }
+.setup-place { position: relative; flex: none; height: clamp(110px, 24vh, 230px); margin-bottom: 14px; overflow: hidden; background: #9db0c2; border-radius: 8px; }
+.setup-place__name { position: absolute; left: 14px; bottom: 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 8px 16px; font-size: 14px; color: #fff; background: rgba(12, 16, 24, 0.76); border-radius: 6px; }
+.setup-place__name b { font-size: 20px; font-weight: 750; }
+@media (max-height: 640px) { .setup-place { display: none; } }
+.hq-week.has-view > .hq-event:not(.hq-event--second) .hq-programme { justify-self: start; min-width: min(100%, 520px); }
+.bm-teamselect__raceinfo.has-view { position: relative; min-height: clamp(110px, 21vh, 190px); align-items: flex-end; overflow: hidden; }
+.bm-teamselect__raceinfo.has-view::before { content: ""; position: absolute; z-index: 1; inset: 0; background: linear-gradient(90deg, rgba(10, 14, 22, 0.88), rgba(10, 14, 22, 0.55) 330px, transparent 640px); pointer-events: none; }
+.bm-teamselect__raceinfo.has-view > :not(.place-view) { position: relative; z-index: 2; }
+.bm-teamselect__raceinfo.has-view :is(.bm-teamselect__raceinfo-meta, .course-traits) { color: #dbe2eb; }
+@media (max-height: 760px) { .bm-teamselect__raceinfo.has-view { min-height: 0; } }
+
+/* ---- The flower ceremony ------------------------------------------------------------- */
+.flowers { position: absolute; left: 50%; bottom: 26px; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; width: min(1080px, calc(100% - 48px)); transform: translateX(-50%); }
+.flowers__one { display: flex; align-items: center; gap: 9px; min-width: 0; padding: 10px 12px; font-size: 15px; font-weight: 650; color: #fff; background: rgba(12, 16, 24, 0.82); border-radius: 6px; opacity: 0; transform: translateY(12px); transition: opacity 0.35s, transform 0.35s; }
+.flowers__one.is-on { opacity: 1; transform: none; }
+.flowers__one b { font-size: 19px; font-weight: 800; }
+.flowers__one img { width: 23px; height: 15px; object-fit: cover; border-radius: 2px; }
+.flowers__one span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.flowers__one.is-own { color: #10151d; background: rgba(246, 248, 251, 0.96); }
+.flowers__one.is-winner b { color: var(--yellow); }
+.flowers__one.is-own.is-winner b { color: #a87400; }
+@media (max-width: 900px) { .flowers__one { flex-wrap: wrap; justify-content: center; gap: 3px 8px; padding: 8px 5px; font-size: 13px; } .flowers__one span { width: 100%; text-align: center; } }
+@media (min-width: 1001px) { .is-big:has(#coach_call > *) :is(.watch .course, .watch__ways) { visibility: hidden; } }
+@media (min-width: 1001px) {
+  .is-big #leaderboard :is(td, th) { padding-inline: 4px; }
+  .is-big #leaderboard :is(td, th):first-child { width: 1%; padding-left: 10px; white-space: nowrap; }
+  .is-big #leaderboard th { font-size: 9.5px; letter-spacing: 0.02em; }
+}
+@media (min-width: 1001px) and (max-width: 1280px) { .is-big .watch__who > :is(span, i) { display: none; } }

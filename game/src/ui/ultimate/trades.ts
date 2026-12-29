@@ -8,7 +8,7 @@ import type { Club, Offer, Ultimate } from "../../ultimate/types.ts";
 import { afterRender, app, dialog, notify, on, render, ultimate } from "../app.ts";
 import { pips } from "../career/shared.ts";
 import { cls, type Html, html } from "../html.ts";
-import { button, flag, moodFace, ratingBadge } from "../parts.ts";
+import { because, button, flag, moodFace, ratingBadge } from "../parts.ts";
 import { play } from "../sound.ts";
 import { athleteCard } from "./card.ts";
 import { loans } from "./loans.ts";
@@ -62,7 +62,7 @@ function bargain(st: Ultimate, c: Club): Html {
       ${side(st, "You get", deal.theirs, -deal.coins)}${side(st, "You give", deal.mine, deal.coins)}
       <div class="trade__coins">${step(-500)}${step(-50)}<span>${deal.coins === 0 ? "No coins" : html`${deal.coins > 0 ? "You pay" : "They pay"} ${money(Math.abs(deal.coins))}`}</span>${step(50)}${step(500)}</div>
       ${deal.price !== null && html`<div class="trade__price"><span>${deal.price >= 0 ? "They want" : "They would pay"} ${money(Math.abs(deal.price))}</span>${button("Agree", "trade_agree", "bm-btn--primary bm-btn--sm")}</div>`}
-      ${why && html`<div class="trade__why">${why}</div>`}<div class="trade__go">${button("Clear", "trade_clear", "bm-btn--ghost")}${button("Propose", "trade_propose", "bm-btn--primary bm-btn--lg", empty || why || over ? html`disabled` : html``)}</div></div>
+      ${why && html`<div class="trade__why">${why}</div>`}<div class="trade__go">${button("Clear", "trade_clear", "bm-btn--ghost")}${because(over ? st.dealt.includes(c.code) ? "One deal a weekend with every club" : "They are done talking until next weekend" : empty ? "Pick somebody from their list or yours first" : why, button("Propose", "trade_propose", "bm-btn--primary bm-btn--lg", empty || why || over ? html`disabled` : html``))}</div></div>
     <div class="trade__list"><div class="trade__club">${flag(st.me, 40)}<div><b>${mine(st).name}</b><span>${wagesOf(st, st.me)} / ${wageLimit(st)} in wages</span></div></div>${list(st, st.me, deal.mine, "trade_mine")}</div></div>`;
 }
 export function trades(st: Ultimate): Html {

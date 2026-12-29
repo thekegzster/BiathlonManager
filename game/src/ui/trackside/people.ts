@@ -42,10 +42,16 @@ export interface Body {
   own: number;
   suit: Color;
   trim: Color;
-  /** Leaders wear a bib over it. */
+  /** Over the suit: white, or yellow and red for the leaders; null when there is no number. */
   bib: Color | null;
+  number: number;
+  /** What sets them apart, from 0 to 1, and whether it is a woman. */
+  face: number;
+  woman: boolean;
   /** Close enough to see their fingers. */
   close: boolean;
+  /** At the flower ceremony, without skis and rifle: how high the flowers are, and how much the other hand waves. */
+  flowers?: { up: number; wave: number };
 }
 type Pair = [Vec, Vec];
 /** Where the joints are; pairs are left and right. */
@@ -58,7 +64,8 @@ interface Bones {
   waist: Vec;
   butt: Vec; muzzle: Vec;
 }
-const SKIN: Color = [0.87, 0.67, 0.55], DARK: Color = [0.1, 0.115, 0.14], WOOD: Color = [0.47, 0.31, 0.2], WHITE: Color = [0.93, 0.94, 0.96];
+const BOOTS: Color[] = [[0.1, 0.115, 0.14], [0.86, 0.88, 0.9], [0.1, 0.115, 0.14], [0.75, 0.16, 0.14]];
+const DARK: Color = [0.1, 0.115, 0.14], WHITE: Color = [0.93, 0.94, 0.96];
 const THIGH = 0.45, SHANK = 0.44, UPPER = 0.29, FORE = 0.28, POLE = 1.4;
 const mid = (a: Vec, b: Vec, k = 0.5): Vec => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 const plus = (a: Vec, b: Vec, k = 1): Vec => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
@@ -161,6 +168,28 @@ function skating(b: Body): Bones {
     butt: plus(hip, [0.14, -0.1, -0.17]), muzzle: plus(neck, [-0.17, 0.22, -0.13]),
   };
 }
+/** On the stand, with flowers in the right hand. */
+function honoured(b: Body): Bones {
+  const { up, wave } = b.flowers!, t = b.stroke, sway = 0.012 * Math.sin(t * 0.7 + 9 * b.own), hip: Vec = [sway, 0.9, 0], chest: Vec = [0.5 * sway, 1.2, 0.01], neck: Vec = [0, 1.44, -0.01];
+  const arm = (way: number, to: Vec): { hand: Vec; elbow: Vec } => {
+    const shoulder: Vec = [0.175 * way, 1.395, -0.01], line = minus(to, shoulder), long = size(line), most = UPPER + FORE - 0.02, hand = long > most ? plus(shoulder, line, most / long) : to;
+    return { hand, elbow: bend(shoulder, hand, UPPER, FORE, [way, -0.4, -0.5]) };
+  };
+  const high = Math.sin(t * 2.2) * 0.025 * up, right = arm(1, mid([0.13, 1.14, 0.27], [0.36, 1.9 + high, 0.12], up)), left = arm(-1, mid([-0.25, 0.86, 0.06], [-0.36 + 0.09 * Math.sin(t * 3.4), 1.86, 0.1], wave));
+  return {
+    hip, chest, neck, head: [-0.4 * sway, 1.575, 0.03], look: unit([0.3 * Math.sin(0.55 * t + 20 * b.own), 0.03 + 0.1 * up, 1]), across: [1, 0, 0], waist: [1, 0, 0],
+    feet: [[-0.13, 0.09, 0], [0.13, 0.09, 0]], knees: [[-0.12, 0.5, 0.03], [0.12, 0.5, 0.03]], skis: [unit([-0.2, 0, 1]), unit([0.2, 0, 1])],
+    hands: [left.hand, right.hand], elbows: [left.elbow, right.elbow], grips: [left.hand, right.hand], tips: [left.hand, right.hand], butt: hip, muzzle: neck,
+  };
+}
+const PETALS: Color[] = [[0.98, 0.83, 0.2], [0.97, 0.97, 0.95], [0.93, 0.42, 0.55], [0.88, 0.2, 0.22]];
+/** A bouquet, from the hand upwards. */
+function bouquet(hand: Vec, r: Vec, ahead: Vec, seed: number, out: Shapes): void {
+  const up: Vec = [0, 1, 0], way = unit(plus(plus(up, ahead, 0.35), r, 0.15)), at = (d: number, x: number, z: number) => plus(plus(plus(hand, way, d), r, x), ahead, z);
+  out.add(at(-0.07, 0, 0), at(0.12, 0, 0), 0.022, 0.022, [0.93, 0.94, 0.9], 3.1);
+  out.add(at(0.12, 0, 0), at(0.15, 0, 0), 0.07, 0.07, [0.24, 0.47, 0.22], 1.1);
+  for (let i = 0; i < 13; i++) { const a = i * 2.4, d = 0.027 * Math.sqrt(i), p = at(0.155 + 0.045 * (1 - i / 13), d * Math.cos(a), d * Math.sin(a)); out.add(p, plus(p, way, 0.032), 0.032, 0.032, PETALS[(i + Math.floor(97 * seed)) % PETALS.length], 0.7); }
+}
 /** Shooting, seen with z to the targets. The poles lie beside them. */
 function shooting(b: Body): Bones {
   const back = -0.035 * b.kick, out = 0.09 * b.bolt, laid: Pick<Bones, "grips" | "tips"> = { grips: [[0.5, 0.05, -0.25], [0.56, 0.05, -0.3]], tips: [[0.55, 0.04, -1.6], [0.66, 0.04, -1.65]] };
@@ -206,12 +235,28 @@ function between(a: Bones, b: Bones, k: number): Bones {
   return Object.assign(out, { skis: [dir(a.skis[0], b.skis[0]), dir(a.skis[1], b.skis[1])], look: dir(a.look, b.look), across: dir(a.across, b.across), waist: dir(a.waist, b.waist) });
 }
 
+const SKINS: Color[] = [[0.87, 0.67, 0.55], [0.91, 0.73, 0.62], [0.82, 0.6, 0.47], [0.89, 0.7, 0.57]], HAIRS: Color[] = [[0.29, 0.2, 0.13], [0.55, 0.4, 0.22], [0.17, 0.13, 0.11], [0.78, 0.63, 0.38], [0.42, 0.22, 0.12]];
+const LENSES: Color[] = [[0.09, 0.11, 0.17], [0.55, 0.23, 0.09], [0.1, 0.3, 0.48], [0.36, 0.14, 0.42]], STOCKS: Color[] = [[0.47, 0.31, 0.2], [0.14, 0.15, 0.17], [0.6, 0.42, 0.26], [0.78, 0.79, 0.81]];
+const pick = <T>(all: T[], x: number, turn: number): T => all[Math.floor(x * turn * 97) % all.length];
+
+// The strokes of a digit, as on a clock: left and right, bottom and top, from -1 to 1
+const STROKES = [[-1, 1, 1, 1], [1, 1, 1, 0], [1, 0, 1, -1], [-1, -1, 1, -1], [-1, 0, -1, -1], [-1, 1, -1, 0], [-1, 0, 1, 0]], DIGITS = ["012345", "12", "01643", "01236", "5612", "05623", "056234", "012", "0123456", "012356"];
+/** A number on cloth: `u` is the way it is read, `v` up, `n` out of the cloth, `high` half its height in metres; the cloth is round with radius `bow`. */
+export function digits(value: number, at: Vec, u: Vec, v: Vec, n: Vec, high: number, bow: number, color: Color, out: Shapes): void {
+  const text = String(value), wide = high * 0.5, step = high * (text.length > 2 ? 1.36 : 1.5), thick = high * 0.17;
+  [...text].forEach((d, i) => {
+    const x0 = (i - (text.length - 1) / 2) * step, spot = (x: number, y: number): Vec => { const a = (x0 + x * wide) / bow; return plus(plus(plus(at, u, bow * Math.sin(a)), n, bow * (Math.cos(a) - 1)), v, y * high); };
+    for (const k of DIGITS[+d]) { const [x, y, x2, y2] = STROKES[+k]; out.add(spot(x, y), spot(x2, y2), thick, thick, color); }
+  });
+}
+const cross = (a: Vec, b: Vec): Vec => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+
 /** For the snow in the air: where the poles and the edges are, and the face for the breath. */
 export interface Touch { feet: Pair; tips: Pair; head: Vec; look: Vec }
 
 /** Adds them to `out`. */
 export function biathlete(b: Body, out: Shapes): Touch {
-  let j = placed(b, skating(b), false);
+  let j = placed(b, b.flowers ? honoured(b) : skating(b), false);
   if (b.pose !== "ski") j = b.ready >= 1 ? placed(b, shooting(b), true) : between(j, placed(b, shooting(b), true), ease(b.ready));
   const { suit, trim } = b, front = b.bib ?? suit, legs = mixed(suit, DARK, 0.25), up: Vec = [0, 1, 0], { across: r, look } = j;
   const stick = (a: Vec, c: Vec, thick: number, color: Color, end = 1, high = thick) => out.add(a, c, thick, high, color, end);
@@ -222,9 +267,11 @@ export function biathlete(b: Body, out: Shapes): Touch {
     if (b.close) { const side = (a: Vec, k: number) => plus(a, r, k * way); stick(side(mid(top, knee, 0.1), 0.045), side(mid(top, knee, 0.92), 0.03), 0.054, trim, 0.7, 0.056); } // the stripe
     // Boot and ski
     const heel = plus(foot, ski, -0.07), toe = plus(foot, ski, 0.15);
-    stick([heel[0], heel[1] - 0.02, heel[2]], [toe[0], toe[1] - 0.045, toe[2]], 0.048, DARK, 0.8);
+    stick([heel[0], heel[1] - 0.02, heel[2]], [toe[0], toe[1] - 0.045, toe[2]], 0.048, b.close ? pick(BOOTS, b.face, 3) : DARK, 0.8);
+    if (b.close) { stick(mid(foot, knee, 0.04), mid(foot, knee, 0.24), 0.056, pick(BOOTS, b.face, 3), 1.06); stick(mid(foot, knee, 0.25), mid(foot, knee, 0.28), 0.06, trim); }
     const low: Vec = [foot[0], foot[1] - 0.068, foot[2]], tail = plus(low, ski, -0.74), tip = plus(low, ski, 0.92), nose = plus(plus(low, ski, 1.09), up, 0.07);
-    if (!b.close) stick(tail, tip, 0.03, DARK, 1, 0.011);
+    if (b.flowers) { /* the skis are with the coaches */ }
+    else if (!b.close) stick(tail, tip, 0.03, DARK, 1, 0.011);
     else {
       stick(tail, plus(low, ski, -0.3), 0.026, mixed(trim, DARK, 0.3), 1, 0.011);
       stick(plus(low, ski, -0.3), plus(low, ski, 0.45), 0.027, DARK, 1, 0.013);
@@ -235,7 +282,9 @@ export function biathlete(b: Body, out: Shapes): Touch {
     const shoulder = plus(plus(j.neck, r, 0.175 * way), up, -0.045), elbow = j.elbows[i], hand = j.hands[i], fore = unit(minus(hand, elbow));
     stick(shoulder, elbow, 0.062, suit, 0.76);
     stick(elbow, hand, 0.047, b.close ? trim : suit, 0.72);
+    if (b.close) stick(mid(shoulder, elbow, 0.62), mid(shoulder, elbow, 0.7), 0.057, trim, 0.97); // a band round the arm
     stick(plus(hand, fore, -0.03), plus(hand, fore, 0.06), 0.044, DARK, 0.85);
+    if (b.flowers) continue;
     const grip = j.grips[i], end = j.tips[i];
     stick(grip, end, 0.0105, i ? DARK : [0.16, 0.17, 0.2], 0.7);
     if (b.close) { stick(plus(grip, unit(minus(grip, end)), 0.02), mid(grip, end, 0.1), 0.017, WHITE); const basket = mid(grip, end, 0.965); stick(basket, mid(grip, end, 0.98), 0.03, DARK); }
@@ -244,22 +293,57 @@ export function biathlete(b: Body, out: Shapes): Touch {
   stick(plus(j.hip, j.waist, -0.055), plus(j.hip, j.waist, 0.055), 0.115, legs);
   stick(j.hip, j.chest, 0.135, front, 1.12, 0.112);
   stick(j.chest, plus(j.neck, minus(j.neck, j.chest), -0.28), 0.158, front, 0.9, 0.12);
+  const skin = pick(SKINS, b.face, 1), hair = pick(HAIRS, b.face, 2), pale = !!b.bib && b.bib[0] + b.bib[1] + b.bib[2] > 1.6;
+  if (b.bib && b.close) {
+    // The number in front, on the back below the rifle, and on the left leg
+    const v = unit(minus(j.neck, j.hip)), n = unit(cross(v, r)), u: Vec = [-r[0], -r[1], -r[2]], ink: Color = pale ? [0.06, 0.07, 0.1] : WHITE;
+    digits(b.number, plus(mid(j.hip, j.neck, 0.56), n, 0.137), u, v, n, 0.07, 0.19, ink, out);
+    digits(b.number, plus(mid(j.hip, j.neck, 0.3), n, -0.119), r, v, [-n[0], -n[1], -n[2]], 0.052, 0.17, ink, out);
+    stick(plus(plus(j.chest, n, 0.016), v, 0.095), plus(plus(j.chest, n, 0.016), v, 0.108), 0.146, trim, 1, 0.111);
+    stick(plus(j.hip, v, 0.005), plus(j.hip, v, 0.02), 0.14, trim, 1, 0.117);
+    const top = plus(j.hip, j.waist, -0.085), w = unit(minus(top, j.knees[0])), out2 = unit(cross(w, r)), at = plus(mid(top, j.knees[0], 0.42), out2, 0.066);
+    stick(plus(at, w, -0.045), plus(at, w, 0.045), 0.05, b.bib, 1, 0.02);
+    digits(b.number, plus(at, out2, 0.019), u, w, out2, 0.034, 0.12, ink, out);
+  }
   stick(plus(plus(j.neck, r, -0.125), up, -0.055), plus(plus(j.neck, r, 0.125), up, -0.055), 0.075, suit);
-  stick(j.neck, j.head, 0.052, SKIN);
+  stick(j.neck, j.head, 0.052, skin);
+  if (b.close) stick(plus(j.neck, up, 0.0), plus(j.neck, up, 0.035), 0.068, suit, 0.9); // collar
   // Head, hat and glasses
   const { head: h } = j, face = look, crown = unit(plus(up, face, -0.25));
-  stick(plus(h, crown, -0.03), plus(h, crown, 0.02), 0.096, SKIN, 1, 0.1);
-  stick(plus(plus(h, crown, 0.035), face, -0.012), plus(plus(h, crown, 0.062), face, -0.02), 0.106, trim, 0.94);
+  stick(plus(h, crown, -0.03), plus(h, crown, 0.02), 0.094, skin, 1, 0.099);
+  // A hat, or only a band round the forehead with the hair above it
+  const band = (b.face * 53) % 1 < 0.42;
+  stick(plus(plus(h, crown, 0.035), face, -0.012), plus(plus(h, crown, 0.062), face, -0.02), band ? 0.101 : 0.106, band ? hair : trim, 0.94);
   if (b.close) {
-    stick(plus(plus(h, crown, 0.022), face, -0.008), plus(plus(h, crown, 0.034), face, -0.01), 0.108, suit);
-    if (b.pose === "ski" || b.ready < 0.6) { const eyes = plus(plus(h, face, 0.082), crown, 0.004), wide = unit([face[2], 0, -face[0]]); stick(plus(eyes, wide, -0.05), plus(eyes, wide, 0.05), 0.026, [0.09, 0.11, 0.17], 1, 0.03); }
-    stick(plus(plus(h, face, 0.098), crown, -0.022), plus(plus(h, face, 0.108), crown, -0.034), 0.014, SKIN);
+    const side = unit([face[2], 0, -face[0]]);
+    stick(plus(plus(h, crown, 0.022), face, -0.008), plus(plus(h, crown, band ? 0.046 : 0.034), face, -0.01), 0.108, suit);
+    // Jaw and chin, ears, the hair in the neck
+    stick(plus(plus(h, crown, -0.05), face, 0.03), plus(plus(h, crown, -0.085), face, 0.058), 0.062, skin, 0.62);
+    if (band) for (const w of [-1, 1]) stick(plus(plus(h, side, 0.093 * w), crown, -0.012), plus(plus(h, side, 0.097 * w), crown, -0.032), 0.017, skin);
+    stick(plus(plus(h, face, -0.045), crown, 0.0), plus(plus(h, face, -0.05), crown, -0.045), 0.078, hair, 0.8);
+    if (b.woman) { const swing = 0.05 * Math.sin(b.stroke) * b.going, a = plus(plus(h, face, -0.105), crown, 0.012), c = plus(plus(plus(a, up, -0.12), face, -0.05), side, swing); stick(a, c, 0.036, hair, 0.9); stick(c, plus(plus(c, up, -0.1), side, swing), 0.031, hair, 0.35); }
+    else if ((b.face * 31) % 1 < 0.35) stick(plus(plus(h, crown, -0.052), face, 0.037), plus(plus(h, crown, -0.088), face, 0.064), 0.0605, mixed(skin, hair, 0.55), 0.62);
+    stick(plus(plus(h, face, 0.098), crown, -0.056), plus(plus(h, face, 0.1), crown, -0.057), 0.013, [skin[0] * 0.8, skin[1] * 0.6, skin[2] * 0.58]);
+    if (b.pose === "ski" || b.ready < 0.6) { const eyes = plus(plus(h, face, 0.084), crown, 0.004), lens = pick(LENSES, b.face, 5);
+      for (const w of [-1, 1]) { stick(plus(eyes, side, 0.012 * w), plus(plus(eyes, side, 0.056 * w), face, -0.02), 0.025, lens, 0.86, 0.028); stick(plus(plus(eyes, side, 0.076 * w), face, -0.03), plus(plus(eyes, side, 0.098 * w), face, -0.085), 0.008, DARK); }
+      stick(plus(plus(eyes, side, -0.05), crown, 0.024), plus(plus(eyes, side, 0.05), crown, 0.024), 0.008, trim); }
+    stick(plus(plus(h, face, 0.098), crown, -0.016), plus(plus(h, face, 0.114), crown, -0.034), 0.0135, skin);
+  }
+  if (b.flowers) {
+    bouquet(j.hands[1], r, [b.spot.fx, 0, b.spot.fz], b.face, out);
+    return { feet: j.feet, tips: j.tips, head: h, look };
   }
   // The rifle, on the back or at the shoulder; it is always as long
   const line = unit(minus(j.muzzle, j.butt)), on = (d: number, x = 0): Vec => plus(plus(j.butt, line, d), up, x);
-  stick(on(0), on(0.2, -0.012), 0.024, WOOD, 0.85, 0.055);
-  stick(on(0.2, -0.012), on(0.52, 0), 0.026, WOOD, 0.8, 0.034);
+  const stock = pick(STOCKS, b.face, 7);
+  stick(on(0), on(0.2, -0.012), 0.024, stock, 0.85, 0.055);
+  stick(on(0.2, -0.012), on(0.52, 0), 0.026, stock, 0.8, 0.034);
   stick(on(0.32, 0.03), on(1.03, 0.03), 0.0125, DARK);
-  if (b.close) { stick(on(0.98, 0.03), on(1.05, 0.03), 0.02, DARK); stick(on(0.34, 0.06), on(0.39, 0.06), 0.017, DARK); stick(on(0.36, -0.06), on(0.5, -0.05), 0.018, DARK); }
+  if (b.close) { stick(on(0.98, 0.03), on(1.05, 0.03), 0.02, DARK); stick(on(0.34, 0.06), on(0.39, 0.06), 0.017, DARK); stick(on(0.36, -0.06), on(0.5, -0.05), 0.018, DARK);
+    stick(on(-0.015), on(0.005), 0.026, DARK, 1, 0.062); // the butt plate
+    for (const d of [0.42, 0.46, 0.5]) stick(on(d, -0.035), on(d + 0.02, -0.035), 0.03, b.face > 0.5 ? trim : DARK, 1, 0.016); // spare magazines
+    // The straps over both shoulders
+    if (b.pose === "ski" || b.ready < 0.5) for (const w of [-1, 1]) { const over = plus(plus(j.neck, r, 0.1 * w), up, 0.02), v = unit(minus(j.neck, j.hip)), n = unit(cross(v, r)), low = plus(plus(mid(j.hip, j.neck, 0.55), r, 0.15 * w), n, 0.06); stick(plus(over, n, 0.03), low, 0.019, DARK, 1, 0.01); }
+  }
   return { feet: j.feet, tips: j.tips, head: h, look };
 }

@@ -13,6 +13,8 @@ import { terrainOf } from "../race/terrain.ts";
 import { venues } from "../race/venues.ts";
 import { snowAt } from "../race/weather.ts";
 import { climbYourself, hillOf } from "./climb_scene.ts";
+import { snowing } from "./places.ts";
+import { anotherDay, now } from "./race_state.ts";
 import { shootYourself } from "./range_scene.ts";
 import { type Finish, sprintYourself } from "./sprint_scene.ts";
 
@@ -50,5 +52,8 @@ export function practise(drill: Drill, done: () => void): void {
   const { x, y } = zeroShots(race.engine, one.fullName);
   race = orderAthlete(race, one.fullName, { clickX: -Math.round(mean(x) / CLICK), clickY: -Math.round(mean(y) / CLICK) }, 0);
   const at = race.events.find((e) => e.fullName === one.fullName && e.checkpointType === "SHOOT" && e.checkpointLabel.includes(drill === "prone" ? "prone" : "stand"))!.tStart;
-  shootYourself(shotPlan(race, one.fullName, at)!, { nation: one.nation, snow: snowAt(race.engine, at), board: "", mat: 12 }, done);
+  const snow = snowAt(race.engine, at);
+  snowing(snow);
+  if (!now.race) anotherDay();
+  shootYourself(shotPlan(race, one.fullName, at)!, { nation: one.nation, snow, board: "", mat: 12 }, done);
 }

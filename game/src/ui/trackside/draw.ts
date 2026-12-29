@@ -77,32 +77,32 @@ if (g.y == 0.0) { float a = noise(p.xz * 0.21) + 0.5 * noise(p.xz * 0.6), b = no
 else if (snowy > 0.0) { float w = smoothstep(4.0, 3.2, abs(g.x)); k *= 1.0 - 0.05 * clamp(1.0 - away / 16.0, 0.0, 1.0) * (0.5 + 0.5 * sin(g.x * 130.0)); k *= 0.975 + 0.05 * noise(vec2(g.x * 1.6, g.y * 0.35));
   float v = mark(g, 1.05, 0.1) + mark(g, -1.05, 0.6) + mark(g, 0.9, 0.37) + mark(g, -0.9, 0.83); k *= 1.0 - 0.055 * w * min(v, 1.0) * smoothstep(95.0, 12.0, away); }
 else k *= 0.96 + 0.07 * noise(p.xz * 9.0) * near;
-vec3 r = lit(k, m, p); if (snowy > 0.0) { float t = dice(floor(p.xz * 34.0)); r += direct * near * near * step(0.9965, t) * 0.7; }
+vec3 r = lit(k, m, p); if (snowy > 0.0) { vec2 u = p.xz * 46.0; float t = dice(floor(u)), w = pow(0.5 + 0.5 * sin(t * 9000.0 + dot(p - eye, vec3(2.3, 0.0, 1.7))), 10.0); r += direct * near * smoothstep(2.0, 7.0, away) * step(0.9945, t) * smoothstep(0.5, 0.15, length(fract(u) - 0.5)) * (0.15 + 2.6 * w) * open(p, m); }
 o = done(misty(r, p)); }`];
 const TREES = [`${HEAD}layout(location=0) in vec3 pos; layout(location=1) in vec3 nor; layout(location=2) in float white; layout(location=4) in vec4 at; layout(location=5) in float seed; uniform mat4 view; uniform vec3 dark, light; out vec3 p, n, c; out float f, y;
 void main(){ float a = seed * 6.28, s = sin(a), k = cos(a), w = at.w * (0.8 + 0.4 * fract(seed * 7.0)); mat3 turn = mat3(k, 0.0, s, 0.0, 1.0, 0.0, -s, 0.0, k); p = at.xyz + turn * (pos * vec3(w, at.w, w)); n = turn * nor; y = pos.y;
 c = white < 0.0 ? vec3(0.25, 0.19, 0.16) : mix(dark, light, fract(seed * 13.0)); f = white < 0.0 ? 0.0 : white * (0.66 + 0.5 * fract(seed * 5.0)); gl_Position = view * vec4(p, 1.0); }`,
-`${HEAD}${LIGHTS}${NOISE} in vec3 p, n, c; in float f, y; uniform vec3 frost; out vec4 o; void main(){ float r = noise(vec2(p.x + p.z, p.y) * 3.1) - 0.5, s = smoothstep(0.4, 0.54, f + 0.3 * r); vec3 k = mix(c * (0.72 + 0.7 * f + 0.3 * r) * (0.78 + 0.3 * y), frost, s); o = done(misty(lit(k, normalize(n), p), p)); }`];
+`${HEAD}${LIGHTS}${NOISE} in vec3 p, n, c; in float f, y; uniform vec3 frost; uniform float load; out vec4 o; void main(){ float r = noise(vec2(p.x + p.z, p.y) * 3.1) - 0.5, s = smoothstep(0.4, 0.54, f + 0.3 * r + load * step(0.001, f)); vec3 k = mix(c * (0.72 + 0.7 * f + 0.3 * r) * (0.78 + 0.3 * y), frost, s); o = done(misty(lit(k, normalize(n), p), p)); }`];
 const SHAPES = [`${HEAD}layout(location=0) in vec3 pos; layout(location=1) in vec3 nor; layout(location=4) in vec3 a; layout(location=5) in vec3 b; layout(location=6) in vec2 size; layout(location=7) in vec4 col; layout(location=8) in float thin; uniform mat4 view; uniform float round; out vec3 p, n; out vec4 c;
 void main(){ vec3 d = b - a; float l = max(length(d), 0.0001); d /= l; vec3 x = abs(d.y) > 0.995 ? vec3(1.0, 0.0, 0.0) : normalize(cross(vec3(0.0, 1.0, 0.0), d)), y = cross(d, x);
-float k = clamp(pos.z, 0.0, 1.0); vec2 z = size * mix(1.0, thin, k); float ends = round * min(z.x, z.y); p = mix(a, b, k) + d * (pos.z < 0.0 ? pos.z : max(0.0, pos.z - 1.0)) * ends + x * pos.x * z.x + y * pos.y * z.y;
-n = normalize(x * nor.x / max(z.x, 0.001) + y * nor.y / max(z.y, 0.001) + d * nor.z / max(ends, 0.001) ); if (round == 0.0) n = x * nor.x + y * nor.y + d * nor.z; c = col; gl_Position = view * vec4(p, 1.0); }`,
+float k = clamp(pos.z, 0.0, 1.0); vec2 z = size * mix(1.0, thin, k); float ends = max(round, 0.0) * min(z.x, z.y); p = mix(a, b, k) + d * (pos.z < 0.0 ? pos.z : max(0.0, pos.z - 1.0)) * ends + x * pos.x * z.x + y * pos.y * z.y;
+n = normalize(x * nor.x / max(z.x, 0.001) + y * nor.y / max(z.y, 0.001) + d * nor.z / max(ends, 0.001) ); if (round == 0.0) n = x * nor.x + y * nor.y + d * nor.z; if (round < 0.0) n = k < 0.5 ? -d : d; c = col; gl_Position = view * vec4(p, 1.0); }`,
 // A little light around the edges lifts people off the snow and the woods
-`${HEAD}${LIGHTS} in vec3 p, n; in vec4 c; uniform float round; out vec4 o; void main(){ vec3 m = normalize(n); float e = 1.0 - max(dot(m, normalize(eye - p)), 0.0); o = done(misty(lit(c.rgb, m, p) + round * around * 0.24 * e * e, p)); }`];
+`${HEAD}${LIGHTS} in vec3 p, n; in vec4 c; uniform float round; out vec4 o; void main(){ vec3 m = normalize(n); float e = 1.0 - max(dot(m, normalize(eye - p)), 0.0); o = done(misty(lit(c.rgb, m, p) + max(round, 0.0) * around * 0.24 * e * e, p)); }`];
 const SKY = [`${HEAD}out vec2 q; void main(){ q = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4.0 - 1.0; gl_Position = vec4(q, 0.9999, 1.0); }`,
 `${HEAD}${NOISE} in vec2 q; out vec4 o; uniform vec3 haze, zenith, ahead, right, up, sun, direct; uniform float peaks, seed, clouds, night, walls;
 float ridge(float a, float n){ float h = 0.0, k = 0.55, w = 1.0; for (int i = 0; i < 5; i++) { float x = a * n * w, m = n * w * 6.2831853, r = noise(vec2(mod(x, m), seed + float(i) * 7.0)); float j = noise(vec2(mod(x, m) - m, seed + float(i) * 7.0)); h += k * (1.0 - abs(2.0 * mix(r, j, smoothstep(m - 1.0, m, mod(x, m))) - 1.0)); w *= 2.0; k *= 0.5; } return mix(h, 0.62 * h + 0.36 * smoothstep(0.4, 0.62, h) + 0.13 * (noise(vec2(a * 46.0, seed)) + 0.6 * noise(vec2(a * 120.0, seed))) * smoothstep(0.4, 0.6, h), walls); }
 void main(){ vec3 d = normalize(ahead + right * q.x + up * q.y); float h = clamp(d.y * 2.4, 0.0, 1.0); vec3 c = mix(haze, zenith, pow(h, 0.62)); float s = max(dot(d, sun), 0.0);
 if (d.y > 0.0) { vec2 u = d.xz / (d.y + 0.34) * 2.4 + seed; mat2 m = mat2(0.8, 0.6, -0.6, 0.8); float b = 0.0, k = 0.5; for (int i = 0; i < 5; i++) { b += k * noise(u); u = m * u * 2.07 + 3.1; k *= 0.5; } c = mix(c, mix(vec3(0.97), haze, 0.35), smoothstep(0.44, 0.78, b) * clouds * smoothstep(0.03, 0.3, d.y)); }
-if (night > 0.0 && d.y > 0.0) { vec2 u = vec2(atan(d.z, d.x) * 210.0, d.y * 240.0), i = floor(u); float t = dice(i); c += step(0.99, t) * smoothstep(0.42, 0.05, length(fract(u) - 0.5)) * (0.08 + 0.6 * pow(fract(t * 911.0), 3.0)) * smoothstep(0.05, 0.3, d.y); }
+if (night > 0.6 && d.y > 0.0) { vec2 u = vec2(atan(d.z, d.x) * 210.0, d.y * 240.0), i = floor(u); float t = dice(i); c += step(0.99, t) * smoothstep(0.42, 0.05, length(fract(u) - 0.5)) * (0.08 + 0.6 * pow(fract(t * 911.0), 3.0)) * smoothstep(0.05, 0.3, d.y); }
 c += (1.0 - night) * direct * (0.2 * pow(s, 10.0) + 0.7 * pow(s, 900.0));
 float a = atan(d.z, d.x) + 3.14159265, e = d.y / length(d.xz);
-for (int i = 0; i < 2; i++) { float n = i == 0 ? 2.0 : 3.0, t = peaks * (i == 0 ? 1.0 : 0.62) * (0.25 + 1.0 * ridge(a, n)); if (e < t) { mat2 m = mat2(0.8, 0.6, -0.6, 0.8); vec2 v = m * vec2(a * 34.0, e * 26.0); float rough = 0.5 * noise(v) + 0.3 * noise(m * v * 2.3) + 0.2 * noise(v * 5.1), lean = a + (t - e) * (i == 0 ? 0.9 : -0.8) + (rough - 0.5) * 0.09, g = ridge(lean + 0.012, n) - ridge(lean - 0.012, n), white = smoothstep(0.35, 0.75, e / t + 0.7 * rough - 0.2); float ledge = noise(vec2(a * 9.0, e * 95.0 + rough * 5.0)), gully = noise(vec2(a * 150.0, e * 7.0)); white = mix(white, 0.85 * smoothstep(0.62, 0.8, ledge * (1.15 - 0.5 * e / t) + 0.25 * gully) + 0.9 * smoothstep(0.42, 0.2, e / t), walls); vec3 rock = mix(mix(zenith * 0.62, vec3(0.6, 0.55, 0.53) * (0.62 + 0.55 * gully), walls), vec3(0.94, 0.96, 1.0), white) * (0.86 + clamp(g * 0.9, -0.1, 0.09)); c = mix(rock, haze, ((i == 0 ? 0.5 : 0.3) + 0.3 * (1.0 - e / t)) * (1.0 - 0.5 * walls)); } }
+for (int i = 0; i < 2; i++) { float n = i == 0 ? 2.0 : 3.0, t = peaks * (i == 0 ? 1.0 : 0.62) * (0.25 + 1.0 * ridge(a, n)); if (peaks > 0.0 && e < t) { mat2 m = mat2(0.8, 0.6, -0.6, 0.8); vec2 v = m * vec2(a * 34.0, e * 26.0); float rough = 0.5 * noise(v) + 0.3 * noise(m * v * 2.3) + 0.2 * noise(v * 5.1), lean = a + (t - e) * (i == 0 ? 0.9 : -0.8) + (rough - 0.5) * 0.09, g = ridge(lean + 0.012, n) - ridge(lean - 0.012, n), white = smoothstep(0.35, 0.75, e / t + 0.7 * rough - 0.2); float ledge = noise(vec2(a * 9.0, e * 95.0 + rough * 5.0)), gully = noise(vec2(a * 150.0, e * 7.0)); white = mix(white, 0.85 * smoothstep(0.62, 0.8, ledge * (1.15 - 0.5 * e / t) + 0.25 * gully) + 0.9 * smoothstep(0.42, 0.2, e / t), walls); vec3 rock = mix(mix(zenith * 0.62, vec3(0.6, 0.55, 0.53) * (0.62 + 0.55 * gully), walls), vec3(0.94, 0.96, 1.0), white) * (0.86 + clamp(g * 0.9, -0.1, 0.09)); c = mix(rock, haze, ((i == 0 ? 0.5 : 0.3) + 0.3 * (1.0 - e / t)) * (1.0 - 0.5 * walls)); } }
 o = vec4(mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 1.1), 1.0); }`];
 const DOTS = [`${HEAD}layout(location=0) in vec4 at; layout(location=1) in vec2 more; uniform mat4 view; uniform float tall; out float a; void main(){ gl_Position = view * vec4(at.xyz, 1.0); gl_PointSize = clamp(at.w * tall / gl_Position.w, 1.0, 220.0); a = more.x; }`,
 `${HEAD}in float a; uniform vec3 tint; out vec4 o; void main(){ float r = length(gl_PointCoord - 0.5) * 2.0; o = vec4(tint, a * smoothstep(1.0, 0.15, r)); }`];
 // Flakes fill a block of air that goes with the camera
-const FLAKES = [`${HEAD}layout(location=0) in vec4 at; uniform mat4 view; uniform float tall, t, wind; uniform vec3 eye; out float a; void main(){ vec3 b = vec3(34.0, 20.0, 34.0), v = at.xyz + vec3(t * wind * 5.0 + 0.4 * sin(t * 0.9 + at.w * 40.0), -t * (1.3 + 0.7 * at.w), t * wind * 2.0 + 0.4 * cos(t * 0.7 + at.w * 60.0)) / b, p = eye + (fract(v - eye / b) - 0.5) * b; gl_Position = view * vec4(p, 1.0); float w = gl_Position.w; gl_PointSize = clamp((0.024 + 0.022 * at.w) * tall / w, 1.0, 14.0); a = smoothstep(0.6, 2.0, w) * smoothstep(19.0, 9.0, w); }`,
+const FLAKES = [`${HEAD}layout(location=0) in vec4 at; uniform mat4 view; uniform float tall, t, gone; uniform vec3 eye; out float a; void main(){ vec3 b = vec3(34.0, 20.0, 34.0), v = at.xyz + vec3(gone * (0.8 + 0.4 * at.w) + 0.4 * sin(t * 0.9 + at.w * 40.0), -t * (1.3 + 0.7 * at.w), 0.4 * gone + 0.4 * cos(t * 0.7 + at.w * 60.0)) / b, p = eye + (fract(v - eye / b) - 0.5) * b; gl_Position = view * vec4(p, 1.0); float w = gl_Position.w; gl_PointSize = clamp((0.032 + 0.036 * at.w) * tall / w, 1.0, 17.0); a = smoothstep(0.6, 2.0, w) * smoothstep(19.0, 9.0, w); }`,
 `${HEAD}in float a; uniform vec3 tint; out vec4 o; void main(){ o = vec4(tint, 0.85 * a * smoothstep(1.0, 0.3, length(gl_PointCoord - 0.5) * 2.0)); }`];
 
 export type Matrix = Float32Array;
@@ -196,7 +196,7 @@ export class Painter {
       return { array, buffer };
     };
     this.#speck = loose(null, [[0, 4], [1, 2]]);
-    this.#flake = { ...loose(Float32Array.from({ length: 4 * 5200 }, (_, i) => scatter(i)), [[0, 4]]), count: 5200 };
+    this.#flake = { ...loose(Float32Array.from({ length: 4 * 9000 }, (_, i) => scatter(i)), [[0, 4]]), count: 9000 };
   }
   /** Eleven numbers a corner: place, normal, colour, and on the track metres to the right and along it. */
   mesh(values: Float32Array, corners: Uint32Array): Mesh {
@@ -338,7 +338,7 @@ export class Painter {
     gl.bindVertexArray(mesh.array);
     gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_INT, 0);
   }
-  trees(all: Many, parts: [number, number][], look: { dark: Color; light: Color; frost: Color }): void {
+  trees(all: Many, parts: [number, number][], look: { dark: Color; light: Color; frost: Color; /** Fresh snow on the boughs, from 0. */ load: number }): void {
     const gl = this.#gl, p = this.#casting ? this.#cast.trees : this.#trees;
     this.#use(p);
     this.#set(p, look);
@@ -350,11 +350,12 @@ export class Painter {
       gl.drawArraysInstanced(gl.TRIANGLES, 0, all.count, amount);
     }
   }
-  shapes(many: Many, round: boolean): void {
+  /** `flat`: round seen from the front, like a sheet of metal. */
+  shapes(many: Many, round: boolean | "flat"): void {
     if (!many.amount) return;
     const gl = this.#gl, p = this.#casting ? this.#cast.shapes : this.#shapes;
     this.#use(p);
-    this.#set(p, { round: round ? 1 : 0 });
+    this.#set(p, { round: round === "flat" ? -1 : round ? 1 : 0 });
     gl.bindVertexArray(many.array);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, many.count, many.amount);
   }
@@ -378,8 +379,8 @@ export class Painter {
     gl.bufferData(gl.ARRAY_BUFFER, specks.data.subarray(0, specks.count * SPECK), gl.DYNAMIC_DRAW);
     gl.drawArrays(gl.POINTS, 0, specks.count);
   }
-  /** Snow in the air: what the skis throw up, and what falls (`level`: how much). Always last. */
-  air(specks: Specks, level: number, wind: number, t: number): void {
+  /** Snow in the air: what the skis throw up, and what falls (`level`: how much; `gone`: metres the wind has carried it). Always last. */
+  air(specks: Specks, level: number, gone: number, t: number): void {
     const gl = this.#gl, { around, direct } = this.#light, tint = around.map((x, i) => Math.min(1, 0.25 + 0.75 * x + 0.5 * direct[i])) as Color;
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
@@ -387,9 +388,9 @@ export class Painter {
     if (specks.count) this.#specks(specks, tint);
     if (level >= 0.3) {
       this.#use(this.#flakes);
-      this.#set(this.#flakes, { tint, tall: this.#tall, t, wind });
+      this.#set(this.#flakes, { tint, tall: this.#tall, t, gone });
       gl.bindVertexArray(this.#flake.array);
-      gl.drawArrays(gl.POINTS, 0, Math.min(this.#flake.count, Math.round(1500 * level)));
+      gl.drawArrays(gl.POINTS, 0, Math.min(this.#flake.count, Math.round(3800 * level)));
     }
     gl.depthMask(true);
     gl.disable(gl.BLEND);

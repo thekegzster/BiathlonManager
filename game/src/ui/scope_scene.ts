@@ -1,5 +1,7 @@
 // The coach at the scope: an athlete shoots on their own, and the player sees where the bullets go
 // and calls clicks. aiming.ts knows what a call does; here are the picture and the buttons.
+import { moodHere } from "./places.ts";
+import { overTheRange } from "./range_air.ts";
 import { formatHMS, round, sum } from "../core/util.ts";
 import { callClick, doneShooting, isHit, watchOn, watchThem } from "../race/aiming.ts";
 import { aimedAt } from "../race/live.ts";
@@ -126,6 +128,7 @@ export function atTheScope(plan: ShotPlan, about: About, alone: boolean, done: (
       c.stroke();
       for (const k of own) mark(c, x + w.shots.x[k] * black * size, y0 - w.shots.y[k] * black * size, black * 0.085, all[k], true);
     }
+    overTheRange(c, width, height, { mood: moodHere(about.snow), snow: about.snow, wind: plan.wind, t: time, x: x0, y: y0, gap, size: black });
     snowfall(c, width, height, time, about.snow, plan.wind);
     c.restore();
     const rim = c.createRadialGradient(cx, cy, R * 0.8, cx, cy, R * 1.02);

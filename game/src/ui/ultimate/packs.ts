@@ -7,7 +7,7 @@ import type { PackKind, Ultimate } from "../../ultimate/types.ts";
 import { count, unique } from "../../core/util.ts";
 import { notify, on, render, ultimate } from "../app.ts";
 import { cls, type Html, html } from "../html.ts";
-import { button, flag, ratingBadge } from "../parts.ts";
+import { because, button, flag, ratingBadge } from "../parts.ts";
 import { play } from "../sound.ts";
 import { athleteCard, contracts } from "./card.ts";
 import { change, money, openTab } from "./shared.ts";
@@ -47,7 +47,7 @@ export function packs(st: Ultimate): Html {
   return html`${st.packs.length > 0 && html`<h2 class="ult-title">Yours to open</h2><div class="pack-shelf">${unique(st.packs).map((k) => html`<button type="button" class="pack-item is-own" data-key="own ${k}" data-do="pack_open" data-kind="${k}">${packArt(k)}<span class="pack-item__name">${PACKS[k].label}</span><span class="pack-item__about">${count(st.packs, (x) => x === k)} waiting</span></button>`)}</div>`}
     ${!st.packs.includes("starter") && html`<h2 class="ult-title">Shop</h2><div class="pack-shelf">${(["standard", "rare", "ultimate"] as const).map((k) => {
       const p = PACKS[k];
-      return html`<button type="button" class="pack-item" data-key="${k}" data-do="pack_buy" data-kind="${k}" ${st.coins < p.price && html`disabled`}>${packArt(k)}<span class="pack-item__name">${p.label}</span><span class="pack-item__about">${p.cards} athletes. ${p.about}</span><span class="pack-item__price">${money(p.price)}</span></button>`;
+      return because(st.coins < p.price && `You need ${p.price - st.coins} more coins`, html`<button type="button" class="pack-item" data-key="${k}" data-do="pack_buy" data-kind="${k}" ${st.coins < p.price && html`disabled`}>${packArt(k)}<span class="pack-item__name">${p.label}</span><span class="pack-item__about">${p.cards} athletes. ${p.about}</span><span class="pack-item__price">${money(p.price)}</span></button>`);
     })}</div>`}${wages}`;
 }
 

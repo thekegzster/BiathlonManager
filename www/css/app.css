@@ -224,43 +224,12 @@ html, body {
 .home-menu__item.is-primary { color: #fff; background: #bd0f20; border-color: #bd0f20; }
 .home-menu__item.is-primary:hover, .home-menu__item.is-primary:focus-visible { background: #d81c2f; border-color: #d81c2f; }
 
-/* ---- Right area: wall of flags scrolling down forever ---- */
+/* ---- Right area: a big stop, from the air ---- */
 .home-visual {
   flex: 1;
   min-width: 0;
   position: relative;
   overflow: hidden;
-  padding: 0 40px;
-  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 14%, #000 86%, transparent);
-  mask-image: linear-gradient(to bottom, transparent, #000 14%, #000 86%, transparent);
-}
-
-.home-flag-wall { display: flex; gap: 26px; height: 100%; }
-
-.home-flag-column {
-  flex: 1;
-  min-width: 0;
-  height: max-content;
-  animation: home-flags-fall 160s linear infinite;
-  will-change: transform;
-}
-
-/* Spacing is a margin, not a gap, so both copies are exactly equally tall */
-.home-flag {
-  display: block;
-  width: 100%;
-  aspect-ratio: 16 / 9;
-  object-fit: cover;
-  margin-bottom: 26px;
-  border-radius: 6px;
-  opacity: 0.6;
-  transition: opacity 0.2s;
-}
-.home-flag:hover { opacity: 1; }
-
-@keyframes home-flags-fall {
-  from { transform: translateY(-50%); }
-  to   { transform: translateY(0); }
 }
 
 /* ================================================================

@@ -7,9 +7,11 @@ import { MIN_SHOT_SEC, type OwnShots, RELOAD_SEC, type ShotPlan, WIND_CLICK } fr
 import { cls, html } from "./html.ts";
 import { DOTS, flag, nervesStyle, nervesWord, PRONE_RING, spareRounds, sparesLeft, target as holes, windScale } from "./parts.ts";
 import { drawReload, lowered, RELOAD_SOUNDS, ROUND_TAKEN } from "./reload.ts";
-import { crowded } from "./race_state.ts";
+import { crowded, inSummer } from "./race_state.ts";
 import { settings } from "./settings.ts";
 import { loop, play } from "./sound.ts";
+import { moodHere } from "./places.ts";
+import { drifted, onTheSights, overTheRange } from "./range_air.ts";
 import { forest, groundColors, hint, hintSeen, openStage, sky, snowfall, type Stage } from "./stage.ts";
 
 const LIE_DOWN = 2.2; // seconds on the screen; on the race clock it takes as long as it takes the athlete
@@ -59,6 +61,8 @@ export function shootYourself(given: ShotPlan, about: About, done: (shots: OwnSh
     origin = null;
     play("bolt");
   }
+  const mood = moodHere(about.snow), luck = Math.random() * 90; // the same range never looks the same twice
+  let settled = 0; // snow on the sights, 0-1; a shot shakes most of it off
   let busy = 0; // seconds until the hand is back from the sights
   function turnSights(by: number): void {
     const to = Math.max(-1.25, Math.min(1.25, plan.zeroed + by * WIND_CLICK));
@@ -95,6 +99,7 @@ export function shootYourself(given: ShotPlan, about: About, done: (shots: OwnSh
     if (about.watched?.(heard)) play(isHit(p) ? "roar" : "groan");
     kick = 1;
     flash = 1;
+    settled *= 0.25;
     since = 0;
     if (finished) {
       if (hits.length === 5 && hits.every(Boolean) && crowded()) play("cheer");
@@ -131,6 +136,7 @@ export function shootYourself(given: ShotPlan, about: About, done: (shots: OwnSh
     live += dt;
     since += dt;
     busy = Math.max(0, busy - dt);
+    if (about.snow >= 0.3 && live > 0) settled = Math.min(1, settled + 0.055 * about.snow * dt);
     kick *= Math.exp(-dt * 6.5);
     flash *= Math.exp(-dt * 18);
     if (wait > 0) {
@@ -197,8 +203,11 @@ export function shootYourself(given: ShotPlan, about: About, done: (shots: OwnSh
     const tx = cx - 0.3 * look.x * size, ty = cy + 0.3 * look.y * size, sx = cx + 0.7 * look.x * size, sy = cy - 0.7 * look.y * size, lag = slide * gap;
     at = { x: (sx - tx - lag) / size, y: (ty - sy) / size };
     range(c, w, h, tx + lag, ty, size, gap, time);
+    overTheRange(c, w, h, { mood, snow: about.snow, wind: blowing, t: time + luck, x: tx + lag - target * gap, y: ty, gap, size: size * around });
     snowfall(c, w, h, time, about.snow, blowing);
-    sight(c, w, h, sx, sy + (wait > 0 ? lowered(reload()) * h * 1.3 : 0), size);
+    const low = sy + (wait > 0 ? lowered(reload()) * h * 1.3 : 0);
+    sight(c, w, h, sx, low, size);
+    onTheSights(c, sx, low, { ring: size * (black + 0.42 * Math.sqrt(around)), size: size * around, snow: settled, near: about.snow, wind: blowing, t: time + luck, w, h, kick });
     if (wait > 0) drawReload(c, w, h, reload(), sparesLeft(hits.length), plan.spares, about.nation);
     if (flash > 0.02) {
       c.fillStyle = `rgba(255,248,230,${0.28 * flash})`;
@@ -277,6 +286,7 @@ export function shootYourself(given: ShotPlan, about: About, done: (shots: OwnSh
       c.strokeStyle = "#a9b6c2";
       c.lineWidth = Math.max(1, size * 0.04);
       c.strokeRect(left, y - size * 1.62, wide, size * 3.24);
+      if (about.snow >= 0.3 && !inSummer()) drifted(c, left, y - size * 2.55, wide, size * (0.16 + 0.12 * about.snow), box);
       const board = about.board && box === 0, rival = box ? next[box < 0 ? 0 : 1] : undefined, there = rival && race >= rival.tStart && race < rival.shootEnd + 1 ? rival : undefined, theirs = rival && race >= rival.tStart ? targetStates(rival, race) : null;
       c.fillStyle = board ? "#17325c" : "#2f3a46";
       c.fillRect(left, y - size * 2.55, wide, size * 0.8);
@@ -335,8 +345,8 @@ export function shootYourself(given: ShotPlan, about: About, done: (shots: OwnSh
     const size = radius * around, eye = Math.min(w, h) * 0.4, ring = radius * (black + 0.42 * Math.sqrt(around));
     const g = c.createRadialGradient(x, y, eye * 0.82, x, y, eye * 1.12);
     g.addColorStop(0, "rgba(6,8,12,0)");
-    g.addColorStop(0.45, "rgba(6,8,12,0.6)");
-    g.addColorStop(1, "rgba(6,8,12,0.8)");
+    g.addColorStop(0.45, "rgba(6,8,12,0.3)");
+    g.addColorStop(1, "rgba(6,8,12,0.52)");
     c.fillStyle = g;
     c.fillRect(0, 0, w, h);
     c.strokeStyle = "#0b0e12";

@@ -14,7 +14,7 @@ import type { Skill, Ultimate } from "../../ultimate/types.ts";
 import { app, dialog, notify, on, ultimate } from "../app.ts";
 import { percentText } from "../athlete.ts";
 import { cls, type Html, html } from "../html.ts";
-import { bust, button, energyColor, flag, headshot } from "../parts.ts";
+import { because, bust, button, energyColor, flag, headshot } from "../parts.ts";
 import { play } from "../sound.ts";
 import { change, money, openTab, plural } from "./shared.ts";
 
@@ -40,8 +40,8 @@ function details(st: Ultimate, name: string): Html {
       ${club && fact("Upgrades", upgradesOf(c))}${c.loan && fact("Belongs to", clubOf(st, c.loan.from).name)}${own && !up && !c.loan && fact("Next upgrade", `${round(c.xp)} / ${nextUpgrade(c)}`)}</div>
     ${up && html`<div class="ucard-page__part"><h3>Upgrade</h3><div class="ult-choices">${SKILLS.map((u) => html`<button type="button" class="ult-choice" data-do="ult_upgrade" data-name="${name}" data-what="${u}"><b>+${UPGRADES[u].by}</b>${UPGRADES[u].label}</button>`)}</div></div>`}
     ${c.loan && html`<div class="ucard-page__part">${button("Send back", "ult_send_back", "bm-btn--sm bm-btn--ghost", html`data-name="${name}"`)}</div>`}
-    ${lendable(st).includes(name) && !cantBorrow(st, name) && html`<div class="ucard-page__part">${button(html`Borrow until the summer ${money(loanWage(st, name))}`, "ult_borrow", "bm-btn--primary", html`data-name="${name}"`)}</div>`}
-    ${own && !c.loan && html`<div class="ucard-page__part">${firing === name ? html`<span class="ucard-page__sure">${buyout(st, name) ? html`Pay ${money(buyout(st, name))} to let ${surname(name)} go?` : `Let ${surname(name)} go for free?`}</span> ${button("Yes", "ult_release", "bm-btn--sm bm-btn--danger", html`data-name="${name}"`)} ${button("No", "ult_keep", "bm-btn--sm")}` : !few && button("Release", "ult_fire", "bm-btn--sm bm-btn--ghost", html`data-name="${name}"`)}</div>`}
+    ${lendable(st).includes(name) && html`<div class="ucard-page__part">${because(cantBorrow(st, name), button(html`Borrow until the summer ${money(loanWage(st, name))}`, "ult_borrow", "bm-btn--primary", html`data-name="${name}" ${cantBorrow(st, name) && html`disabled`}`))}</div>`}
+    ${own && !c.loan && html`<div class="ucard-page__part">${firing === name ? html`<span class="ucard-page__sure">${buyout(st, name) ? html`Pay ${money(buyout(st, name))} to let ${surname(name)} go?` : `Let ${surname(name)} go for free?`}</span> ${button("Yes", "ult_release", "bm-btn--sm bm-btn--danger", html`data-name="${name}"`)} ${button("No", "ult_keep", "bm-btn--sm")}` : because(few && `You need at least ${SQUAD.least} ${a.gender === "M" ? "men" : "women"}`, button("Release", "ult_fire", "bm-btn--sm bm-btn--ghost", html`data-name="${name}" ${few && html`disabled`}`))}</div>`}
     ${club && !own && html`<div class="ucard-page__part"><p>${STYLES[club.style].label}</p>${tradesOpen(st) && button("Make an offer", "trade_for", "bm-btn--primary", html`data-name="${name}"`)}</div>`}</div></div>`;
 }
 /** One to three seasons, and what each costs. */

@@ -1,7 +1,7 @@
 // Biathletes: the teams of all countries, and the page of one athlete.
 import { seriesTitle } from "../../career/calendar.ts";
 import { countryTeams } from "../../career/career_race.ts";
-import { careerHistory } from "../../career/history.ts";
+import { careerHistory, flowerCeremonies } from "../../career/history.ts";
 import { UNHAPPY } from "../../career/mood.ts";
 import { objectivesStatus } from "../../career/objectives.ts";
 import { isUnseen } from "../../career/potential.ts";
@@ -87,7 +87,7 @@ function profile(st: Career, a: Current): Html {
         <div class="bm-ath-header__potential"><span>Potential</span>${potentialBadge(st, a)}</div>`}<div class="bm-ath-header__ovr">${overallBadge(st, name, a.overall_rating)}</div></div></div>
     ${own && a.mood < UNHAPPY && unhappy(st, name)}${goals.length > 0 && html`<div class="ath-objectives"><div class="bm-ath-season__title">Objectives</div>${goals.map((o) => objectiveLine(o))}</div>`}
     <div class="bm-ath-body"><div class="bm-ath-attrs"><div class="bm-ath-attrs__title">Ratings</div>${skillRatings(a, true, !isUnseen(st, name))}${own && !!a.traits?.length && traitChips(a.traits)}${own && rebuildLine(st, name)}
-        <div class="sp-medals ath-stats">${tile(stats.ski === null ? "\u2013" : ordinal(stats.ski), "Ski Percentile")}${tile(percentText(stats.prone), "Prone Shooting")}${tile(percentText(stats.stand), "Standing Shooting")}</div>${byHandLine(st, name)}${lastRaces(st, name)}</div>
+        <div class="sp-medals ath-stats">${tile(stats.ski === null ? "\u2013" : ordinal(stats.ski), "Ski Percentile")}${tile(percentText(stats.prone), "Prone Shooting")}${tile(percentText(stats.stand), "Standing Shooting")}${tile(String(flowerCeremonies(st, name)), "Flower Ceremonies")}</div>${byHandLine(st, name)}${lastRaces(st, name)}</div>
       <div class="bm-ath-season"><div class="bm-ath-season__title">This Season</div>${cups.length ? cups : html`<div class="bm-ath-season__none">No races yet</div>`}${own && st.rivals[name] && html`<div class="bm-ath-season__title">Rival</div>${duel(st, name, st.rivals[name])}`}${medals.length > 0 && html`<div class="bm-ath-season__title">Medals</div>${medalLines(medals, false)}`}</div></div>
     ${pastSeasons(st, a)}${raceList(st, name)}</div>`;
 }

@@ -108,7 +108,13 @@ export const hostCountry = (): string => now.league?.host ?? venue(now.venue_id)
 export const isQuick = (): boolean => !now.career && !now.league;
 /** Nobody watches a team scrimmage. */
 export const crowded = (): boolean => !!venue(now.venue_id)?.country;
-export const newRace = (from: Partial<RaceNow>): void => { now = { ...empty(), ...from }; };
+export const newRace = (from: Partial<RaceNow>): void => {
+  now = { ...empty(), ...from };
+  anotherDay();
+};
+/** What the day of a race outside a career looks like: another one every time. */
+export let luck = Math.random();
+export const anotherDay = (): void => { luck = Math.random(); };
 
 /** A race is on screen, running or stopped. */
 export const racing = (): boolean => !!now.race && now.tab === "Race" && now.view === "race" && ["quick", "career_race", "ult_race"].includes(app.screen);

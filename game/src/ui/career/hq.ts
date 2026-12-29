@@ -36,6 +36,7 @@ import { preseason } from "./preseason.ts";
 import { REBUILD_WEEKS } from "../../career/rebuild.ts";
 import { rebuildOf } from "./rebuild.ts";
 import { rivalNations } from "./rival_teams.ts";
+import { stopView } from "../place_view.ts";
 import { summer } from "./summer.ts";
 import { change, goalLine, medalDot, medalTableView, numberOf, picture, press, section } from "./shared.ts";
 
@@ -60,7 +61,8 @@ function week(st: Career): Html {
   if (canSkip(st) && !before && !(!next && last)) main = html`<div class="hq-go-row">${main}${press("skip_ahead", "", "hq-skip", ["Skip ahead", html`<span aria-hidden="true">\u00bb</span>`])}</div>`;
   // The event of the next race comes first
   const series = unique([...next ? [next.series] : [], ...SERIES.filter((s) => now.some((r) => r.series === s))]);
-  return html`<header class="${cls("hq-week", series.includes(CHAMPS) && "is-champs")}">${series.map((s, i) => event(st, sortBy(now.filter((r) => r.series === s), (r) => r.race_no), i === 0 ? main : null, coming))}</header>`;
+  const [first] = sortBy(now.filter((r) => r.series === series[0]), (r) => next && raceKey(raceInfo(r)) === raceKey(next) ? 0 : 1, (r) => r.race_no), view = first && stopView(st, raceInfo(first));
+  return html`<header class="${cls("hq-week", series.includes(CHAMPS) && "is-champs", view && "has-view")}">${view}${series.map((s, i) => event(st, sortBy(now.filter((r) => r.series === s), (r) => r.race_no), i === 0 ? main : null, coming))}</header>`;
 }
 function event(st: Career, races: CalendarRace[], main: Html | null, coming: boolean): Html {
   const [info] = races, title = (eventName(info, st.season) ?? `${info.series} ${info.round}`) + (coming && !inPreseason(st) ? ", next week" : "");

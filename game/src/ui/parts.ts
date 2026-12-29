@@ -38,6 +38,16 @@ export function bust(nation: string, g: Gender, style: string): Html {
 }
 export const button = (label: string | Html, action: string, style = "", more = html``): Html => html`<button type="button" class="${cls("bm-btn", style)}" data-do="${action}" ${more}>${label}</button>`;
 
+/** A button that can't be used now says why under the pointer; `reason` empty: it can. */
+export const because = (reason: string | null | false, content: Html): Html => reason ? html`<span class="why" tabindex="0" data-why="${reason}">${content}</span>` : content;
+// Near the edge of the page the reason moves over, so that all of it can be read
+for (const what of ["pointerover", "focusin"]) globalThis.document?.addEventListener(what, (e) => {
+  const el = (e.target as Element).closest?.<HTMLElement>(".why");
+  if (!el) return;
+  const { left, width } = el.getBoundingClientRect(), room = (el.closest(".career-content__body") ?? document.documentElement).getBoundingClientRect(), half = 122, middle = left + width / 2;
+  el.style.setProperty("--over", `${Math.max(0, room.left + 8 + half - middle) - Math.max(0, middle + half - room.right + 8)}px`);
+});
+
 /** "J. Dale-Skjevdal", or "I. L. Tandrevold" when that is still long */
 export function withInitials(name: string, most = 14): string {
   const parts = name.split(" "), start = (x: string) => `${x[0]}.`, short = [start(parts[0]), ...parts.slice(1)].join(" ");

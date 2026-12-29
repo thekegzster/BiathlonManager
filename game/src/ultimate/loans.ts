@@ -39,9 +39,10 @@ export const borrowed = (st: Ultimate): string | undefined => squadOf(st, st.me)
 /** Why it doesn't work; null when it does. */
 export function cantBorrow(st: Ultimate, name: string): string | null {
   const g = baseOf(st, name).gender;
-  if (!lendable(st).includes(name)) return "Not available any more";
-  if (squadOf(st, st.me, g).length >= SQUAD.most) return `You already have ${SQUAD.most} ${g === "M" ? "men" : "women"}`;
-  if (wagesOf(st, st.me) + loanWage(st, name) > wageLimit(st)) return "Over the wage limit";
+  if (!lendable(st).includes(name)) return "Their club needs them now";
+  if (squadOf(st, st.me, g).length >= SQUAD.most) return `Your squad is full: ${SQUAD.most} ${g === "M" ? "men" : "women"} at most. Trade or release one first.`;
+  const over = wagesOf(st, st.me) + loanWage(st, name) - wageLimit(st);
+  if (over > 0) return `Their wage is ${over} over your limit. Free up ${over} in wages first.`;
   return null;
 }
 export function borrow(st: Ultimate, name: string): string | null {

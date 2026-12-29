@@ -1,28 +1,31 @@
 // What stands around the track: the range with its mats and targets, the finish, boards, the
 // crowd, and the light of the day.
+import { flagFile } from "../theme.ts";
 import { hash } from "../../core/util.ts";
 import { MATS } from "../../race/live.ts";
 import { terrainOf } from "../../race/terrain.ts";
-import { type Place, placeOf } from "../places.ts";
+import { moodOf, type Place, placeOf } from "../places.ts";
 import { scatter } from "../stage.ts";
 import { CELL, type Course, ROAD, TARGETS, type Vec, roundLoop } from "./course.ts";
 import { type Color, type Glow, hex, type Light, mixed, type Painter, Shapes, Specks } from "./draw.ts";
 
 export interface Fan { p: Vec; seed: number; coat: Color; flag: boolean }
-export interface Look { place: Place; light: Light; summer: boolean; trees: { dark: Color; light: Color; frost: Color } }
+export interface Look { place: Place; light: Light; summer: boolean; trees: { dark: Color; light: Color; frost: Color; load: number } }
 
 const unit = (v: Vec): Vec => { const l = Math.hypot(...v); return v.map((x) => x / l) as Vec; };
-/** Clear, late in the day, or grey with snow; the same all day long for a race. In some places it is always foggy, or night. */
+/** The light of the day, as in places.ts. */
 export function lookOf(venue: string, day: string, snow: number, summer: boolean): Look {
-  const turn = 6.28 * hash(`${venue} sun`), late = hash(`${venue} ${day}`) < 0.4, dull = snow >= 0.3;
-  const sun = unit([Math.cos(turn), late ? 0.36 : 0.62, Math.sin(turn)]);
+  const turn = 6.28 * hash(`${venue} sun`), mood = moodOf(venue, day, snow);
+  const sun = unit([Math.cos(turn), mood === "late" ? 0.27 : 0.62, Math.sin(turn)]);
   const own = placeOf(venue), place = { peaks: own.peaks ?? [0.09, 0.17, 0.25][terrainOf(venue).hills + 1], walls: own.walls ?? 0, seed: Math.floor(90 * hash(`${venue} peaks`)), night: 0 };
   const light: Light = own.night ? { ...place, sun: unit([Math.cos(turn), 1.5, Math.sin(turn)]), direct: [0.62, 0.61, 0.56], around: [0.36, 0.44, 0.6], haze: hex("#16233a"), zenith: hex("#060b18"), far: snow >= 0.3 ? 230 : 420, shadow: 0.8, peaks: 0, clouds: 0, night: 1 }
     : own.fog ? { ...place, sun: unit([Math.cos(turn), 1.6, Math.sin(turn)]), direct: [0.14, 0.14, 0.13], around: [0.77, 0.8, 0.84], haze: hex("#cdd4db"), zenith: hex("#b4bec8"), far: own.fog * (0.75 + 0.5 * hash(`${venue} ${day} fog`)), shadow: 0.4, peaks: 0, clouds: 0 }
-    : dull ? { ...place, sun: unit([Math.cos(turn), 1.4, Math.sin(turn)]), direct: [0.2, 0.2, 0.2], around: [0.76, 0.8, 0.86], haze: hex("#c3ccd6"), zenith: hex("#94a2b1"), far: snow >= 1.5 ? 170 : 260, shadow: 0.55, peaks: 0, clouds: 0 }
-    : late ? { ...place, sun, direct: [0.66, 0.46, 0.27], around: [0.6, 0.66, 0.8], haze: hex("#f1cfab"), zenith: hex("#6e97c6"), far: 640, shadow: 0.92, clouds: 0.75 }
+    : mood === "dusk" ? { ...place, sun: unit([Math.cos(turn), 1.5, Math.sin(turn)]), direct: [0.5, 0.47, 0.42], around: [0.56, 0.52, 0.68], haze: hex("#c99aa0"), zenith: hex("#38467a"), far: 900, shadow: 0.75, clouds: 0.7, night: 0.5 }
+    : mood === "bright" ? { ...place, sun, direct: [0.58, 0.54, 0.44], around: [0.6, 0.69, 0.84], haze: hex("#d9e8f5"), zenith: hex("#2f78c4"), far: 900, shadow: 0.96, clouds: 0.25 }
+    : mood === "snow" || mood === "flat" ? { ...place, sun: unit([Math.cos(turn), 1.4, Math.sin(turn)]), direct: [0.2, 0.2, 0.2], around: [0.76, 0.8, 0.86], haze: hex("#c3ccd6"), zenith: hex("#94a2b1"), far: mood === "flat" ? 480 : snow >= 1.5 ? 170 : 260, shadow: 0.55, peaks: 0, clouds: 0 }
+    : mood === "late" ? { ...place, sun, direct: [0.7, 0.47, 0.26], around: [0.6, 0.66, 0.8], haze: hex("#f1cfab"), zenith: hex("#6e97c6"), far: 640, shadow: 0.92, clouds: 0.75 }
     : { ...place, sun, direct: [0.46, 0.42, 0.34], around: [0.64, 0.71, 0.83], haze: hex("#cfe0ee"), zenith: hex("#4f8fcc"), far: 740, shadow: 0.9, clouds: 0.6 };
-  const trees = summer ? { dark: hex("#2c5233"), light: hex("#4b7a41"), frost: hex("#62904d") } : { dark: hex("#2b5a49"), light: hex("#4b8066"), frost: hex("#f2f6fa") };
+  const trees = summer ? { dark: hex("#2c5233"), light: hex("#4b7a41"), frost: hex("#62904d"), load: 0 } : { dark: hex("#2b5a49"), light: hex("#4b8066"), frost: hex("#f2f6fa"), load: 0 };
   if (own.frosty && !summer) Object.assign(trees, { dark: hex("#7d9c9a"), light: hex("#b4c8c8") });
   return { place: own, light, summer, trees };
 }
@@ -71,6 +74,46 @@ export function drawFan(f: Fan, t: number, loud: number, banner: Color[], out: S
     const h = 0.2 * (banner.length === 2 ? 1.4 : 1), at = top[1] - 0.12 - i * h;
     for (let k = 0; k < pieces; k++) { const u = fold(k), v = fold(k + 1); out.add([top[0] + u[0], at + u[1], top[2] + u[2]], [top[0] + v[0], at + v[1], top[2] + v[2]], 0.012, h * 0.52, c); }
   });
+}
+/** A flag on a pole: `top` is its upper corner, it blows towards `way`. It hangs down when it is calm, and stands and beats in a gust. */
+function cloth(top: Vec, way: Vec, wind: number, long: number, t: number, seed: number, PIECES: number): Vec[] {
+  const blow = Math.min(1, wind), each = long / PIECES, beat = 3 + 9 * blow;
+  const spine: Vec[] = [top];
+  for (let k = 1; k <= PIECES; k++) {
+    const last = spine[k - 1], flap = Math.sin(t * beat + seed - 6.9 * k / PIECES) * (0.1 + 0.25 * blow) * (k / PIECES), up = -1.35 * (1 - blow) ** 1.6 + 0.35 * flap, side = 0.9 * flap;
+    spine.push([last[0] + each * (Math.cos(up) * way[0] - side * way[2]), last[1] + each * Math.sin(up), last[2] + each * (Math.cos(up) * way[2] + side * way[0])]);
+  }
+  return spine;
+}
+/** In plain stripes, for the little ones. */
+export function drawFlag(top: Vec, way: Vec, wind: number, long: number, high: number, colors: Color[], t: number, seed: number, out: Shapes): void {
+  const PIECES = 6, spine = cloth(top, way, wind, long, t, seed, PIECES), h = high / colors.length;
+  colors.forEach((c, i) => { for (let k = 0; k < PIECES; k++) { const [u, v] = [spine[k], spine[k + 1]], y = -(i + 0.5) * h; out.add([u[0], u[1] + y, u[2]], [v[0], v[1] + y, v[2]], 0.012, h * 0.52, c); } });
+}
+/** The flag of a nation as it really is, in small squares; null until its picture is there. */
+const patterns = new Map<string, Color[][] | null>(), ACROSS = 16, DOWN = 11;
+function patternOf(nation: string): Color[][] | null {
+  if (patterns.has(nation)) return patterns.get(nation)!;
+  patterns.set(nation, null);
+  const img = new Image();
+  img.onload = () => {
+    const c = document.createElement("canvas"), g = c.getContext("2d", { willReadFrequently: true })!;
+    [c.width, c.height] = [ACROSS, DOWN];
+    g.fillStyle = "#fff";
+    g.fillRect(0, 0, ACROSS, DOWN);
+    g.imageSmoothingQuality = "high";
+    g.drawImage(img, 0, 0, ACROSS, DOWN);
+    const { data } = g.getImageData(0, 0, ACROSS, DOWN);
+    patterns.set(nation, Array.from({ length: DOWN }, (_, y) => Array.from({ length: ACROSS }, (_, x) => [0, 1, 2].map((k) => data[(y * ACROSS + x) * 4 + k] / 255) as Color)));
+  };
+  img.src = flagFile(nation);
+  return null;
+}
+export function drawNation(top: Vec, way: Vec, wind: number, long: number, high: number, nation: string, t: number, seed: number, out: Shapes): void {
+  const pattern = patternOf(nation);
+  if (!pattern) return;
+  const spine = cloth(top, way, wind, long, t, seed, ACROSS), h = high / DOWN;
+  for (const [i, row] of pattern.entries()) for (const [k, color] of row.entries()) { const u = spine[k], v = spine[k + 1], y = -(i + 0.5) * h; out.add([u[0], u[1] + y, u[2]], [v[0], v[1] + y, v[2]], 0.01, h * 0.52, color); }
 }
 export const targetAt = (c: Course, mat: number, i: number): Vec => { const { p } = c.at(c.mats.from + c.mats.step * (mat - 0.5) - (i - 2) * Math.min(0.42, c.mats.step * 0.17) * c.side, c.mats.side + c.side * TARGETS); return [p[0], p[1] + 0.95, p[2]]; };
 
@@ -126,6 +169,11 @@ function swapZone({ at, side }: Course, boxes: Shapes, sticks: Shapes, lift: (p:
     sticks.add(hand(0, 0.03, 1.6), hand(0, 0.03, 1.63), 0.108, 0.108, [0.13, 0.16, 0.22]);
   }
 }
+
+/** Where the wind can be seen: little red flags between the mats and the targets, and the tall ones of the nations. */
+const windFlags = ({ at, mats, side }: Course): Vec[] => [0.32, 0.68].flatMap((out) => [0, 5, 10, 15, 20, 25, 30].map((m) => at(mats.from + mats.step * m, mats.side + side * TARGETS * out).p));
+const tallFlags = ({ at, long, side }: Course, rows: number): Vec[] => Array.from({ length: 9 }, (_, i) => at(long + 10 - 7.5 * i, -side * (10.6 + 1.1 * rows)).p);
+export const POLE = { small: 1.7, tall: 9.5 };
 
 interface Lamp { p: Vec; high: number; reach: number; bright: number }
 /** Posts along the track, and tall masts around the stadium and the range. */
@@ -211,6 +259,8 @@ export interface World {
   boxes: ReturnType<Painter["many"]>;
   glow: Glow | null;
   shine: Specks;
+  /** Where flags stand: the feet of the poles. */
+  flags: { small: Vec[]; tall: Vec[] };
   sticks: ReturnType<Painter["many"]>;
 }
 const SQUARE = 110;
@@ -273,6 +323,10 @@ export function build(paint: Painter, course: Course, look: Look, colors: string
     sticks.add(p, lift(p, 1.05), 0.022, 0.022, hex(way < 0 ? "#2b6cb8" : "#c23b34"));
   }
 
+  const poles = { small: windFlags(course), tall: crowded ? tallFlags(course, rowsOf(look.place.loud)) : [] };
+  for (const p of poles.small) sticks.add(p, lift(p, POLE.small), 0.018, 0.018, white);
+  for (const p of poles.tall) sticks.add(p, lift(p, POLE.tall), 0.06, 0.06, white, 0.6);
+
   if (look.place.chalets) for (let i = 0; i < 6; i++) chalet(course, boxes, mats.from - 14 + 26 * i, -side * (34 + 9 * scatter(i + 40)), i);
   const inTheWay = look.place.jump ? skiJump(course, boxes, sticks, summer) : () => false, lamps = look.light.night ? floodlights(course, boxes, sticks) : [];
 
@@ -289,5 +343,5 @@ export function build(paint: Painter, course: Course, look: Look, colors: string
   }
   const shine = new Specks();
   for (const l of lamps) shine.add([l.p[0], l.p[1] + l.high, l.p[2]], l.high * 0.36, 0.42);
-  return { course, shine, glow: lamps.length ? paint.lamps(...pools(course, lamps)) : null, land: paint.mesh(land, corners), track: paint.mesh(new Float32Array(verts), new Uint32Array(index)), trees: paint.many("tree", list), farTrees: paint.many("farTree", list), squares, boxes: paint.many("box", boxes.data.slice(0, boxes.count * 13)), sticks: paint.many("stick", sticks.data.slice(0, sticks.count * 13)) };
+  return { course, shine, flags: poles, glow: lamps.length ? paint.lamps(...pools(course, lamps)) : null, land: paint.mesh(land, corners), track: paint.mesh(new Float32Array(verts), new Uint32Array(index)), trees: paint.many("tree", list), farTrees: paint.many("farTree", list), squares, boxes: paint.many("box", boxes.data.slice(0, boxes.count * 13)), sticks: paint.many("stick", sticks.data.slice(0, sticks.count * 13)) };
 }

@@ -372,6 +372,9 @@ const heavy = (legs: number) => Math.max(0, LEGS_LOW - legs) / LEGS_LOW;
 /** Extra misses from the way athlete `i` skied this lap. */
 const breathOf = (draw: Draw, i: number, lap: number) => sum(BREATH.map((w, part) => w * draw.orders.aim[i][LAP_PARTS * (lap - 1) + part]));
 
+/** Extra misses per level of snow: flakes in front of the target and on the sights. The same for everybody. */
+const SNOW_MISSES = 0.07;
+
 /** Shots scatter round the middle just so much that the share `pMiss` misses the target. */
 export const spread = (luck: number, pMiss: number) => Math.sqrt(Math.log(1 - luck) / Math.log(clamp(pMiss, 0.01, 0.95)));
 
@@ -381,7 +384,7 @@ function conditions(draw: Draw, engine: Engine, i: number, k: number, clock: num
   const zeroed = engine.zero + orders.turn[i][k], aim = (1 + order) * (1 + HEAVY_AIM * heavy(legs)) * (1 + nerves);
   return {
     aim, style, now, zeroed,
-    pMiss: (1 - stage.pHit[i]) * STYLE_MISSES[style] * (1 + WIND_MISSES * (Math.abs(now) - WIND_MEAN) * STYLE_WIND[style]) * aim * (alike ? SELF_MISSES : mine ? COACHED_MISSES : 1),
+    pMiss: (1 - stage.pHit[i]) * STYLE_MISSES[style] * (1 + WIND_MISSES * (Math.abs(now) - WIND_MEAN) * STYLE_WIND[style]) * (1 + SNOW_MISSES * snowAt(engine, clock)) * aim * (alike ? SELF_MISSES : mine ? COACHED_MISSES : 1),
     offX: stage.scale * (rest * (draw.sightX[i][k] + CLICK * orders.clickX[i][k]) + (mine ? (alike ? SELF_WIND : 1) * WIND_DRIFT * (now - zeroed) : 0)),
     offY: stage.scale * rest * (draw.sightY[i][k] + CLICK * orders.clickY[i][k]),
   };

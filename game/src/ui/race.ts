@@ -46,8 +46,8 @@ import { play } from "./sound.ts";
 import { sprintYourself } from "./sprint_scene.ts";
 import { stageOpen } from "./stage.ts";
 import { aheadOf, inPicture, type Scene, seenPlace, tracksideWorks, updateTrackside } from "./trackside/view.ts";
-import { replay } from "./replay.ts";
-import { placeHere } from "./places.ts";
+import { flowers, replay } from "./replay.ts";
+import { dayHere, placeHere } from "./places.ts";
 import { type TurningPoint, turningPoint } from "../race/turning_point.ts";
 import { crowdShots, crowdWatches, type HomeRace } from "../race/home_crowd.ts";
 
@@ -282,7 +282,10 @@ function finish(again = true): void {
   now.taken.clear();
   now.time = derived().end;
   now.view = "results";
-  if (again && settings.watch === "track") decisive();
+  if (!again) return;
+  const point = settings.watch === "track" ? decided() : null, after = settings.flowers && honoured() ? ceremony : () => {};
+  if (point) replay(point, sceneAt, after);
+  else after();
 }
 const turns = new WeakMap<object, TurningPoint | null>();
 /** The moment that decided the race, if there was one that can be shown. */
@@ -295,6 +298,10 @@ function decisive(): void {
   const point = decided();
   if (point) replay(point, sceneAt);
 }
+
+/** One of the player's athletes is among the best six, who get flowers. Not in a duel of two clubs. */
+const honoured = () => { const all = results(); return tracksideWorks() && all.length > 7 && all.slice(0, 6).some((r) => r.nation === now.nation); };
+const ceremony = () => flowers(results(), sceneAt(derived().end), new Set(events().filter((e) => e.gender === "W").map((e) => e.fullName)), now.nation);
 
 on({
   start_pause() {
@@ -311,7 +318,8 @@ on({
   },
   race_over({ screen }) { now.over = now.over === screen ? null : screen as "range" | "finish"; },
   watch_from({ from }) {
-    settings.watch = from as typeof settings.watch;
+    settings.watch = from === "map" ? "map" : "track";
+    settings.big = from === "big";
     keepSettings();
   },
   /** The next one of the player's athletes out there, and then whoever it is about again. */
@@ -799,8 +807,8 @@ const fromTheTrack = () => settings.watch === "track" && tracksideWorks();
 /** The race from beside the track with the map in a corner, or only the map. */
 function watching(map: Html): Html {
   if (!tracksideWorks()) return map;
-  const track = fromTheTrack(), who = coursePositions(events(), now.time).some((p) => p.fullName === now.follow) ? now.follow : inPicture(), a = findAthlete(who), more = track && who === inPicture() ? aheadOf() : null, choose = (from: typeof settings.watch, label: string) => html`<button type="button" class="${cls("watch__way", settings.watch === from && "is-on")}" aria-pressed="${String(settings.watch === from)}" data-do="watch_from" data-from="${from}">${label}</button>`;
-  return html`<div class="${cls("watch", track && "is-track")}">${track && html`<div class="watch__view" id="trackside" data-own></div>`}${map}<div class="watch__ways">${choose("track", "Trackside")}${choose("map", "Map")}</div>
+  const track = fromTheTrack(), who = coursePositions(events(), now.time).some((p) => p.fullName === now.follow) ? now.follow : inPicture(), a = findAthlete(who), more = track && who === inPicture() ? aheadOf() : null, way = settings.watch === "map" ? "map" : settings.big ? "big" : "track", choose = (from: typeof way, label: string) => html`<button type="button" class="${cls("watch__way", way === from && "is-on")}" aria-pressed="${String(way === from)}" data-do="watch_from" data-from="${from}">${label}</button>`;
+  return html`<div class="${cls("watch", track && "is-track")}">${track && html`<div class="watch__view" id="trackside" data-own></div>`}${map}<div class="watch__ways">${choose("big", "Big screen")}${choose("track", "Trackside")}${choose("map", "Map")}</div>
     ${track && a && html`<div class="watch__who"><button type="button" data-do="watch_next" data-by="-1" aria-label="The athlete before">\u2039</button>${flag(a.nation, 17)}<button type="button" class="watch__name" data-do="view_athlete" data-name="${a.fullName}">${a.fullName}</button><button type="button" data-do="watch_next" data-by="1" aria-label="The next athlete">\u203a</button>${now.follow && html`<button type="button" class="watch__auto" data-do="watch_auto">Auto</button>`}
       ${more && html`<span>${more.text}</span>${Math.abs(more.climb) >= 3 && html`<i class="${more.climb > 0 ? "is-up" : "is-down"}">${more.climb > 0 ? "\u25b2" : "\u25bc"} ${Math.abs(more.climb)}%</i>`}`}</div>`}</div>`;
 }
@@ -812,8 +820,8 @@ function sceneAt(time: number): Scene {
   const { engine } = now.race!, leaders = bibs(), d = derived();
   const colors = new Map(leaders ? [[leaders.yellow, "yellow"], [leaders.red, "red"]].flatMap(([n, c]) => n ? [[n, c!]] : []) as [string, string][] : []);
   return {
-    events: events(), shoots: d.shoots, type: engine.draws[0]!.raceType, venue: now.venue_id, km: FORMATS[engine.draws[0]!.raceType].skiKm[engine.draws[0]!.athletes[0].gender], day: `${now.career ? raceKey(now.career) : now.race_type}`, time, pace: now.pace, running: now.running,
-    nation: now.nation, follow: now.follow, together: firstWins(), team: isTeam(), places: placesNow(unique(coursePositions(events(), time).map((p) => p.fullName))), bibs: colors, known: new Set([...rivalsToFollow(events(), now.nation, d.favourites, firstWins(), time), ...foesHere()]),
+    events: events(), shoots: d.shoots, type: engine.draws[0]!.raceType, venue: now.venue_id, km: FORMATS[engine.draws[0]!.raceType].skiKm[engine.draws[0]!.athletes[0].gender], day: dayHere(), time, pace: now.pace, running: now.running,
+    nation: now.nation, follow: now.follow, together: firstWins(), team: isTeam(), places: placesNow(unique(coursePositions(events(), time).map((p) => p.fullName))), bibs: colors, numbers: engine.bibs, known: new Set([...rivalsToFollow(events(), now.nation, d.favourites, firstWins(), time), ...foesHere()]),
     snow: inSummer() ? 0 : snowAt(engine, time), wind: round(10 * windAt(engine.wind, time)) / 10, summer: inSummer(), crowded: crowded(), home: hostCountry() || now.nation, own: atHome(),
   };
 }
@@ -848,7 +856,7 @@ function raceTab(): Html {
       ${!now.moments && html`<div class="race-controls__group">${speed("auto", "Auto")}${speed("1", "1\u00d7")}${speed("15", "15\u00d7")}</div>`}<button type="button" class="bm-btn" data-do="skip_to_finish">Skip to Finish</button>
       <div class="race-clock ${now.running ? "is-running" : "is-paused"}"><div class="race-clock__label">RACE TIME</div><div class="race-clock__time">${formatHMS(t)}</div></div>
       <div class="race-controls__right">${screen("range", "Range")}${screen("finish", "Finish line")}<button type="button" class="bm-btn" data-do="race_drawer">Startlist</button>${isOver() && html`<button type="button" class="bm-btn bm-btn--primary" data-do="show_results">Show Results</button>`}</div></div>
-    <div class="${cls("race-body", now.over && `is-${now.over}`)}"><div class="race-col"><div class="race-col__title"><div class="shiny-html-output">${flag(now.nation, 13)}<strong>${now.nation}</strong> Athletes</div></div><div class="race-col__body">${yourAthletes(team)}</div></div>
+    <div class="${cls("race-body", now.over ? `is-${now.over}` : fromTheTrack() && settings.big && "is-big")}"><div class="race-col"><div class="race-col__title"><div class="shiny-html-output">${flag(now.nation, 13)}<strong>${now.nation}</strong> Athletes</div></div><div class="race-col__body">${yourAthletes(team)}</div></div>
       <div class="race-col">${skyPanel(t)}<div id="zero_room">${zeroRoom()}</div>${watching(courseMap(lead ? `Lap ${lead.lap} / ${lead.laps}` : "", { level: snowAt(now.race!.engine, t), wind: wind() }, RANGE_AT, [0, CLIMB_ON_MAP].map((more) => (hill.part - 1 + hill.from + more) / LAP_PARTS * RANGE_AT) as [number, number], "map"))}<div id="own_range">${(!now.moments || now.moments.begun) && ownRange(active)}</div><div id="coach_call">${!(now.moments?.at && !now.moments.begun) && coachCall(team)}</div>
         <div class="race-col__title race-col__title--split"><span>${checkpointName(events(), k)}</span><select class="form-control" data-change="race_checkpoint"><option value="live" ${now.checkpoint === "live" && html`selected`}>Live</option>${checkpointOptions()}</select></div><div class="race-col__body" id="leaderboard">${leaderboard()}</div></div>
       <div class="race-col">${duelPanel()}${chasePanel()}<div class="race-range">${rangeFeed(active, rivals)}</div><div class="race-col__title">Live</div><div class="race-col__body">${liveFeed()}</div></div>
@@ -881,6 +889,7 @@ on({
   },
   back_to_race() { now.view = "race"; },
   replay: decisive,
+  flowers: ceremony,
   next_race() {
     now.seed = sprintTop60(results() as SoloResult[]);
     now.race_type = "PU";
@@ -919,7 +928,7 @@ export const afterLeagueRace = (f: typeof leagueDone): void => { leagueDone = f;
 
 export function screen(top: Html): Html {
   if (now.view === "results") {
-    return html`<div class="mode-shell">${resultsScreen(now, results(), events(), html`<button type="button" class="bm-btn" data-do="back_to_race">\u2190 Back to Race</button>${decided() && html`<button type="button" class="bm-btn" data-do="replay">Replay</button>`}
+    return html`<div class="mode-shell">${resultsScreen(now, results(), events(), html`<button type="button" class="bm-btn" data-do="back_to_race">\u2190 Back to Race</button>${decided() && html`<button type="button" class="bm-btn" data-do="replay">Replay</button>`}${honoured() && html`<button type="button" class="bm-btn" data-do="flowers">Flower ceremony</button>`}
       ${pursuitNext() ? html`<button type="button" class="bm-btn bm-btn--primary" data-do="next_race">Start Pursuit \u2192</button>` : html`<button type="button" class="bm-btn bm-btn--primary" data-do="finish_race">${isQuick() ? "Done" : "Finish & Save"}</button>`}`)}</div>`;
   }
   return html`<div class="mode-shell"><div class="mode-topbar">${top}</div><div class="tabbable">${now.race && tabs(["Setup", "Race"], now.tab, "race_tab")}<div class="tab-content"><div class="tab-pane active" data-key="${now.tab}">${now.tab === "Race" && now.race ? raceTab() : setupTab()}</div></div></div></div>`;
