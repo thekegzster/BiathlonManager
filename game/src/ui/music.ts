@@ -2,7 +2,6 @@
 // around the player: wind and people at a race, the fire in the wax cabin.
 import { clamp } from "../core/util.ts";
 import { windAt } from "../race/wind.ts";
-import { app } from "./app.ts";
 import { atHome, crowded, now, racing } from "./race_state.ts";
 import { type Audio, audio, crackle, loop, play } from "./sound.ts";
 import { stageOpen } from "./stage.ts";

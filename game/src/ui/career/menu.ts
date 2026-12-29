@@ -15,20 +15,25 @@ import { startTour } from "./tour.ts";
 const form = { player: "", save: "", pick: "" };
 let saves: Save[] = [];
 const show = (title: string, body: Html, footer: Html, easy = false) => { app.modal = dialog(title, body, footer, "menu-modal", easy); };
+const when = (time: number) => new Date(time).toLocaleString("en-GB", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).replace(" at ", ", ");
+/** The list of saves, on the one that was picked. */
+export const savePicker = (label: string, action: string, saves: Save[], pick: string): Html => html`<div class="form-group"><label class="control-label">${label}</label><select class="form-control" data-change="${action}">${saves.map((s) => html`<option value="${s.name}" ${s.name === pick && html`selected`}>${s.name}  \u2014  ${when(s.changed)}</option>`)}</select></div>`;
 const ghost = (label: string, action: string, style = "bm-btn--ghost") => button(label, action, style);
 function menu(): void {
   show("Career Mode", html`<div class="menu-modal__choices">${button("New Career", "career_new", "bm-btn--primary bm-btn--lg")}${button("Load Career", "career_load", "bm-btn--lg")}</div>`, ghost("Close", "modal_close"), true);
 }
-const when = (time: number) => new Date(time).toLocaleString("en-GB", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).replace(" at ", ", ");
 async function loadMenu(): Promise<void> {
   saves = await listSaves();
   form.pick = saves[0]?.name ?? "";
+  pickMenu();
+  render();
+}
+function pickMenu(): void {
   if (!saves.length) show("Load Career", html`No saved careers yet.`, ghost("Close", "modal_close"), true);
   else {
-    show("Load Career", html`<div class="form-group"><label class="control-label">Career</label><select class="form-control" data-change="save_pick">${saves.map((s, i) => html`<option value="${s.name}" ${i === 0 && html`selected`}>${s.name}  \u2014  ${when(s.changed)}</option>`)}</select></div>`,
+    show("Load Career", savePicker("Career", "save_pick", saves, form.pick),
       html`${ghost("Back", "home_career")}${ghost("Delete", "career_delete", "bm-btn--danger")}${ghost("Load", "career_open", "bm-btn--primary")}`);
   }
-  render();
 }
 const NATIONS = sortBy(unique(athletes.map((a) => a.nation)), countryName);
 const inWorldCup = (n: string) => nationSpots(n, "M") + nationSpots(n, "W") > 0;
@@ -37,12 +42,7 @@ const ownName = () => cleanName(`${form.player.trim() || "My"} ${countryName(app
 on({
   home_career: menu,
   career_load() { void loadMenu(); },
-  save_pick(_, el) {
-    const { value } = el as HTMLSelectElement;
-    form.pick = value;
-    const picked = saves.find((s) => s.name === value)!;
-    saves = [picked, ...saves.filter((s) => s !== picked)];
-  },
+  save_pick(_, el) { form.pick = (el as HTMLSelectElement).value; pickMenu(); },
   career_new() {
     app.modal = null;
     app.nation ??= pickOne(NATIONS.filter(inWorldCup));

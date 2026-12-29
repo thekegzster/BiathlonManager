@@ -2,7 +2,7 @@
 // milestones that count once in the life of a club.
 import { shuffle } from "../core/rng.ts";
 import type { Gender } from "../core/types.ts";
-import { clamp, count, ordinal, round, sortBy, sum } from "../core/util.ts";
+import { clamp, count, ordinal, round, sortBy } from "../core/util.ts";
 import { raceTitle } from "../race/formats.ts";
 import { baseOf, mine, overall, squadOf, upgradesOf } from "./cards.ts";
 import { alive, clubsIn, cupOf, duelOf, groupOf, inKnockout, other, placesOf, powerOf, racesOn, reached } from "./cup.ts";

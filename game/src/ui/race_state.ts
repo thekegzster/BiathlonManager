@@ -179,7 +179,7 @@ export function derived(): Derived {
   const watched = { events: events.filter((e) => !auto.has(e.fullName)), shoots: shoots.filter((s) => !auto.has(s.fullName)) };
   const out: Derived = {
     watched, shoots, leaders: leadersShooting(watched.shoots, nation, wins), runs: finishRuns(events, nation, wins, auto), favourites,
-    calls: [...coachCalls(race, nation), ...sprintCalls(race, nation, wins), ...climbCalls(race, nation, wins, auto)].filter((c) => !auto.has(c.name)),
+    calls: [...coachCalls(race, nation), ...sprintCalls(race, nation, wins), ...climbCalls(race, nation, auto)].filter((c) => !auto.has(c.name)),
     story: sortBy([...moveStory(race, nation), ...raceStory(events, nation, favourites.slice(0, 3), wins)], (l) => l.t), end: events.reduce((m, e) => Math.max(m, e.tEnd), 0),
   };
   known.set(race, out);

@@ -8,6 +8,7 @@ import type { Ultimate } from "../../ultimate/types.ts";
 import { addScreen, app, dialog, go, notify, on, render } from "../app.ts";
 import { SYMBOL_PATHS } from "../crest.ts";
 import { cls, type Html, html, raw } from "../html.ts";
+import { savePicker } from "../career/menu.ts";
 import { button, flag } from "../parts.ts";
 import { cleanName, deleteUltimate, listUltimates, readUltimate, type Save, save } from "../saves.ts";
 import { useClubs } from "../theme.ts";
@@ -21,7 +22,6 @@ const form = { player: "", name: "", code: "", own: false, colors: ["#1d3f8f", "
 let saves: Save[] = [], pick = "";
 const show = (title: string, body: Html, footer: Html, easy = false) => { app.modal = dialog(title, body, footer, "menu-modal", easy); };
 const ghost = (label: string, action: string, style = "bm-btn--ghost") => button(label, action, style);
-const when = (time: number) => new Date(time).toLocaleString("en-GB", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).replace(" at ", ", ");
 
 function open(st: Ultimate): void {
   app.career = null;
@@ -39,10 +39,13 @@ function open(st: Ultimate): void {
 async function loadMenu(): Promise<void> {
   saves = await listUltimates();
   pick = saves[0]?.name ?? "";
-  if (!saves.length) show("Load Team", html`No saved teams yet.`, ghost("Close", "modal_close"), true);
-  else show("Load Team", html`<div class="form-group"><label class="control-label">Team</label><select class="form-control" data-change="ult_save_pick">${saves.map((s, i) => html`<option value="${s.name}" ${i === 0 && html`selected`}>${s.name}  \u2014  ${when(s.changed)}</option>`)}</select></div>`,
-    html`${ghost("Back", "home_ultimate")}${ghost("Delete", "ult_delete", "bm-btn--danger")}${ghost("Load", "ult_open", "bm-btn--primary")}`);
+  pickMenu();
   render();
+}
+function pickMenu(): void {
+  if (!saves.length) show("Load Team", html`No saved teams yet.`, ghost("Close", "modal_close"), true);
+  else show("Load Team", savePicker("Team", "ult_save_pick", saves, pick),
+    html`${ghost("Back", "home_ultimate")}${ghost("Delete", "ult_delete", "bm-btn--danger")}${ghost("Load", "ult_open", "bm-btn--primary")}`);
 }
 const preview = () => {
   useClubs([{ code: MINE, colors: form.colors, symbol: form.symbol }]);
@@ -51,7 +54,7 @@ const preview = () => {
 on({
   home_ultimate() { show("Ultimate Team", html`<div class="menu-modal__choices">${button("New Team", "ult_new", "bm-btn--primary bm-btn--lg")}${button("Load Team", "ult_load", "bm-btn--lg")}</div>`, ghost("Close", "modal_close"), true); },
   ult_load() { void loadMenu(); },
-  ult_save_pick(_, el) { pick = (el as HTMLSelectElement).value; },
+  ult_save_pick(_, el) { pick = (el as HTMLSelectElement).value; pickMenu(); },
   async ult_open() {
     try { open(await readUltimate(pick)); } catch (e) { notify(`Failed to load save: ${(e as Error).message}`, "error", 8); }
     render();

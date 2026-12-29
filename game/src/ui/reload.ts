@@ -26,12 +26,6 @@ export function drawReload(c: CanvasRenderingContext2D, w: number, h: number, t:
   const n = Math.max(1, path.findIndex(([at]) => at >= t)), [from, a] = path[n - 1], [to, b] = path[n], along = smooth(from, to, t);
   const lift = t > OPEN && t < BACK ? -7 * Math.sin(Math.PI * along) * (n === 4 || n === 6 ? 1 : 0) : 0, hand: Spot = [a[0] + (b[0] - a[0]) * along, a[1] + (b[1] - a[1]) * along + lift];
 
-  const shape = (color: string | CanvasGradient, ...at: Spot[]) => {
-    c.fillStyle = color;
-    c.beginPath();
-    for (const [x, y] of at) c.lineTo(x, y);
-    c.fill();
-  };
   const box = (color: string | CanvasGradient, x: number, y: number, wide: number, high: number, r = 0) => {
     c.fillStyle = color;
     c.beginPath();

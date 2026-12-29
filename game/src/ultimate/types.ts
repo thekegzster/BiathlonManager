@@ -1,6 +1,6 @@
 // What is stored about an Ultimate Team. The athletes themselves come from the data; only those
 // who were made up are stored whole.
-import type { Athlete, Gender } from "../core/types.ts";
+import type { Athlete } from "../core/types.ts";
 import type { Result } from "../race/results.ts";
 
 export type League = "wc" | "ibu";
