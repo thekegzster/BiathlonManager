@@ -109,6 +109,24 @@ function penaltyArea(course: Course, boxes: Shapes, sticks: Shapes, signs: Color
   for (let i = 0; i < 4; i++) boxes.add(lift(corner(-1.9 + 0.35 * i, mid + 0.4), 2.38 + 0.14 * i), lift(corner(1.9 - 0.35 * i, mid + 0.4), 2.38 + 0.14 * i), 1.5 - 0.36 * i, 0.08, i % 2 ? white : blue);
 }
 
+/** Where relay teams hand over: a red line at either end, blue lines between the lanes, low boards along the side, and two officials who watch the touch. */
+const ZONE = [-15, 15];
+function swapZone({ at, side }: Course, boxes: Shapes, sticks: Shapes, lift: (p: Vec, y: number) => Vec): void {
+  const red = hex("#d8322c"), blue = hex("#2f6fbe"), white: Color = [0.93, 0.95, 0.97];
+  for (const s of ZONE) for (let x = -ROAD; x < ROAD; x += 1) boxes.add(lift(at(s, x).p, 0.034), lift(at(s, x + 1).p, 0.034), 0.07, 0.006, red);
+  for (const x of [-2, 0, 2]) for (let s = ZONE[0] + 1; s < ZONE[1] - 1; s += 2.4) if (Math.abs(s + 0.6) > 1.4) boxes.add(lift(at(s, x).p, 0.034), lift(at(s + 1.3, x).p, 0.034), 0.045, 0.006, blue);
+  for (let s = ZONE[0], i = 0; s < ZONE[1]; s += 2.5, i++) boxes.add(lift(at(s, side * (ROAD + 4.2)).p, 0.3), lift(at(s + 2.4, side * (ROAD + 4.2)).p, 0.3), 0.05, 0.27, i % 2 ? white : blue);
+  for (const s of ZONE) { const p = at(s, side * (ROAD + 0.7)).p, q = at(s + 0.9, side * (ROAD + 0.7)).p; sticks.add(p, lift(p, 2.7), 0.035, 0.035, white); boxes.add(lift(p, 2.35), lift(q, 2.35), 0.016, 0.32, s < 0 ? blue : red); }
+  for (const [s, turn] of [[-3.4, 1], [5.2, -1]]) {
+    const { p, fx, fz } = at(s, side * (ROAD + 1.5)), hand = (along: number, out: number, y: number): Vec => [p[0] + fx * along + fz * side * out, p[1] + y, p[2] + fz * along - fx * side * out], coat = hex("#e8842c");
+    for (const w of [-0.1, 0.1]) sticks.add(hand(w, 0, 0.05), hand(w, 0, 0.85), 0.09, 0.09, [0.15, 0.17, 0.22]);
+    sticks.add(hand(0, 0, 0.85), hand(0, 0.04, 1.38), 0.2, 0.15, coat, 0.88);
+    for (const w of [-1, 1]) { sticks.add(hand(0.23 * w, 0.02, 1.36), hand(0.27 * w, w === turn ? 0.2 : 0.04, 1.06), 0.06, 0.06, coat, 0.8); sticks.add(hand(0.27 * w, w === turn ? 0.2 : 0.04, 1.06), hand(0.16 * w, w === turn ? 0.4 : 0.16, w === turn ? 1.2 : 0.84), 0.05, 0.05, coat, 0.8); }
+    sticks.add(hand(0, 0.04, 1.5), hand(0, 0.04, 1.56), 0.1, 0.1, SKINS[1]);
+    sticks.add(hand(0, 0.03, 1.6), hand(0, 0.03, 1.63), 0.108, 0.108, [0.13, 0.16, 0.22]);
+  }
+}
+
 interface Lamp { p: Vec; high: number; reach: number; bright: number }
 /** Posts along the track, and tall masts around the stadium and the range. */
 function floodlights(course: Course, boxes: Shapes, sticks: Shapes): Lamp[] {
@@ -196,7 +214,7 @@ export interface World {
   sticks: ReturnType<Painter["many"]>;
 }
 const SQUARE = 110;
-export function build(paint: Painter, course: Course, look: Look, colors: string[], crowded: boolean): World {
+export function build(paint: Painter, course: Course, look: Look, colors: string[], crowded: boolean, relay = false): World {
   const { box, nx, nz, long, at, ground, away } = course, { summer } = look;
   // The land
   const land = new Float32Array(nx * nz * 11), corners = new Uint32Array((nx - 1) * (nz - 1) * 6), snow: Color[] = summer ? [hex("#77994f"), hex("#8aa85c")] : [hex("#e6edf5"), hex("#f8fafd")];
@@ -247,6 +265,7 @@ export function build(paint: Painter, course: Course, look: Look, colors: string
   boxes.add(lift(l, 4.6), lift(r, 4.6), 0.3, 0.55, first);
   boxes.add(lift(l, 4.6), lift(r, 4.6), 0.32, 0.12, white);
   for (let x = -ROAD, k = 0; x < ROAD; x += 0.5, k++) for (let j = 0; j < 2; j++) { const q = at(0.35 * j - 0.2, x + 0.25).p, e = at(0.35 * j + 0.15, x + 0.25).p; boxes.add(lift(q, 0.035), lift(e, 0.035), 0.25, 0.006, (k + j) % 2 ? dark : white); }
+  if (relay) swapZone(course, boxes, sticks, lift);
   // Poles along the edge, closer together in the bends
   for (let s = 20; s < long - 10; s += 12) for (const way of [-1, 1]) {
     if (s > mats.from - 30 && way === side) continue;

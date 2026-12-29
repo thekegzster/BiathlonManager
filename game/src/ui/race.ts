@@ -15,6 +15,7 @@ import { CLIMB_ON_MAP } from "../race/climb.ts";
 import { FORMATS, raceTitle } from "../race/formats.ts";
 import { type Call, CALL_LEAD, aimedAt, autoSpeed, checkpointName, coursePositions, type FinishBoard, finishBoard, focusCheckpoint, hangTime, lapMargin, latestPlaces, leaderboardAt, livePlaces, MATS, nextStop, type OnRange, type Place, rangeNow, rivalsToFollow, RANGE_AT, statusAt, targetStates } from "../race/live.ts";
 import { lappedBy } from "../race/lapping.ts";
+import { legsWord } from "../race/legs.ts";
 import { computeResults, type Result, type SoloResult, spares, sprintTop60 } from "../race/results.ts";
 import { aimNow, athleteFeeling, CLICK, LAP_PARTS, leaveAlone, nervesNow, type Order, orderAthlete, ownSights, type RaceEvent, shotPlan, STANCE_SCALE, STYLES, WIND_CLICK, WIND_CLICK_SEC, zeroShots } from "../race/simulate.ts";
 import { pursuitRoster } from "../race/startlists.ts";
@@ -526,19 +527,20 @@ function windCheck(name: string): Html {
 const percent = (x: number) => `${round(100 * clamp(x, 0, 1))}%`;
 /** What is left in the legs. The mark is where they should be by now: above it they can push, below it they should save. */
 const legsTrack = (legs: number, need: number) => html`<div class="${cls("meter__track", legs - need < -0.2 || (legs < 0.15 && legs < need) ? "is-low" : legs - need < -0.03 && "is-short")}"><div class="meter__fill" style="width:${percent(legs)}"></div><div class="meter__mark" style="left:${percent(need)}"></div></div>`;
-const legsMeter = (legs: number, need: number) => html`<div class="meter meter--legs"><span class="meter__label">Legs</span>${legsTrack(legs, need)}<span class="meter__value">${percent(legs)}</span><span class="meter__target"><span style="left:${clamp(round(100 * need), 14, 86)}%">Target ${percent(need)}</span></span></div>`;
+const legsMeter = (legs: number, need: number) => html`<div class="meter meter--legs"><span class="meter__label">Legs</span>${legsTrack(legs, need)}<span class="meter__value">${percent(legs)}</span><span class="meter__target"><span style="left:${clamp(round(100 * need), 14, 86)}%">Target ${percent(need)}</span></span>${legsWord(legs) && html`<span class="meter__word is-${legsWord(legs).toLowerCase()}">${legsWord(legs)}</span>`}</div>`;
 /** How steady the aim is by now against their normal shooting (`aim`: extra misses, as a share). */
 function aimMeter(aim: number): Html {
   const word = aimWord(aim), fill = clamp(0.7 - aim * (aim < 0 ? 1.5 : 0.8), 0.06, 1);
   return html`<div class="meter meter--aim"><span class="meter__label">Aim</span><div class="${cls("meter__track", word === "Wild" ? "is-low" : word === "Shaky" && "is-short")}"><div class="meter__fill" style="width:${percent(fill)}"></div><div class="meter__mark" style="left:70%"></div></div><span class="meter__value">${word}</span></div>`;
 }
 
+const ABLE = { good: "Has the legs", tight: "Hard on the legs", low: "Would empty the legs" }, MOVE = { good: "Has the legs", tight: "Tight on legs", low: "Not enough legs" };
 /** Somebody to ski with, as a person. */
-function choiceCard({ id, label, who, seen, said, rival }: Choice, name: string): Html {
+function choiceCard({ id, label, who, seen, said, rival, legs }: Choice, name: string): Html {
   const face = headshot(who?.fullName ?? name), nation = who?.nation ?? now.nation;
   return html`<button type="button" class="${cls("pick", !who && "is-self", rival && "is-rival")}" data-do="coach_order" data-name="${name}" data-choice="${id}">
     <span class="pick__face">${face ? html`<img src="${face}" alt="">` : flag(nation, 46)}${face && who && html`<span class="pick__flag">${flag(nation, 12)}</span>`}</span>
-    <span class="pick__label">${label}</span><span class="pick__seen">${seen}</span><span class="pick__said">\u201c${said}\u201d</span></button>`;
+    <span class="pick__label">${label}</span><span class="pick__seen">${seen}</span><span class="pick__said">\u201c${said}\u201d</span>${legs && html`<span class="pick__legs is-${legs}">${(id === "now" || id === "wait" ? MOVE : ABLE)[legs]}</span>`}</button>`;
 }
 
 /** Where a long name breaks, the "i" stays with its last word. */

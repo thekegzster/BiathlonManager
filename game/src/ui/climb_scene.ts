@@ -3,7 +3,8 @@
 import { clamp, mean, ordinal, sortBy, surname } from "../core/util.ts";
 import { type Climb, climbOn, climbResult, type ClimbResult, type ClimbRival, climbRival, climbTime, CREST, hasClimb, isBlown, isGoing, newClimb, rivalAhead, steepAt, steepNow, wornOut } from "../race/climb.ts";
 import { FORMATS } from "../race/formats.ts";
-import { aimNow, LAP_PARTS, legsAt, type Race } from "../race/simulate.ts";
+import { legsAt } from "../race/legs.ts";
+import { aimNow, LAP_PARTS, type Race } from "../race/simulate.ts";
 import { snowAt } from "../race/weather.ts";
 import { cls, html, type Html } from "./html.ts";
 import { flag } from "./parts.ts";

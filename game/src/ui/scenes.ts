@@ -48,6 +48,7 @@ let markers = new Map<string, Marker>(), mapFrame = 0, mapLast = 0;
 function drawMap(): void {
   const box = byId("course_map"), path = box?.querySelector<SVGPathElement>("path.course-line");
   if (!box || !box.offsetWidth || !path?.getAttribute("d")) return;
+  const apart = box.offsetHeight < 100 ? 0.8 : 3.5; // pixels from one line to the next: every flag stays on the track
   const length = path.getTotalLength(), sx = box.offsetWidth / 700, sy = box.offsetHeight / 230;
   // The range is the last stretch of the lap, a straight one
   const line = path.getPointAtLength(length), from = path.getPointAtLength(+box.dataset.range! * length).x, to = line.x;
@@ -71,8 +72,8 @@ function drawMap(): void {
     m.py = p.y * sy;
     if (m.side) { // a big field skis side by side
       const q = path.getPointAtLength((m.x + 0.002) % 1 * length), dx = (q.x - p.x) * sx, dy = (q.y - p.y) * sy, d = Math.hypot(dx, dy) || 1;
-      m.px -= dy / d * 9 * m.side;
-      m.py += dx / d * 9 * m.side;
+      m.px -= dy / d * apart * m.side;
+      m.py += dx / d * apart * m.side;
     }
     m.el.style.transform = `translate(${m.px}px,${m.py}px)`;
     taken.push({ x: m.px, y: m.py, w: 12, h: 8 });

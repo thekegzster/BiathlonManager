@@ -185,7 +185,7 @@ export interface Sprint {
   rules: LevelRules;
 }
 export const newSprint = (seconds: number, legs: number, rules: LevelRules): Sprint => (
-  { left: seconds, all: seconds, time: 0, extra: 0, goal: 0, power: clamp(0.4 + 0.9 * legs, 0.4, 1), since: 0, side: null, last: null, kicked: false, blown: false, lunge: null, rules }
+  { left: seconds, all: seconds, time: 0, extra: 0, goal: 0, power: clamp(0.25 + 1.3 * legs, 0.3, 1), since: 0, side: null, last: null, kicked: false, blown: false, lunge: null, rules }
 );
 const beatOf = (s: Sprint) => s.blown ? BEAT.blown : s.kicked ? BEAT.kick : BEAT.cruise;
 /** Where in the stroke they are: 1 is right on the beat. */

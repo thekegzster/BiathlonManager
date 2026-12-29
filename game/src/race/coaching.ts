@@ -3,6 +3,7 @@
 // they go on with what the coach said last.
 import { clamp, count, last, round, sortBy, sum, surname } from "../core/util.ts";
 import { breathless, drainOf, FOLLOW, GROUP_GAP, STRAIN } from "./follow.ts";
+import { legsAt, legsWord, moveChance } from "./legs.ts";
 import { type Call, livePlaces, type Story } from "./live.ts";
 import { LAP_PARTS, LEGS_USED, type Race, type RaceEvent, TACTICS } from "./simulate.ts";
 
@@ -36,8 +37,9 @@ export function othersAround(events: Events, name: string, t: number, firstWins:
   }
   const own = all.find((x) => x.id === me);
   if (!own) return [];
-  const nations = new Map(events.map((e) => [e.id, e.nation]));
-  return sortBy(all.filter((x) => x.id !== me).map((x) => ({ id: x.id, name: relay ? x.id : surname(x.fullName), fullName: x.fullName, nation: nations.get(x.id)!, ahead: own.time - x.time })), (x) => -x.ahead);
+  // A team that is still to hand over: it is about whoever skis this leg for them, not the one coming in
+  const nations = new Map(events.map((e) => [e.id, e.nation])), leg = last(mine)!.leg, onLeg = new Map(relay ? events.filter((e) => e.leg === leg).map((e) => [e.id, e.fullName]) : []);
+  return sortBy(all.filter((x) => x.id !== me).map((x) => ({ id: x.id, name: relay ? x.id : surname(x.fullName), fullName: onLeg.get(x.id) ?? x.fullName, nation: nations.get(x.id)!, ahead: own.time - x.time })), (x) => -x.ahead);
 }
 
 /**
@@ -66,6 +68,8 @@ export interface Choice {
   said: string;
   /** What they do by themselves. */
   usual: boolean;
+  /** Whether they have the legs for it. */
+  legs?: Able;
   /** The one they want to beat more than anyone else. */
   rival?: boolean;
 }
@@ -75,6 +79,7 @@ export interface Situation {
   scene: string;
 }
 
+export type Able = "good" | "tight" | "low";
 /** Legs and extra misses, as shares. */
 type Cost = { drain: number; aim: number };
 const SAID = {
@@ -112,11 +117,13 @@ function around(events: Events, name: string, t: number, firstWins: boolean, kin
   const say = (what: keyof typeof SAID, about: string) => SAID[what][turn(about) % 3];
   /** Legs to spare after the rest of this lap. */
   const leftAfter = (drain: number) => spare - drain * LEGS_USED / laps * ski.length / LAP_PARTS;
+  const left = legsAt(events, t), mine = left.get(name) ?? 1;
+  const able = (drain: number): Able => leftAfter(drain) < -0.12 || mine < 0.1 ? "low" : leftAfter(drain) < -0.04 || mine < 0.24 ? "tight" : "good";
   const range = lap < laps || coming.some((e) => e.leg === undefined && e.lap > lap);
   /** Too fast for the legs, or fine for them but not for the shooting that follows. */
   const judge = ({ drain, aim }: Cost, about: string): keyof typeof SAID => {
-    const off = (turn(about) % 7 - 3) / 100, left = leftAfter(drain) + off;
-    return left < -0.12 ? "much" : range && aim + off > 0.24 ? "shaky" : left < -0.04 ? "hard" : "fine";
+    const off = (turn(about) % 7 - 3) / 100, legs = able(drain);
+    return legs === "low" ? "much" : range && aim + off > 0.24 ? "shaky" : legs === "tight" ? "hard" : "fine";
   };
   const faster = (who: Other) => paceGap(events, name, who.id, t);
 
@@ -125,6 +132,7 @@ function around(events: Events, name: string, t: number, firstWins: boolean, kin
 
   const seen = (who: Other): string => {
     const { ahead } = who, pace = faster(who), where = ahead > 12 ? "Up ahead" : ahead > GROUP_GAP ? "Just ahead" : ahead >= -GROUP_GAP ? "Right here" : "Just behind";
+    if (["Heavy", "Empty"].includes(legsWord(left.get(who.fullName) ?? 1)) && ahead <= CATCH_RANGE) return `${where}, heavy legs`;
     return pace === 0 ? where : `${where}, ${PACE[count([-0.02, -0.006, 0.006, STRAIN], (l) => pace > l)]}`;
   };
   const costOf = (tactic: string, who: Other): Cost => {
@@ -133,7 +141,7 @@ function around(events: Events, name: string, t: number, firstWins: boolean, kin
   };
   const follow = (verb: string, tactic: string, who: Other): Choice => {
     const said = tactic === "Wait for" ? spare < 0 ? "rest" : who.ahead < -8 && spare > FRESH ? "lose" : "company" : faster(who) < -0.01 ? "slow" : judge(costOf(tactic, who), who.id);
-    return { id: `${tactic} ${who.id}`, label: `${verb} ${who.name}`, tactic, target: who.id, who, seen: seen(who), said: say(said, who.id), usual: false };
+    return { id: `${tactic} ${who.id}`, label: `${verb} ${who.name}`, tactic, target: who.id, who, seen: seen(who), said: say(said, who.id), usual: false, legs: tactic === "Wait for" ? undefined : able(costOf(tactic, who).drain) };
   };
   /** What they say about going after their rival: they want to, but they know what it takes. */
   const wants = (cost: Cost) => say(["much", "shaky", "hard"].includes(judge(cost, rival)) ? "risk" : globe ? "globe" : "rival", rival);
@@ -168,12 +176,12 @@ function around(events: Events, name: string, t: number, firstWins: boolean, kin
 
   if (!firstWins) {
     const them = rival ? othersAround(events, name, t, false).find((x) => x.fullName === rival && x.ahead >= -CLOCK_RANGE && x.ahead <= 3 * CLOCK_RANGE) : undefined;
-    const duel: Choice | false = !!them && { id: "clock", label: `${them.ahead > 0 ? "Go for" : "Stay ahead of"} ${them.name}`, tactic: "Push", target: "", who: them, seen: `${Math.abs(them.ahead) < 4 ? "A breath " : ""}${them.ahead > 0 ? "ahead" : "behind"} on the clock`.replace(/^./, (c) => c.toUpperCase()), said: wants(TACTICS["Push"]), usual: false };
+    const duel: Choice | false = !!them && { id: "clock", label: `${them.ahead > 0 ? "Go for" : "Stay ahead of"} ${them.name}`, tactic: "Push", target: "", who: them, seen: `${Math.abs(them.ahead) < 4 ? "A breath " : ""}${them.ahead > 0 ? "ahead" : "behind"} on the clock`.replace(/^./, (c) => c.toUpperCase()), said: wants(TACTICS["Push"]), usual: false, legs: able(TACTICS["Push"].drain) };
     if (duel) return all("duel", own, duel, own);
     if (kind === "moment") {
       // Against the clock: the next one up, if it is close
       const better = last(othersAround(events, name, t, false).filter((x) => x.ahead > 0)), close = better && better.ahead <= CLOCK_RANGE;
-      const go: Choice | false = !!close && { id: "clock", label: `Go for ${better.name}`, tactic: "Push", target: "", who: better, seen: better.ahead < 4 ? "A breath ahead on the clock" : "Ahead on the clock", said: say(judge(TACTICS["Push"], better.id), better.id), usual: false };
+      const go: Choice | false = !!close && { id: "clock", label: `Go for ${better.name}`, tactic: "Push", target: "", who: better, seen: better.ahead < 4 ? "A breath ahead on the clock" : "Ahead on the clock", said: say(judge(TACTICS["Push"], better.id), better.id), usual: false, legs: able(TACTICS["Push"].drain) };
       return all("clock", own, go, own);
     }
     // Someone who happens to be right there can be a help
@@ -184,12 +192,12 @@ function around(events: Events, name: string, t: number, firstWins: boolean, kin
   if (kind === "moment") {
     if (coming[0].leg !== undefined && events.some((e) => e.leg! > coming[0].leg!)) return all("handover", own, own);
     if (!count(nearby, (x) => Math.abs(x.ahead) <= GROUP_GAP)) return all("end", own, rivalHere(), next && follow("Go after", "Catch", next), own, wait);
-    const act = (id: string, label: string, tactic: string, said: string): Choice => ({ id, label, tactic, target: "", who: null, seen: "", said, usual: false }), fresh = spare > -0.05;
+    const act = (id: string, label: string, tactic: string, said: string): Choice => ({ id, label, tactic, target: "", who: null, seen: "", said, usual: false }), chance = (move: string): Able => { const often = moveChance(events, name, move, t); return often >= 0.5 ? "good" : often >= 0.3 ? "tight" : "low"; }, sprint = chance("Wait for the sprint"), attack = chance("Go now");
     return {
       scene: "end", choices: [
-        { ...act("wait", "Wait for the sprint", "Wait for the sprint", fresh ? "I'll be quick at the end" : "I hope I've got a sprint left"), usual: true },
+        { ...act("wait", "Wait for the sprint", "Wait for the sprint", sprint === "good" ? "I'll be quick at the end" : "I hope I've got a sprint left"), usual: true, legs: sprint },
         act("own", "Ski your own race", "Settle for the place", "I'll bring it home"),
-        act("now", "Go now", "Go now", fresh ? "Now or never" : "I'm not sure I've got it"),
+        { ...act("now", "Go now", "Go now", attack === "good" ? "Now or never" : "I'm not sure I've got it"), legs: attack },
       ],
     };
   }

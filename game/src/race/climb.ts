@@ -96,7 +96,7 @@ export const climbRival = (bottom: number, top: number, legs: number, mate: bool
 });
 /** `legs`: what is left in them; `aim`: how out of breath they are already (extra misses). */
 export const newClimb = (venue: string, seconds: number, legs: number, aim: number, level: Level, rivals: ClimbRival[]): Climb => ({
-  shape: climbShape(venue), all: seconds, done: 0, time: 0, rivals, push: false, effort: 0.4, heart: clamp(0.28 + 0.5 * aim, 0.15, 0.5), harder: HARDER[level] * (1.22 - 0.4 * clamp(legs, 0, 0.7)),
+  shape: climbShape(venue), all: seconds, done: 0, time: 0, rivals, push: false, effort: 0.4, heart: clamp(0.28 + 0.5 * aim, 0.15, 0.5), harder: HARDER[level] * (1.4 - 0.7 * clamp(legs, 0, 0.7)),
   blown: -1, blows: 0, spent: 0, behind: null,
 });
 const share = (c: Climb) => c.done / c.all;

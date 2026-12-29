@@ -12,6 +12,7 @@ import { FORMATS, isMassStart, isTeamRace, type RaceFormat, relayLegs, SMX_TURNS
 import { followPlan, FOLLOW, STRAIN } from "./follow.ts";
 import { type ClimbResult, DROP_SEC } from "./climb.ts";
 import { pullLapped } from "./lapping.ts";
+import { GAMBLES, heavyLegs, legsAt, moveChance, punch } from "./legs.ts";
 import { ANCHOR, atStake, EARLIER, nervesOf, PLAIN_RACE, realExperience, type Stakes } from "./nerves.ts";
 import { aimOn, drainOn, LEGS_TAKEN, SOFT_SLOW, speedOn, type Terrain } from "./terrain.ts";
 import { drawWeather, snowAt, snowSlow, type Weather, weatherLine } from "./weather.ts";
@@ -68,11 +69,6 @@ const effectOf = (tactic: string, course: Terrain | undefined): Effect => {
   const { speed, drain, aim } = TACTICS[tactic];
   return effect(speedOn(course, speed), drainOn(course, drain), aimOn(course, aim));
 };
-/** Some are a gamble: how often they work, with fresh and with heavy legs, and the speed when they don't. */
-export const GAMBLES: Record<string, { fresh: number; heavy: number; fail: number }> = {
-  "Go now": { fresh: 0.6, heavy: 0.3, fail: -0.025 },
-  "Wait for the sprint": { fresh: 0.65, heavy: 0.4, fail: -0.008 },
-};
 const SECOND_WIND = { from: 0.6, chance: 0.22, cost: 0.1 };
 const LAST_PART_ONLY = ["Wait for the sprint"];
 
@@ -84,12 +80,10 @@ const STYLE_TIME = [1.15, 1, 0.87];
 
 export const LEGS_USED = 0.65; // share of the legs a steady race takes...
 const LEGS_SD = 0.1; // ...which differs per athlete and day
-export const LEGS_LOW = 0.3; // below this, legs get heavy: first on the range...
-const LEGS_EMPTY = 0.15; // ...and below this on the skis too
+const LEGS_LOW = 0.3; // below this, they shake on the range
 const LEGS_KEEP = 0.2; // a good race ends with about this much
 /** How much each quarter of the lap still counts on the mat. */
 const BREATH = [0.1, 0.2, 0.3, 0.4];
-const HEAVY_LEGS = 0.08; // share of speed lost with nothing left
 const HEAVY_AIM = 0.5; // extra misses with nothing left
 // Athletes who go twice (single mixed relay)
 const TURN_LAPS = 3.5; // laps that take as much out of the legs as a whole race
@@ -374,7 +368,7 @@ function drawTurns(all: Map<string, Athlete>, raceType: RaceType, roster: Starte
 
 // ---- Working out a race ------------------------------------------------------
 
-const heavy = (legs: number, from = LEGS_LOW) => Math.max(0, from - legs) / from;
+const heavy = (legs: number) => Math.max(0, LEGS_LOW - legs) / LEGS_LOW;
 /** Extra misses from the way athlete `i` skied this lap. */
 const breathOf = (draw: Draw, i: number, lap: number) => sum(BREATH.map((w, part) => w * draw.orders.aim[i][LAP_PARTS * (lap - 1) + part]));
 
@@ -439,7 +433,7 @@ function buildField(draw: Draw, offsets: number[], engine: Engine, fresh?: numbe
       for (let part = 1; part <= LAP_PARTS; part++) {
         const at = LAP_PARTS * (lap - 1) + part - 1, before = legs, effort = orders.speed[i][at];
         legs = clamp(legs - draw.legsUsed[i] / (LAP_PARTS * draw.legsOver) * (1 + orders.drain[i][at]), 0, 1);
-        const speed = (1 + effort) * (1 - HEAVY_LEGS * heavy((before + legs) / 2, LEGS_EMPTY)) * (1 - slow * snowAt(engine, clock)) * (engine.course?.soft ? 1 - SOFT_SLOW * Math.min(1.5, clock / 3600) : 1);
+        const speed = (1 + effort) * (1 - heavyLegs((before + legs) / 2, part === engine.course?.climb.part)) * (1 - slow * snowAt(engine, clock)) * (engine.course?.soft ? 1 - SOFT_SLOW * Math.min(1.5, clock / 3600) : 1);
         const seconds = draw.lapSec[i][lap - 1] / LAP_PARTS / speed;
         if (part < LAP_PARTS) checkpoint("SPLIT", `${round(km * (lap - 1 + part / LAP_PARTS), 1)} km`, seconds, lap, part, before, { effort });
         else checkpoint("LAP", `Lap ${lap}`, seconds, lap, part, before, { effort });
@@ -642,7 +636,7 @@ export function orderAthlete(race: Race, name: string, given: Order, now: number
     let plan: PlanPart[];
     let wind = false;
     if (tactic in FOLLOW) {
-      plan = followPlan(events, ski, rest, tactic, given.target ?? "", now).map((p) => ({ ...p, drain: drainOn(engine.course, p.drain), aim: aimOn(engine.course, p.aim) }));
+      plan = followPlan(events, ski, rest, tactic, given.target ?? "", now, punch(legsAt(events, now).get(name)!)).map((p) => ({ ...p, drain: drainOn(engine.course, p.drain), aim: aimOn(engine.course, p.aim) }));
       // Going with somebody too fast costs a lot, but now and then the legs come back
       const hard = sum(plan.map((p) => p.drain)) / plan.length > SECOND_WIND.from;
       wind = hard && (draw.luck[i][lap - 1] * (7 + part)) % 1 < SECOND_WIND.chance;
@@ -655,8 +649,7 @@ export function orderAthlete(race: Race, name: string, given: Order, now: number
     const gamble = GAMBLES[tactic];
     let worked = true;
     if (gamble) {
-      const fresh = legsAt(events, now).get(name)! >= LEGS_LOW;
-      worked = 1 - draw.luck[i][lap - 1] <= (fresh ? gamble.fresh : gamble.heavy);
+      worked = 1 - draw.luck[i][lap - 1] <= moveChance(events, name, tactic, now);
       if (!worked) plan = plan.map((p) => ({ ...p, speed: gamble.fail }));
     }
     const at = plan[0].part, done = at === part ? Math.max(0, (now - ski[part].tStart) / ski[part].segmentSeconds) : 0;
@@ -785,13 +778,6 @@ export function zeroShots(engine: Engine, name: string): Shots {
 }
 
 // ---- Legs --------------------------------------------------------------------
-
-/** Legs left (0-1) at race time `t`, by athlete. */
-export function legsAt(events: readonly RaceEvent[], t: number): Map<string, number> {
-  const out = new Map<string, number>();
-  for (const e of events) if (e.tStart <= t) out.set(e.fullName, e.legsFrom + Math.min(1, (t - e.tStart) / e.segmentSeconds) * (e.legs - e.legsFrom));
-  return out;
-}
 
 /**
  * How the aim is at race time `t` (extra misses, as a share), from what they have skied so far: it
