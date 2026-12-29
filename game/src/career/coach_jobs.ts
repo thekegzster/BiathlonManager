@@ -12,13 +12,14 @@ import { projectedEnergy } from "./career_race.ts";
 import { anyOf, away, base, type Context, energy, form, type Found, moment, momentContext, mood, option, perhaps, swap, weakest } from "./moments.ts";
 import { awayNow } from "./mood.ts";
 import { firstName } from "./names.ts";
-import { impression } from "./potential.ts";
+import { impression, isUnseen } from "./potential.ts";
+import { canRebuild, rebuildOdds, rebuildWorth } from "./rebuild.ts";
 import { holdTryout, raceSeen, regionMap, watchRace } from "./scouting.ts";
 import { ATTENTION, atLevel, isPupil, PUPILS, pupilsOf, skillLevel } from "./staff.ts";
 import { arrangeSquads, GENDERS, IBU_READY, isJunior, ownPlaces, ownTeam, squadNames, squadOf } from "./squads.ts";
 import { draftBlock, planBlock, teamBlock } from "./blocks.ts";
 import { TIRED_BELOW } from "./training.ts";
-import type { Career, Coach, CoachJob, Current, Duty, Moment, RaceInfo, Squads } from "./types.ts";
+import type { Career, Coach, CoachJob, Current, Duty, Moment, RaceInfo, RebuildPart, Squads } from "./types.ts";
 
 export const COACH_DUTIES: Record<Duty, { label: string; coach: CoachJob }> = {
   training: { label: "Training", coach: "ski_coach" }, squads: { label: "Squads", coach: "ski_coach" },
@@ -196,7 +197,7 @@ export function scoutWeek(st: Career): void {
 // ---- Questions ---------------------------------------------------------------
 // The big calls stay with the player. A question is a moment that comes from a coach.
 
-const ASK_CHANCE = 0.6;
+const ASK_CHANCE = 0.6, REBUILD_CHANCE = 0.25;
 const worldCupNow = (ctx: Context) => runsJob(ctx.st, "squads") && ctx.now.some((r) => r.series === "World Cup");
 
 const COACH_QUESTIONS: Record<string, (ctx: Context) => Found> = {
@@ -242,12 +243,32 @@ const COACH_QUESTIONS: Record<string, (ctx: Context) => Found> = {
   },
 };
 
+/** Taking something of an athlete apart. Coaches bring this up no matter whose job the training is. */
+const REBUILD_QUESTIONS: typeof COACH_QUESTIONS = {
+  rebuild_ski: (ctx) => rebuildIdea(ctx, "ski_coach", ["ski"]),
+  rebuild_shooting: (ctx) => rebuildIdea(ctx, "shooting_coach", ["prone", "stand", "speed"]),
+};
+const REBUILD_WORDS: Record<RebuildPart, string> = { ski: "skiing technique", prone: "prone position", stand: "standing position", speed: "rhythm on the mat" };
+function rebuildIdea(ctx: Context, coach: CoachJob, parts: RebuildPart[]): Found {
+  const { st } = ctx;
+  if (!st.staff[coach] || ctx.left < 4 || (ctx.toChamps >= 0 && ctx.toChamps <= 3)) return null;
+  // Those with the most to gain from it
+  const all = ctx.fit.filter((a) => ["wc", "ibu"].includes(a.squad) && canRebuild(st, a.fullName) && !isUnseen(st, a.fullName)).flatMap((a) => parts.map((what) => ({ a, what, worth: rebuildOdds(st, a, what) * rebuildWorth(a, what) })));
+  const one = anyOf(top(all, 4, (x) => x.worth));
+  if (!one || one.worth < 1) return null;
+  const { a: { fullName }, what } = one, p = rebuildOdds(st, one.a, what), name = firstName(fullName);
+  return { ...moment(fullName, `I'd take ${name}'s ${REBUILD_WORDS[what]} apart and build it up again. ${p >= 0.7 ? "I'm almost sure it works." : p >= 0.5 ? "It should work." : "It's a gamble."}`,
+    option("Rebuild it", `We start on Monday. Don't look at ${name}'s results for now.`, { do: "rebuild", name: fullName, what }),
+    option("Leave it", "We'll go on as before, then."))!, coach };
+}
+
 /** A question for this week, or null. Every kind comes at most once a season. */
 export function coachQuestion(st: Career): Moment | null {
-  if (!(runsJob(st, "training") || runsJob(st, "squads")) || !chance(ASK_CHANCE)) return null;
+  const jobs = runsJob(st, "training") || runsJob(st, "squads"), all = { ...jobs && COACH_QUESTIONS, ...REBUILD_QUESTIONS };
+  if (!chance(jobs ? ASK_CHANCE : REBUILD_CHANCE)) return null;
   const ctx = momentContext(st);
-  for (const id of shuffle(without(Object.keys(COACH_QUESTIONS), ...st.team_life.coach_asked))) {
-    const found = COACH_QUESTIONS[id](ctx);
+  for (const id of shuffle(without(Object.keys(all), ...st.team_life.coach_asked))) {
+    const found = all[id](ctx);
     if (found) return { id, coach: "ski_coach", ...found };
   }
   return null;

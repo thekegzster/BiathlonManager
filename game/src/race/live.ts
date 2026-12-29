@@ -204,7 +204,7 @@ export function sprintCalls({ events }: Race, nation: string, firstWins: boolean
 }
 
 /** Rivals this many seconds ahead or behind at the bottom of the climb make it a duel. */
-const HILL_COMPANY = { ahead: 4, behind: 2.5 };
+const HILL_COMPANY = { ahead: 3, behind: 2 };
 /**
  * The big climb, where it matters: twice in a race, around the middle and on the last lap, for the
  * one of the player's athletes with rivals close by who has the most to win there.

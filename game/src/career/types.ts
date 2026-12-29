@@ -213,6 +213,8 @@ export type Consequence =
   | ({ do: "promise" } & Promised)
   | { do: "farewell" | "staying"; name: string }
   | { do: "pupil"; name: string; job: PupilJob }
+  | { do: "rebuild"; name: string; what: RebuildPart }
+  | { do: "quick"; name: string; by: number }
   | { do: "money"; by: number }
   | { do: "chance"; p: number; yes: Consequence[]; no: Consequence[]; reply_yes: string; reply_no: string };
 export interface Promised {
@@ -239,6 +241,8 @@ export interface Moment {
   /** Once it is answered. */
   answer?: string;
   reply?: string;
+  /** What came of it. */
+  did?: Consequence[];
 }
 export interface TeamLife {
   squads?: Record<Gender, Squads>;
@@ -253,11 +257,11 @@ export interface TeamLife {
   staying: string[];
   comebacks: Record<string, Comeback>;
   cheered: CheerLine[];
-  news: { name: string; text: string }[];
+  news: { name: string; text: string; did?: Consequence[] }[];
 }
 /** Something the player should see. */
 export type News =
-  | { kind: "word" | "skier"; who: string; text: string }
+  | { kind: "word" | "skier"; who: string; text: string; did?: Consequence[] }
   | { kind: "hurt"; lines: [string, string[]][] }
   | { kind: "stars"; who: { fullName: string; nation: string; setback: Setback }[] }
   | { kind: "squads"; coach: string; up: string[]; rest: string[] }
@@ -560,8 +564,8 @@ export interface Career {
   devs: Record<string, Dev>;
   /** What the whole team trains, by week. */
   blocks: Record<string, Plan>;
-  /** Only one at a time; and by athlete, the season of the last one. */
-  rebuild?: Rebuild | null;
+  /** Two at most; and by athlete, the season of the last one. */
+  rebuilds?: Rebuild[];
   rebuilt?: Record<string, number>;
   /** Athletes who do something else than the team. */
   plans: Record<string, Plan>;

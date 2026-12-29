@@ -6,10 +6,10 @@ import { champsAfter, seasonWeeks } from "./calendar.ts";
 import type { Career, Plan } from "./types.ts";
 
 export const PLANS: Record<Plan, { label: string; energy: number }> = {
-  ski: { label: "Hard skiing", energy: -11 }, range: { label: "Range work", energy: -7 }, sharp: { label: "Sharpening", energy: 6 }, rest: { label: "Rest", energy: 30 }, steady: { label: "Steady", energy: -6 },
+  ski: { label: "Hard skiing", energy: -11 }, range: { label: "Range work", energy: -7 }, sharp: { label: "Sharpening", energy: 6 }, rest: { label: "Rest", energy: 30 }, steady: { label: "Mixed", energy: -6 },
 };
-/** What can be planned; a week without a plan is steady. */
-export const BLOCKS: Plan[] = ["ski", "range", "sharp", "rest"];
+/** What can be planned; a week without a plan is a mix of everything. */
+export const BLOCKS: Plan[] = ["ski", "range", "sharp", "rest", "steady"];
 export const LONGEST = 4; // weeks
 /** With less energy than this an athlete takes the week off; hard weeks go on for longer. */
 export const restBelow = (plan: Plan): number => plan === "ski" ? 42 : 62;

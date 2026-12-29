@@ -15,17 +15,18 @@ import { CLIMB_ON_MAP } from "../race/climb.ts";
 import { FORMATS, raceTitle } from "../race/formats.ts";
 import { type Call, CALL_LEAD, aimedAt, autoSpeed, checkpointName, coursePositions, type FinishBoard, finishBoard, focusCheckpoint, hangTime, lapMargin, latestPlaces, leaderboardAt, livePlaces, MATS, nextStop, type OnRange, type Place, rangeNow, rivalsToFollow, RANGE_AT, statusAt, targetStates } from "../race/live.ts";
 import { lappedBy } from "../race/lapping.ts";
+import { legsWord } from "../race/legs.ts";
 import { computeResults, type Result, type SoloResult, spares, sprintTop60 } from "../race/results.ts";
 import { aimNow, athleteFeeling, CLICK, LAP_PARTS, leaveAlone, nervesNow, type Order, orderAthlete, ownSights, type RaceEvent, shotPlan, STANCE_SCALE, STYLES, WIND_CLICK, WIND_CLICK_SEC, zeroShots } from "../race/simulate.ts";
 import { pursuitRoster } from "../race/startlists.ts";
 import { coursePath, venue } from "../race/venues.ts";
 import { snowAt, snowSlow, snowWord } from "../race/weather.ts";
-import { WIND_STEP, windAt, windLevel } from "../race/wind.ts";
+import { WIND_STEP, windAt, windLevel, windBetween } from "../race/wind.ts";
 import { addScreen, afterRender, app, career, dialog, go, notify, on, press, render } from "./app.ts";
 import { athletePanel } from "./athlete.ts";
 import { climbYourself, hillOf } from "./climb_scene.ts";
 import { cls, type Html, html } from "./html.ts";
-import { button, DOTS, flag, headshot, missesText, nervesStyle, nervesWord, PRONE_RING, snowSign, spareRounds, sparesLeft, table, tabs, windFlag } from "./parts.ts";
+import { button, DOTS, flag, headshot, missesText, nervesStyle, nervesWord, PRONE_RING, snowSign, spareRounds, sparesLeft, table, tabs, target, windFlag, windScale } from "./parts.ts";
 import { atHome, bibs, chasesHere, crowded, derived, findAthlete, firstWins, globeFoe, hostCountry, inSummer, isPursuit, isQuick, isTeam, newRace, racing, rivalHere, now, startRace, PACE_WORDS, type Pace } from "./race_state.ts";
 import { finishOf } from "./practice.ts";
 import { noteCareerShots, noteShots } from "./record.ts";
@@ -41,7 +42,7 @@ import { quick, setupTab } from "./setup.ts";
 import { play } from "./sound.ts";
 import { sprintYourself } from "./sprint_scene.ts";
 import { stageOpen } from "./stage.ts";
-import { aheadOf, inPicture, type Scene, tracksideWorks, updateTrackside } from "./trackside/view.ts";
+import { aheadOf, inPicture, type Scene, seenPlace, tracksideWorks, updateTrackside } from "./trackside/view.ts";
 import { replay } from "./replay.ts";
 import { placeHere } from "./places.ts";
 import { type TurningPoint, turningPoint } from "../race/turning_point.ts";
@@ -164,7 +165,7 @@ function watchTheirs({ fullName: name, tStart: at }: RaceEvent): void {
   now.time = at;
   now.running = false;
   render();
-  const plan = shotPlan(now.race!, name, at)!, race = homeRace();
+  const plan = shotPlan(now.race!, name, at, false)!, race = homeRace();
   atTheScope(plan, { nation: now.nation, snow: snowAt(now.race!.engine, at), board: board(), home: atHome(), mat: matOf(plan.event).mat,
     watched: (t) => crowdWatches(race, t, name) === name, others: (from, to) => crowdShots(race, from, to, name).map((s) => s.hit) }, now.auto.has(name), (own) => {
     now.race = orderAthlete(now.race!, name, { own }, at);
@@ -470,17 +471,6 @@ on({
   },
 });
 
-/**
- * One target with the bullets that were aimed at it; those far off are drawn at the edge. Lying down only the small ring
- * counts, standing up all of the black. `near`: close to the part that counts, to see a group of shots.
- */
-function target(hit: boolean | null, x: number[], y: number[], hits: boolean[], prone: boolean, style = "", penalty = false, shift = "", near = false): Html {
-  const scale = prone ? PRONE_RING : 1, close = near && prone, half = close ? 0.66 : 1.6, edge = close ? 0.56 : 1.42;
-  return html`<svg class="target ${style}" viewBox="${-half} ${-half} ${2 * half} ${2 * half}"><circle class="${cls("target__disc", hit === true && "is-hit", hit === false && "is-miss", penalty && "is-penalty")}" r="1"/><circle class="${cls("target__ring", prone && "is-live")}" r="${round(PRONE_RING, 3)}"/><g class="target__shots" transform="${shift}">${x.map((_, i) => {
-    const far = Math.max(1, scale * Math.hypot(x[i], y[i]) / edge);
-    return html`<circle class="bullet ${hits[i] ? "is-hit" : "is-miss"}" r="${close ? 0.075 : prone ? 0.13 : 0.17}" cx="${round(scale * x[i] / far, 3)}" cy="${round(-scale * y[i] / far, 3)}"/>`;
-  })}</g></svg>`;
-}
 function clickPad(name: string, shots: { x: number[]; y: number[]; hits: boolean[] }, scale: number, more: Html | null = null): Html {
   const { x, y } = clicksFor(name), prone = scale === STANCE_SCALE.prone, step = CLICK * scale * (prone ? PRONE_RING : 1);
   const pad = (dir: string, sign: string, dx: number, dy: number) => html`<button type="button" class="sight-btn sight-btn--${dir}" data-do="click_sights" data-name="${name}" data-x="${dx}" data-y="${dy}" aria-label="One click ${dir}">${sign}</button>`;
@@ -529,7 +519,7 @@ const fussOf = (turn: number) => WIND_CLICK_SEC * Math.round(Math.abs(turn) / WI
 function windCheck(name: string): Html {
   const turn = now.turns.get(name) ?? 0, set = zeroedFor(name) + turn;
   const click = (by: number, sign: string, label: string) => html`<button type="button" class="sight-btn" data-do="turn_sights" data-name="${name}" data-by="${by}" aria-label="${label}">${sign}</button>`;
-  return html`<div class="${cls("wind-check", Math.abs(wind() - set) > WIND_CLICK * 0.75 && "is-off")}"><span>Wind now</span>${windFlag(wind(), true)}<span>Sights set for</span>${windFlag(set, true)}<div class="wind-check__turn">${click(-1, "\u25c0", "Set for more wind to the left")}${click(1, "\u25b6", "Set for more wind to the right")}</div>${turn !== 0 && html`<em>+${fussOf(turn)} s</em>`}</div>`;
+  return html`<div class="wind-check">${windScale(wind(), set, windBetween(now.race!.engine.wind, now.time - 60, now.time))}<div class="wind-check__turn">${click(-1, "\u25c0", "Set for more wind to the left")}${click(1, "\u25b6", "Set for more wind to the right")}</div>${turn !== 0 && html`<em>+${fussOf(turn)} s</em>`}</div>`;
 }
 
 // ---- Coaching calls ----------------------------------------------------------
@@ -537,19 +527,20 @@ function windCheck(name: string): Html {
 const percent = (x: number) => `${round(100 * clamp(x, 0, 1))}%`;
 /** What is left in the legs. The mark is where they should be by now: above it they can push, below it they should save. */
 const legsTrack = (legs: number, need: number) => html`<div class="${cls("meter__track", legs - need < -0.2 || (legs < 0.15 && legs < need) ? "is-low" : legs - need < -0.03 && "is-short")}"><div class="meter__fill" style="width:${percent(legs)}"></div><div class="meter__mark" style="left:${percent(need)}"></div></div>`;
-const legsMeter = (legs: number, need: number) => html`<div class="meter meter--legs"><span class="meter__label">Legs</span>${legsTrack(legs, need)}<span class="meter__value">${percent(legs)}</span><span class="meter__target"><span style="left:${clamp(round(100 * need), 14, 86)}%">Target ${percent(need)}</span></span></div>`;
+const legsMeter = (legs: number, need: number) => html`<div class="meter meter--legs"><span class="meter__label">Legs</span>${legsTrack(legs, need)}<span class="meter__value">${percent(legs)}</span><span class="meter__target"><span style="left:${clamp(round(100 * need), 14, 86)}%">Target ${percent(need)}</span></span>${legsWord(legs) && html`<span class="meter__word is-${legsWord(legs).toLowerCase()}">${legsWord(legs)}</span>`}</div>`;
 /** How steady the aim is by now against their normal shooting (`aim`: extra misses, as a share). */
 function aimMeter(aim: number): Html {
   const word = aimWord(aim), fill = clamp(0.7 - aim * (aim < 0 ? 1.5 : 0.8), 0.06, 1);
   return html`<div class="meter meter--aim"><span class="meter__label">Aim</span><div class="${cls("meter__track", word === "Wild" ? "is-low" : word === "Shaky" && "is-short")}"><div class="meter__fill" style="width:${percent(fill)}"></div><div class="meter__mark" style="left:70%"></div></div><span class="meter__value">${word}</span></div>`;
 }
 
+const ABLE = { good: "Has the legs", tight: "Hard on the legs", low: "Would empty the legs" }, MOVE = { good: "Has the legs", tight: "Tight on legs", low: "Not enough legs" };
 /** Somebody to ski with, as a person. */
-function choiceCard({ id, label, who, seen, said, rival }: Choice, name: string): Html {
+function choiceCard({ id, label, who, seen, said, rival, legs }: Choice, name: string): Html {
   const face = headshot(who?.fullName ?? name), nation = who?.nation ?? now.nation;
   return html`<button type="button" class="${cls("pick", !who && "is-self", rival && "is-rival")}" data-do="coach_order" data-name="${name}" data-choice="${id}">
     <span class="pick__face">${face ? html`<img src="${face}" alt="">` : flag(nation, 46)}${face && who && html`<span class="pick__flag">${flag(nation, 12)}</span>`}</span>
-    <span class="pick__label">${label}</span><span class="pick__seen">${seen}</span><span class="pick__said">\u201c${said}\u201d</span></button>`;
+    <span class="pick__label">${label}</span><span class="pick__seen">${seen}</span><span class="pick__said">\u201c${said}\u201d</span>${legs && html`<span class="pick__legs is-${legs}">${(id === "now" || id === "wait" ? MOVE : ABLE)[legs]}</span>`}</button>`;
 }
 
 /** Where a long name breaks, the "i" stays with its last word. */
@@ -625,6 +616,8 @@ interface TeamRow {
 function placesNow(names: string[]): Map<string, Place> {
   const out = new Map(latestPlaces(events(), names, now.time).map((p) => [p.fullName, p]));
   if (firstWins()) for (const p of livePlaces(events(), now.time)) if (names.includes(p.fullName)) out.set(p.fullName, p);
+  // Beside the picture the same places as on it
+  if (firstWins() && fromTheTrack()) for (const [n, p] of out) { const place = seenPlace(isTeam() ? p.id : n); if (place) out.set(n, { ...p, place, gap: place === 1 ? 0 : Math.max(0.1, p.gap) }); }
   return out;
 }
 function teamRows(): TeamRow[] {
@@ -803,7 +796,7 @@ function watching(map: Html): Html {
   if (!tracksideWorks()) return map;
   const track = fromTheTrack(), who = coursePositions(events(), now.time).some((p) => p.fullName === now.follow) ? now.follow : inPicture(), a = findAthlete(who), more = track && who === inPicture() ? aheadOf() : null, choose = (from: typeof settings.watch, label: string) => html`<button type="button" class="${cls("watch__way", settings.watch === from && "is-on")}" aria-pressed="${String(settings.watch === from)}" data-do="watch_from" data-from="${from}">${label}</button>`;
   return html`<div class="${cls("watch", track && "is-track")}">${track && html`<div class="watch__view" id="trackside" data-own></div>`}${map}<div class="watch__ways">${choose("track", "Trackside")}${choose("map", "Map")}</div>
-    ${track && a && html`<div class="watch__who"><button type="button" data-do="watch_next" data-by="-1" aria-label="The athlete before">\u2039</button>${flag(a.nation, 17)}<b>${a.fullName}</b><button type="button" data-do="watch_next" data-by="1" aria-label="The next athlete">\u203a</button>${now.follow && html`<button type="button" class="watch__auto" data-do="watch_auto">Auto</button>`}
+    ${track && a && html`<div class="watch__who"><button type="button" data-do="watch_next" data-by="-1" aria-label="The athlete before">\u2039</button>${flag(a.nation, 17)}<button type="button" class="watch__name" data-do="view_athlete" data-name="${a.fullName}">${a.fullName}</button><button type="button" data-do="watch_next" data-by="1" aria-label="The next athlete">\u203a</button>${now.follow && html`<button type="button" class="watch__auto" data-do="watch_auto">Auto</button>`}
       ${more && html`<span>${more.text}</span>${Math.abs(more.climb) >= 3 && html`<i class="${more.climb > 0 ? "is-up" : "is-down"}">${more.climb > 0 ? "\u25b2" : "\u25bc"} ${Math.abs(more.climb)}%</i>`}`}</div>`}</div>`;
 }
 function filmTrack(): void {

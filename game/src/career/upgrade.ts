@@ -11,7 +11,7 @@ import { SAVE_VERSION } from "./season.ts";
 import { BRANDS } from "./sponsors.ts";
 import { ensureStaff, fillMarket, newCoach, openMarket } from "./staff.ts";
 import { newWish } from "./summer.ts";
-import type { Career, Coach, Goal, Sponsor } from "./types.ts";
+import type { Career, Coach, Goal, Rebuild, Sponsor } from "./types.ts";
 
 /** The coaches once knew their own team from the first day. In a running career they keep what they could have learned by now. */
 function slowLooks(st: Career): void {
@@ -67,6 +67,10 @@ export function upgrade(st: Career): Career {
   st.inbox ??= [];
   // Training was once chosen anew for every athlete and week
   if (!st.blocks) Object.assign(st, { blocks: {}, plans: {} });
+  // One athlete at a time could be rebuilt
+  const old = st as { rebuild?: Rebuild | null };
+  if (old.rebuild) st.rebuilds = [old.rebuild];
+  delete old.rebuild;
   ensureRoots(st);
   twoGoals(st);
   knownAges(st);

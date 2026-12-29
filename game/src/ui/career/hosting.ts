@@ -11,7 +11,7 @@ import { change, coins, press } from "./shared.ts";
 
 /** The big climb from the side, as steep as it will be. */
 function hill(venueId: string): Html {
-  const shape = climbShape(venueId), ys = shape.reduce((all, s) => [...all, all.at(-1)! + s], [0]), at = (i: number) => `${(200 * i / shape.length).toFixed(1)},${(62 - 9.4 * ys[i]).toFixed(1)}`;
+  const shape = climbShape(venueId), ys = shape.reduce((all, s) => [...all, all.at(-1)! + s], [0]), at = (i: number) => `${(200 * i / shape.length).toFixed(1)},${(62 - 47 * ys[i] / shape.length).toFixed(1)}`;
   return html`<svg class="course-card__hill" viewBox="0 0 200 66" preserveAspectRatio="none" aria-hidden="true"><path d="M0,66 L${ys.map((_, i) => at(i)).join(" L")} L200,66 Z"/></svg>`;
 }
 function course(st: Career): Html {

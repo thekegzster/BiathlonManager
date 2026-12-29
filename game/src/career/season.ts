@@ -29,7 +29,7 @@ import { ensureStaff, openMarket } from "./staff.ts";
 import { seasonGlobes } from "./standings.ts";
 import { closeTeamDay, firstJuniors, teamReady } from "./team_day.ts";
 import { getDev, TIRED_BELOW, trainingWeek } from "./training.ts";
-import type { Career, CheerLine, Setback, Squads } from "./types.ts";
+import type { Career, CheerLine, Setback, Squads, TeamLife } from "./types.ts";
 import type { Gender } from "../core/types.ts";
 import { squadNames } from "./squads.ts";
 import { startNewSeason } from "./world.ts";
@@ -136,7 +136,7 @@ export const rememberWeek = (st: Career): Before => (
 );
 export interface WeekNews {
   cheered: CheerLine[];
-  words: { name: string; text: string }[];
+  words: TeamLife["news"];
   /** The player's athletes with a new setback, by its name. */
   setbacks: Map<string, string[]>;
   /** Stars of other nations who can't race. */

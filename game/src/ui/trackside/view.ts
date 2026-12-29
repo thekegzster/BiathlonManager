@@ -8,7 +8,7 @@ import type { RaceType } from "../../core/types.ts";
 import { flagColors, flagFile } from "../theme.ts";
 import { type Course, courseOf, type Vec } from "./course.ts";
 import { type Camera, type Color, hex, Painter, project, Shapes, Specks } from "./draw.ts";
-import { type Now, whereIs, type Walker, walkers } from "./paths.ts";
+import { type Now, orderOnTrack, sinceThere, whereIs, type Walker, walkers } from "./paths.ts";
 import { biathlete, type Body, cadence, type Touch } from "./people.ts";
 import { build, drawFan, type Fan, fans, type Look, lookOf, targetAt, type World } from "./scene.ts";
 
@@ -45,10 +45,12 @@ export interface Scene {
 }
 
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
-type Shot = "behind" | "front" | "beside" | "low" | "post" | "sky" | "mat" | "face" | "loop" | "round" | "plate" | "line";
-const HOLD = { behind: 11, front: 10, beside: 10, low: 8, post: 14, sky: 10, mat: 9, face: 8, loop: 12, round: 12, plate: 9, line: 9 };
+type Shot = "behind" | "front" | "beside" | "low" | "post" | "sky" | "mat" | "face" | "loop" | "round" | "plate" | "line" | "swap";
+const HOLD = { behind: 11, front: 10, beside: 10, low: 8, post: 14, sky: 10, mat: 9, face: 8, loop: 12, round: 12, plate: 9, line: 9, swap: 20 };
 /** Shots that only fit one place. */
-const PLACE = (f: Now): readonly Shot[] | null => f.pose !== "ski" ? ["mat", "face", "plate"] : f.piece?.kind === "loop" ? ["loop", "round"] : null, SPECIAL: readonly Shot[] = ["mat", "face", "loop", "round", "plate", "line"];
+const PLACE = (f: Now): readonly Shot[] | null => f.pose !== "ski" ? ["mat", "face", "plate"] : f.piece?.kind === "loop" ? ["loop", "round"] : swapping(f.walker) ? ["swap", "swap"] : null, SPECIAL: readonly Shot[] = ["mat", "face", "loop", "round", "plate", "line", "swap"];
+/** A handover, from when the one who comes in is close until the next one is away. */
+const swapping = ({ from, to, start, end }: Walker): boolean => !film && ((!!to && clock > end - 5.2) || (!!from && clock < start + 2.3));
 // When the race runs faster than this, the picture doesn't: it shows a while of real skiing, and
 // then fades to where the race has got to by then
 const CALM = 2, SCENE_SEC = 6.5;
@@ -76,6 +78,7 @@ export function tracksideWorks(): boolean {
     if (paint) [many, round] = [paint.many("stick"), paint.many("disc")];
   } catch (e) { console.error(e); paint = null; }
   broken = !paint;
+  for (const what of ["pointermove", "pointerdown"] as const) canvas.addEventListener(what, underPointer);
   canvas.addEventListener("webglcontextlost", () => { broken = true; });
   return !broken;
 }
@@ -110,18 +113,29 @@ function filmed({ kind, at }: Film): Shot {
 }
 /** Who is on the picture now. */
 export const inPicture = (): string => focus;
+/** Places as the picture shows them, by name or in a relay by nation, when the first across the line wins. In the first metres nobody has one. */
+let order = new Map<string, number>();
+const SETTLED = 15; // seconds
+function placeOf(w: Walker): number | undefined {
+  if (film) return undefined; // a replay is of another moment
+  const s = scene!;
+  return s.together ? order.get(s.team ? w.nation : w.name) : s.places.get(w.name)?.place;
+}
+/** The same for the lists beside the picture. Not when it is behind the race. */
+export const seenPlace = (who: string): number | undefined => scene?.together && scene.pace <= CALM && Math.abs(scene.time - clock) < 3 ? order.get(who) : undefined;
 
 /** Goes on with what the race says; `box` is where the picture belongs. */
 export function updateTrackside(box: HTMLElement, next: Scene): void {
   if (!tracksideWorks() || !paint) return;
+  if (next.type !== scene?.type) order = new Map();
   if (canvas!.parentElement !== box) { box.replaceChildren(canvas!, held!, over!, card!); jump = true; }
-  const key = [next.venue, next.km, next.day, next.snow >= 0.3 ? next.snow >= 1.5 ? 2 : 1 : 0, next.home].join();
+  const key = [next.venue, next.km, next.day, next.snow >= 0.3 ? next.snow >= 1.5 ? 2 : 1 : 0, next.home, next.team].join();
   if (key !== worldKey) {
     look = lookOf(next.venue, next.day, next.snow, next.summer);
     // The place stays the same when only the weather changes; what is no longer needed goes with it
     const course = courseOf(next.venue, next.km), colors = flagColors(next.home);
     if (world) paint.forget(world);
-    world = build(paint, course, look, colors, next.crowded);
+    world = build(paint, course, look, colors, next.crowded, next.team);
     crowd = next.crowded ? fans(course, colors, next.own || look.place.loud ? 1 : 0.75, look.place.loud) : [];
     paint.glow = world.glow;
     if (!worldKey.startsWith([next.venue, next.km, next.day].join())) { focus = ""; jump = true; stroke.clear(); clock = next.time; }
@@ -181,7 +195,7 @@ let sceneSec = SCENE_SEC;
 /** Just before the first shot of the player's athletes, or before their finish, if there was one in that time: nobody wants to miss it. */
 function worthSeeing(from: number, to: number): number | null {
   const { nation, follow } = scene!, mine = people.filter((p) => follow ? p.name === follow : p.nation === nation);
-  const at = mine.flatMap((p) => [p.end - 8, ...p.pieces.flatMap(({ shot }) => shot ? shot.tStart + shot.shotTimes![0] - 3 : [])]).filter((t) => t > from && t < to - 2);
+  const at = mine.flatMap((p) => [p.end - (p.to ? 6.2 : 8), ...p.pieces.flatMap(({ shot }) => shot ? shot.tStart + shot.shotTimes![0] - 3 : [])]).filter((t) => t > from && t < to - 2);
   return at.length ? Math.max(...at) : null;
 }
 /** Keeps the last picture on top of the next one and lets it fade. */
@@ -197,10 +211,13 @@ function hold(sec: number): void {
 
 /** The one of the player's athletes it is about: whoever shoots, comes to the line, or is in front. */
 function whom(out: Now[]): string {
-  const { nation, follow, places } = scene!, there = new Map(out.map((o) => [o.walker.name, o]));
+  const { nation, follow } = scene!, there = new Map(out.map((o) => [o.walker.name, o]));
+  // With the touch it goes on with the next one
+  const over = there.get(focus)?.walker;
+  if (over?.to && clock > over.end + 0.05 && !film) return over.to.name;
   if (follow && there.has(follow)) return follow;
-  const mine = out.filter((o) => o.walker.nation === nation && clock <= o.walker.end + 4), all = mine.length ? mine : out.filter((o) => clock <= o.walker.end + 4);
-  const urgent = (o: Now) => o.pose !== "ski" || o.walker.end - clock < 14 ? 0 : 1, rank = (o: Now) => places.get(o.walker.name)?.place ?? 99;
+  const going = out.filter((o) => clock >= o.walker.start && !(o.walker.to && clock > o.walker.end)), mine = (going.length ? going : out).filter((o) => o.walker.nation === nation && clock <= o.walker.end + 4), all = mine.length ? mine : out.filter((o) => clock <= o.walker.end + 4);
+  const urgent = (o: Now) => o.pose !== "ski" || o.walker.end - clock < 14 ? 0 : 1, rank = (o: Now) => placeOf(o.walker) ?? 99;
   const now = all.find((o) => o.walker.name === focus);
   const [best] = sortBy(all, urgent, (o) => o.pose !== "ski" ? -(o.shot?.tStart ?? 0) : rank(o));
   if (now && (seconds - since < 12 || !best) && (urgent(now) === 0 || !best || urgent(best) === 1)) return focus;
@@ -220,6 +237,12 @@ function camera(f: Now, course: Course): Camera {
   const { s, side } = f, at = (ds: number, x: number, y: number): Vec => { const { p } = course.at(s + ds, x); return [p[0], p[1] + y, p[2]]; }, [x, y, z] = f.spot.p, way = count % 2 ? 1 : -1, k = f.s % course.long, targets = course.side;
   const { loop } = course, inLoop = (ds: number, across: number, up: number): Vec => { const { p } = course.at(loop.s + ds, loop.side + targets * across); return [p[0], p[1] + up, p[2]]; };
   switch (shot) {
+    // Ahead of the line, low, with both of them in it: first the one who comes in, then the two, then the one who leaves
+    case "swap": {
+      const a = f.walker.from && clock < f.walker.start + 5 ? f.walker.from : f.walker, b = a.to!, way = Math.sign(course.side), A = whereIs(a, clock, course, 0), B = whereIs(b, clock, course, 0) ?? A, left = a.end - clock, e = course.at(11.5, clamp(b.slot + way * 2.1, -3.6, 3.6)).p, p = A?.spot.p ?? f.spot.p, q = B?.spot.p ?? p;
+      const k = 0.45 * (1 - clamp((left - 1.2) / 2.8, 0, 1)) + 0.55 * clamp((0.2 - left) / 0.9, 0, 1), to = p.map((v, i) => mix(v, q[i], k)) as Vec, d = Math.hypot(e[0] - to[0], e[2] - to[2]);
+      return { eye: [e[0], e[1] + 1.25, e[2]], to: [to[0], to[1] + 1.02, to[2]], zoom: clamp(265 / (d + 2), 13, 46) };
+    }
     // Right in front of the targets, and behind the line, where they come from
     case "plate": { const mat = f.shot?.mat ?? 1, [tx, ty, tz] = targetAt(course, mat, 2), { fx, fz } = course.at(course.mats.from), dx = fz * targets, dz = -fx * targets; return { eye: [tx + dx * 5 + fx * 1.1, ty + 0.35, tz + dz * 5 + fz * 1.1], to: [tx, ty - 0.02, tz], zoom: 20 }; }
     case "line": { const { p } = course.at(f.walker.pieces[f.walker.pieces.length - 1].s1 + 8.5, -targets * 2.4), d = Math.hypot(p[0] - x, p[2] - z); return { eye: [p[0], p[1] + 1.35, p[2]], to: [x, y + 1.05, z], zoom: clamp(430 / (d + 3), 17, 46) }; }
@@ -259,8 +282,15 @@ function picture(dt: number): void {
   if (!w || !h) return;
   const fine = Math.min(sharp, Math.sqrt(2.2e6 / (w * h))) * detail;
   for (const [c, k] of [[canvas!, fine], [over!, sharp]] as const) if (c.width !== Math.round(w * k) || c.height !== Math.round(h * k)) { c.width = Math.round(w * k); c.height = Math.round(h * k); }
+  const first = s.together ? Math.min(...people.map((p) => p.start)) : 0;
+  order = new Map(s.together && clock > first + SETTLED ? orderOnTrack(people, clock, course, s.team).map((w, i) => [s.team ? w.nation : w.name, i + 1]) : []);
   const out = people.flatMap((p) => whereIs(p, clock, course, s.together && s.type !== "PU" ? 60 : 6) ?? []), who = whom(out);
-  if (who !== focus) { focus = who; since = seconds; cut = 0; }
+  if (who !== focus) {
+    // From the one who came in to the next: the picture goes on
+    const same = shot === "swap" && out.some((o) => o.walker.name === who && o.walker.from?.name === focus);
+    [focus, since] = [who, seconds];
+    if (!same) cut = 0;
+  }
   const f = out.find((o) => o.walker.name === focus) ?? null;
   // Cut when it is time, when they have gone past, or when something else begins
   if (f) {
@@ -286,7 +316,7 @@ function picture(dt: number): void {
     const c = camera(f, course), partner = film?.kind === "pass" && out.find((o) => o.walker.name === film!.other);
     // In a pass both of them count
     if (partner && Math.hypot(partner.spot.p[0] - f.spot.p[0], partner.spot.p[2] - f.spot.p[2]) < 9) c.to = c.to.map((v, i) => v + 0.5 * (partner.spot.p[i] - f.spot.p[i])) as Vec;
-    const k = jump ? 1 : 1 - Math.exp(-dt * (shot === "sky" ? 1.8 : shot === "post" || shot === "loop" ? 9 : 4.5)), go = f.speed * rate * dt;
+    const k = jump ? 1 : 1 - Math.exp(-dt * (shot === "sky" ? 1.8 : shot === "post" || shot === "loop" || shot === "swap" ? 9 : 4.5)), go = f.speed * rate * dt;
     // It goes along with them, and only what is left is made up for bit by bit
     if (!jump && shot !== "post" && !PLACE(f)) { eye[0] += f.spot.fx * go; eye[2] += f.spot.fz * go; aim[0] += f.spot.fx * go; aim[2] += f.spot.fz * go; }
     eye = eye.map((v, i) => v + (c.eye[i] - v) * k) as Vec;
@@ -302,11 +332,12 @@ function picture(dt: number): void {
   for (const o of out) {
     const { walker: a, spot } = o;
     if (away(spot.p) > 240) continue;
+    if (shot === "swap" && f && away(spot.p) < 3.2 && a !== f.walker && a !== f.walker.from && a !== f.walker.to) continue; // right in front of the camera
     const how = manner(o, dt), own = ownOf(a.id), pulse = cadence(o.speed, how.up, how.free, own), beat = (stroke.get(a.id) ?? a.lane * 2) + dt * (o.speed > 0.5 ? pulse * Math.min(1.35, rate) : 0);
     stroke.set(a.id, beat);
     const [suit, trim] = suitOf(a.nation), close = away(spot.p) * sharpness < 13, moving = going.get(a.id) ?? 0, wanted = o.speed > 0.8 ? 1 : 0;
     going.set(a.id, moving + (wanted - moving) * Math.min(1, dt * 2.5 * Math.max(1, rate)));
-    const body: Body = { spot, pose: o.pose, ...atMat(o), facing: course.side, stroke: beat, beat: pulse, speed: o.speed, ...how, going: moving, effort: clamp(0.35 + 5 * spot.grade, 0, 1), own, suit, trim, bib: BIBS[s.bibs.get(a.name) ?? ""] ?? null, close };
+    const body: Body = { spot, pose: o.pose, ...atMat(o), facing: course.side, stroke: beat, beat: pulse, speed: o.speed, ...how, ...atSwap(o), going: moving, effort: clamp(0.35 + 5 * spot.grade, 0, 1), own, suit, trim, bib: BIBS[s.bibs.get(a.name) ?? ""] ?? null, close };
     const touch = biathlete(body, sticks);
     if (close && !s.summer && rate > 0) spray(a.id, touch, o, beat, pulse, how, dt * (film?.slow ?? 1));
   }
@@ -341,17 +372,17 @@ function picture(dt: number): void {
 let passer = "", passedAt = 0, until = 0;
 function passing(f: Now | null): void {
   const name = f?.walker.name ?? "", from = name === passer ? passedAt : clock;
-  if (name !== passer || seconds > until) card!.classList.remove("is-on");
+  if ((name !== passer && f?.walker.from?.name !== passer) || seconds > until) card!.classList.remove("is-on");
   [passer, passedAt] = [name, clock];
   if (!f || from >= clock) return;
-  const e = scene!.events.filter((e) => e.fullName === name && !e.lapped && e.tEnd > Math.max(from, clock - 60) && e.tEnd <= clock).at(-1);
+  const at = (e: RaceEvent) => e.isFinish && f.walker.to ? f.walker.end : e.tEnd, e = scene!.events.filter((e) => e.fullName === name && !e.lapped && at(e) > Math.max(from, clock - 60) && at(e) <= clock).at(-1);
   if (!e) return;
   const board = leaderboardAt(scene!.events, e.checkpointIndex, e.tEnd), mine = board.find((l) => l.fullName === name || (scene!.team && l.nation === e.nation));
   if (!mine) return;
   const last = mine.place % 10, th = mine.place % 100 > 10 && mine.place % 100 < 14 ? "th" : ["th", "st", "nd", "rd"][last] ?? "th", part = (tag: string, text: string, kind = "") => { const el = document.createElement(tag); el.textContent = text; el.className = kind; return el; };
   const place = part("b", String(mine.place)), where = part("div", ""), time = mine.gap < 60 ? mine.gap.toFixed(1) : `${Math.floor(mine.gap / 60)}:${(mine.gap % 60).toFixed(1).padStart(4, "0")}`;
   place.append(part("sup", th));
-  where.append(part("span", checkpointName(scene!.events, e.checkpointIndex).replace(/^Leg \d+ \u00b7 /, "")), part("strong", mine.place === 1 ? "In the lead" : `+${time}`));
+  where.append(part("span", f.walker.to && e.isFinish ? `Hands over to ${surname(f.walker.to.name)}` : checkpointName(scene!.events, e.checkpointIndex).replace(/^Leg \d+ \u00b7 /, "")), part("strong", mine.place === 1 ? "In the lead" : `+${time}`));
   card!.replaceChildren(place, where);
   card!.classList.toggle("is-first", mine.place === 1);
   card!.classList.add("is-on");
@@ -380,6 +411,15 @@ function atMat({ shot, pose, piece }: Now): Pick<Body, "ready" | "kick" | "bolt"
   let at = shot?.tStart ?? 0, ago = 99;
   for (const x of shot?.shotTimes ?? []) { at += x; if (at <= clock) ago = clock - at; }
   return { ready: clamp(ready, 0, 1), kick: Math.max(0, 1 - ago / 0.22), bolt: ago < 0.85 ? Math.sin(Math.PI * clamp((ago - 0.12) / 0.7, 0, 1)) : 0 };
+}
+
+/** The touch, looking back for it, and out of breath afterwards or over the finish line. */
+function atSwap({ walker: w, speed }: Now): Pick<Body, "touch" | "back" | "spent" | "hand"> {
+  const past = clock - w.end, left = w.start - clock, toRight = Math.sign(world!.course.side), soft = (x: number) => { const t = clamp(x, 0, 1); return t * t * (3 - 2 * t); };
+  return {
+    touch: w.to ? soft((past + 0.55) / 0.45) * (1 - soft((past - 0.12) / 0.4)) : 0, back: w.from && left > 0 ? soft((left - 0.25) / 0.7) * soft((9 + 5 * ownOf(w.id) - left) / 0.8) : 0,
+    spent: past > 0 && w.pieces[w.pieces.length - 1].kind === "ski" ? soft((past - (w.to ? 2.6 : 3.4)) / 1.6) * soft((3.4 - speed) / 1.6) : 0, hand: w.to ? -toRight : toRight,
+  };
 }
 
 // Powder from the edges and the poles, and breath in the cold
@@ -452,7 +492,14 @@ function suitOf(nation: string): [Color, Color] {
 }
 
 /** Name tags above their heads. They come and go softly, and move without a shake. */
-const tags = new Map<string, { x: number; y: number; seen: number; cut: number }>();
+const tags = new Map<string, { x: number; y: number; wide: number; name: string; seen: number; cut: number }>();
+/** The name under the pointer can be clicked: it opens their page. */
+function underPointer(e: PointerEvent): void {
+  const { left, top } = canvas!.getBoundingClientRect(), x = e.clientX - left, y = e.clientY - top, tag = film ? undefined : [...tags.values()].find((t) => x > t.x - 3 && x < t.x + t.wide + 3 && Math.abs(y - t.y) < 14);
+  if (tag) Object.assign(canvas!.dataset, { do: "view_athlete", name: tag.name });
+  else for (const k of ["do", "name"]) delete canvas!.dataset[k];
+  canvas!.style.cursor = tag ? "pointer" : "";
+}
 function names(out: Now[], f: Now | null, w: number, h: number, sharp: number, dt: number): void {
   const c = over!.getContext("2d")!, s = scene!, taken: { x: number; y: number; w: number }[] = [], fresh = new Set<string>(), montage = s.running && s.pace > CALM;
   c.setTransform(sharp, 0, 0, sharp, 0, 0);
@@ -463,16 +510,19 @@ function names(out: Now[], f: Now | null, w: number, h: number, sharp: number, d
   const rank = (o: Now) => o === f ? 0 : o.walker.nation === s.nation ? 1 : s.known.has(o.walker.name) || s.known.has(o.walker.nation) ? 2 : 3;
   let shown = 0;
   for (const { o, top } of sortBy(near, (n) => rank(n.o), (n) => n.top.away)) {
+    if ((o.walker.from && clock < o.walker.start && o.walker !== f?.walker.to) || (o.walker.to && clock > o.walker.end + 0.3 && o !== f)) continue;
     if (top.away > 190 || (rank(o) === 3 && top.away > 45) || ++shown > 4) continue;
-    const { walker: a } = o, place = s.places.get(a.name)?.place, apart = f && o !== f && s.together && !montage ? s.places.get(a.name)?.gap : undefined, mine = f && s.places.get(f.walker.name)?.gap;
-    const gap = apart !== undefined && mine !== undefined && mine !== null ? apart - mine : null, by = gap !== null && Math.abs(gap) < 60 ? `${gap < 0 ? "+" : "\u2212"}${Math.abs(gap).toFixed(1)}` : "";
-    const name = s.team ? a.nation : surname(a.name), text = `${place ?? ""} ${name}`.trim(), wide = 30 + c.measureText(text).width + (by ? 8 + c.measureText(by).width : 0), x = clamp(top.x * w - wide / 2, 4, w - wide - 4);
+    // Side by side only the one it is about has a place when they started at different times: it says nothing about who is in front there
+    const { walker: a } = o, place = s.together || o === f ? placeOf(a) : undefined, mine = f && placeOf(f.walker), ahead = place !== undefined && mine != null && place < mine;
+    const gap = f && o !== f && s.together && !montage && place !== undefined && mine != null && a.leg === f.walker.leg ? ahead ? sinceThere(a, f.s, clock, world!.course) : sinceThere(f.walker, o.s, clock, world!.course) : null, by = gap !== null && gap < 60 ? `${ahead ? "+" : "\u2212"}${gap.toFixed(1)}` : "";
+    const pair = f && (a === f.walker.to || a === f.walker.from || (a === f.walker && swapping(a))), name = s.team && !pair ? a.nation : surname(a.name), text = `${(clock >= a.start && place) || ""} ${name}`.trim(), wide = 30 + c.measureText(text).width + (by ? 8 + c.measureText(by).width : 0), x = clamp(top.x * w - wide / 2, 4, w - wide - 4);
     let y = Math.max(13, top.y * h - 13), tries = 0;
     while (taken.some((t) => Math.abs(t.y - y) < 21 && x < t.x + t.w + 4 && t.x < x + wide + 4) && tries++ < 5) y -= 21;
     if (y < 12 || tries > 4) continue;
     taken.push({ x, y, w: wide });
     let tag = tags.get(a.id);
-    if (!tag || tag.cut !== began) tags.set(a.id, tag = { x, y, seen: 0, cut: began });
+    if (!tag || tag.cut !== began) tags.set(a.id, tag = { x, y, wide, name: a.name, seen: 0, cut: began });
+    tag.wide = wide;
     fresh.add(a.id);
     const k = Math.min(1, dt * 9);
     tag.x += (x - tag.x) * Math.min(1, dt * 22);
@@ -500,7 +550,9 @@ export function aheadOf(): { text: string; climb: number } | null {
   const { long, climb, mats } = world.course, s = o.s % long, to = (x: number) => Math.max(0, 10 * Math.round((x - s) / 10)), grade = 100 * o.spot.grade;
   if (o.shot) return { text: `${firedBy(o.shot, clock)} of ${o.shot.shotTimes!.length} shots`, climb: 0 };
   if (o.piece?.kind === "loop") { const { loops, t0, t1 } = o.piece; return { text: loops > 1 ? `Penalty loop ${Math.min(loops, 1 + Math.floor(loops * (clock - t0) / (t1 - t0)))} of ${loops}` : "Penalty loop", climb: 0 }; }
+  if (w.from && clock < w.start + 6) return { text: `Takes over from ${surname(w.from.name)}`, climb: 0 };
+  if (w.to && clock > w.end - 5) return { text: `Hands over to ${surname(w.to.name)}`, climb: 0 };
   const lastLap = w.pieces[w.pieces.length - 1].s1 - o.s < long;
-  const text = s < climb.from ? `${to(climb.from)} m to the big climb` : s < climb.to ? "On the big climb" : lastLap ? `${to(long)} m to the line` : s < mats.from ? `${to(mats.from)} m to the range` : "";
+  const text = s < climb.from ? `${to(climb.from)} m to the big climb` : s < climb.to ? "On the big climb" : lastLap ? `${to(long)} m to the ${w.to ? "handover" : "line"}` : s < mats.from ? `${to(mats.from)} m to the range` : "";
   return { text, climb: Math.round(grade) };
 }

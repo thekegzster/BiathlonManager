@@ -479,17 +479,49 @@ html, body {
 .hq .hq-moment__option { padding: 11px 20px; font-size: 14px; font-weight: 600; color: var(--text); background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.18); border-radius: 4px; }
 .hq .hq-moment__option:hover, .hq .hq-moment__option:focus-visible { background: rgba(255,255,255,0.15); border-color: rgba(255,255,255,0.4); }
 .hq-moment__answer { font-size: 13px; color: var(--text-dim); }
-.hq-squad__cols { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; }
-.hq-squad__group { margin: 12px 0 2px; font-size: 12px; color: var(--text-dim); }
-.hq .hq-athlete { display: flex; align-items: center; gap: 6px; width: 100%; padding: 6px 0; font-size: 14px; border-bottom: 1px solid rgba(255,255,255,0.05); }
-.hq .hq-athlete:hover .hq-athlete__name, .hq button.hq-line:hover .hq-line__name { color: var(--accent); }
-.hq-athlete__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.hq-athlete .setback, .hq-athlete .form-arrow { flex: none; margin-left: 0; }
-.hq-athlete__energy { flex: 0 0 24px; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
-.is-tired .hq-athlete__energy { color: var(--yellow); }
-.is-spent .hq-athlete__energy { color: var(--red); }
+.hq-squad__cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; }
+.hq-squad__group { display: flex; gap: 10px; margin: 18px 0 6px; font-size: 12px; color: var(--text-muted); }
+.hq-squad__group > :first-child { flex: 1; font-weight: 700; color: var(--text); }
+.hq-squad h3 + .hq-squad__group { margin-top: 10px; }
+.hq-squad__energy { width: 46px; text-align: right; }
+.hq .hq-man { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; margin-bottom: 5px; padding: 0 8px 0 0; overflow: hidden; text-align: left; background: var(--bg-card); border-radius: 6px; }
+.hq .hq-man:hover, .hq .hq-man:focus-visible { background: color-mix(in srgb, var(--nation) 24%, var(--bg-card)); }
+.hq-man__face { flex: none; align-self: stretch; position: relative; width: 46px; min-height: 52px; overflow: hidden; background: color-mix(in srgb, var(--nation) 34%, transparent); }
+.hq-man__face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.hq-man__bust { position: absolute; bottom: 0; display: block; width: 100%; }
+.hq-man__who { flex: 1; min-width: 0; display: grid; gap: 3px; padding: 5px 0; }
+.hq-man__name { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 14px; }
+.hq-man__name b { min-width: 0; font-weight: 650; line-height: 1.2; }
+.hq-man__line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.hq-man__news { display: flex; flex-wrap: wrap; gap: 0 10px; font-size: 12px; white-space: nowrap; color: var(--text-dim); }
+.hq-man__news em { font-style: normal; font-weight: 600; color: var(--text-muted); }
+.hq-man__news .is-good { color: var(--green); }
+.hq-man__news .is-warn { color: var(--yellow); }
+.hq-man__news .is-bad { color: var(--red); }
+.hq-man__news .is-busy { color: #8cc6f0; }
+.hq-man__races { flex: none; display: flex; gap: 4px; margin-left: auto; }
+.hq-man__place { min-width: 25px; padding: 3px 0; font-size: 12px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; color: var(--text-muted); background: rgba(255,255,255,0.07); border-radius: 4px; }
+.hq-man__place.is-gold { color: #231a02; background: #e9bf45; }
+.hq-man__place.is-silver { color: #161b21; background: #c5ced8; }
+.hq-man__place.is-bronze { color: #241204; background: #d18a52; }
+.hq-man__energy { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: conic-gradient(var(--tone) var(--full), rgba(255,255,255,0.1) 0); }
+.hq-man__energy b { display: grid; place-items: center; width: 29px; height: 29px; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--text); background: var(--bg-card); border-radius: 50%; }
+.hq-squad__cols > div { container-type: inline-size; }
+@container (max-width: 340px) {
+  .hq-man:not(.is-first) .hq-man__news > span { display: none; }
+  .hq-man__races { gap: 3px; }
+  .hq-man__place { min-width: 22px; }
+}
+/* The best of them, a little bigger */
+.hq .hq-man.is-first { background: linear-gradient(90deg, color-mix(in srgb, var(--nation) 40%, var(--bg-card)), var(--bg-card) 75%); }
+.hq-man.is-first .hq-man__face { width: 72px; min-height: 88px; }
+.hq-man.is-first .hq-man__name { font-size: 17px; }
+.hq-man.is-first .hq-man__name b { font-weight: 750; line-height: 1.15; }
+.hq-man__best { display: flex; gap: 8px; overflow: hidden; font-size: 12px; font-weight: 700; white-space: nowrap; color: var(--text); }
+.hq-man__best span { overflow: hidden; font-weight: 500; text-overflow: ellipsis; color: var(--text-muted); }
 .hq-standings { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
 .hq .hq-line { display: flex; align-items: center; gap: 8px; width: 100%; padding: 4px 0; font-size: 13px; }
+.hq button.hq-line:hover .hq-line__name { color: var(--accent); }
 .hq-line__place { flex: 0 0 18px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .hq-line__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hq-line__right { color: var(--text-muted); font-variant-numeric: tabular-nums; }
@@ -734,7 +766,7 @@ html, body {
 .peek__pts { margin-left: auto; font-size: 12px; color: var(--text-muted); }
 .peek__rank b { min-width: 38px; text-align: right; }
 .peek__rank > span:first-child:nth-last-child(2) { margin-right: auto; }
-.peek__facts { display: flex; justify-content: space-between; margin-top: 12px; font-size: 11px; color: var(--text-muted); }
+.peek__facts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 20px; margin-top: 12px; font-size: 11px; color: var(--text-muted); }
 .peek__facts b { display: block; font-size: 14px; color: var(--text); }
 
 /* ================================================================
@@ -799,24 +831,8 @@ html, body {
 .tr-energy__now { width: 24px; text-align: right; font-weight: 700; }
 .tr-energy__after { width: 40px; font-size: 12px; opacity: 0.75; }
 
-.tr-plans { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-.tr-plan {
-  padding: 5px 4px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-muted);
-  background: transparent;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  cursor: pointer;
-}
-.tr-plan:hover { color: var(--text); border-color: var(--accent); }
-.tr-plan.is-selected {
-  color: var(--accent);
-  background: var(--accent-dim);
-  border-color: var(--accent);
-}
-.tr-row--head .tr-plan { font-size: 11px; }
+.tr-plans { display: grid; }
+.tr-plan { cursor: pointer; }
 
 /* ================================================================
    CALENDAR
@@ -2659,7 +2675,7 @@ button.sheet__name:hover { color: var(--accent); }
 .race-col__title--split .form-group { margin: 0; }
 
 /* Course map */
-.course { position: relative; flex: 0 0 230px; overflow: hidden; background: var(--bg-dark); border-bottom: 1px solid var(--border); }
+.course { position: relative; height: 230px; overflow: hidden; background: var(--bg-dark); border-bottom: 1px solid var(--border); }
 .course svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .course svg * { fill: none; vector-effect: non-scaling-stroke; }
 .course-line { stroke: var(--border-light); stroke-width: 5; stroke-linejoin: round; }
@@ -3191,7 +3207,6 @@ table.dataTable tbody tr.standings-line td { box-shadow: inset 0 -2px var(--gree
 .bio-header > .rating { width: 48px; height: 48px; margin-left: auto; font-size: 20px; border-radius: 9px; }
 .tr-skill { display: flex; align-items: center; justify-content: center; }
 .tr-skill .form-arrow { width: 0; }
-.hq-athlete__energy { margin-left: auto; }
 
 /* Picked for the race: a light tint and a line at the edge */
 .bm-teamselect table.dataTable tbody tr.selected td { background: color-mix(in srgb, var(--nation) 32%, transparent) !important; box-shadow: inset 3px 0 var(--accent) !important; border-color: var(--border) !important; }

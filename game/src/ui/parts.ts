@@ -116,6 +116,15 @@ export function windFlag(w: number, side = false): Html {
   return html`<span class="wind wind--${word.toLowerCase()}"><svg viewBox="0 0 64 26"><line x1="32" x2="32" y1="2" y2="25"/><path d="M32 3 L${(32 + long).toFixed(1)} ${drop.toFixed(1)} L32 13 Z"/></svg>${word}${side && word !== "Calm" && (w > 0 ? " right" : " left")}</span>`;
 }
 
+const SCALE = 1.25; // the wind at either end
+/** Wind from left to right, a tick for every click of the sights: what it is now, the range it had in the last minute, and what the sights are set for. */
+export function windScale(now: number, sights: number, lately?: { low: number; high: number }): Html {
+  const at = (w: number) => `${round(50 + 50 * clamp(w / SCALE, -1, 1), 1)}%`, word = windLevel(now);
+  return html`<div class="wind-scale" role="img" aria-label="Wind ${word}${word === "Calm" ? "" : now > 0 ? " to the right" : " to the left"}, sights ${Math.abs(Math.round((now - sights) / 0.25))} clicks off">
+    <div class="wind-scale__bar">${range(11).map((i) => html`<i style="left:${10 * i}%"></i>`)}${lately && html`<span class="wind-scale__lately" style="left:${at(lately.low)};right:${round(100 - parseFloat(at(lately.high)), 1)}%"></span>`}<b style="left:${at(now)}"></b><u style="left:${at(sights)}"></u></div>
+    <div class="wind-scale__words"><span class="is-wind">Wind</span><span class="is-sights">Sights</span></div></div>`;
+}
+
 const flake = html`<svg viewBox="0 0 20 20"><path d="M10 1 V19 M2.2 5.5 L17.8 14.5 M17.8 5.5 L2.2 14.5 M7.5 2.5 L10 5 L12.5 2.5 M7.5 17.5 L10 15 L12.5 17.5"/></svg>`;
 export function snowSign(level: number): Html | false {
   const word = snowWord(level);
@@ -161,3 +170,15 @@ export const table = (columns: string[], rows: Row[], style = ""): Html =>
     <tbody>${rows.map((r) => html`<tr class="${cls(r.highlight && "highlight-row", r.style)}" ${r.more}>${r.cells.map((c) => html`<td>${c}</td>`)}</tr>`)}</tbody></table></div>`;
 /** CSS name for a podium place. */
 export const medalClass = (rank: number): string => ["", "gold", "silver", "bronze"][rank] ?? "";
+
+/**
+ * One target with the bullets that were aimed at it; those far off are drawn at the edge. Lying down only the small ring
+ * counts, standing up all of the black. `near`: close to the part that counts, to see a group of shots.
+ */
+export function target(hit: boolean | null, x: number[], y: number[], hits: boolean[], prone: boolean, style = "", penalty = false, shift = "", near = false): Html {
+  const scale = prone ? PRONE_RING : 1, close = near && prone, half = close ? 0.66 : 1.6, edge = close ? 0.56 : 1.42;
+  return html`<svg class="target ${style}" viewBox="${-half} ${-half} ${2 * half} ${2 * half}"><circle class="${cls("target__disc", hit === true && "is-hit", hit === false && "is-miss", penalty && "is-penalty")}" r="1"/><circle class="${cls("target__ring", prone && "is-live")}" r="${round(PRONE_RING, 3)}"/><g class="target__shots" transform="${shift}">${x.map((_, i) => {
+    const far = Math.max(1, scale * Math.hypot(x[i], y[i]) / edge);
+    return html`<circle class="bullet ${hits[i] ? "is-hit" : "is-miss"}" r="${close ? 0.075 : prone ? 0.13 : 0.17}" cx="${round(scale * x[i] / far, 3)}" cy="${round(-scale * y[i] / far, 3)}"/>`;
+  })}</g></svg>`;
+}

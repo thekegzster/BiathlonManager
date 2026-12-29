@@ -167,7 +167,7 @@ export function signContract(st: Career, choice: { stay: number } | { go: string
 
 /** Takes over another nation between two seasons. The old team stays in the world. */
 function moveTo(st: Career, nation: string): void {
-  stopRebuild(st);
+  for (const r of st.rebuilds ?? []) stopRebuild(st, r.name);
   Object.assign(st, { nation, squads: { M: noSquads(), W: noSquads() }, blocks: {}, plans: {}, scouting: newScouting(), staff: {}, pupils: {}, bonds: {}, sponsor: null, first_strength: null, last_topics: [] });
   st.money.saved = 0;
   // Their goals were never followed, so they had an average season

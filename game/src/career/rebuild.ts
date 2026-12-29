@@ -1,5 +1,5 @@
-// Taking something apart and putting it together again: one athlete at a time gives up how they
-// ski, lie, stand or shoot for a while. They are worse at once, and after two months better for
+// Taking something apart and putting it together again: an athlete gives up how they ski, lie,
+// stand or shoot for a while, two of them at a time at most. They or a coach bring it up. They are worse at once, and after two months better for
 // good, or just where they were. The young learn it more easily, and so do those with room to grow.
 import { chance, pickOne, uniform } from "../core/rng.ts";
 import { clamp, interpolate } from "../core/util.ts";
@@ -8,13 +8,13 @@ import { changeMood } from "./mood.ts";
 import { squadNames } from "./squads.ts";
 import { careOf } from "./staff.ts";
 import { currentAthletes, getDev, isOut } from "./training.ts";
-import type { Career, Current, Rebuild, RebuildPart } from "./types.ts";
+import type { Career, Consequence, Current, Rebuild, RebuildPart } from "./types.ts";
 
 export const PARTS: Record<RebuildPart, { label: string; of: (a: Current) => number }> = {
   ski: { label: "Skiing technique", of: (a) => a.ski_rating }, prone: { label: "Prone position", of: (a) => a.prone_rating },
   stand: { label: "Standing position", of: (a) => a.stand_rating }, speed: { label: "Shooting rhythm", of: (a) => a.shoot_speed_rating },
 };
-export const REBUILD_WEEKS = 8;
+export const REBUILD_WEEKS = 8, MOST = 2;
 export const SUMMER_WEEKS = 4; // what a whole summer is worth
 const DROP: Record<RebuildPart, number> = { ski: 4, prone: 8, stand: 8, speed: 12 }; // rating points, at once
 const LEFT = [1, 1, 1, 1, 0.8, 0.6, 0.4, 0.2]; // how much of that is still missing after each week
@@ -56,41 +56,43 @@ export function rebuildOdds(st: Career, a: Current, what: RebuildPart): number {
 const room = (a: Current, what: RebuildPart) => clamp((99 - PARTS[what].of(a)) / 22, 0.1, 1);
 /** What it could be worth: 1 to 3. */
 export const rebuildWorth = (a: Current, what: RebuildPart): number => room(a, what) > 0.75 ? 3 : room(a, what) > 0.4 ? 2 : 1;
-/** Why it can't be started with them; empty if it can. */
-export function rebuildBar(st: Career, name: string): string {
-  if (st.rebuild) return "One at a time";
-  return (st.rebuilt?.[name] ?? -Infinity) + AGAIN >= st.season ? "Did it not long ago" : "";
+/** There is room for them, and they didn't do it not long ago. */
+export function canRebuild(st: Career, name: string): boolean {
+  const now = st.rebuilds ?? [];
+  return now.length < MOST && !now.some((r) => r.name === name) && (st.rebuilt?.[name] ?? -Infinity) + AGAIN < st.season;
 }
 
 export function startRebuild(st: Career, name: string, what: RebuildPart): void {
-  if (rebuildBar(st, name) || !squadNames(st).includes(name)) return;
-  st.rebuild = { name, what, weeks: 0, owed: DROP[what] };
+  if (!canRebuild(st, name) || !squadNames(st).includes(name)) return;
+  (st.rebuilds ??= []).push({ name, what, weeks: 0, owed: DROP[what] });
   change(st, name, what, -DROP[what]);
 }
+const drop = (st: Career, r: Rebuild) => { st.rebuilds = st.rebuilds!.filter((x) => x !== r); };
 function end(st: Career, r: Rebuild): void {
   change(st, r.name, r.what, r.owed);
-  st.rebuild = null;
+  drop(st, r);
   (st.rebuilt ??= {})[r.name] = st.season;
 }
 /** Back to the old way before it is over; what was lost comes back. */
-export function stopRebuild(st: Career): void {
-  if (!st.rebuild) return;
-  changeMood(st, st.rebuild.name, -4);
-  end(st, st.rebuild);
+export function stopRebuild(st: Career, name: string): void {
+  const r = st.rebuilds?.find((r) => r.name === name);
+  if (!r) return;
+  changeMood(st, name, -4);
+  end(st, r);
 }
 /** `weeks` that have gone by. Whoever is ill can't work on it. */
 export function rebuildWeeks(st: Career, weeks = 1): void {
-  const r = st.rebuild;
-  if (!r) return;
+  for (const r of st.rebuilds ?? []) goOn(st, r, weeks);
+}
+function goOn(st: Career, r: Rebuild, weeks: number): void {
   const there = st.world.athletes.find((a) => a.fullName === r.name);
   if (there?.nation !== st.nation) {
     // Retired, or gone to another country, which won't go on with it
     if (there) change(st, r.name, r.what, r.owed);
-    st.rebuild = null;
-    return;
+    return drop(st, r);
   }
   if (weeks === 1 && isOut(getDev(st, r.name))) return;
-  const say = (when: "middle" | "great" | "good" | "none") => tell(st, { kind: "word", who: r.name, text: pickOne(SAY[r.what][when]) }), before = r.weeks;
+  const say = (when: "middle" | "great" | "good" | "none", did?: Consequence[]) => tell(st, { kind: "word", who: r.name, text: pickOne(SAY[r.what][when]), ...did && { did } }), before = r.weeks;
   r.weeks += weeks;
   if (r.weeks < REBUILD_WEEKS) {
     const owed = DROP[r.what] * LEFT[r.weeks];
@@ -106,7 +108,8 @@ export function rebuildWeeks(st: Career, weeks = 1): void {
     return say("none");
   }
   const great = chance(BREAKTHROUGH.chance);
-  change(st, r.name, r.what, GAIN[r.what] * room(person(st, r.name)!, r.what) * uniform(0.75, 1.2) * (great ? BREAKTHROUGH.more : 1));
+  const by = GAIN[r.what] * room(person(st, r.name)!, r.what) * uniform(0.75, 1.2) * (great ? BREAKTHROUGH.more : 1);
+  change(st, r.name, r.what, by);
   changeMood(st, r.name, great ? 14 : 8);
-  say(great ? "great" : "good");
+  say(great ? "great" : "good", [r.what === "speed" ? { do: "quick", name: r.name, by } : { do: "base", name: [r.name], by, skills: [r.what] }]);
 }
