@@ -14,7 +14,7 @@ import type { Skill, Ultimate } from "../../ultimate/types.ts";
 import { app, dialog, notify, on, ultimate } from "../app.ts";
 import { percentText } from "../athlete.ts";
 import { cls, type Html, html } from "../html.ts";
-import { because, bust, button, energyColor, flag, headshot } from "../parts.ts";
+import { because, button, energyColor, flag, person } from "../parts.ts";
 import { play } from "../sound.ts";
 import { labButton } from "./lab.ts";
 import { change, money, openTab, plural } from "./shared.ts";
@@ -22,10 +22,10 @@ import { change, money, openTab, plural } from "./shared.ts";
 const PARTS = [["prone", "PRN"], ["stand", "STA"], ["speed", "SPD"]] as const;
 /** `more`: attributes for a click. */
 export function athleteCard(st: Ultimate, name: string, style = "", more: Html = html``): Html {
-  const a = cardOf(st, name), base = baseOf(st, name), face = headshot(name), hot = isHot(st, name), parts = { prone: a.prone_rating, stand: a.stand_rating, speed: a.shoot_speed_rating }, { up } = st.cards[name];
+  const a = cardOf(st, name), base = baseOf(st, name), hot = isHot(st, name), parts = { prone: a.prone_rating, stand: a.stand_rating, speed: a.shoot_speed_rating }, { up } = st.cards[name];
   const skill = (label: string, value: number, better: boolean) => html`<div class="${cls("ucard__skill", better && "is-up")}"><b>${round(value)}</b><span>${label}</span></div>`;
-  return html`<div class="${cls("ucard", `ucard--${TIERS[tierOf(a.overall_rating)]}`, hot && "is-hot", style)}" ${more}><div class="ucard__top"><div class="ucard__rating">${round(a.overall_rating)}</div>${flag(base.nation, 16)}${hot && html`<span class="ucard__hot">In form</span>`}
-      ${face ? html`<img class="ucard__face" src="${face}" alt="" loading="lazy">` : bust(base.nation, base.gender, "ucard__bust")}</div>
+  return html`<div class="${cls("ucard", `ucard--${TIERS[tierOf(a.overall_rating)]}`, hot && "is-hot", style)}" ${more}><div class="ucard__top"><div class="ucard__rating">${round(a.overall_rating)}</div>${flag(base.nation, 16)}<svg class="ucard__peaks" viewBox="0 0 150 120" preserveAspectRatio="none" aria-hidden="true"><path d="M0 92 L34 48 L50 66 L88 18 L118 58 L132 44 L150 66 V120 H0 Z"/><path d="M88 18 L104 40 L92 36 L84 46 L76 33 Z M34 48 L43 58 L35 57 L28 62 L26 58 Z"/></svg>${hot && html`<span class="ucard__hot">In form</span>`}
+      ${person(base, "ucard__bust")}</div>
     <div class="ucard__plate"><div class="ucard__name">${surname(name)}</div><div class="ucard__skills">${skill("SKI", a.ski_rating, up.ski > 0)}${skill("SHOOT", shootingRating(a), PARTS.some(([s]) => up[s] > 0))}</div><div class="ucard__parts">${PARTS.map(([s, short]) => skill(short, parts[s], up[s] > 0))}</div></div></div>`;
 }
 export const chemistryDots = (n: number): Html => html`<span class="chem" role="img" aria-label="Chemistry ${n} of 3" title="Chemistry ${n} / 3">${[0, 1, 2].map((i) => html`<i class="${cls(i < n && "is-on")}"></i>`)}</span>`;

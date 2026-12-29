@@ -11,7 +11,7 @@ import { addScreen, go, notify, on } from "./app.ts";
 import { courseTraits } from "./course.ts";
 import { draggable } from "./drag.ts";
 import { cls, type Html, html } from "./html.ts";
-import { bust, button, flag, flagPicks, formArrow, headshot, mainSkills, ratingBadge, searchBox, setbackChip, withInitials } from "./parts.ts";
+import { person, button, flag, flagPicks, formArrow, headshot, mainSkills, ratingBadge, searchBox, setbackChip, withInitials } from "./parts.ts";
 import { peekDot } from "./peek.ts";
 import { playMoments } from "./race.ts";
 import { asCurrent, findAthlete, isQuick, loadRace, newRace, now, raceAthletes, startRace } from "./race_state.ts";
@@ -28,7 +28,7 @@ const teamName = (g: string, nation: string) => `${nation} ${g === "M" ? "Men" :
 /** One athlete where a team or a nation is chosen. */
 export function squadCard(a: Athlete): Html {
   const face = headshot(a.fullName);
-  return html`<div class="bm-squad__card" data-key="${a.fullName}">${face ? html`<img class="bm-squad__photo" src="${face}" alt="" loading="lazy">` : bust(a.nation, a.gender, "bm-squad__photo")}
+  return html`<div class="bm-squad__card" data-key="${a.fullName}">${face ? html`<img class="bm-squad__photo" src="${face}" alt="" loading="lazy">` : person(a, "bm-squad__photo")}
     <div class="bm-squad__info"><div class="bm-squad__name">${a.fullName}</div>${mainSkills(a)}</div>${ratingBadge(a.overall_rating)}</div>`;
 }
 

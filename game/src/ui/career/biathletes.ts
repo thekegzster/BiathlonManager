@@ -12,40 +12,41 @@ import { PLANS } from "../../career/blocks.ts";
 import type { Career, Current, SeasonLine } from "../../career/types.ts";
 import type { SoloResult } from "../../race/results.ts";
 import { shootingFrom } from "../../core/ratings.ts";
-import { ordinal, round } from "../../core/util.ts";
+import { hash, ordinal, round } from "../../core/util.ts";
 import { venue } from "../../race/venues.ts";
 import { raceLabel } from "../../race/formats.ts";
 import { percentText, seasonStats } from "../athlete.ts";
+import { athleteView } from "../athlete_view.ts";
 import { duel } from "../rivals.ts";
 import { byHandLine } from "../record.ts";
 import { on } from "../app.ts";
 import { cls, type Html, html } from "../html.ts";
-import { experienceOfAthlete, flag, headshot, medalClass, moodFace, nationButtons, overallBadge, potentialBadge, ratingBadge, searchBox, setbackChip, skillRatings, traitChips } from "../parts.ts";
+import { experienceOfAthlete, faceOf, flag, medalClass, moodFace, nationButtons, overallBadge, potentialBadge, ratingBadge, searchBox, setbackChip, skillRatings, traitChips } from "../parts.ts";
 import { rebuildLine } from "./rebuild.ts";
 import { medalDot, medalLines, nav, numberOf, objectiveLine, press, unhappy } from "./shared.ts";
 
-const view = { career: null as Career | null, country: "", typed: "" };
+const look = { career: null as Career | null, country: "", typed: "" };
 export function biathletes(st: Career): Html {
-  if (view.career !== st) Object.assign(view, { career: st, country: st.nation, typed: "" });
+  if (look.career !== st) Object.assign(look, { career: st, country: st.nation, typed: "" });
   const a = nav.athlete && st.world.athletes.find((x) => x.fullName === nav.athlete);
   return html`<div class="bm-biathletes">${a && html`<div><button type="button" class="btn bm-btn bm-btn--sm" id="biathlete_back" data-do="athlete_back">\u2190 ${nav.back ?? "Teams"}</button></div>`}
-    <div class="bm-biathletes__search">${searchBox("find_athlete", "Search any athlete by name...", view.typed, view.typed ? st.world.athletes.map((x) => ({ name: x.fullName, label: `${x.nation} ${x.fullName}` })) : [])}</div>
-    ${a ? html`<div data-key="${a.fullName}">${profile(st, currentAthletes(st, [a])[0])}</div>` : html`<div class="countries"><span class="no-profile" hidden></span><div class="bm-nation-list" id="country_list">${nationButtons(racing(st), "country_pick", view.country)}</div><div data-key="${view.country}">${country(st)}</div></div>`}</div>`;
+    <div class="bm-biathletes__search">${searchBox("find_athlete", "Search any athlete by name...", look.typed, look.typed ? st.world.athletes.map((x) => ({ name: x.fullName, label: `${x.nation} ${x.fullName}` })) : [])}</div>
+    ${a ? html`<div data-key="${a.fullName}">${profile(st, currentAthletes(st, [a])[0])}</div>` : html`<div class="countries"><span class="no-profile" hidden></span><div class="bm-nation-list" id="country_list">${nationButtons(racing(st), "country_pick", look.country)}</div><div data-key="${look.country}">${country(st)}</div></div>`}</div>`;
 }
 on({
   athlete_back() {
     if (nav.back) nav.tab = nav.back;
     nav.athlete = nav.back = null;
   },
-  find_athlete_type(_, el) { view.typed = (el as HTMLInputElement).value; },
+  find_athlete_type(_, el) { look.typed = (el as HTMLInputElement).value; },
   find_athlete({ name }) {
-    view.typed = "";
+    look.typed = "";
     nav.athlete = name;
   },
-  country_pick({ nation }) { view.country = nation; },
+  country_pick({ nation }) { look.country = nation; },
   // The flag on a profile leads to the team
   country_open({ nation }) {
-    view.country = nation;
+    look.country = nation;
     nav.tab = "Biathletes";
     nav.athlete = nav.back = null;
     setTimeout(() => document.querySelector("#country_list .is-selected")?.scrollIntoView({ block: "nearest" }));
@@ -58,8 +59,8 @@ function racing(st: Career): string[] {
 }
 /** The teams of one country: men and women next to each other. */
 function country(st: Career): Html {
-  const teams = countryTeams(st, view.country);
-  return html`<div class="country-head">${flag(view.country, 30)}<h2>${view.country}</h2></div><div class="country-grid">${["Men", "Women"].map((x) => html`<div class="country-gender">${x}</div>`)}
+  const teams = countryTeams(st, look.country);
+  return html`<div class="country-head">${flag(look.country, 30)}<h2>${look.country}</h2></div><div class="country-grid">${["Men", "Women"].map((x) => html`<div class="country-gender">${x}</div>`)}
     ${(["wc", "ibu"] as const).map((key) => GENDERS.map((g) => {
       const rows = teams.filter((a) => a.gender === g && a.squad === key);
       return html`<div class="country-squad"><h3>${SQUADS[key]}</h3>${!rows.length && html`<div class="country-squad__none">No team</div>`}${rows.map((a) => html`<button type="button" class="country-row" data-do="athlete" data-name="${a.fullName}">${overallBadge(st, a.fullName, a.overall_rating)}
@@ -70,7 +71,7 @@ function country(st: Career): Html {
 // ---- One athlete -------------------------------------------------------------
 
 function profile(st: Career, a: Current): Html {
-  const name = a.fullName, own = a.nation === st.nation, g = a.gender.toLowerCase(), photo = headshot(name), stats = seasonStats(st, a), medals = st.medals.filter((m) => m.fullName === name);
+  const name = a.fullName, own = a.nation === st.nation, g = a.gender.toLowerCase(), stats = seasonStats(st, a), medals = st.medals.filter((m) => m.fullName === name);
   // The player's team: their squad; others: where they race
   const squad = own ? squadKeyOf(st, name) : countryTeams(st, a.nation).find((x) => x.fullName === name)?.squad, energy = round(a.energy), goals = own ? objectivesStatus(st, name) : [];
   const status = (label: string, value: Html | string | number, style = "") => html`<div class="bm-ath-status__item"><span class="bm-ath-status__label">${label}</span><span class="bm-ath-status__val ${style}">${value}</span></div>`;
@@ -79,8 +80,9 @@ function profile(st: Career, a: Current): Html {
     const s = st.standings[`${key}_${g}`]?.find((s) => s.fullName === name);
     return s ? [html`<div class="ath-cup"><span class="ath-cup__name">${label}</span><span class="ath-cup__note">${numberOf(s.starts, "start")} \u00b7 ${numberOf(s.wins, "win")}</span><span class="ath-cup__note">${s.points} pts</span><b>${ordinal(s.rank)}</b></div>`] : [];
   });
-  return html`<div class="bm-ath-profile"><div class="bm-ath-header">${photo && html`<div class="bm-ath-header__headshot"><img src="${photo}" class="bm-ath-headshot" alt="${name}"></div>`}
-      <button type="button" class="bm-ath-header__flag" aria-label="Teams of ${a.nation}" data-do="country_open" data-nation="${a.nation}">${flag(a.nation, 52)}</button>
+  const last = racesRun(st, name).at(-1)?.me.bib, lead = st.standings[`world_cup_${g}`]?.[0]?.fullName === name, view = athleteView(a, +(last ?? 1 + Math.floor(90 * hash(`${name} bib`))), lead ? "yellow" : undefined);
+  return html`<div class="bm-ath-profile"><div class="${cls("bm-ath-header", view && "has-scene")}">${view && html`<div class="bm-ath-header__scene">${view}</div>`}<div class="bm-ath-header__headshot">${faceOf(a, "bm-ath-headshot")}</div>
+      <button type="button" class="bm-ath-header__flag" aria-label="Teams of ${a.nation}" data-do="country_open" data-nation="${a.nation}">${flag(a.nation, 30)}</button>
       <div class="bm-ath-header__info"><div class="bm-ath-header__name">${name}</div><div class="bm-ath-header__sub"><span class="bm-ath-header__nat">${a.nation}</span>${flag(st.roots[name], 14)}${a.age !== null && html`<span>Age ${a.age}</span>`}
         <span class="${cls("bm-ath-header__level", own && `bm-ath-header__level--${squad === "wc" || squad === "ibu" ? squad : "none"}`)}">${squad ? SQUADS[squad] : own && "\u2014"}</span>${setbackChip(a.setback)}${pastGlobes(st, name).map((x) => html`<span class="globe-chip">${x}</span>`)}</div></div>
       <div class="bm-ath-header__status">${own && html`<div class="bm-ath-status">${status("Training", PLANS[getPlan(st, name)].label)}${status("Energy", energy, `bm-ath-status__val--${energy >= TIRED_BELOW ? "good" : energy >= TIRED_BELOW / 2 ? "warn" : "bad"}`)}${status("Mood", moodFace(a.mood))}${status("Experience", experienceOfAthlete(st, name))}</div>

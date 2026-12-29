@@ -35,6 +35,12 @@ export interface Body {
   back: number;
   spent: number;
   hand: number;
+  /** From 0 to 1: on the ground, on their side. */
+  down?: number;
+  /** The left one is broken. */
+  onePole?: boolean;
+  /** Over the line: one foot thrown forward, from 0 to 1. */
+  lunge?: number;
   /** 0 for somebody who stands still. */
   going: number;
   /** From 0 (gliding) to 1 (all out). */
@@ -53,6 +59,8 @@ export interface Body {
   close: boolean;
   /** At the flower ceremony, without skis and rifle: how high the flowers are, and how much the other hand waves. */
   flowers?: { up: number; wave: number };
+  /** For a portrait: with empty hands, and the glasses off. */
+  plain?: boolean;
 }
 type Pair = [Vec, Vec];
 /** Where the joints are; pairs are left and right. */
@@ -77,9 +85,19 @@ const ease = (x: number) => { const t = clamp(x, 0, 1); return t * t * (3 - 2 * 
 const part = (x: number) => x - Math.floor(x);
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 
+/** The smaller of the two, without a corner where they meet. */
+const least = (a: number, b: number, soft: number) => { const h = Math.max(0, soft - Math.abs(a - b)); return Math.min(a, b) - h * h / (4 * soft); };
+/** From `a` to `b`, leaving at the speed `va` and arriving at `vb`. */
+const swung = (a: number, va: number, b: number, vb: number, r: number) => { const r2 = r * r, r3 = r2 * r; return (2 * r3 - 3 * r2 + 1) * a + (r3 - 2 * r2 + r) * va + (3 * r2 - 2 * r3) * b + (r3 - r2) * vb; };
+const swing = (a: Vec, va: Vec, b: Vec, vb: Vec, r: number) => a.map((x, i) => swung(x, va[i], b[i], vb[i], r)) as Vec;
+/** Up soon and down softly, from 0 to 1 and back. */
+const hop = (r: number) => 10.9 * r ** 1.5 * (1 - r) ** 2;
+/** No arm gets longer than it is; just before that it stretches ever more slowly. */
+const within = (from: Vec, to: Vec, most: number): Vec => { const line = minus(to, from), long = size(line); return plus(from, line, least(long, most, 0.09) / (long || 1)); };
+
 /** The knee or elbow between two joints, on the side it bends to. */
 function bend(a: Vec, c: Vec, first: number, second: number, to: Vec): Vec {
-  const line = minus(c, a), d = Math.min(size(line), first + second - 0.002), way = unit(line), along = (d * d + first * first - second * second) / (2 * d || 1), out = Math.sqrt(Math.max(0, first * first - along * along));
+  const line = minus(c, a), d = least(size(line), first + second - 0.002, 0.02), way = unit(line), along = (d * d + first * first - second * second) / (2 * d || 1), out = Math.sqrt(Math.max(0, first * first - along * along));
   const dot = to[0] * way[0] + to[1] * way[1] + to[2] * way[2], side = unit(plus(to, way, -dot));
   return plus(plus(a, way, along), side, out);
 }
@@ -88,19 +106,17 @@ function bend(a: Vec, c: Vec, first: number, second: number, to: Vec): Vec {
 function pole(q: number, push: number, way: number, at: number, next: number, shoulder: Vec, reach: number, low: number, high: number): { hand: Vec; tip: Vec } {
   const past = 1.22, sway = shoulder[0] - 0.185 * way;
   const planted = (g: number, middle = at): { hand: Vec; tip: Vec } => {
-    const y = mix(high, low, 0.55 * g + 0.45 * ease(g)), x = sway + way * (0.2 + 0.03 * g), tipX = middle + way * 0.29, tall = Math.sqrt(POLE * POLE - (y - 0.02) ** 2 - (tipX - x) ** 2), z0 = reach - Math.sqrt(POLE * POLE - (high - 0.02) ** 2 - 0.01), tip: Vec = [tipX, 0.02, z0 - past * g];
-    let hand: Vec = [x, y, tip[2] + tall];
-    const arm = minus(hand, shoulder), long = size(arm), most = UPPER + FORE - 0.02;
-    if (long > most) hand = plus(shoulder, arm, most / long);
-    return { hand, tip };
+    const y = mix(high, low, Math.sin(Math.PI / 2 * least(1.3 * g, 1, 0.3))), x = sway + way * (0.2 + 0.03 * g), tipX = middle + way * 0.29, tall = Math.sqrt(POLE * POLE - (y - 0.02) ** 2 - (tipX - x) ** 2), z0 = reach - Math.sqrt(POLE * POLE - (high - 0.02) ** 2 - 0.01), tip: Vec = [tipX, 0.02, z0 - past * g];
+    return { hand: within(shoulder, [x, y, tip[2] + tall], UPPER + FORE - 0.02), tip };
   };
   if (q < push) return planted(q / push);
   // They swing through close to the legs, and the tips trail behind them
-  const r = (q - push) / (1 - push), k = ease(r ** 0.9), a = planted(1), b = planted(0, next), dip = Math.sin(Math.PI * r), hand = mid(a.hand, b.hand, k);
-  hand[1] -= 0.07 * dip;
-  hand[2] -= 0.16 * dip * (1 - r);
-  const from = unit(minus(a.tip, a.hand)), to = unit(minus(b.tip, b.hand)), dir = mid(from, to, k * k);
-  dir[1] += 0.3 * dip * (1 - 0.5 * r);
+  const r = (q - push) / (1 - push), a = planted(1), b = planted(0, next), dip = hop(r), E = 0.04, shaft = (o: { hand: Vec; tip: Vec }) => unit(minus(o.tip, o.hand));
+  // They keep the speed they have when the poles come out, and are already on their way down when they go in again
+  const speed = (1 - push) / push / E, a0 = planted(1 - E), b1 = planted(E, next), go = (x: Vec, y: Vec, k: number): Vec => minus(y, x).map((v) => v * speed * k) as Vec;
+  const hand = swing(a.hand, go(a0.hand, a.hand, 0.6), b.hand, go(b.hand, b1.hand, 0.3), r), from = shaft(a), to = shaft(b), dir = swing(from, go(shaft(a0), from, 0.8), to, go(to, shaft(b1), 0.3), r);
+  hand[1] -= 0.17 * dip;
+  dir[1] += 0.24 * dip;
   let tip = plus(hand, unit(dir), POLE);
   if (tip[1] < 0.03) tip = plus(hand, unit([dir[0], (0.03 - hand[1]) / POLE * size(dir), dir[2]]), POLE);
   return { hand, tip };
@@ -122,24 +138,27 @@ function skating(b: Body): Bones {
   const legs = [-1, 1].map((way) => {
     const u = part(t + (way > 0 ? 0 : 0.5)), still: Vec = [0.11 * way, 0.09, 0.05 - 0.04 * tuck];
     let foot: Vec, out = open, nose = 0;
-    if (u < on) { const g = u / on; foot = [way * (first + wide * g), 0.09 + 0.035 * ease((g - 0.86) / 0.14), 0.15 - 0.12 * g - 0.22 * g ** 3]; }
+    if (u < on) { const g = u / on; foot = [way * (first + wide * g), 0.09 + 0.035 * ease((g - 0.66) / 0.34), 0.15 - 0.12 * g - 0.22 * g ** 3]; }
     else {
-      const r = (u - on) / (1 - on), k = ease(r), lift = Math.sin(Math.PI * r ** 0.8);
-      foot = [way * (first + wide * (1 - k) + 0.03 * lift), 0.09 + 0.035 * (1 - k) + 0.085 * lift, -0.19 + 0.34 * k - 0.07 * lift * (1 - r)];
+      // Off the snow the leg swings on outwards and back, and is already gliding when it comes down again
+      const r = (u - on) / (1 - on), k = ease(r), lift = hop(r), c = (1 - on) / on;
+      foot = [way * swung(first + wide, wide * c, first, wide * c, r), 0.09 + 0.035 * (1 - k) + 0.085 * lift, swung(-0.19, -0.78 * c, 0.15, -0.12 * c, r)];
       out += 0.05 * lift;
       nose = 0.07 * lift - 0.1 * lift * (1 - r);
     }
+    if (b.lunge) foot = mid(foot, way > 0 ? [0.12, 0.09, 0.62] : [-0.14, 0.11, -0.34], b.lunge);
     return { foot: mid(still, foot, go), ski: unit([Math.sin(way * out * go), nose * go, Math.cos(out * go)]) };
   });
 
   // The poles: with every ski on the flat, with every other one uphill
-  const rides = Math.sin(2 * Math.PI * t), poling = clamp(1.22 / v, 0.15, 0.46), flatPush = Math.min(0.55, poling / (turn / 2)), climbPush = Math.min(0.5, poling / turn), PLANT = 0.4;
-  const folds = mix(bump(h, PLANT + 0.75 * flatPush, 0.42) * (1 - free), bump(t, 0.75 * climbPush, 0.34), up) * go;
-  const sway = (0.165 + 0.04 * b.own + 0.02 * up) * go, side = sway * rides, from = 0.9 * sway * Math.sin(2 * Math.PI * (t - part(h - PLANT) / 2)), tall = 0.862 + 0.045 * Math.cos(2 * Math.PI * (h - 0.4)) * go - 0.02 * b.effort - 0.045 * folds - 0.05 * free * go;
-  const lean0 = 0.4 - 0.08 * b.own + 0.1 * b.effort + 0.9 * clamp(grade, 0, 0.14) + 0.2 * free, lean = mix(mix(lean0 + 0.34 * folds, 1.2, tuck), 1.02 + 0.03 * Math.sin(b.stroke + 9 * b.own), b.spent), yaw = 0.75 * open * rides * go;
+  // Over to the next ski quickly, and then they stay on it
+  const rides = Math.sin(2 * Math.PI * t + (0.28 - 0.2 * up) * Math.sin(4 * Math.PI * t)), poling = clamp(1.22 / v, 0.15, 0.46), flatPush = Math.min(0.55, poling / (turn / 2)), climbPush = Math.min(0.5, poling / turn), PLANT = 0.4;
+  const folds = mix(bump(h, PLANT + 0.75 * flatPush, 0.42) * (1 - free), bump(t, 0.75 * climbPush, 0.42), up) * go;
+  const sway = (0.165 + 0.04 * b.own + 0.02 * up) * go, side = sway * rides, from = 0.9 * sway * Math.sin(2 * Math.PI * (t - part(h - PLANT) / 2)), tall = 0.862 + 0.045 * Math.cos(2 * Math.PI * (h - 0.4)) * go - 0.02 * b.effort - 0.18 * (b.lunge ?? 0) - 0.045 * folds - 0.05 * free * go;
+  const lean0 = 0.45 + 0.3 * (b.lunge ?? 0) - 0.08 * b.own + 0.1 * b.effort + 0.9 * clamp(grade, 0, 0.14) + 0.2 * free, lean = mix(mix(lean0 + 0.34 * folds, 1.2, tuck), 1.02 + 0.03 * Math.sin(b.stroke + 9 * b.own), b.spent), yaw = 0.75 * open * rides * go;
   const hip: Vec = [side, mix(mix(tall, 0.63 + 0.012 * rides, tuck), 0.8, b.spent), mix(mix(-0.06 - 0.06 * folds, -0.2, tuck), -0.17, b.spent)], waist = unit([Math.cos(yaw), 0.07 * rides * go, -Math.sin(yaw)]), across = unit([Math.cos(0.8 * yaw), -0.09 * rides * go, -Math.sin(0.8 * yaw)]);
   // No leg is longer than it is
-  for (const [i, { foot }] of legs.entries()) { const top = plus(hip, waist, i ? 0.09 : -0.09), flat = Math.hypot(top[0] - foot[0], top[2] - foot[2]); hip[1] = Math.min(hip[1], foot[1] + Math.sqrt(Math.max(0.2, (THIGH + SHANK - 0.006) ** 2 - flat * flat))); }
+  for (const [i, { foot }] of legs.entries()) { const top = plus(hip, waist, i ? 0.09 : -0.09), flat = Math.hypot(top[0] - foot[0], top[2] - foot[2]); hip[1] = least(hip[1], foot[1] + Math.sqrt(Math.max(0.2, (THIGH + SHANK - 0.012) ** 2 - flat * flat)), 0.07); }
   const over = 0.2 * side, chest: Vec = [hip[0] + over, hip[1] + 0.3 * Math.cos(lean), hip[2] + 0.3 * Math.sin(lean)], neck: Vec = [chest[0] + 0.5 * over, chest[1] + 0.24 * Math.cos(lean * 1.2), chest[2] + 0.24 * Math.sin(lean * 1.2)];
   const head: Vec = [neck[0] - 0.12 * side, neck[1] + 0.135 - 0.03 * tuck - 0.015 * folds, neck[2] + 0.055 + 0.05 * tuck];
   const ahead = -0.06 + 0.3 * Math.sin(lean0) + 0.24 * Math.sin(1.2 * lean0) + 0.4, high = 0.85 + 0.3 * Math.cos(lean0) + 0.24 * Math.cos(1.2 * lean0) - 0.09;
@@ -157,9 +176,8 @@ function skating(b: Body): Bones {
     if (b.spent) { h2 = mid(h2, [knees[i][0] + 0.02 * way, knees[i][1] + 0.1, knees[i][2] + 0.04], b.spent); t2 = mid(t2, [knees[i][0] + 0.42 * way, 0.04, knees[i][2] - 0.75], b.spent); }
     // The pole hangs from the wrist while the hand is at the other one's back
     if (b.touch && way === b.hand) { h2 = mid(h2, [0.4 * way, 1.2, 0.74], b.touch); t2 = mid(t2, [0.62 * way, 0.25, -0.25], b.touch); }
-    const arm = minus(h2, shoulder), long = size(arm), most = UPPER + FORE - 0.01;
-    if (long > most) h2 = plus(shoulder, arm, most / long);
-    return { hand: h2, tip: plus(h2, unit(minus(t2, h2)), POLE), elbow: bend(shoulder, h2, UPPER, FORE, [0.55 * way, -0.5, -0.65]) };
+    h2 = within(shoulder, h2, UPPER + FORE - 0.01);
+    return { hand: h2, tip: plus(h2, unit(minus(t2, h2)), POLE), elbow: bend(shoulder, h2, UPPER, FORE, [0.72 * way, -0.12, -0.6]) };
   });
   // Over the shoulder, with the chest a little open to that side
   const round = 2.1 * b.back * b.hand, open2 = 0.55 * b.back * b.hand;
@@ -177,7 +195,7 @@ function honoured(b: Body): Bones {
     const shoulder: Vec = [0.175 * way, 1.395, -0.01], line = minus(to, shoulder), long = size(line), most = UPPER + FORE - 0.02, hand = long > most ? plus(shoulder, line, most / long) : to;
     return { hand, elbow: bend(shoulder, hand, UPPER, FORE, [way, -0.4, -0.5]) };
   };
-  const high = Math.sin(t * 2.2) * 0.025 * up, right = arm(1, mid([0.13, 1.14, 0.27], [0.36, 1.9 + high, 0.12], up)), left = arm(-1, mid([-0.25, 0.86, 0.06], [-0.36 + 0.09 * Math.sin(t * 3.4), 1.86, 0.1], wave));
+  const high = Math.sin(t * 2.2) * 0.025 * up, right = arm(1, b.plain ? [0.25, 0.86, 0.06] : mid([0.13, 1.14, 0.27], [0.36, 1.9 + high, 0.12], up)), left = arm(-1, mid([-0.25, 0.86, 0.06], [-0.36 + 0.09 * Math.sin(t * 3.4), 1.86, 0.1], wave));
   return {
     hip, chest, neck, head: [-0.4 * sway, 1.575, 0.03], look: unit([0.3 * Math.sin(0.55 * t + 20 * b.own), 0.03 + 0.1 * up, 1]), across: [1, 0, 0], waist: [1, 0, 0],
     feet: [[-0.13, 0.09, 0], [0.13, 0.09, 0]], knees: [[-0.12, 0.5, 0.03], [0.12, 0.5, 0.03]], skis: [unit([-0.2, 0, 1]), unit([0.2, 0, 1])],
@@ -223,7 +241,9 @@ const VECS = ["hip", "chest", "neck", "head", "butt", "muzzle"] as const, PAIRS 
 /** From where a pose is drawn into the world. */
 function placed(b: Body, bones: Bones, turned: boolean): Bones {
   const { p, fx, fz, grade } = b.spot, ax = turned ? -fz * b.facing : fx, az = turned ? fx * b.facing : fz, slope = turned ? 0 : grade, roll = turned ? 0 : b.lean, tall = 0.95 + 0.09 * b.own;
-  const at = ([x0, y, z]: Vec): Vec => { const x = x0 + roll * y; return [p[0] + (ax * z - az * x) * tall, p[1] + (y + slope * z) * tall, p[2] + (az * z + ax * x) * tall]; }, way = ([x, y, z]: Vec): Vec => unit([ax * z - az * x, y + slope * z, az * z + ax * x]);
+  // Over onto the hip, away from the middle of the track
+  const over = turned ? 0 : 1.42 * (b.down ?? 0) * (b.own < 0.5 ? -1 : 1), co = Math.cos(over), si = Math.sin(over);
+  const at = ([a, h, z]: Vec): Vec => { const x0 = over ? a * co + h * si : a, y = over ? Math.max(0.04, h * co - a * si + 0.13 * Math.abs(si)) : h, x = x0 + roll * y; return [p[0] + (ax * z - az * x) * tall, p[1] + (y + slope * z) * tall, p[2] + (az * z + ax * x) * tall]; }, way = ([a, h, z]: Vec): Vec => { const x = a * co + h * si, y = h * co - a * si; return unit([ax * z - az * x, y + slope * z, az * z + ax * x]); };
   const out = { ...bones };
   for (const k of VECS) out[k] = at(bones[k]);
   for (const k of PAIRS) out[k] = [at(bones[k][0]), at(bones[k][1])];
@@ -282,7 +302,7 @@ export function biathlete(b: Body, out: Shapes, figures: Figures, print: (value:
     const shoulder = plus(plus(j.neck, r, 0.158 * slim * way), up, -0.052), elbow = j.elbows[i], hand = j.hands[i], fore = unit(minus(hand, elbow)), out2 = unit(plus(side(r), up, 0.35));
     figures.limb(b.close, shoulder, elbow, hand, out2, [0.073 * slim, 0.053, 0.041], 0.006, suit, trim, DARK);
     stick(plus(hand, fore, -0.035), plus(hand, fore, 0.045), 0.054, DARK, 1.04, 0.05);
-    if (b.flowers) continue;
+    if (b.flowers || (b.onePole && !i && b.pose === "ski")) continue;
     const grip = j.grips[i], end = j.tips[i], shaft = unit(minus(grip, end));
     stick(grip, end, 0.0125, i ? DARK : [0.16, 0.17, 0.2], 0.75);
     if (b.close) { stick(plus(grip, shaft, 0.05), mid(grip, end, 0.08), 0.021, WHITE); stick(mid(grip, end, 0.955), mid(grip, end, 0.975), 0.036, trim); }
@@ -290,7 +310,7 @@ export function biathlete(b: Body, out: Shapes, figures: Figures, print: (value:
   // Hips, belly and chest are one piece, with the bib printed on it
   const v = unit(minus(j.neck, j.hip));
   figures.torso(b.close, plus(j.hip, v, -0.085), j.chest, plus(j.neck, v, 0.03), j.waist, r, slim, b.bib, suit, trim, b.bib && b.close ? print(b.number) : -1);
-  const face: Face = { skin: pick(SKINS, b.face, 1), hair: pick(HAIRS, b.face, 2), hat: suit, trim, lens: pick(LENSES, b.face, 5), band: (b.face * 53) % 1 < 0.42, glasses: b.pose === "ski" || b.ready < 0.6 ? 1 : 0 };
+  const face: Face = { skin: pick(SKINS, b.face, 1), hair: pick(HAIRS, b.face, 2), hat: suit, trim, lens: pick(LENSES, b.face, 5), band: (b.face * 53) % 1 < 0.42, glasses: b.plain ? 0 : b.pose === "ski" || b.ready < 0.6 ? 1 : 0 };
   // The head is larger than life
   const crown = unit(plus(up, look, -0.12)), h = plus(plus(j.head, up, 0.034), look, 0.006), side = unit([look[2], 0, -look[0]]);
   stick(plus(j.neck, v, -0.02), plus(h, crown, -0.05), 0.054, face.skin);
@@ -302,7 +322,7 @@ export function biathlete(b: Body, out: Shapes, figures: Figures, print: (value:
     if (b.woman) { const swing = 0.05 * Math.sin(b.stroke) * b.going, a = plus(plus(h, look, -1.02 * HEAD), crown, -0.01), c = plus(plus(plus(a, up, -0.11), look, -0.05), side, swing); stick(a, plus(a, look, -0.012), 0.026, trim); stick(a, c, 0.037, face.hair, 1.1); stick(c, plus(plus(c, up, -0.11), side, swing), 0.04, face.hair, 0.3); }
     else if (!face.band && b.face > 0.6) stick(plus(h, crown, 1.16 * HEAD), plus(h, crown, 1.2 * HEAD), 0.03, WHITE);
   }
-  if (b.flowers) {
+  if (b.flowers && !b.plain) {
     bouquet(j.hands[1], r, [b.spot.fx, 0, b.spot.fz], b.face, out);
     return { feet: j.feet, tips: j.tips, head: h, look };
   }

@@ -156,11 +156,12 @@ export class Painter {
   view: Matrix = new Float32Array(16);
 
   /** Null where the browser can't. */
-  static on(canvas: HTMLCanvasElement): Painter | null {
-    const gl = canvas.getContext("webgl2", { alpha: false, antialias: true, powerPreference: "high-performance" });
-    return gl && new Painter(gl);
+  static on(canvas: HTMLCanvasElement, clear = false): Painter | null {
+    const gl = canvas.getContext("webgl2", { alpha: clear, antialias: true, powerPreference: "high-performance" });
+    return gl && new Painter(gl, clear);
   }
-  constructor(gl: WebGL2RenderingContext) {
+  /** `clear`: nothing behind what is drawn. */
+  constructor(gl: WebGL2RenderingContext, readonly clear: boolean) {
     this.#gl = gl;
     const program = ([v, f]: string[]) => {
       const p = gl.createProgram()!;
@@ -314,6 +315,8 @@ export class Painter {
     gl.enable(gl.DEPTH_TEST);
     gl.disable(gl.BLEND);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    this.#eye = eye;
+    if (this.clear) return;
     this.#use(this.#sky, eye);
     this.#set(this.#sky, { zenith: light.zenith, ahead: ahead.map((x, i) => x - right[i] * shift * t * wide), right: right.map((x) => x * t * wide), up: up.map((x) => x * t), seed: light.seed, clouds: light.clouds });
     gl.depthMask(false);

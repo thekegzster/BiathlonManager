@@ -15,7 +15,7 @@ import { afterRender, app, on } from "./app.ts";
 import { percentText, seasonStats } from "./athlete.ts";
 import { objectiveLine } from "./career/shared.ts";
 import { type Html, html, morph } from "./html.ts";
-import { bust, experienceOfAthlete, flag, headshot, overallBadge, potentialBadge, setbackChip, skillRatings, traitChips } from "./parts.ts";
+import { person, experienceOfAthlete, flag, headshot, overallBadge, potentialBadge, setbackChip, skillRatings, traitChips } from "./parts.ts";
 import { findAthlete } from "./race_state.ts";
 
 /** `quick`: in a race without a career around it. */
@@ -57,7 +57,7 @@ function peekCard(st: Career | null, a: Athlete & Partial<Current>): Html {
   const own = st && a.nation === st.nation ? st : null; // of rivals, only what anybody can see
   // Nothing shot yet this season: the last one says more
   const last = stats.prone === null && stats.stand === null ? lastSeason(st, a.fullName) : undefined, hits = last ?? stats, when = last ? ` ${last.season}` : "";
-  return html`<div class="peek__card"><div class="peek__head">${photo ? html`<img class="peek__photo" src="${photo}" alt="">` : bust(a.nation, a.gender, "peek__photo")}
+  return html`<div class="peek__card"><div class="peek__head">${photo ? html`<img class="peek__photo" src="${photo}" alt="">` : person(a, "peek__photo")}
       <div><div class="peek__name">${a.fullName}</div><div class="peek__from">${flag(a.nation, 14)}${a.nation}${a.age != null && html`<span>Age ${a.age}</span>`}</div>${setbackChip(a.setback)}</div>${overallBadge(st, a.fullName, a.overall_rating)}</div>
     <div class="peek__ranks">${places.length ? places : html`<div class="peek__rank"><span>Ranking</span><b>\u2013</b></div>`}</div>${skillRatings(a, false, !st || !isUnseen(st, a.fullName))}
     ${own && html`<div class="peek__rank peek__potential"><span>Potential</span>${potentialBadge(own, a as Current)}</div>`}

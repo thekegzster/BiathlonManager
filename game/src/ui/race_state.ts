@@ -67,9 +67,10 @@ export interface RaceNow {
   climbed: Set<string>;
   /** What the coach said to those who want to go after their rival. */
   wishes: Map<string, Wish>;
+  /** Clicks to the right and up that a call is still thinking about. */
   clicks: Map<string, { x: number; y: number }>;
-  /** How far the sights are being turned against the wind. */
-  turns: Map<string, number>;
+  /** Whose rifle the player zeroed, and where the shots are on the paper. */
+  zeroed: Map<string, { x: number; y: number }[]>;
   /** Whom the player watches through the scope when they shoot on their own. */
   scope: Set<string>;
   /** The player's athletes who do everything themselves. */
@@ -94,7 +95,7 @@ export interface RaceNow {
 }
 const empty = (): RaceNow => ({
   career: null, league: null, race_type: "IN", gender: "M", venue_id: "OST", nation: "", roster: [], seed: null, picks: null, race: null, tab: "Setup", view: "race",
-  time: 0, running: false, speed: "auto", pace: 1, answered: new Set(), calls: [], taken: new Map(), byHand: [], climbed: new Set(), wishes: new Map(), clicks: new Map(), turns: new Map(), auto: new Set(), scope: new Set(), given: new Map(), standing: new Map(), moments: null, follow: "", viewer: "",
+  time: 0, running: false, speed: "auto", pace: 1, answered: new Set(), calls: [], taken: new Map(), byHand: [], climbed: new Set(), wishes: new Map(), clicks: new Map(), zeroed: new Map(), auto: new Set(), scope: new Set(), given: new Map(), standing: new Map(), moments: null, follow: "", viewer: "",
   drawer: false, drawerTab: "startlist", over: null, checkpoint: "live", focus: { k: 1, name: "" }, focusSince: -Infinity,
 });
 export let now: RaceNow = empty();
@@ -114,7 +115,7 @@ export const newRace = (from: Partial<RaceNow>): void => {
 };
 /** What the day of a race outside a career looks like: another one every time. */
 export let luck = Math.random();
-export const anotherDay = (): void => { luck = Math.random(); };
+const anotherDay = (): void => { luck = Math.random(); };
 
 /** A race is on screen, running or stopped. */
 export const racing = (): boolean => !!now.race && now.tab === "Race" && now.view === "race" && ["quick", "career_race", "ult_race"].includes(app.screen);

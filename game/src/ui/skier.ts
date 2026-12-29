@@ -1,114 +1,70 @@
-// Skiers as the player's athlete sees them: the others from behind, and their own skis and poles.
-import { clamp, sortBy } from "../core/util.ts";
-import { flagColors } from "./theme.ts";
+// Skiers in the scenes that are played by hand, the camera behind the player's athlete, and the
+// names over the others.
+import { clamp } from "../core/util.ts";
+import type { Stage } from "./stage.ts";
+import { flagFile } from "./theme.ts";
+import type { Course, Spot, Vec } from "./trackside/course.ts";
+import type { Camera } from "./trackside/draw.ts";
+import { cadence } from "./trackside/people.ts";
+import type { act, Actor } from "./trackside/view.ts";
 
-/** Nobody races in white. */
-export const suitOf = (nation: string): string[] => sortBy(flagColors(nation), (c) => c === "#ffffff" ? 1 : 0);
-
-/** How somebody is doing: `tired` from 0 to 1, `gone` when they have given up, `going` when they attack. */
-export interface Shape {
-  tired: number;
-  gone?: boolean;
-  going?: boolean;
-  /** Their breath shows in the cold. */
-  breath?: boolean;
+export interface Racer {
+  who: string;
+  name: string;
+  nation: string;
+  number?: number;
+  woman?: boolean;
 }
-/** Somebody else, from behind. `k`: pixels a metre. */
-export function skier(c: CanvasRenderingContext2D, p: { x: number; y: number; k: number }, r: { name: string; nation: string }, t: number, image?: HTMLImageElement, shape: Shape = { tired: 0 }): void {
-  const k = p.k, [suit, trim] = suitOf(r.nation), { tired, gone, going } = shape, turn = t * 5.2 + r.name.length;
-  // Fresh, both sides are the same; tired, they get ragged and sway, and the head hangs
-  const swing = clamp(Math.sin(turn) + tired * 0.45 * Math.sin(turn * 0.63 + 1), -1.3, 1.3) * (gone ? 0.5 : going ? 1.35 : 1), x = p.x + swing * k * 0.12, y = p.y, sway = tired * 0.17 * Math.sin(turn * 0.5), low = (gone ? 0.2 : 0.11 * tired) + (going ? 0.08 : 0);
-  c.lineCap = "round";
-  const line = (color: string, wide: number, ...at: [number, number][]) => {
-    c.strokeStyle = color;
-    c.lineWidth = Math.max(1, k * wide);
-    c.beginPath();
-    // The body bends from the hips up
-    for (const [a, b] of at) { const up = clamp((b - 0.5) / 1.1, 0, 1); c.lineTo(x + (a + sway * up) * k, y - (b - low * up) * k); }
-    c.stroke();
-  };
-  c.fillStyle = "rgba(40,60,80,0.18)";
+type Way = Partial<Pick<Actor, "up" | "effort" | "spent" | "lunge" | "going" | "lean" | "tuck">>;
+/** `turn`: how many strokes they have done; every one is half a turn. */
+export function racer(r: Racer, spot: Spot, turn: number, speed: number, more: Way = {}): Actor {
+  const { up = 0 } = more;
+  return { name: r.who, nation: r.nation, number: r.number, woman: r.woman, spot, stroke: Math.PI * turn, speed, beat: cadence(speed, up, 0, 0.5), ...more };
+}
+/** Strokes a second when nobody sets the beat. */
+export const strokesOf = (speed: number, up: number): number => cadence(speed, up, 0, 0.5) / Math.PI;
+
+const soft = (x: number) => { const t = clamp(x, 0, 1); return t * t * (3 - 2 * t); }, mix = (a: number, b: number, k: number) => a + (b - a) * k;
+/** Over the shoulder of the one at `s`; `turned`: from 0 (behind them) to 1 (they come towards us). */
+export function behind(course: Course, s: number, x: number, hard: number, turned = 0): Camera {
+  const at = (ds: number, dx: number, y: number): Vec => { const { p } = course.at(s + ds, x + dx); return [p[0], p[1] + y, p[2]]; };
+  if (!turned) return { eye: at(-5.6 + 0.3 * hard, 0.9, 2.35), to: at(7, 0.25, -0.35), zoom: 52 + 3 * hard };
+  const a = Math.PI * soft(turned) * 0.86, r = mix(5.7, 4.6, turned);
+  return { eye: at(-r * Math.cos(a), 0.95 + r * 0.8 * Math.sin(a), mix(2.35, 1.35, soft(turned))), to: at(mix(7, 0, soft(turned * 1.6)), 0.25 * (1 - turned), mix(-0.35, 0.7, soft(turned))), zoom: mix(52, 40, turned) };
+}
+
+const flags = new Map<string, HTMLImageElement>();
+function flagOf(nation: string): HTMLImageElement {
+  let image = flags.get(nation);
+  if (!image) { image = new Image(); image.src = flagFile(nation); flags.set(nation, image); }
+  return image;
+}
+/** The name over somebody's head. */
+export function nameTag({ draw: c, width: w, height: h }: Stage, see: NonNullable<ReturnType<typeof act>>, { p: [x, y, z] }: Spot, r: Racer): void {
+  const top = see([x, y + 2.05, z]);
+  if (!top || top.away > 75 || top.x < 0.02 || top.x > 0.98 || top.y < 0.03) return;
+  const size = clamp(150 / top.away, 11, 17), image = flagOf(r.nation), flag = size * 1.35;
+  c.font = `700 ${size}px Inter, "Segoe UI", sans-serif`;
+  c.textAlign = "left";
+  c.textBaseline = "middle";
+  const wide = flag + 6 + c.measureText(r.name).width + 16, left = top.x * w - wide / 2, mid = top.y * h - size;
+  c.globalAlpha = clamp((75 - top.away) / 15, 0, 1);
+  c.fillStyle = "rgba(14,18,26,0.78)";
   c.beginPath();
-  c.ellipse(x, y, k * 0.6, k * 0.09, 0, 0, 7);
+  c.roundRect(left, mid - size * 0.85, wide, size * 1.7, 4);
   c.fill();
-  line("#1c222a", 0.05, [-0.12, 0.02], [-0.5 - 0.2 * swing, 0.12]);
-  line("#1c222a", 0.05, [0.12, 0.02], [0.5 - 0.2 * swing, 0.12]);
-  line(suit, 0.17, [-0.12, 0.06], [-0.15 - 0.05 * swing, 0.45], [-0.07, 0.86]);
-  line(suit, 0.17, [0.12, 0.06], [0.15 - 0.05 * swing, 0.45], [0.07, 0.86]);
-  line(suit, 0.36, [0, 0.92], [0, 1.32]);
-  line(trim ?? "#fff", 0.09, [-0.12, 1.04], [0.12, 1.04]);
-  // The rifle on the back
-  line("#20262d", 0.07, [-0.13, 0.95], [0.14, 1.55]);
-  for (const side of [-1, 1]) {
-    line(suit, 0.1, [side * 0.18, 1.35], [side * (0.36 + 0.08 * swing), 1.08 + 0.12 * swing]);
-    line("#39424d", 0.025, [side * (0.36 + 0.08 * swing), 1.12 + 0.12 * swing], [side * 0.52, 0.02]);
-  }
-  c.fillStyle = suit;
-  c.beginPath();
-  const headX = x + 1.15 * sway * k, headY = y - k * (1.62 - low * 1.1 - 0.06 * tired);
-  c.arc(headX, headY, k * 0.135, 0, 7);
-  c.fill();
-  if (shape.breath && k > 12) {
-    // The worse they are, the bigger the cloud
-    const age = (t * (0.7 + 0.5 * tired)) % 1, r = k * (0.1 + (0.2 + 0.25 * tired) * age), mx = headX + k * (0.18 + 0.25 * age), my = headY - k * 0.12 * age, mist = c.createRadialGradient(mx, my, 0, mx, my, r);
-    mist.addColorStop(0, `rgba(255,255,255,${(0.15 + 0.5 * tired) * (1 - age)})`);
-    mist.addColorStop(1, "rgba(255,255,255,0)");
-    c.fillStyle = mist;
-    c.fillRect(mx - r, my - r, 2 * r, 2 * r);
-  }
-  if (k < 15) return;
-  const high = Math.min(22, Math.max(11, k * 0.2)), top = y - k * 1.9 - high;
-  if (image?.complete && image.naturalWidth) c.drawImage(image, x - high * 0.75, top - high * 0.4, high * 1.5, high);
+  if (image.complete && image.naturalWidth) c.drawImage(image, left + 8, mid - flag / 3, flag, flag * 2 / 3);
   c.fillStyle = "#fff";
-  c.strokeStyle = "rgba(8,12,18,0.85)";
-  c.lineWidth = high * 0.24;
-  c.lineJoin = "round";
-  c.font = `700 ${high * 0.82}px Inter, "Segoe UI", sans-serif`;
-  c.textAlign = "center";
-  c.textBaseline = "alphabetic";
-  c.strokeText(r.name, x, top - high * 0.6);
-  c.fillText(r.name, x, top - high * 0.6);
+  c.fillText(r.name, left + 14 + flag, mid + 0.5);
+  c.globalAlpha = 1;
 }
-
-/** The athlete's own skis and poles. `at`: how far into the stroke they are; `plant`: 1 when the poles have just hit the snow. */
-export function ownSkis(c: CanvasRenderingContext2D, w: number, h: number, bob: number, nation: string, side: "left" | "right" | null, at: number, plant: number): void {
-  const cx = w / 2;
-  for (const way of [-1, 1]) {
-    const working = (side === "left") === (way < 0) && side !== null, out = working ? 0.05 + 0.1 * at : 0.15 - 0.06 * at, x = cx + way * w * 0.055;
-    c.save();
-    c.translate(x, h * 1.03 + bob * 90);
-    c.rotate(way * (0.1 + out));
-    const g = c.createLinearGradient(0, -h * 0.3, 0, 0);
-    g.addColorStop(0, "#1d2733");
-    g.addColorStop(1, "#0f1720");
-    c.fillStyle = g;
-    c.beginPath();
-    c.moveTo(-w * 0.0085, 0);
-    c.lineTo(-w * 0.0055, -h * 0.27);
-    c.quadraticCurveTo(0, -h * 0.315, w * 0.0055, -h * 0.27);
-    c.lineTo(w * 0.0085, 0);
-    c.fill();
-    c.fillStyle = suitOf(nation)[0];
-    c.fillRect(-w * 0.0045, -h * 0.2, w * 0.009, h * 0.08);
-    c.restore();
-    // Poles swing forward and are planted with every stroke
-    const reach = plant, hx = cx + way * w * (0.2 - 0.02 * reach), hy = h * (0.86 - 0.13 * reach), px = cx + way * w * 0.17, py = h * (0.98 - 0.26 * (1 - reach) * (at < 1 ? 1 - at : 0) - 0.06);
-    c.strokeStyle = "#2a333e";
-    c.lineWidth = 5;
-    c.lineCap = "round";
-    c.beginPath();
-    c.moveTo(hx, hy);
-    c.lineTo(px - way * w * 0.012, Math.min(py, h * 0.97) + h * 0.03);
-    c.stroke();
-    c.strokeStyle = suitOf(nation)[0];
-    c.lineWidth = h * 0.075;
-    c.beginPath();
-    c.moveTo(cx + way * w * 0.33, h * 1.1);
-    c.lineTo(hx, hy);
-    c.stroke();
-    c.fillStyle = "#161c24";
-    c.beginPath();
-    c.arc(hx, hy, h * 0.043, 0, 7);
-    c.fill();
-  }
+/** Where there is no picture of the place. */
+export function plain({ draw: c, width: w, height: h }: Stage): void {
+  const g = c.createLinearGradient(0, 0, 0, h);
+  g.addColorStop(0, "#27405f");
+  g.addColorStop(0.5, "#9db4c9");
+  g.addColorStop(0.5, "#e6edf4");
+  g.addColorStop(1, "#ccd8e4");
+  c.fillStyle = g;
+  c.fillRect(0, 0, w, h);
 }

@@ -24,7 +24,7 @@ import { raceLabel, raceTitle } from "../../race/formats.ts";
 import { venue } from "../../race/venues.ts";
 import { on } from "../app.ts";
 import { cls, type Html, html } from "../html.ts";
-import { bust, energyColor, flag, headshot, medalClass, moodFace, withInitials } from "../parts.ts";
+import { person, energyColor, flag, headshot, medalClass, moodFace, withInitials } from "../parts.ts";
 import { nameWithPeek, peekDot } from "../peek.ts";
 import { duel } from "../rivals.ts";
 import { blockNow } from "./blocks.ts";
@@ -140,7 +140,7 @@ function squad(st: Career): Html {
   const row = (name: string, place: number | undefined, first: boolean) => {
     const a = team.get(name)!, photo = headshot(name), races = raced.get(name) ?? [], energy = round(a.energy), [main, more] = news(st, a, gone.includes(name)), best = first && sortBy(races, (r) => r.rank)[0];
     return athlete(name, cls("hq-man", first && "is-first"), [
-      html`<span class="hq-man__face">${photo ? html`<img src="${photo}" alt="" loading="lazy">` : bust(a.nation, a.gender, "hq-man__bust")}</span>`,
+      html`<span class="hq-man__face">${photo ? html`<img src="${photo}" alt="" loading="lazy">` : person(a, "hq-man__bust")}</span>`,
       html`<span class="hq-man__who"><span class="hq-man__name"><b>${name}</b>${peekDot(name)}</span><span class="hq-man__line"><span class="hq-man__news">${main ? html`<em class="is-${main[0]}">${main[1]}</em>` : html`<em>Ready</em>`}${more && html`<em class="is-${more[0]}">${more[1]}</em>`}${place && html`<span>${ordinal(place)} overall</span>`}</span>${races.length > 0 && html`<span class="hq-man__races">${races.slice(-LATEST).map((r) => html`<span class="${cls("hq-man__place", r.rank <= 3 && `is-${medalClass(r.rank)}`)}" title="${r.text}">${r.rank}</span>`)}</span>`}</span>
         ${best && html`<span class="hq-man__best">Best ${ordinal(best.rank)}<span>${best.race}</span></span>`}</span>`,
       html`<span class="hq-man__energy" style="--full:${energy}%;--tone:${energyColor(energy)}" role="img" aria-label="Energy ${energy}"><b>${energy}</b></span>`]);

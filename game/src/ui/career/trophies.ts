@@ -2,11 +2,12 @@
 import { careerRecord } from "../../career/job.ts";
 import { BOOK_START, hallOfFame, RECORD_KINDS, recordBook, recordList, RECORDS, recordText } from "../../career/records.ts";
 import type { Career, NewRecord, SeasonRecord } from "../../career/types.ts";
-import { ordinal, sortBy, sum } from "../../core/util.ts";
+import { ordinal, sortBy } from "../../core/util.ts";
 import { on } from "../app.ts";
 import { cls, type Html, html } from "../html.ts";
 import { flag, overallBadge, tabs, textTabs } from "../parts.ts";
-import { medalDot, numberOf, picture, section, shortName, thousands } from "./shared.ts";
+import { medalDot, numberOf, picture, section, thousands } from "./shared.ts";
+import { trophyRoom } from "./trophy_room.ts";
 
 const view = { tab: "Your Career", gender: "Men", scope: "World" };
 export function trophies(st: Career): Html {
@@ -21,31 +22,16 @@ on({
 
 // ---- The player's career -----------------------------------------------------
 
-const globe = (big: boolean) => html`<svg class="trophy-globe" viewBox="0 0 40 52" width="${big ? 64 : 42}" height="${(big ? 64 : 42) * 1.3}" aria-hidden="true"><path class="globe__foot" d="M12 50 H28 L25 44 H15 Z M18 36 H22 L23 44 H17 Z"/><circle class="globe__ball" cx="20" cy="20" r="17"/>
-  <path class="globe__cut" d="M20 3 V37 M3 20 H37 M8 8 Q20 16 32 8 M8 32 Q20 24 32 32 M20 3 Q8 20 20 37 M20 3 Q32 20 20 37"/><path class="globe__shine" d="M9 14 Q12 7 19 6"/></svg>`;
 const won = (medals: number[]) => medals.map((n, i) => n > 0 && html`<span>${medalDot(i + 1)}${n}</span>`);
 function yourCareer(st: Career): Html {
-  const record = careerRecord(st), wins = sum(record.map((r) => r.wins)), medals = [0, 1, 2].map((i) => sum(record.map((r) => r.medals[i])));
-  const globes = sortBy(record.flatMap((r) => r.globes.map((g) => ({ ...g, season: r.season }))), (g) => g.globe === "Overall" ? 0 : 1, (g) => g.season), tally = (n: number, label: string, dot?: Html) => html`<div class="tally"><div class="tally__n">${n}${dot}</div><div class="tally__label">${label}</div></div>`;
-  return html`<div class="trophies"><div class="trophies__top"><div class="trophies__name">${st.meta.player_name}</div>${tally(wins, wins === 1 ? "Win" : "Wins")}${tally(sum(record.map((r) => r.podiums)), "Podiums")}${["Gold", "Silver", "Bronze"].map((label, i) => tally(medals[i], label, medalDot(i + 1)))}</div>
-    ${globes.length > 0 && html`<div class="shelf">${globes.map((g) => html`<div class="${cls("shelf__item", g.globe === "Overall" && "is-big")}">${globe(g.globe === "Overall")}<div class="shelf__what">${g.globe === "Mass Start" ? "Mass start" : g.globe} ${g.season}</div><div class="shelf__who">${g.fullName ? shortName(g.fullName) : g.nation}</div></div>`)}</div>`}
-    <div class="trophies__cols">${section("Seasons", record.length ? [...record].reverse().map(seasonRow) : html`<div class="hq-none">Your first season is ahead</div>`)}<div>${bestAthletes(record)}${discovered(st)}</div></div></div>`;
+  const record = careerRecord(st);
+  return html`<div class="trophies">${trophyRoom(st, record)}<div class="trophies__cols">${section("Seasons", record.length ? [...record].reverse().map(seasonRow) : html`<div class="hq-none">Your first season is ahead</div>`)}<div>${discovered(st)}</div></div></div>`;
 }
 /** One season: where, how it went, and the best athlete. */
 function seasonRow(r: SeasonRecord): Html {
   const [best] = sortBy(r.athletes, (a) => a.place ?? Infinity);
   return html`<div class="past">${flag(r.nation, 18)}<span class="past__year">${r.season}</span><span class="past__best">${best?.place != null && html`${best.fullName}<span>${ordinal(best.place)}</span>`}</span><span class="past__medals">${won(r.medals)}</span>
     <span class="past__wins">${numberOf(r.wins, "win")}</span><span class="past__goals">${!r.running && r.goals[1] > 0 && `${r.goals[0]} / ${r.goals[1]} goals`}</span></div>`;
-}
-/** The athletes who won most for the player. */
-function bestAthletes(record: SeasonRecord[]): Html | false {
-  const all = new Map<string, { wins: number; podiums: number }>();
-  for (const a of record.flatMap((r) => r.athletes)) {
-    const x = all.get(a.fullName) ?? { wins: 0, podiums: 0 };
-    all.set(a.fullName, { wins: x.wins + a.wins, podiums: x.podiums + a.podiums });
-  }
-  const best = sortBy([...all].filter(([, a]) => a.podiums > 0), ([, a]) => -a.wins, ([, a]) => -a.podiums).slice(0, 6);
-  return best.length > 0 && section("Your Best", best.map(([name, a]) => html`<div class="legend">${picture({ face: name })}<span class="legend__name">${name}</span><span class="legend__n">${a.wins > 0 && `${numberOf(a.wins, "win")}, `}${numberOf(a.podiums, "podium")}</span></div>`));
 }
 /** Juniors the player discovered, and what became of them. */
 function discovered(st: Career): Html | false {

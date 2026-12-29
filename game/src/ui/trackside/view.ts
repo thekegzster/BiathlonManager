@@ -7,15 +7,15 @@ import type { TurningPoint } from "../../race/turning_point.ts";
 import type { RaceType } from "../../core/types.ts";
 import { PRONE_RING } from "../parts.ts";
 import { flagColors, flagFile } from "../theme.ts";
-import { type Course, courseOf, type Vec } from "./course.ts";
+import { type Course, courseOf, type Spot, type Vec } from "./course.ts";
 import { type Camera, type Color, hex, Painter, project, Shapes, Specks } from "./draw.ts";
 import { Figures } from "./figure.ts";
 import { type Now, orderOnTrack, sinceThere, whereIs, type Walker, walkers } from "./paths.ts";
 import { biathlete, type Body, cadence, type Touch } from "./people.ts";
 import { type Honours, honoursCamera, honoursEnd, placesOf, theStand } from "./podium.ts";
-import { build, type Fan, fanFlag, fans, type Look, lookOf, POLE, targetAt, type World } from "./scene.ts";
+import { build, type Fan, fanFlag, fans, type Look, lookOf, POLE, targetAt, targetGap, type World } from "./scene.ts";
 import { type Cut, front, type Take, takeFrom } from "./show.ts";
-import { Signs } from "./stadium.ts";
+import { type Posters, Signs } from "./stadium.ts";
 
 /** What the race tells the camera, about twice a second. */
 export interface Scene {
@@ -49,6 +49,8 @@ export interface Scene {
   crowded: boolean;
   home: string;
   own: boolean;
+  /** The camera stays at one place instead of going along with somebody. */
+  post?: "range" | "finish" | null;
 }
 
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
@@ -61,7 +63,7 @@ const swapping = ({ from, to, start, end }: Walker): boolean => !film && ((!!to 
 // When the race runs faster than this, the picture doesn't: it shows a while of real skiing, and
 // then fades to where the race has got to by then
 const CALM = 2, SCENE_SEC = 6.5;
-const LATE = 0.55; // the picture is this many seconds behind, so that it never has to wait
+const LATE = 0.7; // the picture is this many seconds behind, so that it never has to wait
 const WHITE: Color = [0.95, 0.96, 0.98], BIBS: Record<string, Color> = { yellow: hex("#ffd21f"), red: hex("#e0322b") };
 
 let canvas: HTMLCanvasElement | null = null, held: HTMLCanvasElement | null = null, over: HTMLCanvasElement | null = null, card: HTMLElement | null = null, paint: Painter | null = null, broken = false;
@@ -95,6 +97,7 @@ let film: Film | null = null;
 export function filmAgain(box: HTMLElement, point: TurningPoint, sceneAt: (time: number) => Scene, done: () => void): void {
   const [before, after] = { sprint: [3.9, 0.9], pass: [4.4, 2.6], shot: [2.3, 2.3] }[point.kind], set = (at: number) => updateTrackside(box, { ...sceneAt(at), time: at - before, running: true, pace: 1, follow: point.name, places: new Map() });
   film = null;
+  release();
   set(point.at);
   if (!people.length) return done();
   // To the moment when one is really past the other
@@ -113,6 +116,7 @@ export function filmAgain(box: HTMLElement, point: TurningPoint, sceneAt: (time:
 export function filmGlimpse(box: HTMLElement, sceneAt: (time: number) => Scene, g: { name: string; from: number; to: number; turn: number; first: Shot; second: Shot }, done: () => void): void {
   if (film) hold(0.45);
   film = null;
+  release();
   updateTrackside(box, { ...sceneAt(g.from), time: g.from, follow: g.name });
   film = { kind: "sprint", name: g.name, other: "", at: g.turn, to: g.to, slow: 1, done, views: [g.first, g.second] };
   [clock, focus, cut, jump] = [g.from, "", 0, true];
@@ -155,6 +159,8 @@ interface Flight { wide: boolean; turn: number; show?: Show }
 interface Show { cuts: Cut[]; now: number; t: number; mats: [number, number]; done: (() => void) | null }
 let flight: Flight | null = null;
 const NOBODY: readonly RaceEvent[] = [];
+/** A place where something is played by hand. */
+export type StagePlace = PlaceView & Pick<Scene, "crowded" | "own" | "team">;
 export type PlaceView = Pick<Scene, "venue" | "km" | "day" | "snow" | "wind" | "summer" | "home">;
 export function flyOver(box: HTMLElement, place: PlaceView, wide: boolean): void {
   if (!flight) { [film, focus, people, shot, bits] = [null, "", [], "sky", []]; clean(); }
@@ -197,6 +203,7 @@ let honours: Honours | null = null;
 export function filmHonours(box: HTMLElement, at: Scene, teams: Honours["teams"], women: Set<string>, own: string, called: (rank: number) => void, done: () => void): void {
   [film, focus, shot, bits] = [null, "", "low", []];
   clean();
+  release();
   honours = { teams, women, own, called, done, t: 0, last: 0 };
   updateTrackside(box, { ...at, events: NOBODY, shoots: [], running: true, pace: 1, follow: "", places: new Map() }, true);
   jump = true;
@@ -204,27 +211,33 @@ export function filmHonours(box: HTMLElement, at: Scene, teams: Honours["teams"]
 export function stopHonours(): void {
   if (honours) [honours, jump, focus, scene] = [null, true, "", null];
 }
+/** A place with everything around the track, as it is now. True when it is another one than before. */
+function settle(box: HTMLElement, next: StagePlace): boolean {
+  if (canvas!.parentElement !== box) { box.replaceChildren(canvas!, held!, over!, card!); jump = true; }
+  const key = [next.venue, next.km, next.day, next.snow >= 0.3 ? next.snow >= 1.5 ? 2 : 1 : 0, next.home, next.team].join();
+  if (key === worldKey) return false;
+  const same = worldKey.startsWith([next.venue, next.km, next.day].join()), lying = same ? look.trees.load : 0;
+  look = lookOf(next.venue, next.day, next.snow, next.summer);
+  look.trees.load = lying;
+  // The place stays the same when only the weather changes; what is no longer needed goes with it
+  const course = courseOf(next.venue, next.km), colors = flagColors(next.home);
+  if (world) paint!.forget(world);
+  crowd = next.crowded ? fans(course, colors, next.own || look.place.loud ? 1 : 0.86, look.place.loud) : [];
+  world = build(paint!, course, look, colors, { venue: next.venue, home: next.home, crowd, crowded: next.crowded, relay: next.team });
+  paint!.glow = world.glow;
+  worldKey = key;
+  peopleOf = null;
+  return !same;
+}
 /** Goes on with what the race says; `box` is where the picture belongs. */
 export function updateTrackside(box: HTMLElement, next: Scene, flying = false): void {
   if (!tracksideWorks() || !paint) return;
+  // Something is played in front of it: it goes on afterwards
+  if (acting && before && canvas!.isConnected && canvas!.parentElement !== box && !flying && !honours) { before = { ...before, box, scene: next }; return; }
   if ((!flying || honours) && flight) [flight, shot, scene] = [null, "behind", null];
   if (next.type !== scene?.type) order = new Map();
-  if (canvas!.parentElement !== box) { box.replaceChildren(canvas!, held!, over!, card!); jump = true; }
-  const key = [next.venue, next.km, next.day, next.snow >= 0.3 ? next.snow >= 1.5 ? 2 : 1 : 0, next.home, next.team].join();
-  if (key !== worldKey) {
-    const same = worldKey.startsWith([next.venue, next.km, next.day].join()), lying = same ? look.trees.load : 0;
-    look = lookOf(next.venue, next.day, next.snow, next.summer);
-    look.trees.load = lying;
-    // The place stays the same when only the weather changes; what is no longer needed goes with it
-    const course = courseOf(next.venue, next.km), colors = flagColors(next.home);
-    if (world) paint.forget(world);
-    crowd = next.crowded ? fans(course, colors, next.own || look.place.loud ? 1 : 0.86, look.place.loud) : [];
-    world = build(paint, course, look, colors, { venue: next.venue, home: next.home, crowd, crowded: next.crowded, relay: next.team });
-    paint.glow = world.glow;
-    if (!same) { focus = ""; jump = true; stroke.clear(); clock = next.time; }
-    worldKey = key;
-    peopleOf = null;
-  }
+  if ((next.post ?? null) !== (scene?.post ?? null)) [jump, focus, cut] = [true, "", 0];
+  if (settle(box, next) || acting) { [focus, jump, clock, acting] = ["", true, next.time, false]; stroke.clear(); }
   if (peopleOf !== next.events) {
     people = walkers(next.events, next.shoots, world!.course, next.type, next.together && next.type !== "PU");
     peopleOf = next.events;
@@ -236,10 +249,9 @@ export function updateTrackside(box: HTMLElement, next: Scene, flying = false): 
   if (!frame) { last = performance.now(); frame = requestAnimationFrame(run); }
 }
 function run(t: number): void {
-  if (!canvas?.isConnected || !scene || broken) { frame = 0; return; }
+  if (!canvas?.isConnected || !scene || broken || acting) { frame = 0; return; }
   frame = requestAnimationFrame(run);
   if (flight && !flight.show && (t - last < 30 || (still && !jump))) return; // calm enough for half the pictures
-  if (document.querySelector(".stage")) { last = t; return; } // something else fills the screen
   const dt = Math.min(0.1, (t - last) / 1000);
   keepUp(t - last);
   last = t;
@@ -304,8 +316,11 @@ function keepUp(ms: number): void {
 let sceneSec = SCENE_SEC;
 /** Just before the first shot of the player's athletes, or before their finish, if there was one in that time: nobody wants to miss it. */
 function worthSeeing(from: number, to: number): number | null {
-  const { nation, follow } = scene!, mine = people.filter((p) => follow ? p.name === follow : p.nation === nation);
-  const at = mine.flatMap((p) => [p.end - (p.to ? 6.2 : 8), ...p.pieces.flatMap(({ shot }) => shot ? shot.tStart + shot.shotTimes![0] - 3 : [])]).filter((t) => t > from && t < to - 2);
+  const { nation, follow, post } = scene!;
+  // At the line whoever crosses it, and on the range whoever shoots
+  if (post) return people.flatMap((p) => post === "finish" ? p.end - 5 : p.pieces.flatMap(({ shot }) => shot ? shot.tStart + 3 : [])).filter((t) => t > from && t < to - 2).reduce<number | null>((a, t) => a === null || t > a ? t : a, null);
+  const mine = people.filter((p) => follow ? p.name === follow : p.nation === nation);
+  const at = mine.flatMap((p) => [p.end - (p.to ? 6.2 : 8), ...p.pieces.flatMap(({ shot, kind, t0 }) => shot ? shot.tStart + shot.shotTimes![0] - 3 : kind === "halt" ? t0 - 4 : [])]).filter((t) => t > from && t < to - 2);
   return at.length ? Math.max(...at) : null;
 }
 /** Keeps the last picture on top of the next one and lets it fade. */
@@ -327,16 +342,19 @@ function whom(out: Now[]): string {
   if (over?.to && clock > over.end + 0.05 && !film) return over.to.name;
   if (follow && there.has(follow)) return follow;
   const going = out.filter((o) => clock >= o.walker.start && !(o.walker.to && clock > o.walker.end)), mine = (going.length ? going : out).filter((o) => o.walker.nation === nation && clock <= o.walker.end + 4), all = mine.length ? mine : out.filter((o) => clock <= o.walker.end + 4);
-  const urgent = (o: Now) => o.pose !== "ski" || o.walker.end - clock < 14 ? 0 : 1, rank = (o: Now) => placeOf(o.walker) ?? 99;
+  const urgent = (o: Now) => o.pose !== "ski" || o.piece?.kind === "halt" || o.walker.end - clock < 14 ? 0 : 1, rank = (o: Now) => placeOf(o.walker) ?? 99;
   const now = all.find((o) => o.walker.name === focus);
   const [best] = sortBy(all, urgent, (o) => o.pose !== "ski" ? -(o.shot?.tStart ?? 0) : rank(o));
   if (now && (seconds - since < 12 || !best) && (urgent(now) === 0 || !best || urgent(best) === 1)) return focus;
   return best?.walker.name ?? out[0]?.walker.name ?? "";
 }
+/** Their pole has just broken. */
+const snapped = ({ walker: { onePole } }: Now) => !!onePole && clock > onePole[0] - 0.8 && clock < onePole[0] + 3;
 function next(f: Now, course: Course): Shot {
   const [one, two] = PLACE(f) ?? [];
   if (one) return shot === one ? two : one;
   const s = f.s % course.long, home = course.long - s, up = s > course.climb.from - 20 && s < course.climb.to;
+  if (f.piece?.kind === "halt" || snapped(f)) return "front";
   if (f.walker.end - clock < 16 && home < 140) return "front";
   const order: Shot[] = up ? ["front", "beside", "behind", "low", "sky"] : ["behind", "front", "beside", "post", "sky", "low"];
   count++;
@@ -376,6 +394,30 @@ function camera(f: Now, course: Course): Camera {
   }
 }
 
+const nearLine = (out: Now[]) => out.some(({ walker: { end, to } }) => !to && end - clock < 9 && end - clock > -3);
+/** The cameras of the range and the finish line. On the range it cuts between along the mats, the faces, and all of it. */
+let angle = 0, turnedAt = 0;
+function postCamera(post: "range" | "finish", out: Now[], course: Course, dt: number, across: number): Camera {
+  const { mats, side, long, at } = course, up = (s: number, x: number, y: number): Vec => { const { p } = at(s, x); return [p[0], p[1] + y, p[2]]; };
+  if (post === "finish") {
+    // Behind the line, looking to whoever comes next
+    const next = sortBy(out.filter((o) => clock >= o.walker.start && o.walker.end - clock < 14 && o.walker.end - clock > -2.2), (o) => o.walker.end)[0], s = next ? clamp((next.s - next.walker.pieces[next.walker.pieces.length - 1].s1), -75, 7) : -30, wide = across < 1.5;
+    return { eye: up(long + 19, -side * 3.1, 2.5), to: up(long + mix(s, -6, 0.35), next ? next.side * 0.5 : 0, 1.5), zoom: clamp(34 + s * 0.16, 21, 34) * (wide ? 1.25 : 1), shift: wide ? -0.36 : -0.25 };
+  }
+  // Where most of them lie; the player's athletes count for more
+  const there = out.filter((o) => o.pose !== "ski").map((o) => ({ s: o.s % long, own: o.walker.nation === scene!.nation })), span = 9 * mats.step, whole = mats.step * MATS;
+  const from = sortBy(there, (a) => -there.filter((b) => b.s >= a.s && b.s <= a.s + span).reduce((sum, b) => sum + (b.own ? 3 : 1), 0))[0]?.s, own = there.filter((b) => from !== undefined && b.s >= from && b.s <= from + span).map((b) => b.s), last = Math.max(...own);
+  turnedAt += dt;
+  if (turnedAt > 11) { [angle, turnedAt] = [angle + 1, 0]; jump = true; }
+  const slide = 1.2 * Math.sin(turnedAt * 0.14), kind = from === undefined ? 2 : angle % (there.length > own.length + 2 || there.length > 7 ? 3 : 2);
+  // From the corner over all of them
+  if (kind === 2) return { eye: up(mats.from + whole + 7, mats.side + side * (15 + 2 * slide), 6.5), to: up(mats.from + 0.52 * whole, mats.side + side * 1.5, -1.5), zoom: 40 };
+  const wide = Math.max(3.4 * mats.step, last - from! + 2 * mats.step), m = (from! + last) / 2;
+  if (kind === 0) return { eye: up(from! - 5.4 + slide, mats.side - side * 6.2, 3), to: up(from! + 0.34 * wide + 1, mats.side + side * 5, -0.9), zoom: 46 };
+  const d = clamp(wide * 0.5 + 2, 5.5, 15);
+  return { eye: up(m + slide + 0.16 * wide, mats.side + side * d, 1 + 0.07 * d), to: up(m, mats.side, 0.3 - 0.06 * d), zoom: clamp(2 * Math.atan(wide / 2 / d / across * 1.08) * 180 / Math.PI, 24, 52) };
+}
+
 /** A tree stands between the camera and them, or right in front of it. */
 function hidden({ eye: a, to: b }: Camera, course: Course): boolean {
   const dx = b[0] - a[0], dz = b[2] - a[2], long = dx * dx + dz * dz || 1;
@@ -407,7 +449,7 @@ function picture(dt: number): void {
     [focus, since] = [who, seconds];
     if (!same) cut = 0;
   }
-  const f = flight ? null : out.find((o) => o.walker.name === focus) ?? null;
+  const f = flight || s.post ? null : out.find((o) => o.walker.name === focus) ?? null;
   // Cut when it is time, when they have gone past, or when something else begins
   if (f) {
     if (film && shot !== filmed(film)) {
@@ -415,7 +457,7 @@ function picture(dt: number): void {
       if (shot !== "line" && !PLACE(f) && hidden(camera(f, course), course)) count++;
       [jump, began] = [true, seconds];
     }
-    const passed = shot === "post" && f.s - post > 9;
+    const passed = (shot === "post" && f.s - post > 9) || ((f.piece?.kind === "halt" || snapped(f)) && (shot === "post" || shot === "sky"));
     if (!film && (cut <= 0 || passed || !(PLACE(f)?.includes(shot) ?? !SPECIAL.includes(shot)))) {
       const was = shot;
       if (!fade) hold(0.32);
@@ -444,6 +486,14 @@ function picture(dt: number): void {
   }
 
   aside = 0;
+  if (s.post) {
+    const c = postCamera(s.post, out, course, dt, w / h), k = jump ? 1 : 1 - Math.exp(-1.6 * dt);
+    eye = eye.map((v, i) => v + (c.eye[i] - v) * k) as Vec;
+    aim = aim.map((v, i) => v + (c.to[i] - v) * k) as Vec;
+    zoomed += (c.zoom - zoomed) * k;
+    aside = c.shift ?? 0;
+    jump = false;
+  }
   if (flight?.show) {
     const { cuts, now, t, mats } = flight.show, c = takeFrom(cuts[now], t, course, front(people, clock, course), mats);
     [eye, aim, zoomed, jump] = [c.eye, c.to, c.zoom, false];
@@ -483,38 +533,144 @@ function picture(dt: number): void {
     stroke.set(a.id, beat);
     const [suit, trim] = suitOf(a.nation), number = s.numbers?.[a.name] ?? s.numbers?.[a.nation] ?? 0, close = away(spot.p) * sharpness < 13, moving = going.get(a.id) ?? 0, wanted = o.speed > 0.8 ? 1 : 0;
     going.set(a.id, moving + (wanted - moving) * Math.min(1, dt * 2.5 * Math.max(1, rate)));
-    const body: Body = { spot, pose: o.pose, ...atMat(o), facing: course.side, stroke: beat, beat: pulse, speed: o.speed, ...how, ...atSwap(o), going: moving, effort: clamp(0.35 + 5 * spot.grade, 0, 1), own, suit, trim, bib: BIBS[s.bibs.get(a.name) ?? ""] ?? (number ? WHITE : null), number, face: hash(`${a.name} face`), woman: women.has(a.name), close };
+    const body: Body = { spot, pose: o.pose, ...atMat(o), facing: course.side, stroke: beat, beat: pulse, speed: o.speed, ...how, ...atSwap(o), ...atHalt(o), going: moving, effort: clamp(0.35 + 5 * spot.grade, 0, 1), own, suit, trim, bib: BIBS[s.bibs.get(a.name) ?? ""] ?? (number ? WHITE : null), number, face: hash(`${a.name} face`), woman: women.has(a.name), close };
     const touch = biathlete(body, close ? smooth : sticks, figures, print);
+    if (close && !s.summer && rate > 0 && o.piece?.fell && clock - o.piece.t0 < 0.8) for (let i = 0; i < 6; i++) if (bits.length < 700) bits.push({ p: [spot.p[0] + Math.random() - 0.5, spot.p[1] + 0.15, spot.p[2] + Math.random() - 0.5], v: [spot.fx * o.speed * 0.5 + 2 * (Math.random() - 0.5), 1 + 2 * Math.random(), spot.fz * o.speed * 0.5 + 2 * (Math.random() - 0.5)], age: 0, life: 0.6 + 0.6 * Math.random(), size: 0.2 + 0.25 * Math.random(), alpha: 0.5 });
     if (close && !s.summer && rate > 0) spray(a.id, touch, o, beat, pulse, how, dt * (film?.slow ?? 1));
   }
-  // The targets of everyone on the range: black until they are hit
   if (away(course.at(course.mats.from).p) < 420) {
     const taken = new Map(out.filter((o) => o.shot).map((o) => [o.shot!.mat, o.shot!]));
-    const { fx, fz } = course.at(course.mats.from), dx = fz * course.side, dz = -fx * course.side; // towards the shooters
-    for (let m = 1; m <= MATS; m++) {
-      const states = taken.has(m) ? targetStates(taken.get(m)!, clock) : null;
-      for (let i = 0; i < 5; i++) {
-        if (states?.[i] === "hit" || states?.[i] === "spare") continue; // white, like what is behind it
-        const p = targetAt(course, m, i);
-        // Close up they are really round, and flat
-        (shot === "plate" ? discs : sticks).add([p[0] + dx * 0.04, p[1], p[2] + dz * 0.04], [p[0] + dx * 0.075, p[1], p[2] + dz * 0.075], DISC, DISC, BLACK);
-      }
-    }
+    black(course, (m) => taken.has(m) ? targetStates(taken.get(m)!, clock) : null, shot === "plate" ? discs : sticks);
     if (film?.kind === "shot" && f?.shot) bulletHoles(f.shot, course);
   }
-  const loud = honours ? 1 : flight?.show ? 0.7 : f && s.running ? clamp(1.2 - Math.min(...crowd.length ? [away(f.spot.p) / 60] : [1]), 0.25, 1) * (look.place.loud ? 1.4 : 1) : 0.15;
+  const loud = honours ? 1 : flight?.show ? 0.7 : s.post ? s.running ? nearLine(out) ? 1 : 0.35 : 0.15 : f && s.running ? clamp(1.2 - Math.min(...crowd.length ? [away(f.spot.p) / 60] : [1]), 0.25, 1) * (look.place.loud ? 1.4 : 1) : 0.15;
   cheering += (loud - cheering) * (jump ? 1 : Math.min(1, 1.5 * dt));
-  const wave = paint!.posters.flag(s.home);
-  for (const c of crowd) if (c.flag && away(c.p) < 90) fanFlag(c, air, wave, sticks, banners);
-
-  weather(dt * (film?.slow ?? 1), away);
-  drift(dt * (film?.slow ?? 1));
+  around(dt * (film?.slow ?? 1), away);
   watched = f ? f.spot.p : aim;
   paintAll();
   if (flight) return;
   names(out, f, w, h, sharp, dt);
   passing(f);
 }
+/** What moves around them: flags in the crowd, the wind, and snow in the air. */
+function around(dt: number, away: (p: Vec) => number): void {
+  const wave = paint!.posters.flag(scene!.home);
+  for (const c of crowd) if (c.flag && away(c.p) < 90) fanFlag(c, air, wave, sticks, banners);
+  weather(dt, away);
+  drift(dt);
+}
+/** The targets on the range: black until they are hit. `flat`: close up they are really round, and flat. */
+function black(course: Course, statesOf: (mat: number) => readonly string[] | null, to: Shapes): void {
+  const { fx, fz } = course.at(course.mats.from), dx = fz * course.side, dz = -fx * course.side; // towards the shooters
+  for (let m = 1; m <= MATS; m++) {
+    const states = statesOf(m);
+    for (let i = 0; i < 5; i++) {
+      if (states?.[i] === "hit" || states?.[i] === "spare") continue; // white, like what is behind it
+      const p = targetAt(course, m, i);
+      to.add([p[0] + dx * 0.04, p[1], p[2] + dz * 0.04], [p[0] + dx * 0.075, p[1], p[2] + dz * 0.075], DISC, DISC, BLACK);
+    }
+  }
+}
+
+// ---- Scenes that are played by hand --------------------------------------------
+
+/** Somebody in such a scene: what is left out is as usual. */
+export interface Actor extends Partial<Omit<Body, "spot" | "stroke" | "bib">> { name: string; nation: string; spot: Spot; stroke: number; bib?: string }
+export interface Act {
+  actors: Actor[];
+  camera: Camera;
+  /** What it is about: the shadows are sharp there. */
+  mid: Vec;
+  loud: number;
+  /** The targets of a mat, where the range is in the picture. */
+  states?: (mat: number) => readonly string[] | null;
+  /** Little flags at places of their own. */
+  flags?: { foot: Vec; high: number }[];
+  /** Whatever else stands there. */
+  props?: (boxes: Shapes, sticks: Shapes, signs: Signs, posters: Posters) => void;
+}
+let watchdog = 0;
+let acting = false;
+/** What was shown before, to go on with it. */
+let before: { box: HTMLElement; scene: Scene; flight: Flight | null; clock: number } | null = null;
+const leftover = (): void => {
+  if (!acting || (canvas!.isConnected && !canvas!.closest(".is-leaving"))) return;
+  const was = before;
+  before = null;
+  if (!was?.box.isConnected) return;
+  flight = was.flight;
+  jump = true;
+  acting = false;
+  worldless();
+  updateTrackside(was.box, was.scene, true);
+  clock = was.clock;
+};
+/** A film takes the picture from whatever is played on the page behind it. */
+function release(): void { if (acting) { [acting, before, jump] = [false, null, true]; worldless(); } }
+/** Nobody of the scene before is still there. */
+function worldless(): void { [peopleOf, people, focus] = [null, [], ""]; stroke.clear(); }
+/** Whether a picture may use the canvas: not while something else on the screen does. */
+export const freeFor = (box: HTMLElement): boolean => (film || honours) && canvas!.isConnected ? false : acting ? canvas!.parentElement === box || !canvas!.isConnected || box.closest("dialog, .bm-modal, .modal") !== null : true;
+/** One picture of it, drawn at once. Says where things are on it, or null where the browser can't draw it. */
+export function act(box: HTMLElement, place: StagePlace, dt: number, what: (course: Course) => Act): ((p: Vec) => { x: number; y: number; away: number } | null) | null {
+  if (!tracksideWorks()) return null;
+  if (!acting) {
+    const old = canvas!.parentElement;
+    if (old?.isConnected && scene && !film && !honours && old !== box) {
+      before = { box: old, scene, flight, clock };
+      // The last picture stays behind
+      if (world && canvas!.width && !jump) {
+        paintAll();
+        const kept = document.createElement("canvas");
+        [kept.width, kept.height] = [canvas!.width, canvas!.height];
+        kept.getContext("2d")!.drawImage(canvas!, 0, 0);
+        old.append(kept);
+        canvas!.after(kept);
+      }
+    } else before = null;
+    if (!watchdog) watchdog = setInterval(leftover, 150);
+    [film, flight, honours, focus, people, bits, shot, acting, jump] = [null, null, null, "", [], [], "behind", true, true];
+    clean();
+    over!.width = over!.width; // the names of the race
+  }
+  scene = { ...place, events: NOBODY, shoots: [], type: "SP", time: 0, pace: 1, running: true, nation: "", follow: "", together: false, places: new Map(), bibs: new Map(), known: new Set() };
+  settle(box, place);
+  const { course } = world!, { actors, camera: c, mid, loud, states, flags: own = [], props } = what(course), w = box.clientWidth, h = box.clientHeight, share = Math.min(Math.min(2, devicePixelRatio || 1), Math.sqrt(2.2e6 / (w * h || 1))) * detail;
+  if (canvas!.width !== Math.round(w * share) || canvas!.height !== Math.round(h * share)) { canvas!.width = Math.round(w * share); canvas!.height = Math.round(h * share); }
+  if (dt) keepUp(1000 * dt);
+  seconds += dt;
+  air += dt;
+  rate = 1;
+  [eye, aim, zoomed, aside, watched] = [c.eye, c.to, c.zoom, c.shift ?? 0, mid];
+  eye[1] = Math.max(eye[1], course.ground(eye[0], eye[2]) + 0.5);
+  sticks.count = smooth.count = discs.count = blocks.count = banners.count = 0;
+  figures.clear();
+  paint!.prints.next();
+  for (const a of actors) {
+    const [suit, trim] = suitOf(a.nation), number = a.number ?? 0, body: Body = { pose: "ski", ready: 1, kick: 0, bolt: 0, facing: course.side, beat: 4.5, speed: 6, up: 0, tuck: 0, free: 0, lean: 0, touch: 0, back: 0, spent: 0, hand: 1, going: 1, effort: 0.5, own: ownOf(a.name), suit, trim, face: hash(`${a.name} face`), woman: false, close: true, ...a, number, bib: BIBS[a.bib ?? ""] ?? (number ? WHITE : null) };
+    const touch = biathlete(body, smooth, figures, (value) => paint!.prints.cell(value));
+    if (!place.summer && body.pose === "ski" && dt) spray(a.name, touch, body, body.stroke, body.beat, body, dt);
+  }
+  const away = (p: Vec) => Math.hypot(p[0] - eye[0], p[2] - eye[2]);
+  if (states) {
+    black(course, states, discs);
+    // Fresh white paint, in the shade of the box as well
+    const { fx, fz } = course.at(course.mats.from), k = course.side, more = 1.05 * targetGap(course);
+    for (let m = 1; m <= MATS; m++) {
+      const a = targetAt(course, m, 0), b = targetAt(course, m, 4), to = (p: Vec, by: number): Vec => [p[0] + fx * by * k + fz * k * 0.04, p[1], p[2] + fz * by * k - fx * k * 0.04];
+      blocks.add(to(a, more), to(b, -more), 0.02, 0.32, [1.55, 1.57, 1.6]);
+    }
+  }
+  cheering += (loud - cheering) * (jump ? 1 : Math.min(1, 1.5 * dt));
+  around(dt, away);
+  for (const { foot, high } of own) { const [x, y, z] = foot, { fx, fz } = course.at(course.mats.from), k = -course.side * Math.sign(blowing || 1); sticks.add(foot, [x, y + high, z], 0.014, 0.014, [0.93, 0.95, 0.97]); banners.flag([x, y + high, z], [fx * k, 0, fz * k], 1.5 * Math.abs(blowing), 0.34, 0.19, paint!.posters.words("", "#d8322c", "#d8322c", 1), 3); }
+  props?.(blocks, sticks, banners, paint!.posters);
+  jump = false;
+  paintAll();
+  const { view } = paint!;
+  return (p) => project(view, p);
+}
+
 // The wind swells and drops, the flakes and the flags go along with it, and snow gathers on the trees
 let blowing = 0, blown = 0, cheering = 0.2;
 const NATIONS = ["NOR", "GER", "FRA", "SWE", "ITA", "AUT", "FIN", "CZE", "SUI", "SLO", "UKR", "EST"];
@@ -563,7 +719,15 @@ function manner(o: Now, dt: number): Manner {
   const soft = (x: number) => x * x * (3 - 2 * x);
   return { up: soft(m.up), tuck: soft(m.tuck), free: soft(m.free), lean: m.lean };
 }
-const going = new Map<string, number>(), ownOf = (id: string) => hash(`${id} style`);
+/** Down in the snow and up again, and with one pole. */
+function atHalt({ walker: { onePole }, piece }: Now): Pick<Body, "down" | "onePole"> & Partial<Pick<Body, "tuck" | "up" | "free">> {
+  const broken = { onePole: !!onePole && clock > onePole[0] && clock < onePole[1] };
+  if (piece?.kind !== "halt" || !piece.fell) return broken;
+  const soft = (x: number) => { const t = clamp(x, 0, 1); return t * t * (3 - 2 * t); }, down = soft((clock - piece.t0) / 0.5) * (1 - soft((clock - piece.t1 + 2.1) / 1.4));
+  return { ...broken, down, tuck: 0.75 * soft((clock - piece.t0) / 0.6) * (1 - soft((clock - piece.t1 + 1.1) / 1.1)), up: 0, free: 0 };
+}
+const going = new Map<string, number>();
+export const ownOf = (id: string): number => hash(`${id} style`);
 /** Getting ready, the shots, and getting up again. */
 function atMat({ shot, pose, piece }: Now): Pick<Body, "ready" | "kick" | "bolt"> {
   if (pose === "ski" || !piece) return { ready: 0, kick: 0, bolt: 0 };
@@ -585,7 +749,7 @@ function atSwap({ walker: w, speed }: Now): Pick<Body, "touch" | "back" | "spent
 // Powder from the edges and the poles, and breath in the cold
 interface Bit { p: Vec; v: Vec; age: number; life: number; size: number; alpha: number }
 let bits: Bit[] = [];
-function spray(id: string, { feet, tips, head, look: face }: Touch, o: Now, beat: number, pulse: number, how: Manner, dt: number): void {
+function spray(id: string, { feet, tips, head, look: face }: Touch, o: Pick<Now, "spot" | "speed" | "pose">, beat: number, pulse: number, how: Omit<Manner, "lean">, dt: number): void {
   const { fx, fz } = o.spot, wild = () => Math.random() - 0.5, puff = (p: Vec, many: number, size: number, alpha: number, up: number) => {
     for (let i = 0; i < many; i++) if (bits.length < 700) bits.push({ p: [p[0] + 0.1 * wild(), p[1], p[2] + 0.1 * wild()], v: [fx * o.speed * 0.25 + wild() * 0.9, up * (0.4 + Math.random()), fz * o.speed * 0.25 + wild() * 0.9], age: 0, life: 0.45 + 0.5 * Math.random(), size: size * (0.6 + Math.random()), alpha });
   };
@@ -599,7 +763,8 @@ function spray(id: string, { feet, tips, head, look: face }: Touch, o: Now, beat
   if (Math.sin(air * 2.6 + 9 * ownOf(id)) > 0.55 && Math.random() < dt * 22 && bits.length < 700) bits.push({ p: [head[0] + face[0] * 0.16, head[1] - 0.03, head[2] + face[2] * 0.16], v: [fx * o.speed * 0.8 + face[0] * 0.5, 0.18, fz * o.speed * 0.8 + face[2] * 0.5], age: 0, life: 0.8, size: 0.13, alpha: 0.13 });
 }
 const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-const DISC = 0.17, HOLE = 0.024, BLACK: Color = [0.02, 0.02, 0.025], WORN: Color = [0.2, 0.21, 0.23]; // metres; a little larger than life
+export const DISC = 0.17;
+const HOLE = 0.024, BLACK: Color = [0.02, 0.02, 0.025], WORN: Color = [0.2, 0.21, 0.23]; // metres; a little larger than life
 /** Where the bullets that missed have hit, for the replay. In prone only the middle counts: what is around it is a little lighter. */
 function bulletHoles(shot: Shoot, course: Course): void {
   const { fx, fz } = course.at(course.mats.from), dx = fz * course.side, dz = -fx * course.side, prone = shot.checkpointLabel.includes("prone"), scale = prone ? PRONE_RING : 1, aimed = aimedAt(shot.shotHits!), states = targetStates(shot, clock);
@@ -681,7 +846,7 @@ function paintAll(): void {
   g.air(specks, scene!.summer ? 0 : scene!.snow, blown, air);
 }
 const suits = new Map<string, [Color, Color]>();
-function suitOf(nation: string): [Color, Color] {
+export function suitOf(nation: string): [Color, Color] {
   let s = suits.get(nation);
   // Nobody races in white: it would be lost in the snow
   if (!s) { const all = flagColors(nation), [a] = sortBy(all, (c) => c === "#ffffff" ? 1 : 0), b = all.find((c) => c !== a); suits.set(nation, s = [hex(a), hex(b ?? "#ffffff")]); }
@@ -690,7 +855,7 @@ function suitOf(nation: string): [Color, Color] {
 
 /** What lies on top of the picture, in its own pixels: no name goes behind it. */
 let covers: { x0: number; x1: number; y0: number; y1: number }[] = [], coveredAt = -9;
-const COVERS = ".watch__ways, .watch .course, .is-big :is(.sky, #zero_room > *, .race-col > .race-col__title, #leaderboard, #own_range > *, #coach_call > *), .is-big > .race-col:not(:nth-child(2))";
+const COVERS = ".watch__ways, .watch .course, .is-big :is(.sky, #zero_room > *, .race-col > .race-col__title, #leaderboard, #own_range > *, #coach_call > *), .is-big > .race-col:not(:nth-child(2)), .post-cover";
 function seeCovers(): void {
   if (Math.abs(seconds - coveredAt) < 0.4) return;
   coveredAt = seconds;
@@ -718,7 +883,7 @@ function names(out: Now[], f: Now | null, w: number, h: number, sharp: number, d
   let shown = 0;
   for (const { o, top } of sortBy(near, (n) => rank(n.o), (n) => n.top.away)) {
     if ((o.walker.from && clock < o.walker.start && o.walker !== f?.walker.to) || (o.walker.to && clock > o.walker.end + 0.3 && o !== f)) continue;
-    if (top.away > 190 || (rank(o) === 3 && top.away > 45) || ++shown > 4) continue;
+    if (top.away > 190 || (rank(o) === 3 && top.away > (s.post ? 75 : 45)) || ++shown > (s.post ? 8 : 4)) continue;
     // Side by side only the one it is about has a place when they started at different times: it says nothing about who is in front there
     const { walker: a } = o, place = s.together || o === f ? placeOf(a) : undefined, mine = f && placeOf(f.walker), ahead = place !== undefined && mine != null && place < mine;
     const gap = f && o !== f && s.together && !montage && place !== undefined && mine != null && a.leg === f.walker.leg ? ahead ? sinceThere(a, f.s, clock, world!.course) : sinceThere(f.walker, o.s, clock, world!.course) : null, by = gap !== null && gap < 60 ? `${ahead ? "+" : "\u2212"}${gap.toFixed(1)}` : "";
@@ -759,6 +924,7 @@ export function aheadOf(): { text: string; climb: number } | null {
   const { long, climb, mats } = world.course, s = o.s % long, to = (x: number) => Math.max(0, 10 * Math.round((x - s) / 10)), grade = 100 * o.spot.grade;
   if (o.shot) return { text: `${firedBy(o.shot, clock)} of ${o.shot.shotTimes!.length} shots`, climb: 0 };
   if (o.piece?.kind === "loop") { const { loops, t0, t1 } = o.piece; return { text: loops > 1 ? `Penalty loop ${Math.min(loops, 1 + Math.floor(loops * (clock - t0) / (t1 - t0)))} of ${loops}` : "Penalty loop", climb: 0 }; }
+  if (w.onePole && clock > w.onePole[0] && clock < w.onePole[1]) return { text: "With one pole", climb: 0 };
   if (w.from && clock < w.start + 6) return { text: `Takes over from ${surname(w.from.name)}`, climb: 0 };
   if (w.to && clock > w.end - 5) return { text: `Hands over to ${surname(w.to.name)}`, climb: 0 };
   const lastLap = w.pieces[w.pieces.length - 1].s1 - o.s < long;

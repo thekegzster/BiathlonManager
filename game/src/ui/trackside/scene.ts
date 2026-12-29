@@ -60,7 +60,9 @@ export function fanFlag({ p: [x, y, z], seed, way: [fx, fz] }: Fan, t: number, s
   sticks.add(at(0.27, 1.25), top, 0.014, 0.014, [0.82, 0.82, 0.8]);
   signs.flag(top, [rx, 0.08, rz], 0.82 + 0.1 * Math.cos(t * 2.6 + seed), 1.05, 0.7, spot, seed);
 }
-export const targetAt = (c: Course, mat: number, i: number): Vec => { const { p } = c.at(c.mats.from + c.mats.step * (mat - 0.5) - (i - 2) * Math.min(0.42, c.mats.step * 0.17) * c.side, c.mats.side + c.side * TARGETS); return [p[0], p[1] + 0.95, p[2]]; };
+/** Metres from one target to the next. */
+export const targetGap = (c: Course): number => Math.min(0.42, c.mats.step * 0.17);
+export const targetAt = (c: Course, mat: number, i: number): Vec => { const { p } = c.at(c.mats.from + c.mats.step * (mat - 0.5) - (i - 2) * targetGap(c) * c.side, c.mats.side + c.side * TARGETS); return [p[0], p[1] + 0.95, p[2]]; };
 
 /** What the boards say: where it is, and who pays for it. */
 function boardsOf(posters: Posters, name: string, main: string): { all: Spot4[]; colors: Color[] } {
@@ -329,7 +331,7 @@ export function build(paint: Painter, course: Course, look: Look, colors: string
     poster(signs, lift(e, 1.94), lift(f, 1.94), 0.44, label, 0.03, facing);
   }
   // Behind the targets a wall of snow, and wind flags on the way there
-  const end = mats.side + side * (TARGETS + 9), low = (s: number) => lift(at(s, end).p, 1.2);
+  const end = mats.side + side * (TARGETS + 10), low = (s: number) => lift(at(s, end).p, 0);
   boxes.add(low(mats.from - 6), low(mats.from + mats.step * MATS + 6), 4.5, 2.2, summer ? hex("#55703c") : hex("#93a5b8"));
   const board = (s: number, x: number, i: number) => {
     const p = at(s, x).p, q = at(s + 3, x).p, k = i % boards.all.length;
@@ -353,7 +355,7 @@ export function build(paint: Painter, course: Course, look: Look, colors: string
   const [l, r] = [-1, 1].map((k) => at(0, k * (ROAD + 0.6)).p);
   for (const p of [l, r]) boxes.add(p, lift(p, 4.9), 0.32, 0.32, first);
   boxes.add(lift(l, 4.6), lift(r, 4.6), 0.3, 0.55, first);
-  for (const [text, k] of [["Finish", -1], ["Start", 1]] as const) { const { fx, fz } = at(0); poster(signs, lift(mixed(l, r, 0.24), 5.02), lift(mixed(l, r, 0.76), 5.02), 0.84, posters.words(text, "#ffffff", strong, 5.6), 0.32, [fx * k, fz * k]); }
+  for (const [text, k] of [["Finish", -1], ["Start \u00b7 Finish", 1]] as const) { const { fx, fz } = at(0); poster(signs, lift(mixed(l, r, 0.24), 5.02), lift(mixed(l, r, 0.76), 5.02), 0.84, posters.words(text, "#ffffff", strong, 5.6), 0.32, [fx * k, fz * k]); }
   for (let x = -ROAD, k = 0; x < ROAD; x += 0.5, k++) for (let j = 0; j < 2; j++) { const q = at(0.35 * j - 0.2, x + 0.25).p, e = at(0.35 * j + 0.15, x + 0.25).p; boxes.add(lift(q, 0.035), lift(e, 0.035), 0.25, 0.006, (k + j) % 2 ? dark : white); }
   if (relay) swapZone(course, boxes, sticks, staff, lift);
   // Poles along the edge, closer together in the bends

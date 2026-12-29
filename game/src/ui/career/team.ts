@@ -13,7 +13,7 @@ import { round, sortBy } from "../../core/util.ts";
 import { career, on } from "../app.ts";
 import { draggable } from "../drag.ts";
 import { cls, type Html, html } from "../html.ts";
-import { energyColor, formArrow, moodFace, overallBadge, ratingBadge, setbackChip, tabs, unknownBadge, withInitials } from "../parts.ts";
+import { energyColor, faceOf, formArrow, moodFace, overallBadge, ratingBadge, setbackChip, tabs, unknownBadge } from "../parts.ts";
 import { peekDot } from "../peek.ts";
 import { save } from "../saves.ts";
 import { seasonPlan } from "./blocks.ts";
@@ -22,11 +22,11 @@ import { change, coachStrip, jobSwitch, numberOf } from "./shared.ts";
 
 // ---- Squads ------------------------------------------------------------------
 
-/** A long name comes with a short one for narrow cards; the CSS shows one of them. */
-const cardName = (name: string) => name.length <= 11 || !name.includes(" ") ? name : html`<span class="name-full">${name}</span><span class="name-short">${withInitials(name)}</span>`;
+/** In full: the first names small, the surname below them. */
+const cardName = (name: string) => { const at = name.lastIndexOf(" "); return html`${at > 0 && html`<span>${name.slice(0, at)}</span>`}<b>${name.slice(at + 1)}</b>`; };
 /** Someone ill or injured has that across the card. */
 const card = (st: Career, a: Current) => html`<div class="rank-list-item" data-key="${a.fullName}" data-name="${a.fullName}"><div class="mt-card" data-name="${a.fullName}" tabindex="0" role="button" aria-label="${a.fullName}" data-do="athlete">
-  <div class="mt-card__top">${overallBadge(st, a.fullName, a.overall_rating)}<div class="mt-card__name">${cardName(a.fullName)}</div>${peekDot(a.fullName)}${moodFace(a.mood)}</div>
+  <div class="mt-card__top"><span class="mt-card__photo">${faceOf(a, "mt-card__face")}</span><div class="mt-card__name">${cardName(a.fullName)}</div><div class="mt-card__side">${overallBadge(st, a.fullName, a.overall_rating)}<span>${peekDot(a.fullName)}${moodFace(a.mood)}</span></div></div>
   ${a.setback && html`<div class="mt-ill mt-ill--${a.setback.level}"><span>${a.setback.name}</span><span>${numberOf(a.setback.weeks, "week")}</span></div>`}</div></div>`;
 export function myTeam(st: Career): Html {
   const team = new Map(ownTeam(st).map((a) => [a.fullName, a]));

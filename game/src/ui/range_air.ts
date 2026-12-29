@@ -67,7 +67,7 @@ export function overTheRange(c: Draw, w: number, h: number, { mood, snow, wind, 
     c.fillRect(0, 0, w, h);
   } else if (mood === "dusk" || mood === "night") {
     // Dark all around, and pools of light from the masts on the targets
-    const dark = mood === "night" ? 0.62 : 0.42, mid = x + 2 * gap, pool = c.createRadialGradient(mid, y + size, size * 2, mid, y + size, Math.max(4.2 * gap, size * 9));
+    const dark = mood === "night" ? 0.3 : 0.2, mid = x + 2 * gap, pool = c.createRadialGradient(mid, y + size, size * 2, mid, y + size, Math.max(4.2 * gap, size * 9));
     pool.addColorStop(0, "rgba(6,10,26,0.04)");
     pool.addColorStop(0.55, `rgba(6,10,26,${0.35 * dark})`);
     pool.addColorStop(1, `rgba(6,10,26,${dark})`);
@@ -104,17 +104,6 @@ export function overTheRange(c: Draw, w: number, h: number, { mood, snow, wind, 
     }
   }
   c.restore();
-}
-
-/** Snow that has piled up along the top of something. */
-export function drifted(c: Draw, x: number, y: number, wide: number, high: number, seed: number): void {
-  c.fillStyle = "#f7fafd";
-  c.beginPath();
-  c.moveTo(x - high * 0.3, y + high * 0.25);
-  const steps = 18;
-  for (let i = 0; i <= steps; i++) c.lineTo(x + wide * i / steps, y - high * (0.45 + 0.6 * scatter(i + 40 * seed + 77)) * Math.sin(Math.PI * Math.min(1, 0.12 + 0.76 * i / steps + 0.06)) ** 0.5);
-  c.lineTo(x + wide + high * 0.3, y + high * 0.25);
-  c.fill();
 }
 
 interface Near { ring: number; size: number; snow: number; near: number; wind: number; t: number; w: number; h: number; kick: number }

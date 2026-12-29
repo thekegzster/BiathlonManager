@@ -2,7 +2,6 @@
 import { raceKey } from "../career/calendar.ts";
 import type { RaceInfo } from "../career/types.ts";
 import { hash } from "../core/util.ts";
-import { snowAt } from "../race/weather.ts";
 import { app } from "./app.ts";
 import { luck, now } from "./race_state.ts";
 
@@ -46,10 +45,6 @@ export function moodOf(id: string, day: string, snow: number): Mood {
 }
 /** Another day every season, and in every quick race. */
 export const dayOf = (race: RaceInfo | null, more = ""): string => race ? `${raceKey(race)} ${app.career?.season ?? ""}` : more;
-let flakes = 0;
-/** For a practice, which has no race around it. */
-export const snowing = (snow: number): void => { flakes = snow; };
 export const dayHere = (): string => dayOf(now.career, `${now.venue_id} ${luck}`);
-export const moodHere = (snow = now.race ? snowAt(now.race.engine, now.time) : flakes): Mood => moodOf(now.venue_id, dayHere(), snow);
 /** Where the race on screen is. */
 export const placeHere = (): Place => placeOf(now.venue_id);

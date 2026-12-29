@@ -1,5 +1,5 @@
 // Before a race: pick the athletes, choose when they start, then race it live or simulate it.
-import { stopView } from "../place_view.ts";
+import { racePlace, stopView } from "../place_view.ts";
 import { courseTraits } from "../course.ts";
 import { ensureWeather, eventTitle, raceWeather } from "../../career/calendar.ts";
 import { autoPicks, careerPools, careerStartlist, type Pools, recordRace, simulateCareerRace } from "../../career/career_race.ts";
@@ -61,7 +61,7 @@ function groups(st: Career): Map<string, number> {
 addScreen("team_select", () => {
   const st = career(), { info, done } = now!;
   if (done) {
-    return html`<div class="mode-shell">${resultsScreen({ ...info, nation: st.nation }, done.results, done.race.events, html`<button type="button" class="bm-btn bm-btn--primary" data-do="to_hq">Continue \u2192</button>`)}</div>`;
+    return html`<div class="mode-shell">${resultsScreen({ ...info, nation: st.nation, place: racePlace(st, info) }, done.results, done.race.events, html`<button type="button" class="bm-btn bm-btn--primary" data-do="to_hq">Continue \u2192</button>`)}</div>`;
   }
   const v = venue(info.venue_id)!, all = pools(), title = raceTitle(info.race_type, info.gender), weather = raceWeather(st, info), view = stopView(st, info), top = (action: string, label: string) => html`<button type="button" class="btn bm-topbtn" data-do="${action}">${label}</button>`;
   const total = all.length === 1 ? `${now!.picks[all[0].g].length} / ${all[0].cap} selected` : `${all.map((p) => `${now!.picks[p.g].length}${p.g}`).join(" + ")} selected (need ${all.map((p) => `${p.cap}${p.g}`).join(" + ")})`;

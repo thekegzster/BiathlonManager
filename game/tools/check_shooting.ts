@@ -4,8 +4,8 @@
 import { athletes } from "../src/core/data.ts";
 import { normal, setSeed } from "../src/core/rng.ts";
 import { mean, sum } from "../src/core/util.ts";
-import { aloneShot, bullet, canLunge, gained, glide, goAll, isHit, type Level, LEVEL_KEYS, LEVELS, newSprint, type Point, SPRINT_SEC, stroke, strokeAt, strokeZones, swayAt, takeRifle } from "../src/race/aiming.ts";
-import { orderAthlete, runRace, type ShotPlan, shotPlan, WIND_CLICK, zeroShots } from "../src/race/simulate.ts";
+import { aloneShot, bullet, canLunge, gained, glide, goAll, isHit, type Level, LEVEL_KEYS, LEVELS, newSprint, offAt, type Point, setForWind, SPRINT_SEC, stroke, strokeAt, strokeZones, swayAt, takeRifle } from "../src/race/aiming.ts";
+import { orderAthlete, PUSH_UP, runRace, type ShotPlan, shotPlan, WIND_CLICK, zeroClicks } from "../src/race/simulate.ts";
 
 /** Seconds until they react, how fast they correct, how much their hand shakes, how close is good enough. */
 const HANDS: Record<Level, { delay: number; pull: number; shake: number; calm: number }> = {
@@ -16,21 +16,22 @@ const DT = 1 / 60;
 const EASIER = -0.025; // how much more often than the athletes alone quick players should hit; taking the time brings more
 
 /** `every`: seconds between shots, looking right or not. */
-function shootFive(plan: ShotPlan, level: Level, every?: number): { hits: number; seconds: number } {
+function shootFive(plan: ShotPlan, level: Level, every?: number, into?: number): { hits: number; seconds: number } {
   const rifle = takeRifle(plan, LEVELS[level]), hand = HANDS[level], hold: Point = { x: 0, y: 0 }, seen: Point[] = [];
-  // They see the wind when they lie down, and don't follow it any more
+  // They see the wind when they lie down, and don't follow it any more; `into`: or aim against that share of the gusts
   let t = 0, since = 0, hits = 0, shot = 0;
   while (shot < 5) {
     t += DT; since += DT;
-    const s = swayAt(rifle, t, since), at = { x: hold.x + s.x, y: hold.y + s.y };
-    seen.push(at);
+    const s = swayAt(rifle, t, since), at = { x: hold.x + s.x, y: hold.y + s.y }, blows = plan.blows(plan.event.tStart + 12 + t);
+    const lean = into ? into * (offAt(plan, LEVELS[level], blows).x - offAt(plan, LEVELS[level], plan.zeroed).x) : 0;
+    seen.push({ x: at.x + lean, y: at.y });
     const saw = seen[Math.max(0, seen.length - 1 - Math.round(hand.delay / DT))];
     hold.x += (-saw.x * hand.pull + normal(0, hand.shake) * 4 * rifle.size) * DT;
     hold.y += (-saw.y * hand.pull + normal(0, hand.shake) * 4 * rifle.size) * DT;
     // They fire when it looks right, and get impatient
     const good = rifle.size * (hand.calm * 4) * (0.4 + 0.45 * since / rifle.rhythm);
     if (every ? since >= every : since > Math.max(0.9, 0.75 * rifle.rhythm) && Math.hypot(saw.x, saw.y) < good) {
-      if (isHit(bullet(rifle, shot, at, plan.blows(plan.event.tStart + 12 + t)))) hits++;
+      if (isHit(bullet(rifle, shot, at, blows))) hits++;
       shot++;
       since = 0;
     }
@@ -44,15 +45,14 @@ function plans(n: number, order: string | null): ShotPlan[] {
     const gender = i % 2 ? "M" : "W", nation = ["NOR", "FRA", "EST", "USA", "CZE", "BUL", "LTU"][i % 7], field = athletes.filter((a) => a.gender === gender && a.nation === nation);
     let race = runRace(field, "IN", field.map((a, j) => ({ fullName: a.fullName, nation: a.nation, order: j + 1 })) as never, { coached: nation });
     for (const a of field) {
-      // Zeroed like most players do: from the five shots before the start
-      const z = zeroShots(race.engine, a.fullName);
-      race = orderAthlete(race, a.fullName, { clickX: -Math.round(mean(z.x) / 0.2), clickY: -Math.round(mean(z.y) / 0.2) }, 0);
+      // Zeroed on their own, or about as well by the player
+      race = orderAthlete(race, a.fullName, zeroClicks(race.engine, a.fullName), 0);
       for (let lap = 1; lap <= 4; lap++) {
         const e = race.events.find((e) => e.fullName === a.fullName && e.lap === lap)!;
         if (order) race = orderAthlete(race, a.fullName, { tactic: order }, e.tStart + 0.01);
-        // The sights are set for the wind there is, to the nearest click
+        // The shots are pushed into the middle, to the nearest click
         const p = shotPlan(race, a.fullName, e.tStart)!;
-        race = orderAthlete(race, a.fullName, { turn: WIND_CLICK * Math.round((p.wind - p.zeroed) / WIND_CLICK) }, e.tStart);
+        race = orderAthlete(race, a.fullName, { turn: WIND_CLICK * Math.round(p.offX / p.drift / WIND_CLICK), clickY: -PUSH_UP * Math.round(p.offY / p.drift / WIND_CLICK) }, e.tStart);
         out.push(shotPlan(race, a.fullName, e.tStart)!);
       }
     }
@@ -85,6 +85,11 @@ for (const level of LEVEL_KEYS) {
   // The wrong hands: what a level is like for others
   console.log("   ", LEVEL_KEYS.map((hands) => { const own = HANDS[level]; HANDS[level] = HANDS[hands]; const r = rate(usual.slice(0, 500), level); HANDS[level] = own; return `${hands} hands ${percent(r)}`; }).join("  "), " five shots in", mean(usual.slice(0, 300).map((p) => shootFive(p, level).seconds)).toFixed(1), "s, athletes", mean(usual.slice(0, 300).map((p) => sum(p.times.slice(1, 5)) * 1.25)).toFixed(1), "s");
 }
+
+// Aiming into the wind: the sights are set for the middle of the last while, the gusts are up to the player
+const minute = (p: ShotPlan) => mean(Array.from({ length: 24 }, (_, i) => p.blows(p.event.tStart - 40 * i / 23)));
+const into = usual.map((p) => setForWind(p, minute(p)));
+for (const level of LEVEL_KEYS) console.log("aim into it".padEnd(14), level.padEnd(13), [["not at all", 0], ["half", 0.5], ["mostly", 0.8], ["exactly", 1]].map(([word, x]) => `${word} ${percent(mean(into.map((p) => shootFive(p, level, undefined, +x).hits)) / 5)}`).join("  "));
 
 // What shooting speed is worth to a player in a hurry
 for (const [name, from, to] of [["slow (up to 55)", 0, 55], ["usual (65-78)", 65, 78], ["fast (from 90)", 90, 100]] as const) {

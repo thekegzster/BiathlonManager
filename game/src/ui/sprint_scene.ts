@@ -1,4 +1,4 @@
-// The player skis the last metres: the finish straight through the athlete's eyes, with rivals,
+// The player skis the last metres: the finish straight from right behind the athlete, with rivals,
 // crowd and the beat to keep. Tuck in behind somebody, choose when to
 // go all in, and throw a foot over the line. aiming.ts knows what a stroke is worth.
 import { clamp, formatTenths, ordinal } from "../core/util.ts";
@@ -7,21 +7,18 @@ import { html, type Html, cls } from "./html.ts";
 import { flag } from "./parts.ts";
 import { crowded } from "./race_state.ts";
 import { settings } from "./settings.ts";
-import { ownSkis, skier } from "./skier.ts";
+import { behind, nameTag, plain, racer, type Racer, strokesOf } from "./skier.ts";
 import { loop, play } from "./sound.ts";
-import { forest, groundColors, hint, hintSeen, openStage, scatter, sky, snowfall, type Stage } from "./stage.ts";
-import { flagColors, flagFile } from "./theme.ts";
+import { hint, hintSeen, openStage, scatter, type Stage } from "./stage.ts";
+import { courseOf } from "./trackside/course.ts";
+import { act, type StagePlace } from "./trackside/view.ts";
 
 /** Someone to beat: when they are at the line, on the race clock and in the time that counts. */
-export interface Rival {
-  name: string;
-  nation: string;
+export interface Rival extends Racer {
   tEnd: number;
   raceTime: number;
 }
-export interface Finish {
-  name: string;
-  nation: string;
+export interface Finish extends Racer {
   /** Without the player, as for the rivals. */
   tEnd: number;
   raceTime: number;
@@ -29,20 +26,20 @@ export interface Finish {
   legs: number;
   /** Metres a second. */
   speed: number;
-  venue: string;
-  board: string;
-  snow: number;
+  place: StagePlace;
   rivals: Rival[];
   /** They ski next to each other; otherwise it is against the clock. */
   together: boolean;
   /** In their own country. */
   home?: boolean;
 }
-const SHOW_RESULT = 1.6, READY = 1.3, EYES = 1.55, SPAN = 1.35;
+const SHOW_RESULT = 1.6, READY = 1.3, SPAN = 1.35;
 
 export function sprintYourself(f: Finish, done: (gain: number) => void): void {
-  const s: Sprint = newSprint(f.seconds, f.legs, LEVELS[settings.level]), crowd = loop(950, !crowded() ? 0 : f.home ? 0.08 : 0.05), wind = loop(500, 0.08), images = new Map([...f.rivals, f].map((r) => { const i = new Image(); i.src = flagFile(r.nation); return [r.nation, i]; }));
-  let ready = -READY, over = 0, push = 0, plant = 0;
+  const s: Sprint = newSprint(f.seconds, f.legs, LEVELS[settings.level]), crowd = loop(950, !crowded() ? 0 : f.home ? 0.08 : 0.05), wind = loop(500, 0.08);
+  let ready = -READY, over = 0, push = 0, lunge = 0;
+  /** Their strokes so far, and what the picture has got to; it never jumps. The right ski comes down on the even ones. */
+  let strokes = 0, turn = 0;
   hintSeen("sprint_kick");
   const ahead = () => f.seconds - s.left - s.time; // seconds won so far
   /** Seconds a rival is ahead. They make their moves, too, but are at the line when they are in the race. */
@@ -57,7 +54,6 @@ export function sprintYourself(f: Finish, done: (gain: number) => void): void {
     const what = goAll(s);
     if (!what) return;
     push = 1;
-    plant = 1;
     play("power", what === "kick" ? 1.4 : 1);
     if (what === "kick" && crowded()) play("cheer", 0.35);
   }
@@ -69,7 +65,7 @@ export function sprintYourself(f: Finish, done: (gain: number) => void): void {
     if (over || ready < 0 || s.lunge !== null) return;
     const kind = stroke(s, side, !s.kicked && !!shelter()); // who goes all in is out in the wind
     push = kind === "fast" ? 1 : kind === "steady" ? 0.7 : 0.3;
-    plant = 1;
+    if (kind !== "slip") strokes += (strokes % 2 === 0) === (side === "left") ? 1 : 2;
     play(kind === "fast" ? "power" : kind === "slip" ? "slip" : "glide");
   }
   function finish(gain: number, wait = 0): void {
@@ -86,9 +82,13 @@ export function sprintYourself(f: Finish, done: (gain: number) => void): void {
     if (ready < 0) ready += dt;
     else if (!over && glide(s, dt)) finish(clamp(gained(s), -3, 3));
     push *= Math.exp(-dt * 3);
-    plant *= Math.exp(-dt * 4.5);
+    // A stroke takes as long as it takes the player; on the beat it flows into the next one
+    const to = over ? turn + 0.4 * dt : ready < 0 ? turn + dt * strokesOf(f.speed, 0) * 0.6 : strokes + Math.min(0.92, strokeAt(s));
+    turn += Math.max(0, to - turn) * (1 - Math.exp(-dt * 13));
+    if (ready < 0) strokes = Math.ceil(turn);
+    lunge += ((s.lunge !== null || (over && lunge > 0.05 && over < 0.5) ? 1 : 0) - lunge) * (1 - Math.exp(-dt * 9));
     crowd?.(1 + 3.5 * (1 - s.left / s.all));
-    picture(stage);
+    picture(stage, dt);
     if (over && (over += dt) > SHOW_RESULT) {
       crowd?.(null);
       wind?.(null);
@@ -115,81 +115,20 @@ export function sprintYourself(f: Finish, done: (gain: number) => void): void {
     },
   });
 
-  function picture(stage: Stage): void {
-    const { draw: c, width: w, height: h } = stage, left = Math.max(0, s.left) * f.speed + (over ? -over * f.speed * 0.6 : 0), gone = s.all * f.speed - left, bob = Math.sin(clamp(strokeAt(s), 0, 1.3) * Math.PI) * 0.05;
-    const lean = (s.side === "left" ? -1 : s.side === "right" ? 1 : 0) * push, horizon = h * 0.4 + bob * 60, f0 = h * 0.95, cx = w / 2 - lean * w * 0.012;
-    /** From metres (sideways, up, ahead) to the screen. */
-    const see = (x: number, up: number, z: number) => ({ x: cx + (x - lean * 0.18) * f0 / z, y: horizon + (EYES + bob - up) * f0 / z, k: f0 / z });
-    const quad = (color: string, ...at: [number, number, number][]) => {
-      c.fillStyle = color;
-      c.beginPath();
-      for (const [x, up, z] of at) { const p = see(x, up, z); c.lineTo(p.x, p.y); }
-      c.fill();
-    };
-    const snow = f.snow >= 0.3, land = groundColors(), color = (c: number[]) => `rgb(${c})`, NEAR = 1.1, FAR = 130;
-    sky(c, w, horizon + 2, snow);
-    forest(c, w, horizon - h * 0.2, horizon + 2, cx * 0.4, snow ? "#7f8d99" : "#45637a", 5, 36);
-    forest(c, w, horizon - h * 0.12, horizon + 2, cx * 0.7, snow ? "#64737e" : "#27434f", 60, 48);
-    c.fillStyle = color(land.verge);
-    c.fillRect(0, horizon, w, h - horizon);
-    quad(color(land.track[0]), [-5, 0, NEAR], [5, 0, NEAR], [5, 0, FAR], [-5, 0, FAR]);
-    // Grooves across the track show the speed, blue lines the lanes
-    for (let i = Math.floor(gone / 3); i < (gone + 60) / 3; i++) {
-      const z = i * 3 - gone;
-      if (z > NEAR) quad(land.groove, [-5, 0, z], [5, 0, z], [5, 0, z + 0.5], [-5, 0, z + 0.5]);
-    }
-    for (const x of [-1.7, 1.7]) quad(land.line, [x - 0.05, 0, NEAR], [x + 0.05, 0, NEAR], [x + 0.05, 0, FAR], [x - 0.05, 0, FAR]);
-
-    // The stands from far to near, with the boards in front of them
-    const COATS = ["#c0392b", "#2c5f9e", "#e0a526", "#2f7d5b", "#34404e", "#d8dde3", "#8a4b9c", "#d86a34", ...f.home ? [...flagColors(f.nation), ...flagColors(f.nation)] : []], banner = images.get(f.nation)!, cheer = stage.time * 7;
-    for (let i = Math.floor((gone + 74) / 0.95); i > gone / 0.95 + 2; i--) {
-      const z = i * 0.95 - gone;
-      if (crowded()) for (const side of [-1, 1]) {
-        for (let row = 2; row >= 0; row--) {
-          const id = i * 6 + row * 2 + (side > 0 ? 1 : 0), jump = Math.max(0, Math.sin(cheer + 9 * scatter(id))) * 0.16, p = see(side * (6 + row * 0.9 + 0.3 * scatter(id + 7)), 1.05 + row * 0.5 + jump, z), r = p.k * 0.2;
-          if (r < 0.7 || p.x < -40 || p.x > w + 40) continue;
-          c.fillStyle = COATS[Math.floor(scatter(id + 3) * COATS.length)];
-          c.fillRect(p.x - r * 1.15, p.y, r * 2.3, r * 4.4);
-          c.fillStyle = "#e8c3a2";
-          c.beginPath();
-          c.arc(p.x, p.y - r * 0.5, r * 0.78, 0, 7);
-          c.fill();
-          // At home every few people wave a flag
-          if (f.home && r > 1.6 && scatter(id + 11) < 0.16 && banner.complete && banner.naturalWidth) c.drawImage(banner, p.x + Math.sin(cheer * 0.6 + id) * r * 0.5, p.y - r * 5, r * 4.2, r * 2.8);
-        }
-      }
-      if (i % 9 === 0) {
-        for (const side of [-1, 1]) {
-          quad(i % 2 ? "#17325c" : "#c9d3dd", [side * 5.3, 0, z], [side * 5.3, 0, z + 8], [side * 5.3, 0.95, z + 8], [side * 5.3, 0.95, z]);
-        }
-      }
-    }
-    // The finish
-    if (left > NEAR) arch(c, see, left);
-    if (left > NEAR) quad("#d4483f", [-5, 0, left], [5, 0, left], [5, 0, left + 0.6], [-5, 0, left + 0.6]);
-
-    // Those in front, the farthest first
-    if (f.together) {
-      f.rivals.map((r, i) => ({ r, i, z: left - (r.tEnd - (f.tEnd - f.seconds) - s.time) * f.speed + (leads(r, 0) + r.raceTime) * f.speed })).filter((x) => x.z > 1.6 && x.z < 70).sort((a, b) => b.z - a.z)
-        .forEach(({ r, i, z }) => skier(c, see(i % 2 ? 1.5 : -1.5, 0, z), r, stage.time, images.get(r.nation)));
-    }
-    snowfall(c, w, h, stage.time, f.snow, 0.1);
-    ownSkis(c, w, h, bob, f.nation, s.side, clamp(strokeAt(s), 0, 1.3), plant);
+  function picture(stage: Stage, dt: number): void {
+    const { draw: c, width: w, height: h } = stage, left = Math.max(0, s.left) * f.speed - (over ? f.speed * 1.6 * (1 - Math.exp(-over / 1.6)) : 0), speed = f.speed * (over ? Math.exp(-over / 1.6) : 1);
+    const there = f.together ? f.rivals.map((r, i) => ({ r, side: i % 2 ? 1.55 : -1.55, z: left - (r.tEnd - (f.tEnd - f.seconds) - s.time) * f.speed + (leads(r, 0) + r.raceTime) * f.speed })).filter(({ z }) => z > -2.4 && z < 110) : [];
+    c.clearRect(0, 0, w, h);
+    const see = act(stage.back, f.place, dt, (course) => {
+      const at = course.long - left, me = course.at(at, 0);
+      return {
+        camera: behind(course, at, 0, push, over ? clamp(over / 1.5, 0.001, 1) : 0), mid: me.p, loud: 0.5 + 0.7 * (1 - s.left / s.all),
+        actors: [racer(f, me, turn, speed, { effort: 0.4 + 0.6 * push, lunge, spent: clamp(over - 1, 0, 1) }), ...there.map(({ r, side, z }) => racer(r, course.at(at + z, side), stage.time * strokesOf(f.speed, 0) + 2 * scatter(r.name.length + r.raceTime), f.speed, { effort: 0.8 }))],
+      };
+    });
+    if (!see) plain(stage);
+    else if (!over) for (const { r, side, z } of there.sort((a, b) => b.z - a.z)) nameTag(stage, see, courseOf(f.place.venue, f.place.km).at(courseOf(f.place.venue, f.place.km).long - left + z, side), r);
     hudOf(stage, Math.max(0, left));
-  }
-
-  type See = (x: number, up: number, z: number) => { x: number; y: number; k: number };
-  function arch(c: CanvasRenderingContext2D, see: See, z: number): void {
-    const l = see(-5, 0, z), r = see(5, 0, z), top = see(0, 5, z), low = see(0, 3.7, z), pole = l.k * 0.32;
-    c.fillStyle = "#17325c";
-    c.fillRect(l.x - pole, top.y, pole, l.y - top.y);
-    c.fillRect(r.x, top.y, pole, r.y - top.y);
-    c.fillRect(l.x - pole, top.y, r.x - l.x + 2 * pole, low.y - top.y);
-    c.fillStyle = "#fff";
-    c.textAlign = "center";
-    c.textBaseline = "middle";
-    c.font = `800 ${l.k * 0.72}px Inter, "Segoe UI", sans-serif`;
-    if (l.k > 9) c.fillText((f.board || f.venue).toUpperCase(), (l.x + r.x) / 2, (top.y + low.y) / 2, (r.x - l.x) * 0.92);
   }
   function hudOf(stage: Stage, left: number): void {
     const gain = over ? gained(s) : ahead(), me = mine(gain), place = placeWith(gain), z = strokeZones(s), next = s.side === "left" ? "right" : "left", share = (x: number) => `${(100 * clamp(x / SPAN, 0, 1)).toFixed(1)}%`;

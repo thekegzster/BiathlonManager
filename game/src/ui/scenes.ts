@@ -1,7 +1,7 @@
 // The parts of the race screen that move by themselves: the map, the whole range and the finish
 // line. The game says about twice a second where everyone is; in between they ski on.
-import { flagColors, flagFile } from "./theme.ts";
-import { clamp } from "../core/util.ts";
+import { flagFile } from "./theme.ts";
+import { clamp, ordinal } from "../core/util.ts";
 import { windLevel } from "../race/wind.ts";
 import { MATS, type FinishRun } from "../race/live.ts";
 import { cls, type Html, html } from "./html.ts";
@@ -152,133 +152,62 @@ export function updateMap(path: string, flags: MapFlag[]): void {
 }
 addEventListener("resize", drawMap);
 
-// ---- The whole range ---------------------------------------------------------
+// ---- The whole range and the finish line --------------------------------------
+
+/** Both are filmed from beside them; without a picture the boards are still there. */
+const post = (screen: "range" | "finish", title: string, top: Html | false, more: Html): Html => html`<div class="post-screen is-${screen}" id="${screen}_screen"><div class="post-screen__view" id="post_view" data-own></div>
+  <div class="post-screen__top post-cover"><b>${title}</b>${top}</div><button type="button" class="bm-btn bm-btn--sm post-screen__close" data-do="race_over" data-screen="${screen}">Close</button>${more}</div>`;
 
 export interface MatNow {
   mat: number;
-  key: string;
   who: string;
   name: string;
   nation: string;
   own: boolean;
-  stance: "prone" | "stand";
-  bib: string;
+  prone: boolean;
   dots: string[];
   /** Spare rounds left; null outside of relays. */
   spares: number | null;
   place: string;
 }
-const shooter = (stance: string, rifle: string, [x, y]: [number, number], arms: string, body: string, legs: string) => html`<svg class="shooter shooter--${stance}" viewBox="0 0 40 64" aria-hidden="true"><path class="shooter__limb" d="${legs}"/>
-  ${stance === "prone" && html`<path class="shooter__limb" d="${arms}"/>`}<path class="shooter__body" d="${body}"/>${stance === "stand" && html`<path class="shooter__limb" d="${arms}"/>`}<path class="shooter__rifle" d="${rifle}"/><circle cx="${x}" cy="${y}" r="4.5"/></svg>`;
-// Seen from behind: standing with the left side to the target, and lying with the legs apart
-const STANDING = shooter("stand", "M23 1 L22 20", [18.5, 12.5], "M19 24 L25 32 L23 16", "M14 21 Q19 17 22 22 Q24 30 23 40 L16 40 Q17 30 14 21 Z", "M18 39 L17 60 L22 60 M21 39 L23 54 L28 54");
-const PRONE = shooter("prone", "M23 3 V17", [20, 18], "M13 28 L9 22 L16 17 M27 28 L31 23 L25 18", "M12 27 Q20 22 28 27 L25 44 L15 44 Z", "M17 44 L13 61 M23 44 L28 61");
-const NO_DOTS = ["dot", "dot", "dot", "dot", "dot"];
-
 export function rangeScreen(title: string, wind: Html, mats: MatNow[]): Html {
   const on = new Map(mats.map((m) => [m.mat, m]));
-  const mat = (i: number) => {
+  return post("range", title, wind, html`<div class="lanes post-cover">${range(MATS, 1).map((i) => {
     const m = on.get(i);
-    return html`<div class="${m ? cls("mat is-taken", `is-${m.stance}`, m.own && "is-own", m.bib) : "mat"}" ${m && html`data-do="view_athlete" data-name="${m.who}"`}><div class="mat__number">${i}</div><div class="mat__name">${m?.name}</div>
-      <div class="mat__board">${(m?.dots ?? NO_DOTS).map((d) => html`<span class="${d}"></span>`)}</div><div class="mat__spares">${m && m.spares !== null && range(3).map((k) => html`<i class="${cls("spare", k < m.spares! && "is-left")}"></i>`)}</div>
-      <div class="mat__lane"></div><div class="mat__place">${STANDING}${PRONE}</div><div class="mat__mat"><img alt="" src="${m ? flagFile(m.nation) : ""}"><span class="mat__rank">${m?.place}</span></div></div>`;
-  };
-  const half = MATS / 2;
-  return html`<div class="range-screen" id="range_screen"><svg class="svg-defs" width="0" height="0" aria-hidden="true"><linearGradient id="bib_both"><stop offset="50%" stop-color="#facc15"/><stop offset="50%" stop-color="#dc2626"/></linearGradient></svg>
-    <div class="range-screen__top"><span class="range-screen__title">${title}</span>${wind}<button type="button" class="bm-btn bm-btn--sm range-screen__close" data-do="race_over" data-screen="range">Close</button></div>
-    <div class="range-screen__bank">${range(half, 1).map(mat)}</div><div class="range-screen__bank">${range(half, half + 1).map(mat)}</div></div>`;
+    return m ? html`<div class="${cls("lane is-taken", m.own && "is-own")}" role="button" tabindex="0" data-do="view_athlete" data-name="${m.who}" title="${m.who}"><div class="lane__top"><i>${i}</i><img alt="" src="${flagFile(m.nation)}"><em>${m.place || (m.prone ? "P" : "S")}</em></div><div class="lane__name">${m.name}</div>
+      <div class="lane__dots">${m.dots.map((d) => html`<span class="${d}"></span>`)}</div>${m.spares !== null && html`<div class="lane__spares">${range(3).map((k) => html`<i class="${cls("spare", k < m.spares! && "is-left")}"></i>`)}</div>`}</div>`
+      : html`<div class="lane"><div class="lane__top"><i>${i}</i></div></div>`;
+  })}</div>`);
 }
 
-// ---- The finish line ---------------------------------------------------------
+export const finishScreen = (title: string, board: Html): Html => post("finish", title, false, html`<div class="line-next post-cover" id="line_next" data-own></div><div class="finish-board post-cover">${board}</div>`);
 
-const LINE = 0.8, VIEW = 120, SPEED = 7.5; // where the line is, metres in view, metres a second
-const AHEAD = 40, AFTER = 10; // seconds around the line in which an athlete is drawn
-type Runner = FinishRun & { bib: string };
-let runs = new Map<string, Runner & { el: HTMLElement }>(), clock: number | null = null, goal = 0, rate = 0, lineLast = 0, lineFrame = 0;
-
-const SKIER = `<svg class="skier" viewBox="0 0 100 84" aria-hidden="true"><path class="skier__ski" d="M14 80 H80 Q88 80 91 74"/><g class="skier__leg skier__leg--back"><path d="M42 48 L48 62 L36 78"/></g>
-  <g class="skier__leg skier__leg--front"><path d="M42 48 L56 60 L52 78"/></g><g class="skier__upper"><path class="skier__rifle" d="M31 48 L43 12"/><path class="skier__bib" d="M35 45 L47 20 Q56 17 61 25 L49 51 Q40 53 35 45 Z"/>
-  <circle class="skier__head" cx="64" cy="15" r="7"/><path class="skier__hat" d="M56.5 14 Q58 6 65 7 Q71 8 71 13 Z"/><g class="skier__arm"><path class="skier__pole" d="M72 38 L50 80"/><path d="M55 26 L62 38 L72 37"/></g></g></svg>`;
-const any = <T>(list: T[]) => list[Math.floor(Math.random() * list.length)];
-
-/** Rows of people, and flags of the country the race is in. `home`: the player's; more flags, and coats in its colours. */
-export function crowd(country: string, home: boolean): Html {
-  if (!country) return html``;
-  const coats = ["#33415a", "#4a3b4d", "#2f4a4c", "#5a4a3c", "#3d4663", "#59404a", "#6a7384", "#27344a", ...home ? [...flagColors(country), ...flagColors(country)].map((c) => `color-mix(in srgb, ${c} 72%, #1c2636)`) : []], skin = ["#e3c1a4", "#cfa685", "#a97c5b", "#ecd0b8", "#7d5a42"], hats = ["#c9d2dd", "#7e8ca3", "#a34b4b", "#3f5f86", "#d8c27a", "#39465c"];
-  const rows = range(4).map((row) => {
-    const groups: Html[][] = [[], [], [], []];
-    for (let i = 0; i < 46; i++) {
-      const x = i * 22 + row % 2 * 11 + Math.random() * 6 - 3, y = 24 + row * 27 + Math.random() * 5;
-      any(groups).push(html`<path fill="${any(coats)}" d="M${x - 9} ${y + 44} V${y + 17} Q${x} ${y + 5} ${x + 9} ${y + 17} V${y + 44} Z"/><circle fill="${any(skin)}" cx="${x}" cy="${y}" r="6"/><path fill="${any(hats)}" d="M${x - 6.5} ${y - 0.5} Q${x} ${y - 13} ${x + 6.5} ${y - 0.5} Z"/>`);
-    }
-    return groups.map((g, k) => html`<g class="fans fans--${k}">${g}</g>`);
-  });
-  const many = home ? 34 : 15, flags = range(many).map((f) => html`<div class="crowd-flag" style="left:${2 + f * 97 / many + Math.random() * 3}%;bottom:${18 + Math.random() * 50}%;--beat:${-Math.random() * 2}s;--size:${26 + Math.random() * 14}px"><img alt="" src="${flagFile(country)}"></div>`);
-  return html`<svg viewBox="0 0 1000 150" preserveAspectRatio="xMidYMax slice">${rows}</svg>${flags}`;
-}
-export const finishScreen = (title: string, people: Html, board: Html): Html => html`<div class="finish-screen" id="finish_screen">
-  <div class="range-screen__top"><span class="range-screen__title">${title}</span><button type="button" class="bm-btn bm-btn--sm range-screen__close" data-do="race_over" data-screen="finish">Close</button></div>
-  <div class="finish-screen__body"><div class="finish-scene" id="finish_scene" data-own><div class="finish-crowd" aria-hidden="true">${people}</div><div class="finish-fence" aria-hidden="true"></div>
-    <div class="finish-track">${range(3).map(() => html`<div class="finish-lane"></div>`)}<div class="finish-line"></div><div class="finish-gate"><span>FINISH</span></div></div></div><div class="finish-board">${board}</div></div></div>`;
-
-function drawLine(): void {
-  const box = byId("finish_scene");
-  if (!box || clock === null) return;
-  const width = box.offsetWidth, taken: { lane: number; x: number }[] = [];
-  let near = false;
-  for (const r of [...runs.values()].sort((a, b) => a.fin - b.fin)) {
-    const left = r.fin - clock;
-    // Over the line they stand up and glide out
-    const metres = left > 0 ? -left * SPEED * r.speed : SPEED * r.speed * (-0.5 * left + 1 - Math.exp(left / 2));
-    const x = (LINE + metres / VIEW) * width, shown = x > -60 && left > -8;
-    r.el.style.display = shown ? "" : "none";
-    if (!shown) continue;
-    if (left < 9 && left > -2) near = true;
-    r.el.style.transform = `translateX(${x}px)`;
-    r.el.style.opacity = String(left < -6 ? (8 + left) / 2 : 1);
-    r.el.classList.toggle("is-home", left <= 0);
-    r.el.querySelector("b")!.textContent = left <= 0 ? String(r.place) : "";
-    // Names of those in the same lane do not lie over each other
-    const hides = taken.some((o) => o.lane === r.lane && Math.abs(o.x - x) < 90);
-    r.el.querySelector<HTMLElement>(".finisher__tag")!.style.visibility = hides ? "hidden" : "";
-    if (!hides) taken.push({ lane: r.lane, x });
+/** Whoever comes to the line, with the clock running, and for a moment how it went. */
+let runs: FinishRun[] = [], lineFrame = 0, seen = 0, clockOf = (): number => 0, onHome = (): void => {};
+const clockText = (t: number) => { const x = Math.max(0, Math.round(10 * t)) / 10, m = Math.floor(x / 60); return `${m}:${(x - 60 * m).toFixed(1).padStart(4, "0")}`; };
+function lineStep(): void {
+  const box = byId("line_next");
+  lineFrame = box ? requestAnimationFrame(lineStep) : 0;
+  if (!box) return;
+  const t = clockOf(), home = runs.findLast((r) => r.fin <= t && r.fin > t - 4), coming = runs.find((r) => r.fin > t && r.fin < t + 22), r = home && !(coming && coming.fin < t + 1.5) ? home : coming, done = !!r && r.fin <= t;
+  // Everybody who is over the line also goes on the board
+  const over = runs.filter((o) => o.fin <= t).length;
+  if (over !== seen) { seen = over; onHome(); }
+  box.classList.toggle("is-on", !!r);
+  if (!r) return;
+  if (box.dataset.id !== r.id) {
+    box.dataset.id = r.id;
+    box.innerHTML = '<img alt=""><div><b></b><span></span></div><strong></strong>';
+    box.querySelector("img")!.src = flagFile(r.nation);
+    box.querySelector("b")!.textContent = r.name;
   }
-  box.classList.toggle("is-cheering", near);
+  // The best before them, at the same line
+  const best = Math.min(...runs.filter((o) => o.stop === r.stop && o.fin < r.fin).map((o) => o.time)), gap = r.time - best, by = Math.abs(gap) < 60 ? Math.abs(gap).toFixed(1) : clockText(Math.abs(gap));
+  box.classList.toggle("is-first", done && r.place === 1);
+  box.querySelector("span")!.textContent = done ? r.place === 1 ? "In the lead" : `${ordinal(r.place)}, +${by}` : Number.isFinite(best) ? `Best time ${clockText(best)}` : "";
+  box.querySelector("strong")!.textContent = clockText(done ? r.time : r.time - (r.fin - t));
 }
-function lineStep(time: number): void {
-  const dt = Math.min(100, time - lineLast);
-  lineLast = time;
-  clock = Math.min(goal, clock! + rate * dt);
-  drawLine();
-  const moving = clock < goal;
-  byId("finish_scene")?.classList.toggle("is-still", !moving);
-  lineFrame = moving ? requestAnimationFrame(lineStep) : 0;
-}
-export function updateLine(all: Runner[], t: number): void {
-  const track = document.querySelector("#finish_scene .finish-track");
-  if (!track) { runs = new Map(); clock = null; return; }
-  if (!track.querySelector(".finisher")) runs = new Map();
-  const near = all.filter((r) => r.fin > t - AFTER && r.fin < t + AHEAD);
-  for (const r of near) {
-    const old = runs.get(r.id);
-    if (old) { Object.assign(old, r); continue; }
-    const el = document.createElement("div");
-    el.className = cls("finisher", `lane-${r.lane}`, r.own && "is-own", r.bib);
-    el.dataset.do = "view_athlete";
-    el.dataset.name = r.who;
-    el.innerHTML = `<div class="finisher__tag"><b></b><img alt=""><span></span></div>${SKIER}`;
-    el.querySelector("img")!.src = flagFile(r.nation);
-    el.querySelector("span")!.textContent = r.name;
-    el.querySelector("svg")!.style.setProperty("--beat", `${-Math.random()}s`);
-    track.append(el);
-    runs.set(r.id, { ...r, el });
-  }
-  for (const [id, r] of runs) if (!near.some((x) => x.id === id)) { r.el.remove(); runs.delete(id); }
-  if (clock === null || t < clock || t - clock > 40) clock = t;
-  goal = t;
-  rate = (goal - clock) / (TICK_MS + 50);
-  if (!lineFrame) {
-    lineLast = performance.now();
-    lineFrame = requestAnimationFrame(lineStep);
-  }
+export function updateLine(all: FinishRun[], clock: () => number, home: () => void): void {
+  [runs, clockOf, onHome] = [all, clock, home];
+  if (!lineFrame) lineFrame = requestAnimationFrame(lineStep);
 }

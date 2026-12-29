@@ -4,8 +4,7 @@
 import type { Gender } from "../core/types.ts";
 import { chance, normal, shuffle } from "../core/rng.ts";
 import { best, count, hash, mean, range, round, sortBy, top, unique, without } from "../core/util.ts";
-import type { Engine } from "../race/simulate.ts";
-import { CLICK } from "../race/simulate.ts";
+import { type Engine, zeroClicks } from "../race/simulate.ts";
 import { groupSize, hasStartGroups, weatherCost } from "../race/weather.ts";
 import { champsName, champsOn, juniorWeek, raceWeather, seasonWeeks, weeksToChamps } from "./calendar.ts";
 import { projectedEnergy } from "./career_race.ts";
@@ -153,11 +152,8 @@ export function coachGroups(st: Career, info: RaceInfo, picks: { fullName: strin
 }
 
 /** Clicks that bring an athlete's shots to the middle, about, and the wind they are set for. `later`: the wind expected at the first shooting. */
-export function coachClicks(st: Career, engine: Engine, name: string, later: number): { clickX: number; clickY: number; turn: number } {
-  const draw = engine.draws.find((d) => d?.athletes.some((a) => a.fullName === name))!, i = draw.athletes.findIndex((a) => a.fullName === name);
-  const click = (sight: number[][]) => round(-sight[i][0] / CLICK + normal(0, by(CLICKS_OFF, jobCoach(st, "sights")!)));
-  return { clickX: click(draw.sightX), clickY: click(draw.sightY), turn: by(TRUSTS_SKY, jobCoach(st, "sights")!) * (later - engine.zero) };
-}
+export const coachClicks = (st: Career, engine: Engine, name: string, later: number): { clickX: number; clickY: number; turn: number } =>
+  ({ ...zeroClicks(engine, name, by(CLICKS_OFF, jobCoach(st, "sights")!)), turn: by(TRUSTS_SKY, jobCoach(st, "sights")!) * (later - engine.zero) });
 
 // ---- Scouting ----------------------------------------------------------------
 

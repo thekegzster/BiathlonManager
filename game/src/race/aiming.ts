@@ -19,9 +19,9 @@ export interface LevelRules {
 }
 export const LEVELS: Record<Level, LevelRules> = {
   beginner: { label: "Beginner", sway: 0.9, speed: 0.7, wind: 0.4, beat: 0.24 },
-  amateur: { label: "Amateur", sway: 0.77, speed: 0.85, wind: 0.7, beat: 0.18 },
-  advanced: { label: "Advanced", sway: 0.81, speed: 1, wind: 1, beat: 0.13 },
-  professional: { label: "Professional", sway: 1.11, speed: 1.15, wind: 1, beat: 0.09 },
+  amateur: { label: "Amateur", sway: 0.8, speed: 0.85, wind: 0.7, beat: 0.18 },
+  advanced: { label: "Advanced", sway: 0.87, speed: 1, wind: 1, beat: 0.13 },
+  professional: { label: "Professional", sway: 1.19, speed: 1.15, wind: 1, beat: 0.09 },
 };
 export const LEVEL_KEYS = Object.keys(LEVELS) as Level[];
 
@@ -75,10 +75,19 @@ export function swayAt({ size, rules, pulse, settle, phase: p, plan }: Rifle, t:
     y: grow * (1.5 * Math.sin(w * 0.27 * t + p[3]) + 0.65 * Math.sin(w * 0.61 * t + p[4]) + 0.32 * Math.sin(w * 1.9 * t + p[5]) + 0.75 * nudge),
   };
 }
+/** How far from the point of aim the bullets land in this wind: the sights and the wind together. */
+export const offAt = (plan: ShotPlan, rules: Pick<LevelRules, "wind">, wind: number): Point => ({ x: rules.wind * (plan.offX + plan.drift * (wind - plan.wind)), y: rules.wind * plan.offY });
+const GUST = 2; // how much more a gust does to those who leave their sights alone, and can see it coming
+const LOOKED_AFTER = 0.5; // what is left of a rifle that isn't zeroed well, when the athlete sees to it
+/** For those who aim into the wind: the sights are set for the usual wind, and the gusts are up to them. */
+export function setForWind(plan: ShotPlan, usual: number): ShotPlan {
+  const drift = GUST * plan.drift;
+  return { ...plan, offX: LOOKED_AFTER * (plan.offX - plan.drift * (plan.wind - plan.zeroed)) + drift * (plan.wind - usual), offY: LOOKED_AFTER * plan.offY, zeroed: usual, drift };
+}
 /** Where shot number `shot` lands when the sight points at `aim`, in the wind there is at that moment. */
 export function bullet({ plan, rules }: Rifle, shot: number, aim: Point, wind = plan.wind): Point {
-  const far = Math.min(GROUP_MAX, GROUP * Math.sqrt(-2 * Math.log(1 - plan.luck[shot]))), turn = plan.angle[shot];
-  return { x: aim.x + rules.wind * (plan.offX + plan.drift * (wind - plan.wind)) + far * Math.cos(turn), y: aim.y + rules.wind * plan.offY + far * Math.sin(turn) };
+  const far = Math.min(GROUP_MAX, GROUP * Math.sqrt(-2 * Math.log(1 - plan.luck[shot]))), turn = plan.angle[shot], off = offAt(plan, rules, wind);
+  return { x: aim.x + off.x + far * Math.cos(turn), y: aim.y + off.y + far * Math.sin(turn) };
 }
 /** The same shot by the athlete alone. */
 export function aloneShot({ luck, angle, pMiss, offX, offY }: ShotPlan, shot: number): Point {
