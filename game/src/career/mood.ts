@@ -5,7 +5,7 @@ import { clamp, last, mapValues, sortBy, top } from "../core/util.ts";
 import { ownAthletes, ownSpots, ownTeam, GENDERS, isJunior, SQUAD_KEYS, allOf } from "./squads.ts";
 import { coachMoods } from "./staff.ts";
 import { expectedRanks, getDev, TIRED_BELOW } from "./training.ts";
-import type { Career, Promised, RaceInfo, TeamLife } from "./types.ts";
+import type { Career, Consequence, Promised, RaceInfo, TeamLife } from "./types.ts";
 
 export const MOOD_START = 60;
 const MOOD_FADE = 0.12; // share of the way back to content every week
@@ -32,8 +32,8 @@ export const moodPush = (mood?: number): number => mood === undefined ? 0 : MOOD
 export const moodRetirement = (mood: number): number => mood < 30 ? 1.7 : mood >= 80 ? 0.6 : 1;
 export const moodWord = (mood: number): string => mood >= 78 ? "Happy" : mood >= UNHAPPY ? "Content" : mood >= 25 ? "Unhappy" : "Fed up";
 
-export function addNews(st: Career, name: string, text: string): void {
-  st.team_life.news.push({ name, text });
+export function addNews(st: Career, name: string, text: string, did?: Consequence[]): void {
+  st.team_life.news.push({ name, text, ...did && { did } });
 }
 /** Away this week, so not up for selection. */
 export const awayNow = (st: Career): string[] => Object.keys(st.team_life.away).filter((n) => st.team_life.away[n] >= st.week);

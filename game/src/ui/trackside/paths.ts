@@ -3,7 +3,7 @@
 import { clamp, groupBy, sum } from "../../core/util.ts";
 import { FORMATS } from "../../race/formats.ts";
 import { type Shoot, RANGE_AT } from "../../race/live.ts";
-import { LAP_PARTS, type RaceEvent } from "../../race/simulate.ts";
+import { LAP_PARTS, RANGE_EXIT_SEC, type RaceEvent } from "../../race/simulate.ts";
 import type { RaceType } from "../../core/types.ts";
 import { type Course, roundLoop, type Spot } from "./course.ts";
 
@@ -16,6 +16,10 @@ export interface Walker {
   pieces: Piece[];
   start: number;
   end: number;
+  /** 0 when it isn't a relay. */
+  leg: number;
+  /** Their last step is over the line that ends the race. */
+  home: boolean;
   /** Their own line on the track, metres to the right. */
   lane: number;
   /** How far back they stand before a start together. */
@@ -35,11 +39,13 @@ export interface Now {
   bend: number;
 }
 const DOWN_SEC = 5.5; // on the mat before the first shot
+const DOWN_LEAST = 3.5, INTO_SPEED = 8; // those with a mat at the far end are quicker about it, and don't have to race there
 const LEAVE_SEC = 1.4; // up again after the last one
-const LOOP_SPEED = 6.5;
+const LEVEL_AT = 100; // metres past the penalty loop: from here on it no longer matters which mat they had
 
 export function walkers(events: readonly RaceEvent[], shoots: Shoot[], course: Course, type: RaceType, together: boolean): Walker[] {
   const shot = new Map(shoots.map((s) => [`${s.fullName} ${s.startOffset} ${s.checkpointIndex}`, s])), { penalty, spares } = FORMATS[type], { long } = course, timeOnly = penalty > 30;
+  const line = Math.max(...events.map((e) => e.checkpointIndex));
   return [...groupBy(events.filter((e) => !e.lapped), (e) => `${e.fullName}|${e.startOffset}`)].map(([id, own], index) => {
     const pieces: Piece[] = [], { fullName, nation, startOffset } = own[0], points: { t: number; s: number }[] = [{ t: startOffset, s: 0 }];
     // Through all the points at a pace that never jumps and never goes back
@@ -58,25 +64,30 @@ export function walkers(events: readonly RaceEvent[], shoots: Shoot[], course: C
         if (e.part === LAP_PARTS) late = 0;
         continue;
       }
-      const s = shot.get(`${e.fullName} ${e.startOffset} ${e.checkpointIndex}`), { from, step, side } = course.mats, mat = lap + from + step * ((s?.mat ?? 1) - 0.5), there = e.tStart + Math.max(3, e.shotTimes![0] - DOWN_SEC), up = e.tStart + sum(e.shotTimes!) + LEAVE_SEC;
+      const s = shot.get(`${e.fullName} ${e.startOffset} ${e.checkpointIndex}`), { from, step, side } = course.mats, mat = lap + from + step * ((s?.mat ?? 1) - 0.5), there = e.tStart + Math.max(3, e.shotTimes![0] - DOWN_SEC, Math.min(e.shotTimes![0] - DOWN_LEAST, (mat - lap - RANGE_AT * long) / INTO_SPEED)), up = e.tStart + sum(e.shotTimes!) + LEAVE_SEC;
       points.push({ t: there, s: mat });
       skiAll();
       pieces.push({ t0: there, t1: up, kind: "mat", s0: mat, s1: mat, m0: 0, m1: 0, loops: 0, shot: s ?? undefined, side });
       points.length = 0;
       points.push({ t: up, s: mat });
-      const loops = Math.max(0, e.misses!);
+      const loops = Math.max(0, e.misses!), after = own[own.indexOf(e) + 1];
       if (timeOnly) late = loops * penalty;
-      else if (loops) {
-        const at = lap + course.loop.s, t = Math.min(up + (at - mat) / LOOP_SPEED, e.tEnd - loops * penalty * 0.8), over = t + loops * penalty * (spares ? 0.94 : 0.92);
+      if (timeOnly || !after) continue;
+      // The mats are far apart, but in the race everybody leaves the range at the same point: those from the first mats make up for it at once, and not over half a lap
+      const at = lap + course.loop.s, middle = lap + from + 15 * step, level = at + LEVEL_AT, speed = (lap + long + reached(after) * long - middle) / (after.tEnd - e.tEnd + RANGE_EXIT_SEC - LEAVE_SEC);
+      const levelAt = e.tEnd - (RANGE_EXIT_SEC - LEAVE_SEC) + (level - middle) / speed;
+      if (loops) {
+        const t = up + ((at - mat) / speed + (at - middle) / speed) / 2, over = Math.min(levelAt - 6, t + loops * penalty * (spares ? 0.98 : 0.97));
         points.push({ t, s: at });
         skiAll();
         pieces.push({ t0: t, t1: over, kind: "loop", s0: at, s1: at, m0: 0, m1: 0, loops, side: 0 });
         points.length = 0;
         points.push({ t: over, s: at });
       }
+      points.push({ t: levelAt, s: level });
     }
     if (points.length > 1) skiAll();
-    return { id, name: fullName, nation, pieces, start: startOffset, end: own[own.length - 1].tEnd, lane: ((index * 2) % 5 - 2) * 1.05, row: together ? Math.floor(index / 5) : 0 };
+    return { id, name: fullName, nation, pieces, start: startOffset, end: own[own.length - 1].tEnd, leg: own[0].leg ?? 0, home: own[own.length - 1].checkpointIndex === line, lane: ((index * 2) % 5 - 2) * 1.05, row: together ? Math.floor(index / 5) : 0 };
   });
 }
 const ease = (x: number) => { const t = clamp(x, 0, 1); return t * t * (3 - 2 * t); };
@@ -131,4 +142,31 @@ export function whereIs(w: Walker, t: number, course: Course, before: number): N
   }
   const spot = course.at(s, side), then = course.at(s + 6);
   return { walker: w, spot, s, side, speed, pose, shot, bend: clamp((spot.fx * then.fz - spot.fz * then.fx) / 6, -0.1, 0.1) };
+}
+
+/**
+ * Who is in front at `t` when the first across the line wins: by where they are, so that it is what
+ * the eye sees. On the range whoever came first counts as ahead until somebody leaves; in the
+ * penalty loop whoever is out of it first. In a relay one walker for every nation.
+ */
+export function orderOnTrack(all: readonly Walker[], t: number, course: Course, team: boolean): Walker[] {
+  let there = all.filter((w) => t >= w.start && (w.home || t <= w.end + (team ? 1 : 0)));
+  if (team) there = [...groupBy(there, (w) => w.nation).values()].map((own) => own.reduce((a, b) => b.leg > a.leg ? b : a));
+  const at = there.map((w): [Walker, number, number, number] => {
+    if (t >= w.end && w.home) return [w, Infinity, Infinity, w.end];
+    const o = whereIs(w, t, course, 0)!, i = w.pieces.findIndex((p) => t < p.t1), p = w.pieces[i], after = w.pieces[i + 1], gate = (s: number) => Math.floor(s / course.long) * course.long + course.mats.from;
+    // Past the first mats on the way to one of the others, and on any of them: the same distance
+    if (p?.kind === "mat") return [w, w.leg, gate(p.s0), p.t0];
+    if (p?.kind === "loop") return [w, w.leg, p.s0, p.t1];
+    return after?.kind === "mat" && o.s > gate(after.s0) ? [w, w.leg, gate(after.s0), after.t0] : [w, w.leg, o.s, 0];
+  });
+  return at.sort((a, b) => b[1] === a[1] ? b[2] === a[2] ? a[3] - b[3] : b[2] - a[2] : b[1] - a[1]).map(([w]) => w);
+}
+/** Seconds since `w` was where `s` is; null if that was before they started. */
+export function sinceThere(w: Walker, s: number, t: number, course: Course): number | null {
+  const at = (x: number) => whereIs(w, x, course, 0)?.s ?? 0;
+  let low = w.start, high = Math.min(t, w.end);
+  if (at(low) > s) return null;
+  for (let i = 0; i < 16; i++) { const mid = (low + high) / 2; if (at(mid) < s) low = mid; else high = mid; }
+  return t - high;
 }

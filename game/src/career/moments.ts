@@ -10,12 +10,14 @@ import { coachQuestion, coachSquads, runsJob } from "./coach_jobs.ts";
 import { addNews, awayNow, changeMood, getMood } from "./mood.ts";
 import { firstName } from "./names.ts";
 import { dayForm } from "./peaks.ts";
+import { isUnseen } from "./potential.ts";
+import { canRebuild, firstWords, startRebuild } from "./rebuild.ts";
 import { GENDERS, isJunior, ownPlaces, ownSpots, ownTeam, squadKeyOf } from "./squads.ts";
 import { isPupil, setPupil } from "./staff.ts";
 import { soloOf } from "./standings.ts";
 import { yearsTalkedRound } from "./team_day.ts";
 import { addEnergy, getDev, limitForm, SKILLS } from "./training.ts";
-import type { CalendarRace, Career, Choice, Consequence, Current, Moment, Skill, Squad } from "./types.ts";
+import type { CalendarRace, Career, Choice, Consequence, Current, Moment, RebuildPart, Skill, Squad } from "./types.ts";
 
 const MOMENT_CHANCE = 0.65;
 const IGNORED = -4; // mood of an athlete who gets no answer
@@ -201,11 +203,19 @@ const MOMENTS: Record<string, (ctx: Context) => Found> = {
       option("Hits first", "Slow is fine, as long as they fall.", form(a, 0.8, "stand"), mood(a, -2))) : null;
   },
   new_position(ctx) {
-    if (inBuildUp(ctx) || ctx.left < 4) return null;
-    const a = anyOf(ctx.fit.filter((a) => a.stand_rating < a.prone_rating - 3 || a.stand_rating < 65))?.fullName;
-    return a ? moment(a, "I want to rebuild my standing position from scratch. It'll be ugly for a few weeks.",
-      option("Rebuild it", "Don't look at the results for now.", form(a, -3, "stand"), later(3, "It clicked. I don't sway any more.", a, base(a, 2.2, "stand"), form(a, 2, "stand"))),
-      option("Not this winter", "In spring, then.", form(a, 0.6, "stand"))) : null;
+    const a = rebuilder(ctx, (a) => a.stand_rating < a.prone_rating - 3 || a.stand_rating < 68);
+    return a ? moment(a, say("I want to rebuild my standing position from scratch. It'll be ugly for a while.", "I've been standing wrong for ten years. I want to take it apart and start again."),
+      rebuildIt(a, "stand"), option("Not this winter", "In spring, then.", mood(a, -2))) : null;
+  },
+  new_prone(ctx) {
+    const a = rebuilder(ctx, (a) => a.prone_rating < a.stand_rating + 2 || a.prone_rating < 70);
+    return a ? moment(a, say("I've never been comfortable lying down. I'd like to build my prone position again from nothing.", "My elbows slide, my sling slips. Let me start over with my prone."),
+      rebuildIt(a, "prone"), option("Leave it as it is", "I'll lie as I always did.", mood(a, -2))) : null;
+  },
+  new_rhythm(ctx) {
+    const a = rebuilder(ctx, (a) => a.shoot_speed_rating < 68);
+    return a ? moment(a, say("I'm the last one off the mat every single time. I want to learn another rhythm.", "Everyone else is skiing again while I'm on shot three. I'd like to learn it from scratch."),
+      rebuildIt(a, "speed"), option("Keep your rhythm", "Slow and steady, then.", mood(a, -2))) : null;
   },
   bad_shooting(ctx) {
     const bad = (r: Raced) => ["SP", "IN", "SI", "PU", "MS"].includes(r.race_type) && r.total_misses >= (["SP", "SI"].includes(r.race_type) ? 4 : 6);
@@ -253,11 +263,9 @@ const MOMENTS: Record<string, (ctx: Context) => Found> = {
       option("Shooting is your weapon", "Then let them miss.", form(a, 1.8, SHOOTING), mood(a, 2))) : null;
   },
   new_technique(ctx) {
-    if (inBuildUp(ctx) || ctx.left < 4) return null;
-    const a = anyOf(ctx.fit.filter((a) => a.age <= 27))?.fullName;
-    return a ? moment(a, "I waste power on every climb. I'd like to change my technique, but I'll be slower before I'm faster.",
-      option("Change it", "Left, right, left. Like a beginner.", form(a, -2.8, "ski"), later(3, "The climbs feel shorter now.", a, base(a, 1.3, "ski"), form(a, 1.5, "ski"))),
-      option("Keep skiing your way", "It got me this far.", form(a, 0.6, "ski"))) : null;
+    const a = rebuilder(ctx, (a) => a.age <= 30);
+    return a ? moment(a, say("I waste power on every climb. I'd like to change my technique, but I'll be slower before I'm faster.", "I watched myself on video. Half of what I do on skis goes nowhere. I want to learn it again."),
+      rebuildIt(a, "ski"), option("Keep skiing your way", "It got me this far.", mood(a, -2))) : null;
   },
   first_lap(ctx) {
     const a = anyOf(ctx.fit.filter((a) => ["wc", "ibu"].includes(a.squad) && a.energy >= 60))?.fullName;
@@ -336,6 +344,12 @@ const MOMENTS: Record<string, (ctx: Context) => Found> = {
   },
 };
 const inBuildUp = (ctx: Context) => ctx.toChamps >= 0 && ctx.toChamps <= 3;
+/** Someone who could learn it anew: not just before the championships, and not at the end of the season. */
+function rebuilder(ctx: Context, test: (a: Member) => boolean): string | undefined {
+  if (inBuildUp(ctx) || ctx.left < 4) return undefined;
+  return anyOf(ctx.fit.filter((a) => a.squad !== "practice" && a.age <= 32 && test(a) && canRebuild(ctx.st, a.fullName) && !isUnseen(ctx.st, a.fullName)))?.fullName;
+}
+const rebuildIt = (a: string, what: RebuildPart) => option("Rebuild it", firstWords(what), { do: "rebuild", name: a, what });
 
 // ---- Playing them ------------------------------------------------------------
 
@@ -348,7 +362,7 @@ export function nextMoment(st: Career): void {
   const due = life.later.filter((x) => x.week <= st.week);
   life.later = life.later.filter((x) => x.week > st.week);
   for (const x of due) {
-    addNews(st, x.who, x.text);
+    addNews(st, x.who, x.text, x.effects);
     for (const e of x.effects) applyEffect(st, e);
   }
   const show = (m: Moment) => {
@@ -376,7 +390,7 @@ export function nextMoment(st: Career): void {
 export function answerMoment(st: Career, choice: number): void {
   const m = st.team_life.moment, chosen = m?.options?.[choice];
   if (!m || m.reply !== undefined || !chosen) return;
-  const gone = awayNow(st), todo = [...chosen.effects];
+  const gone = awayNow(st), todo = [...chosen.effects], did: Consequence[] = [];
   let { reply } = chosen;
   while (todo.length) {
     let e = todo.shift()!;
@@ -389,12 +403,13 @@ export function answerMoment(st: Career, choice: number): void {
     // What they asked for and what they were told
     if (e.do === "mood" && !e.why && !m.coach) e = { ...e, why: `${m.text}\u201d You said \u201c${chosen.label}` };
     applyEffect(st, e);
+    did.push(e);
   }
   // A coach who picks the squads finds someone for a free place
   const now = awayNow(st);
   if (runsJob(st, "squads") && (now.length !== gone.length || now.some((n) => !gone.includes(n)))) coachSquads(st);
   // Only the answer is kept, not what the other one would have done
-  st.team_life.moment = { id: m.id, coach: m.coach, who: m.who, other: m.other, text: m.text, answer: chosen.label, reply };
+  st.team_life.moment = { id: m.id, coach: m.coach, who: m.who, other: m.other, text: m.text, answer: chosen.label, reply, did };
 }
 
 function applyEffect(st: Career, e: Consequence): void {
@@ -444,6 +459,7 @@ function applyEffect(st: Career, e: Consequence): void {
     case "pupil":
       if (!isPupil(st, e.job, e.name)) setPupil(st, e.job, e.name);
       return;
+    case "rebuild": return startRebuild(st, e.name, e.what);
     case "money":
       st.money.saved = Math.max(0, st.money.saved + e.by);
   }

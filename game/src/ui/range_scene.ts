@@ -5,7 +5,7 @@ import { aloneShot, bullet, isHit, LEVELS, type Point, swayAt, takeRifle } from 
 import { aimedAt, MATS, type Shoot, targetStates } from "../race/live.ts";
 import { MIN_SHOT_SEC, type OwnShots, RELOAD_SEC, type ShotPlan, WIND_CLICK } from "../race/simulate.ts";
 import { cls, html } from "./html.ts";
-import { DOTS, flag, nervesStyle, nervesWord, PRONE_RING, spareRounds, sparesLeft, windFlag } from "./parts.ts";
+import { DOTS, flag, nervesStyle, nervesWord, PRONE_RING, spareRounds, sparesLeft, target as holes, windScale } from "./parts.ts";
 import { drawReload, lowered, RELOAD_SOUNDS, ROUND_TAKEN } from "./reload.ts";
 import { crowded } from "./race_state.ts";
 import { settings } from "./settings.ts";
@@ -35,7 +35,7 @@ export interface About {
 export function shootYourself(given: ShotPlan, about: About, done: (shots: OwnShots, byHand: boolean[], turn: number) => void): void {
   const plan = { ...given }; // the sights can be turned
   let mine = 0; // shots by the player; the athlete may take over
-  const { event, prone } = plan, rifle = takeRifle(plan, LEVELS[settings.level]), shots: OwnShots = { times: [], x: [], y: [] }, hits: boolean[] = [];
+  const { event, prone, before: was } = plan, rifle = takeRifle(plan, LEVELS[settings.level]), shots: OwnShots = { times: [], x: [], y: [] }, hits: boolean[] = [];
   const arrive = Math.max(SOONEST - MIN_SHOT_SEC, plan.times[0] - rifle.rhythm); // on the race clock, until the sight is up
   let live = -LIE_DOWN, since = -LIE_DOWN, kick = 0, flash = 0, finished = 0, wait = 0, beats = 0, target = 0, slide = 0, hold: Point = { x: 0.5, y: -1.6 }, origin: Point | null = null, at: Point = { x: 9, y: 9 }, heard = event.tStart;
   const beside = about.beside ?? [], next = about.next ?? [], heardToo = new Set([...beside, ...next].filter((e) => e !== undefined));
@@ -43,6 +43,10 @@ export function shootYourself(given: ShotPlan, about: About, done: (shots: OwnSh
   let asking = false, waited = 0; // whether the player really wants to stop; the race stands still meanwhile
   const wind = loop(430, 0.03 + 0.16 * Math.abs(plan.wind)), murmur = loop(620, !crowded() ? 0 : about.home ? 0.07 : 0.035);
   hintSeen("shoot");
+
+  /** The wind now, and the sound of it. What it was in the last minute before that is there to see until they start. */
+  let blowing = plan.blows(event.tStart);
+  const lately = Array.from({ length: 24 }, (_, i) => plan.blows(event.tStart - 2.5 * i)), usual = { low: Math.min(...lately), high: Math.max(...lately) };
 
   let ready = false; // the race waits until the player is, and the sights can be set in peace
   /** What the clicks before the first shot take, on the race clock. */
@@ -83,7 +87,7 @@ export function shootYourself(given: ShotPlan, about: About, done: (shots: OwnSh
   }
   function fire(): void {
     if (finished || live < 0 || since < MIN_SHOT_SEC || wait > 0 || busy > 0) return;
-    const p = bullet(rifle, hits.length, at);
+    const p = bullet(rifle, hits.length, at, blowing);
     land(p, passed());
     mine++;
     play("shot");
@@ -107,7 +111,7 @@ export function shootYourself(given: ShotPlan, about: About, done: (shots: OwnSh
     if (finished) return;
     // What has passed since the last shot stays on the clock
     const gone = hits.length ? passed() + wait + MIN_SHOT_SEC : plan.times[0] + fuss();
-    for (let first = true; !over(); first = false) land(aloneShot(plan, hits.length), Math.max(plan.times[hits.length], first ? gone : 0));
+    for (let first = true; !over(); first = false) land(aloneShot({ ...plan, ...plan.alone }, hits.length), Math.max(plan.times[hits.length], first ? gone : 0));
     wait = 0;
     finished = SHOW_RESULT - 0.7;
   }
@@ -193,7 +197,7 @@ export function shootYourself(given: ShotPlan, about: About, done: (shots: OwnSh
     const tx = cx - 0.3 * look.x * size, ty = cy + 0.3 * look.y * size, sx = cx + 0.7 * look.x * size, sy = cy - 0.7 * look.y * size, lag = slide * gap;
     at = { x: (sx - tx - lag) / size, y: (ty - sy) / size };
     range(c, w, h, tx + lag, ty, size, gap, time);
-    snowfall(c, w, h, time, about.snow, plan.wind);
+    snowfall(c, w, h, time, about.snow, blowing);
     sight(c, w, h, sx, sy + (wait > 0 ? lowered(reload()) * h * 1.3 : 0), size);
     if (wait > 0) drawReload(c, w, h, reload(), sparesLeft(hits.length), plan.spares, about.nation);
     if (flash > 0.02) {
@@ -202,6 +206,7 @@ export function shootYourself(given: ShotPlan, about: About, done: (shots: OwnSh
     }
     const total = sum(shots.times), clock = event.tStart + total + (finished ? 0 : live < 0 ? (arrive + fuss()) * (1 + live / LIE_DOWN) : passed());
     race = Math.max(race, clock);
+    blowing += (plan.blows(race) - blowing) * 0.2;
     // The others go on shooting; while the athlete lies down the clock runs too fast to listen
     if (clock > heard) {
       if (live >= 0 && !finished) for (const e of heardToo) {
@@ -222,14 +227,14 @@ export function shootYourself(given: ShotPlan, about: About, done: (shots: OwnSh
       <div class="stage__shots">${[0, 1, 2, 3, 4].map((i) => {
         const mine = aimedAt(hits).flatMap((t, k) => t === i ? [hits[k]] : []);
         return html`<span class="${mine.includes(true) ? DOTS.hit : mine.length ? DOTS.miss : DOTS.pending}"></span>`;
-      })}${plan.spares > 0 && spareRounds(sparesLeft(hits.length) - (!finished && hits.length >= 5 && reload() >= ROUND_TAKEN ? 1 : 0))}</div>${ready && html`<div class="${cls("stage__wind", Math.abs(plan.wind - plan.zeroed) > WIND_CLICK * 0.75 && "is-off")}"><span>Wind</span>${windFlag(plan.wind, true)}<span>Sights set for</span>${windFlag(plan.zeroed, true)}
+      })}${plan.spares > 0 && spareRounds(sparesLeft(hits.length) - (!finished && hits.length >= 5 && reload() >= ROUND_TAKEN ? 1 : 0))}</div>${ready && html`<div class="stage__wind">${windScale(blowing, plan.zeroed)}
         ${!finished && html`<div class="stage__turn"><button type="button" data-range="left" aria-label="Set for more wind to the left">\u25c0</button><button type="button" data-range="right" aria-label="Set for more wind to the right">\u25b6</button></div>`}</div>`}
       ${beside.map((e, i) => e && race >= e.tStart && html`<div class="${cls("stage__rival", i ? "is-right" : "is-left", race > e.shootEnd + 1 && "is-gone")}">${flag(e.nation, 20)}<b>${surname(e.fullName)}</b><div>${targetStates(e, race).map((t) => html`<span class="${DOTS[t]}"></span>`)}</div></div>`)}
       ${ready && live < 0.6 && !hits.length && hint("shoot", "Move the mouse to aim, click to shoot")}${finished > 0 && html`<div class="stage__result"><b>${missed === 0 ? "Clean" : `${5 - missed} / 5`}</b><span>${total.toFixed(1)} s</span></div>`}
       ${ready && !finished && !asking && html`<button type="button" class="stage__leave" data-range="ask">Let them ${hits.length ? "finish" : "shoot"}</button>`}
       ${!ready && html`<div class="stage__ask"><div class="stage__ready" role="dialog" aria-label="Get ready to shoot"><b>${prone ? "Prone" : "Standing"} shooting</b>
-        <div class="${cls("stage__sights", Math.abs(plan.wind - plan.zeroed) > WIND_CLICK * 0.75 && "is-off")}"><span>Wind now</span>${windFlag(plan.wind, true)}<span>Sights set for</span>${windFlag(plan.zeroed, true)}
-          <div class="stage__turn"><button type="button" data-range="left" aria-label="Set for more wind to the left">\u25c0</button><button type="button" data-range="right" aria-label="Set for more wind to the right">\u25b6</button></div><em>${fuss() > 0 && `+${fuss().toFixed(1)} s`}</em></div>
+        <div class="stage__sights"><div class="stage__before"><h4>${was.zeroing ? "Zeroing" : "Last shooting"}</h4>${holes(null, was.x, was.y, was.hits, was.prone, was.prone ? "target--near" : "", false, "", true)}${windScale(was.wind, was.zeroed)}</div>
+          <div class="stage__today"><h4>Now</h4>${windScale(blowing, plan.zeroed, usual)}<div class="stage__turn"><button type="button" data-range="left" aria-label="Set for more wind to the left">\u25c0</button><button type="button" data-range="right" aria-label="Set for more wind to the right">\u25b6</button></div><em>${fuss() > 0 && `+${fuss().toFixed(1)} s`}</em></div></div>
         <button type="button" class="is-main" data-range="begin">Start shooting</button><button type="button" data-range="leave">Let them shoot</button></div></div>`}
       ${asking && html`<div class="stage__ask"><div role="alertdialog" aria-label="Are you sure?"><b>Are you sure?</b><span>${surname(event.fullName)} takes ${hits.length ? "the shots that are left" : "all the shots"}.</span>
         <button type="button" class="is-main" data-range="stay">Keep shooting</button><button type="button" data-range="leave">Let them ${hits.length ? "finish" : "shoot"}</button></div></div>`}`);
@@ -310,7 +315,7 @@ export function shootYourself(given: ShotPlan, about: About, done: (shots: OwnSh
       }
     }
     // A small flag shows the wind
-    const fx = first - size * 3.4, pole = y + size * 3.2, wave = Math.sin(t * 7) * 0.12, push = plan.wind || 0.02, long = size * (0.35 + 1.7 * Math.abs(push)) * Math.sign(push), drop = size * (1.2 - 1.05 * Math.min(1, Math.abs(push) * 1.5));
+    const fx = first - size * 3.4, pole = y + size * 3.2, wave = Math.sin(t * 7) * 0.12, push = blowing || 0.02, long = size * (0.35 + 1.7 * Math.abs(push)) * Math.sign(push), drop = size * (1.2 - 1.05 * Math.min(1, Math.abs(push) * 1.5));
     c.strokeStyle = "#59636e";
     c.lineWidth = size * 0.07;
     c.beginPath();

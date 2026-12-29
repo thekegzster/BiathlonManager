@@ -8,7 +8,7 @@ import type { RaceType } from "../../core/types.ts";
 import { flagColors, flagFile } from "../theme.ts";
 import { type Course, courseOf, type Vec } from "./course.ts";
 import { type Camera, type Color, hex, Painter, project, Shapes, Specks } from "./draw.ts";
-import { type Now, whereIs, type Walker, walkers } from "./paths.ts";
+import { type Now, orderOnTrack, sinceThere, whereIs, type Walker, walkers } from "./paths.ts";
 import { biathlete, type Body, cadence, type Touch } from "./people.ts";
 import { build, drawFan, type Fan, fans, type Look, lookOf, targetAt, type World } from "./scene.ts";
 
@@ -76,6 +76,7 @@ export function tracksideWorks(): boolean {
     if (paint) [many, round] = [paint.many("stick"), paint.many("disc")];
   } catch (e) { console.error(e); paint = null; }
   broken = !paint;
+  for (const what of ["pointermove", "pointerdown"] as const) canvas.addEventListener(what, underPointer);
   canvas.addEventListener("webglcontextlost", () => { broken = true; });
   return !broken;
 }
@@ -110,10 +111,21 @@ function filmed({ kind, at }: Film): Shot {
 }
 /** Who is on the picture now. */
 export const inPicture = (): string => focus;
+/** Places as the picture shows them, by name or in a relay by nation, when the first across the line wins. In the first metres nobody has one. */
+let order = new Map<string, number>();
+const SETTLED = 15; // seconds
+function placeOf(w: Walker): number | undefined {
+  if (film) return undefined; // a replay is of another moment
+  const s = scene!;
+  return s.together ? order.get(s.team ? w.nation : w.name) : s.places.get(w.name)?.place;
+}
+/** The same for the lists beside the picture. Not when it is behind the race. */
+export const seenPlace = (who: string): number | undefined => scene?.together && scene.pace <= CALM && Math.abs(scene.time - clock) < 3 ? order.get(who) : undefined;
 
 /** Goes on with what the race says; `box` is where the picture belongs. */
 export function updateTrackside(box: HTMLElement, next: Scene): void {
   if (!tracksideWorks() || !paint) return;
+  if (next.type !== scene?.type) order = new Map();
   if (canvas!.parentElement !== box) { box.replaceChildren(canvas!, held!, over!, card!); jump = true; }
   const key = [next.venue, next.km, next.day, next.snow >= 0.3 ? next.snow >= 1.5 ? 2 : 1 : 0, next.home].join();
   if (key !== worldKey) {
@@ -197,10 +209,10 @@ function hold(sec: number): void {
 
 /** The one of the player's athletes it is about: whoever shoots, comes to the line, or is in front. */
 function whom(out: Now[]): string {
-  const { nation, follow, places } = scene!, there = new Map(out.map((o) => [o.walker.name, o]));
+  const { nation, follow } = scene!, there = new Map(out.map((o) => [o.walker.name, o]));
   if (follow && there.has(follow)) return follow;
   const mine = out.filter((o) => o.walker.nation === nation && clock <= o.walker.end + 4), all = mine.length ? mine : out.filter((o) => clock <= o.walker.end + 4);
-  const urgent = (o: Now) => o.pose !== "ski" || o.walker.end - clock < 14 ? 0 : 1, rank = (o: Now) => places.get(o.walker.name)?.place ?? 99;
+  const urgent = (o: Now) => o.pose !== "ski" || o.walker.end - clock < 14 ? 0 : 1, rank = (o: Now) => placeOf(o.walker) ?? 99;
   const now = all.find((o) => o.walker.name === focus);
   const [best] = sortBy(all, urgent, (o) => o.pose !== "ski" ? -(o.shot?.tStart ?? 0) : rank(o));
   if (now && (seconds - since < 12 || !best) && (urgent(now) === 0 || !best || urgent(best) === 1)) return focus;
@@ -259,6 +271,8 @@ function picture(dt: number): void {
   if (!w || !h) return;
   const fine = Math.min(sharp, Math.sqrt(2.2e6 / (w * h))) * detail;
   for (const [c, k] of [[canvas!, fine], [over!, sharp]] as const) if (c.width !== Math.round(w * k) || c.height !== Math.round(h * k)) { c.width = Math.round(w * k); c.height = Math.round(h * k); }
+  const first = s.together ? Math.min(...people.map((p) => p.start)) : 0;
+  order = new Map(s.together && clock > first + SETTLED ? orderOnTrack(people, clock, course, s.team).map((w, i) => [s.team ? w.nation : w.name, i + 1]) : []);
   const out = people.flatMap((p) => whereIs(p, clock, course, s.together && s.type !== "PU" ? 60 : 6) ?? []), who = whom(out);
   if (who !== focus) { focus = who; since = seconds; cut = 0; }
   const f = out.find((o) => o.walker.name === focus) ?? null;
@@ -452,7 +466,14 @@ function suitOf(nation: string): [Color, Color] {
 }
 
 /** Name tags above their heads. They come and go softly, and move without a shake. */
-const tags = new Map<string, { x: number; y: number; seen: number; cut: number }>();
+const tags = new Map<string, { x: number; y: number; wide: number; name: string; seen: number; cut: number }>();
+/** The name under the pointer can be clicked: it opens their page. */
+function underPointer(e: PointerEvent): void {
+  const { left, top } = canvas!.getBoundingClientRect(), x = e.clientX - left, y = e.clientY - top, tag = film ? undefined : [...tags.values()].find((t) => x > t.x - 3 && x < t.x + t.wide + 3 && Math.abs(y - t.y) < 14);
+  if (tag) Object.assign(canvas!.dataset, { do: "view_athlete", name: tag.name });
+  else for (const k of ["do", "name"]) delete canvas!.dataset[k];
+  canvas!.style.cursor = tag ? "pointer" : "";
+}
 function names(out: Now[], f: Now | null, w: number, h: number, sharp: number, dt: number): void {
   const c = over!.getContext("2d")!, s = scene!, taken: { x: number; y: number; w: number }[] = [], fresh = new Set<string>(), montage = s.running && s.pace > CALM;
   c.setTransform(sharp, 0, 0, sharp, 0, 0);
@@ -464,15 +485,17 @@ function names(out: Now[], f: Now | null, w: number, h: number, sharp: number, d
   let shown = 0;
   for (const { o, top } of sortBy(near, (n) => rank(n.o), (n) => n.top.away)) {
     if (top.away > 190 || (rank(o) === 3 && top.away > 45) || ++shown > 4) continue;
-    const { walker: a } = o, place = s.places.get(a.name)?.place, apart = f && o !== f && s.together && !montage ? s.places.get(a.name)?.gap : undefined, mine = f && s.places.get(f.walker.name)?.gap;
-    const gap = apart !== undefined && mine !== undefined && mine !== null ? apart - mine : null, by = gap !== null && Math.abs(gap) < 60 ? `${gap < 0 ? "+" : "\u2212"}${Math.abs(gap).toFixed(1)}` : "";
+    // Side by side only the one it is about has a place when they started at different times: it says nothing about who is in front there
+    const { walker: a } = o, place = s.together || o === f ? placeOf(a) : undefined, mine = f && placeOf(f.walker), ahead = place !== undefined && mine != null && place < mine;
+    const gap = f && o !== f && s.together && !montage && place !== undefined && mine != null && a.leg === f.walker.leg ? ahead ? sinceThere(a, f.s, clock, world!.course) : sinceThere(f.walker, o.s, clock, world!.course) : null, by = gap !== null && gap < 60 ? `${ahead ? "+" : "\u2212"}${gap.toFixed(1)}` : "";
     const name = s.team ? a.nation : surname(a.name), text = `${place ?? ""} ${name}`.trim(), wide = 30 + c.measureText(text).width + (by ? 8 + c.measureText(by).width : 0), x = clamp(top.x * w - wide / 2, 4, w - wide - 4);
     let y = Math.max(13, top.y * h - 13), tries = 0;
     while (taken.some((t) => Math.abs(t.y - y) < 21 && x < t.x + t.w + 4 && t.x < x + wide + 4) && tries++ < 5) y -= 21;
     if (y < 12 || tries > 4) continue;
     taken.push({ x, y, w: wide });
     let tag = tags.get(a.id);
-    if (!tag || tag.cut !== began) tags.set(a.id, tag = { x, y, seen: 0, cut: began });
+    if (!tag || tag.cut !== began) tags.set(a.id, tag = { x, y, wide, name: a.name, seen: 0, cut: began });
+    tag.wide = wide;
     fresh.add(a.id);
     const k = Math.min(1, dt * 9);
     tag.x += (x - tag.x) * Math.min(1, dt * 22);

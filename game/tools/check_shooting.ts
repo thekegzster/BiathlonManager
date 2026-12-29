@@ -18,6 +18,7 @@ const EASIER = -0.025; // how much more often than the athletes alone quick play
 /** `every`: seconds between shots, looking right or not. */
 function shootFive(plan: ShotPlan, level: Level, every?: number): { hits: number; seconds: number } {
   const rifle = takeRifle(plan, LEVELS[level]), hand = HANDS[level], hold: Point = { x: 0, y: 0 }, seen: Point[] = [];
+  // They see the wind when they lie down, and don't follow it any more
   let t = 0, since = 0, hits = 0, shot = 0;
   while (shot < 5) {
     t += DT; since += DT;
@@ -29,7 +30,7 @@ function shootFive(plan: ShotPlan, level: Level, every?: number): { hits: number
     // They fire when it looks right, and get impatient
     const good = rifle.size * (hand.calm * 4) * (0.4 + 0.45 * since / rifle.rhythm);
     if (every ? since >= every : since > Math.max(0.9, 0.75 * rifle.rhythm) && Math.hypot(saw.x, saw.y) < good) {
-      if (isHit(bullet(rifle, shot, at))) hits++;
+      if (isHit(bullet(rifle, shot, at, plan.blows(plan.event.tStart + 12 + t)))) hits++;
       shot++;
       since = 0;
     }
@@ -59,7 +60,7 @@ function plans(n: number, order: string | null): ShotPlan[] {
   return out;
 }
 const rate = (all: ShotPlan[], level: Level) => mean(all.map((p) => shootFive(p, level).hits)) / 5;
-const alone = (all: ShotPlan[]) => mean(all.map((p) => sum(p.luck.slice(0, 5).map((_, i) => isHit(aloneShot(p, i)) ? 1 : 0)))) / 5;
+const alone = (all: ShotPlan[]) => mean(all.map((p) => sum(p.luck.slice(0, 5).map((_, i) => isHit(aloneShot({ ...p, ...p.alone }, i)) ? 1 : 0)))) / 5;
 const percent = (x: number) => `${(100 * x).toFixed(1)}%`;
 
 setSeed(7);

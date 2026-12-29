@@ -799,24 +799,8 @@ html, body {
 .tr-energy__now { width: 24px; text-align: right; font-weight: 700; }
 .tr-energy__after { width: 40px; font-size: 12px; opacity: 0.75; }
 
-.tr-plans { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-.tr-plan {
-  padding: 5px 4px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-muted);
-  background: transparent;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  cursor: pointer;
-}
-.tr-plan:hover { color: var(--text); border-color: var(--accent); }
-.tr-plan.is-selected {
-  color: var(--accent);
-  background: var(--accent-dim);
-  border-color: var(--accent);
-}
-.tr-row--head .tr-plan { font-size: 11px; }
+.tr-plans { display: grid; }
+.tr-plan { cursor: pointer; }
 
 /* ================================================================
    CALENDAR

@@ -124,7 +124,7 @@ function arrive(st: Career, before: Before): void {
   followWeek(st);
   const news = weekNews(st, before);
   cheer(st, false, news.cheered);
-  for (const { name, text } of news.words) tell(st, { kind: st.scouting.skier?.athlete.fullName === name ? "skier" : "word", who: name, text });
+  for (const { name, text, did } of news.words) tell(st, { kind: st.scouting.skier?.athlete.fullName === name ? "skier" : "word", who: name, text, ...did && { did } });
   if (st.team_life.moment || news.words.length) openTab("HQ");
   if (news.starsOut.length) tell(st, { kind: "stars", who: news.starsOut });
   if (news.setbacks.size) tell(st, { kind: "hurt", lines: [...news.setbacks] });

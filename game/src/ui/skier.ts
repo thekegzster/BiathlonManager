@@ -1,19 +1,30 @@
 // Skiers as the player's athlete sees them: the others from behind, and their own skis and poles.
-import { sortBy } from "../core/util.ts";
+import { clamp, sortBy } from "../core/util.ts";
 import { flagColors } from "./theme.ts";
 
 /** Nobody races in white. */
 export const suitOf = (nation: string): string[] => sortBy(flagColors(nation), (c) => c === "#ffffff" ? 1 : 0);
 
+/** How somebody is doing: `tired` from 0 to 1, `gone` when they have given up, `going` when they attack. */
+export interface Shape {
+  tired: number;
+  gone?: boolean;
+  going?: boolean;
+  /** Their breath shows in the cold. */
+  breath?: boolean;
+}
 /** Somebody else, from behind. `k`: pixels a metre. */
-export function skier(c: CanvasRenderingContext2D, p: { x: number; y: number; k: number }, r: { name: string; nation: string }, t: number, image?: HTMLImageElement, tag?: { text: string; color: string }): void {
-  const k = p.k, [suit, trim] = suitOf(r.nation), swing = Math.sin(t * 5.2 + r.name.length), x = p.x + swing * k * 0.12, y = p.y;
+export function skier(c: CanvasRenderingContext2D, p: { x: number; y: number; k: number }, r: { name: string; nation: string }, t: number, image?: HTMLImageElement, shape: Shape = { tired: 0 }): void {
+  const k = p.k, [suit, trim] = suitOf(r.nation), { tired, gone, going } = shape, turn = t * 5.2 + r.name.length;
+  // Fresh, both sides are the same; tired, they get ragged and sway, and the head hangs
+  const swing = clamp(Math.sin(turn) + tired * 0.45 * Math.sin(turn * 0.63 + 1), -1.3, 1.3) * (gone ? 0.5 : going ? 1.35 : 1), x = p.x + swing * k * 0.12, y = p.y, sway = tired * 0.17 * Math.sin(turn * 0.5), low = (gone ? 0.2 : 0.11 * tired) + (going ? 0.08 : 0);
   c.lineCap = "round";
   const line = (color: string, wide: number, ...at: [number, number][]) => {
     c.strokeStyle = color;
     c.lineWidth = Math.max(1, k * wide);
     c.beginPath();
-    for (const [a, b] of at) c.lineTo(x + a * k, y - b * k);
+    // The body bends from the hips up
+    for (const [a, b] of at) { const up = clamp((b - 0.5) / 1.1, 0, 1); c.lineTo(x + (a + sway * up) * k, y - (b - low * up) * k); }
     c.stroke();
   };
   c.fillStyle = "rgba(40,60,80,0.18)";
@@ -34,8 +45,17 @@ export function skier(c: CanvasRenderingContext2D, p: { x: number; y: number; k:
   }
   c.fillStyle = suit;
   c.beginPath();
-  c.arc(x, y - k * 1.62, k * 0.135, 0, 7);
+  const headX = x + 1.15 * sway * k, headY = y - k * (1.62 - low * 1.1 - 0.06 * tired);
+  c.arc(headX, headY, k * 0.135, 0, 7);
   c.fill();
+  if (shape.breath && k > 12) {
+    // The worse they are, the bigger the cloud
+    const age = (t * (0.7 + 0.5 * tired)) % 1, r = k * (0.1 + (0.2 + 0.25 * tired) * age), mx = headX + k * (0.18 + 0.25 * age), my = headY - k * 0.12 * age, mist = c.createRadialGradient(mx, my, 0, mx, my, r);
+    mist.addColorStop(0, `rgba(255,255,255,${(0.15 + 0.5 * tired) * (1 - age)})`);
+    mist.addColorStop(1, "rgba(255,255,255,0)");
+    c.fillStyle = mist;
+    c.fillRect(mx - r, my - r, 2 * r, 2 * r);
+  }
   if (k < 15) return;
   const high = Math.min(22, Math.max(11, k * 0.2)), top = y - k * 1.9 - high;
   if (image?.complete && image.naturalWidth) c.drawImage(image, x - high * 0.75, top - high * 0.4, high * 1.5, high);
@@ -48,10 +68,6 @@ export function skier(c: CanvasRenderingContext2D, p: { x: number; y: number; k:
   c.textBaseline = "alphabetic";
   c.strokeText(r.name, x, top - high * 0.6);
   c.fillText(r.name, x, top - high * 0.6);
-  if (!tag?.text) return;
-  c.fillStyle = tag.color;
-  c.strokeText(tag.text, x, top - high * 1.6);
-  c.fillText(tag.text, x, top - high * 1.6);
 }
 
 /** The athlete's own skis and poles. `at`: how far into the stroke they are; `plant`: 1 when the poles have just hit the snow. */

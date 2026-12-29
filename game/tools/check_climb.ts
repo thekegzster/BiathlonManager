@@ -3,32 +3,38 @@
 import { uniform } from "../src/core/rng.ts";
 import { mean } from "../src/core/util.ts";
 import { type Level, LEVEL_KEYS } from "../src/race/aiming.ts";
-import { attackNow, canDrop, type Climb, climbOn, climbResult, climbRival, freshNow, lookOf, newClimb, steepNow } from "../src/race/climb.ts";
+import { type Climb, climbOn, climbResult, climbRival, CREST, newClimb, rivalAhead, steepAt } from "../src/race/climb.ts";
+import { type Hill, terrainOf } from "../src/race/terrain.ts";
 import { venues } from "../src/race/venues.ts";
 
-const DT = 1 / 30, SECONDS = 18, SLOW = 0.45; // seconds until a player reacts
-const rested = (c: Climb) => freshNow(c) > 0.95, wall = (c: Climb) => steepNow(c) > 0.65, drop = (c: Climb) => c.rivals.some((r) => canDrop(c, r));
-/** Whether they press the button now. */
+const DT = 1 / 30, SLOW = 0.25; // seconds until a player reacts
+/** Whether it is as steep as it gets around here. */
+const wall = (c: Climb) => steepAt(c.shape, c.done / c.all) > 0.6, near = (c: Climb) => c.done / c.all > CREST - 0.02;
+/** They push until `most`, then ease off until `least`. */
+const between = (c: Climb, most: number, least: number) => c.push ? c.heart < most : c.heart < least;
+/** Whether they push now. */
 const PLAYERS: Record<string, (c: Climb) => boolean> = {
   "never": () => false,
-  "at once": () => true,
-  "steep only": (c) => rested(c) && wall(c),
-  "goes along": (c) => c.open !== null,
-  "reads them": (c) => c.open !== null ? lookOf(c, c.rivals[c.open]) === "easy" : drop(c) || (rested(c) && wall(c) && c.left * 5 > c.all - c.done),
-  "one attack": (c) => c.left === 3 && (c.open !== null ? lookOf(c, c.rivals[c.open]) === "easy" : drop(c)),
+  "always": () => true,
+  "careful": (c) => between(c, 0.6, 0.4),
+  "flutters": (c) => between(c, 0.92, 0.85),
+  "steep only": (c) => near(c) || (wall(c) && between(c, 0.9, 0.7)),
+  "sits behind": (c) => near(c) || (!c.behind && between(c, 0.85, 0.6)),
+  "good": (c) => near(c) ? c.heart < 0.97 : c.done / c.all > CREST - 0.13 ? c.heart < 0.5 : c.rivals.some((r) => !r.mate && r.dropped === null && r.left < 0.3 && Math.abs(rivalAhead(c, r)) < 1.6) ? between(c, 0.93, 0.8) : wall(c) || !c.shape.some((s) => s < 0.3) ? between(c, 0.9, 0.68) : c.heart < 0.3,
 };
 for (const level of LEVEL_KEYS as Level[]) {
   for (const [name, plan] of Object.entries(PLAYERS)) {
     const all = venues.flatMap((v) => [0, 1, 3].flatMap((rivals) => Array.from({ length: 12 }, () => {
-      const c = newClimb(v.venue_id, SECONDS, 0.6, 0, level, Array.from({ length: rivals }, () => climbRival(uniform(-1.5, 2.5), uniform(-1.5, 2.5), 0, false, SECONDS)));
+      const { seconds, kind } = terrainOf(v.venue_id).climb, c = newClimb(v.venue_id, seconds, 0.6, 0, level, Array.from({ length: rivals }, () => climbRival(uniform(-1.5, 2.5), uniform(-1.5, 2.5), 0, false, seconds)));
       let wants = 0;
       for (;;) {
-        wants = plan(c) ? wants + DT : 0;
-        if (wants > SLOW) { attackNow(c); wants = 0; }
-        if (climbOn(c, DT)) return { ...climbResult(c), dropped: c.rivals.filter((r) => r.dropped !== null).length, rivals };
+        wants = plan(c) !== c.push ? wants + DT : 0;
+        if (wants > SLOW) { c.push = !c.push; wants = 0; }
+        if (climbOn(c, DT)) return { ...climbResult(c), dropped: c.rivals.filter((r) => r.dropped !== null).length, rivals, kind, blows: c.blows };
       }
     })));
-    const of = (what: "gain" | "aim" | "legs" | "dropped", n: number) => mean(all.filter((x) => x.rivals === n).map((x) => x[what]));
-    console.log(level.padEnd(13), name.padEnd(11), ...[0, 1, 3].map((n) => `| ${n} rivals  gain ${of("gain", n).toFixed(1)} s  aim ${of("aim", n).toFixed(2)}  legs ${(100 * of("legs", n)).toFixed(1)}%  dropped ${of("dropped", n).toFixed(1)} `));
+    const of = (what: "gain" | "aim" | "legs" | "dropped" | "blows", some = all) => mean(some.map((x) => x[what])), gains = all.map((x) => x.gain);
+    console.log(level.padEnd(13), name.padEnd(11), ...[0, 1, 3].map((n) => { const some = all.filter((x) => x.rivals === n); return `| ${n}: ${of("gain", some).toFixed(1).padStart(4)} s, ${of("dropped", some).toFixed(1)} dropped `; }),
+      ...(["wall", "steps", "grind"] as Hill[]).map((k) => `| ${k} ${of("gain", all.filter((x) => x.kind === k)).toFixed(1).padStart(4)} `), `| aim ${of("aim").toFixed(2)}  legs ${(100 * of("legs")).toFixed(1)}%  blown ${of("blows").toFixed(1)}  ${Math.min(...gains).toFixed(1)} to ${Math.max(...gains).toFixed(1)}`);
   }
 }

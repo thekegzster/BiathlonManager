@@ -75,10 +75,10 @@ export function swayAt({ size, rules, pulse, settle, phase: p, plan }: Rifle, t:
     y: grow * (1.5 * Math.sin(w * 0.27 * t + p[3]) + 0.65 * Math.sin(w * 0.61 * t + p[4]) + 0.32 * Math.sin(w * 1.9 * t + p[5]) + 0.75 * nudge),
   };
 }
-/** Where shot number `shot` lands when the sight points at `aim`. */
-export function bullet({ plan, rules }: Rifle, shot: number, aim: Point): Point {
+/** Where shot number `shot` lands when the sight points at `aim`, in the wind there is at that moment. */
+export function bullet({ plan, rules }: Rifle, shot: number, aim: Point, wind = plan.wind): Point {
   const far = Math.min(GROUP_MAX, GROUP * Math.sqrt(-2 * Math.log(1 - plan.luck[shot]))), turn = plan.angle[shot];
-  return { x: aim.x + rules.wind * plan.offX + far * Math.cos(turn), y: aim.y + rules.wind * plan.offY + far * Math.sin(turn) };
+  return { x: aim.x + rules.wind * (plan.offX + plan.drift * (wind - plan.wind)) + far * Math.cos(turn), y: aim.y + rules.wind * plan.offY + far * Math.sin(turn) };
 }
 /** The same shot by the athlete alone. */
 export function aloneShot({ luck, angle, pMiss, offX, offY }: ShotPlan, shot: number): Point {

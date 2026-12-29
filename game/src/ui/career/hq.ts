@@ -28,6 +28,7 @@ import { nameWithPeek, peekDot } from "../peek.ts";
 import { duel } from "../rivals.ts";
 import { blockNow } from "./blocks.ts";
 import { favouritesNow, nomination } from "./champs.ts";
+import { effects } from "./effects.ts";
 import { canJump } from "./jump.ts";
 import { inbox } from "./inbox.ts";
 import { preseason } from "./preseason.ts";
@@ -97,7 +98,7 @@ function moment(st: Career): Html | false {
   return html`<section class="${cls("hq-moment", m.reply && "is-answered")}" aria-live="polite">${picture({ face: m.who })}<div class="hq-moment__talk">
       ${coach && html`<div class="hq-moment__who is-coach">${flag(coach.nation, 13)}<span>${coach.name}</span><span class="coach__trait">${DEPARTMENTS[m.coach!]}</span></div>`}
       <div class="hq-moment__who">${name(m.who)}${m.other && name(m.other, "is-other")}</div><div class="hq-moment__text">\u201c${m.reply ?? m.text}\u201d</div></div>
-    ${m.reply ? html`<div class="hq-moment__answer">${m.answer}</div>` : html`<div class="hq-moment__options">${m.options!.map((o, i) => press("moment_answer", i, "hq-moment__option", o.label))}</div>`}</section>`;
+    ${m.reply ? html`<div class="hq-moment__came"><div class="hq-moment__answer">${m.answer}</div>${m.did && effects(st, m.did, m.who)}</div>` : html`<div class="hq-moment__options">${m.options!.map((o, i) => press("moment_answer", i, "hq-moment__option", html`<b>${o.label}</b>${effects(st, o.effects, m.who)}`))}</div>`}</section>`;
 }
 on({ moment_answer: change((st, i) => answerMoment(st, +i)) });
 

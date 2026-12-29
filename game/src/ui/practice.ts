@@ -8,6 +8,7 @@ import { climbTime, hasClimb } from "../race/climb.ts";
 import { FORMATS } from "../race/formats.ts";
 import { PLAIN_RACE } from "../race/nerves.ts";
 import { CLICK, LAP_PARTS, legsAt, orderAthlete, type Race, runRace, shotPlan, zeroShots } from "../race/simulate.ts";
+import { terrainOf } from "../race/terrain.ts";
 import { venues } from "../race/venues.ts";
 import { snowAt } from "../race/weather.ts";
 import { climbYourself, hillOf } from "./climb_scene.ts";
@@ -37,8 +38,12 @@ export function practise(drill: Drill, done: () => void): void {
     return;
   }
   if (drill === "climb") {
-    const e = sortBy(race.events.filter((e) => e.lap === 3 && hasClimb(e) && !e.lapped), (e) => e.tEnd)[pickOne([3, 5, 7])];
-    climbYourself(hillOf(race, e.fullName, climbTime(e).at, true, pickOne(venues).venue_id), done);
+    const { venue_id } = pickOne(venues), course = terrainOf(venue_id);
+    race = { ...race, engine: { ...race.engine, course } };
+    // Somebody with a rival just ahead
+    const all = sortBy(race.events.filter((e) => e.lap === 3 && hasClimb(e, course) && !e.lapped), (e) => climbTime(e, course).at), gap = (i: number) => climbTime(all[i], course).at - climbTime(all[i - 1], course).at;
+    const near = shuffle(all.map((_, i) => i).filter((i) => i > 0 && i < 20 && gap(i) > 0.4 && gap(i) < 2)), e = all[near[0] ?? 3];
+    climbYourself(hillOf(race, e.fullName, climbTime(e, course).at, true, venue_id), done);
     return;
   }
   const { x, y } = zeroShots(race.engine, one.fullName);

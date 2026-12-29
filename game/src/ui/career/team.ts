@@ -3,7 +3,8 @@
 import { projectedEnergy } from "../../career/career_race.ts";
 import { isUnseen, knownRating } from "../../career/potential.ts";
 import { GENDERS, moveTo, ownPlaces, ownTeam, SQUAD_KEYS, squadNames, SQUADS } from "../../career/squads.ts";
-import { BLOCKS } from "../../career/blocks.ts";
+import { BLOCKS, PLANS, teamBlock } from "../../career/blocks.ts";
+import { runsJob } from "../../career/coach_jobs.ts";
 import { getPlan } from "../../career/training.ts";
 import type { Career, Current, Plan, Squad } from "../../career/types.ts";
 import type { Gender } from "../../core/types.ts";
@@ -16,7 +17,7 @@ import { energyColor, formArrow, moodFace, overallBadge, ratingBadge, setbackChi
 import { peekDot } from "../peek.ts";
 import { save } from "../saves.ts";
 import { seasonPlan } from "./blocks.ts";
-import { rebuildPanel } from "./rebuild.ts";
+import { rebuildOf, rebuildPanel } from "./rebuild.ts";
 import { change, coachStrip, jobSwitch, numberOf } from "./shared.ts";
 
 // ---- Squads ------------------------------------------------------------------
@@ -54,29 +55,37 @@ draggable({
 // ---- Training ----------------------------------------------------------------
 
 let shown: Gender = "M";
-const SHORT: Record<Plan, string> = { ski: "Ski", range: "Shoot", sharp: "Sharpen", rest: "Rest", steady: "Steady" };
-/** `own`: somebody who doesn't follow the team. */
-const planButtons = (target: string, chosen: Plan | null, own = false, before = "", off = false) => html`<div class="tr-plans">${BLOCKS.map((key) => html`<button type="button" class="${cls("tr-plan", key === chosen && "is-selected", key === chosen && !own && "is-team")}" data-do="training_pick" data-target="${target}" data-value="${key}" aria-pressed="${String(key === chosen)}" ${off && html`disabled`}>${before}${SHORT[key]}</button>`)}</div>`;
+const SHORT: Record<Plan, string> = { ski: "Hard ski", range: "Range", sharp: "Sharpen", rest: "Rest", steady: "Mixed" };
+/** Everyone does one of these this week; the choice looks the same whoever made it, and next to it is why. */
+function planCells(st: Career, a: Current): Html {
+  const plan = getPlan(st, a.fullName), own = a.fullName in st.plans && !a.out, team = teamBlock(st), coached = runsJob(st, "training") && plan === "rest";
+  return html`<div class="tr-plans">${BLOCKS.map((key) => html`<button type="button" class="${cls("tr-plan", `is-${key}`, key === plan && "is-selected")}" data-do="training_pick" data-target="${a.fullName}" data-value="${key}" aria-label="${PLANS[key].label}" aria-pressed="${String(key === plan)}" ${a.out && html`disabled`}><span>${SHORT[key]}</span></button>`)}</div>
+    <div class="tr-why">${own ? coached ? "Coach's call" : html`<button type="button" class="tr-back" data-do="training_back" data-name="${a.fullName}" aria-label="Back to the team plan">Your pick<i>\u00d7</i></button>` : plan === team ? "Team plan" : a.setback ? "Not fit" : "Tired"}</div>`;
+}
+const planHead = (target: string) => html`<div class="tr-plans">${BLOCKS.map((key) => html`<button type="button" class="tr-all is-${key}" data-do="training_pick" data-target="${target}" data-value="${key}" title="${PLANS[key].label} for the whole squad">${SHORT[key]}</button>`)}</div><div class="tr-why"></div>`;
 export function training(st: Career): Html {
   const projected = projectedEnergy(st), team = sortBy(ownTeam(st).filter((a) => a.gender === shown), (a) => -knownRating(st, a));
   const row = (a: Current) => {
     const after = round(projected[a.fullName] ?? a.energy), known = !isUnseen(st, a.fullName);
-    return html`<div class="${cls("tr-row", a.out && "is-out")}"><div class="tr-name">${moodFace(a.mood)}<span class="tr-open" role="button" tabindex="0" data-do="athlete" data-name="${a.fullName}">${a.fullName}</span>${peekDot(a.fullName)}${setbackChip(a.setback)}</div><div class="tr-num tr-num--dim">${a.age ?? "\u2013"}</div><div class="tr-num">${overallBadge(st, a.fullName, a.overall_rating)}</div>
+    return html`<div class="${cls("tr-row", a.out && "is-out")}"><div class="tr-name">${moodFace(a.mood)}<span class="tr-open" role="button" tabindex="0" data-do="athlete" data-name="${a.fullName}">${a.fullName}</span>${peekDot(a.fullName)}${setbackChip(a.setback)}${rebuildOf(st, a.fullName) && html`<span class="tr-rebuild">Rebuilding</span>`}</div><div class="tr-num tr-num--dim">${a.age ?? "\u2013"}</div><div class="tr-num">${overallBadge(st, a.fullName, a.overall_rating)}</div>
       ${[[a.ski_rating, a.ski_form], [shootingRating(a), (a.prone_form + a.stand_form) / 2]].map(([value, form]) => html`<div class="tr-num tr-skill">${known ? ratingBadge(value) : unknownBadge()}${formArrow(form)}</div>`)}
       ${[a.prone_rating, a.stand_rating, a.shoot_speed_rating].map((x) => html`<div class="tr-num tr-part">${known ? round(x) : "?"}</div>`)}
-      <div class="tr-energy"><span class="tr-energy__now" style="color:${energyColor(a.energy)}">${round(a.energy)}</span><span class="tr-energy__after" style="color:${energyColor(after)}">\u2192 ${after}</span></div>${planButtons(a.fullName, getPlan(st, a.fullName), a.fullName in st.plans, "", a.out)}</div>`;
+      <div class="tr-energy"><span class="tr-energy__now" style="color:${energyColor(a.energy)}">${round(a.energy)}</span><span class="tr-energy__after" style="color:${energyColor(after)}">\u2192 ${after}</span></div>${planCells(st, a)}</div>`;
   };
   const squad = (key: Squad) => {
     const rows = team.filter((a) => st.squads[shown][key].includes(a.fullName));
-    return rows.length > 0 && html`<div class="tr-squad"><div class="tr-row tr-row--head"><div class="tr-name">${SQUADS[key]}</div>${["Age", "OVR", "Ski", "Shoot", "Prone", "Stand", "Speed"].map((x) => html`<div class="tr-num">${x}</div>`)}<div class="tr-energy">Energy</div>${planButtons(`squad:${key}`, null, false, "All ")}</div>${rows.map(row)}</div>`;
+    return rows.length > 0 && html`<div class="tr-squad"><div class="tr-row tr-row--head"><div class="tr-name">${SQUADS[key]}</div>${["Age", "OVR", "Ski", "Shoot", "Prone", "Stand", "Speed"].map((x) => html`<div class="tr-num">${x}</div>`)}<div class="tr-energy">Energy</div>${planHead(`squad:${key}`)}</div>${rows.map(row)}</div>`;
   };
   return html`${coachStrip(st)}${seasonPlan(st)}${rebuildPanel(st)}<div class="tabbable">${tabs(["Men", "Women"], shown === "M" ? "Men" : "Women", "training_tab")}<div class="tab-content"><div class="tab-pane active">${squadNames(st, [shown]).length ? html`${SQUAD_KEYS.map(squad)}` : html`<div class="bm-empty">No athletes in this squad.</div>`}</div></div></div>`;
 }
 on({
   training_tab({ tab }) { shown = tab === "Men" ? "M" : "W"; },
-  // A choice applies to one athlete, or to a whole squad ("squad:wc"). The same again: back to the team
+  // A choice applies to one athlete, or to a whole squad ("squad:wc"). What they would do anyway needs none
   training_pick: change((st, plan, { target }) => {
-    const names = target.startsWith("squad:") ? st.squads[shown][target.slice(6) as Squad] : [target], back = names.every((n) => st.plans[n] === plan);
-    for (const name of names) back ? delete st.plans[name] : st.plans[name] = plan as Plan;
+    for (const name of target.startsWith("squad:") ? st.squads[shown][target.slice(6) as Squad] : [target]) {
+      delete st.plans[name];
+      if (getPlan(st, name) !== plan) st.plans[name] = plan as Plan;
+    }
   }),
+  training_back: change((st, _, { name }) => { delete st.plans[name]; }),
 });

@@ -4,6 +4,8 @@
 import type { Course } from "./home_venues.ts";
 
 type Level = -1 | 0 | 1;
+/** Short and brutal, long and steady, or steep stretches with places to breathe. */
+export type Hill = "wall" | "grind" | "steps";
 export interface Terrain {
   /** Flat and fast, usual, or steep. */
   hills: Level;
@@ -15,8 +17,8 @@ export interface Terrain {
   high: boolean;
   /** The snow gets soft during the race. */
   soft: boolean;
-  /** The big climb: in which quarter of every lap, from which share of it, and how many seconds it takes. */
-  climb: { part: number; from: number; seconds: number };
+  /** The big climb: in which quarter of every lap, from which share of it, how many seconds it takes, and what it is like. */
+  climb: { part: number; from: number; seconds: number; kind: Hill };
 }
 
 /** hills, approach, wind, high, soft, quarter of the lap with the big climb. */
@@ -26,11 +28,16 @@ const PLACES: Record<string, [Level, Level, Level, 0 | 1, 0 | 1, number]> = {
   PYE: [0, 1, 1, 0, 0, 3], MART: [-1, 0, 0, 1, 0, 1], RIDN: [1, 0, -1, 0, 0, 2], MAD: [-1, 0, -1, 0, 0, 3], SJU: [0, 0, 1, 0, 0, 1], PRE: [-1, 0, 0, 0, 1, 2], IDR: [0, 1, 0, 0, 0, 3], ARB: [0, -1, -1, 0, 1, 1],
   BRZO: [0, 1, -1, 0, 0, 3], OBR: [-1, -1, 0, 1, 0, 2], GOM: [-1, 0, 1, 0, 0, 1], JAK: [0, 0, 0, 0, 1, 2], IMA: [-1, 1, 0, 0, 0, 3],
 };
-const CLIMB_SEC = { "-1": 14, "0": 18, "1": 21 };
+/** Places not named here have steps. */
+const HILLS: Record<Exclude<Hill, "steps">, string[]> = {
+  wall: ["OST", "LGB", "NMS", "POK", "LEN", "SOL", "LKP", "RIDN", "PRE", "ARB", "GOM", "IMA"],
+  grind: ["OBE", "OSL", "RUH", "KON", "CAN", "BEI", "PYE", "SJU", "IDR"],
+};
+const CLIMB_SEC: Record<Hill, number> = { wall: 17, steps: 23, grind: 28 };
 
-const build = ([hills, approach, wind, high, soft, part]: typeof PLACES[string]): Terrain => ({
+const build = ([hills, approach, wind, high, soft, part]: typeof PLACES[string], kind: Hill = "steps"): Terrain => ({
   hills, approach, wind, high: !!high, soft: !!soft,
-  climb: { part, from: approach === 1 ? 0.42 : 0.3, seconds: CLIMB_SEC[hills] },
+  climb: { part, from: approach === 1 ? 0.42 : 0.3, seconds: CLIMB_SEC[kind], kind },
 });
 export const PLAIN: Terrain = build([0, 0, 0, 0, 0, 3]);
 
@@ -45,7 +52,8 @@ export function terrainOf(id: string): Terrain {
     place = [level(luck), level(Math.floor(luck / 3)), level(Math.floor(luck / 9)), 0, luck % 7 === 0 ? 1 : 0, 1 + luck % 3];
   }
   const [hills, approach, wind, ...rest] = place;
-  return build([course === "climb" ? 1 : course === "flat" ? -1 : hills, approach, course === "range" ? 1 : wind, ...rest]);
+  const kind = course === "climb" || HILLS.wall.includes(plain) ? "wall" : HILLS.grind.includes(plain) ? "grind" : "steps";
+  return build([course === "climb" ? 1 : course === "flat" ? -1 : hills, approach, course === "range" ? 1 : wind, ...rest], kind);
 }
 
 /** The strong skiers get away where it is steep. */
