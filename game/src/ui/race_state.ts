@@ -1,4 +1,5 @@
 // The race being set up or run, shared by the screens of the quick race and of a career.
+import { experienceOf, stakesOf } from "../career/experience.ts";
 import { terrainOf } from "../race/terrain.ts";
 import { raceField } from "../career/training.ts";
 import { currentAthletes } from "../career/training.ts";
@@ -14,6 +15,7 @@ import { isMassStart, isTeamRace } from "../race/formats.ts";
 import { type Call, climbCalls, coachCalls, type FinishRun, finishRuns, leadersShooting, raceStory, sprintCalls, type Shoot, shootings, type Span, type Story } from "../race/live.ts";
 import { moveStory, type Standing } from "../race/coaching.ts";
 import { type Race, type RaceEvent, runRace, type SeedLine } from "../race/simulate.ts";
+import type { BigMoment } from "../race/big_moments.ts";
 import { applyVenue, isSummerVenue, venue } from "../race/venues.ts";
 import { app, career } from "./app.ts";
 import type { Wish } from "../career/rivals.ts";
@@ -68,12 +70,18 @@ export interface RaceNow {
   clicks: Map<string, { x: number; y: number }>;
   /** How far the sights are being turned against the wind. */
   turns: Map<string, number>;
+  /** Whom the player watches through the scope when they shoot on their own. */
+  scope: Set<string>;
   /** The player's athletes who do everything themselves. */
   auto: Set<string>;
   /** By athlete: the order that counts now, for their card. */
   given: Map<string, { label: string; until: number; pace?: Pace; chosen?: boolean }>;
   /** By athlete: what the coach said last about skiing. */
   standing: Map<string, Standing>;
+  /** Only the big moments of the race: which one it is, whether the player has begun it, and how many there were. */
+  moments: { at: BigMoment | null; begun: boolean; played: boolean; count: number } | null;
+  /** Whom the camera beside the track stays with; empty: whoever it is about. */
+  follow: string;
   /** Athlete next to the startlist. */
   viewer: string;
   drawer: boolean;
@@ -86,7 +94,7 @@ export interface RaceNow {
 }
 const empty = (): RaceNow => ({
   career: null, league: null, race_type: "IN", gender: "M", venue_id: "OST", nation: "", roster: [], seed: null, picks: null, race: null, tab: "Setup", view: "race",
-  time: 0, running: false, speed: "auto", pace: 1, answered: new Set(), calls: [], taken: new Map(), byHand: [], climbed: new Set(), wishes: new Map(), clicks: new Map(), turns: new Map(), auto: new Set(), given: new Map(), standing: new Map(), viewer: "",
+  time: 0, running: false, speed: "auto", pace: 1, answered: new Set(), calls: [], taken: new Map(), byHand: [], climbed: new Set(), wishes: new Map(), clicks: new Map(), turns: new Map(), auto: new Set(), scope: new Set(), given: new Map(), standing: new Map(), moments: null, follow: "", viewer: "",
   drawer: false, drawerTab: "startlist", over: null, checkpoint: "live", focus: { k: 1, name: "" }, focusSince: -Infinity,
 });
 export let now: RaceNow = empty();
@@ -171,7 +179,7 @@ export function derived(): Derived {
   const watched = { events: events.filter((e) => !auto.has(e.fullName)), shoots: shoots.filter((s) => !auto.has(s.fullName)) };
   const out: Derived = {
     watched, shoots, leaders: leadersShooting(watched.shoots, nation, wins), runs: finishRuns(events, nation, wins, auto), favourites,
-    calls: [...coachCalls(race, nation), ...sprintCalls(race, nation, wins), ...climbCalls(race, nation, wins, auto)].filter((c) => !auto.has(c.name)),
+    calls: [...coachCalls(race, nation), ...sprintCalls(race, nation, wins), ...climbCalls(race, nation, auto)].filter((c) => !auto.has(c.name)),
     story: sortBy([...moveStory(race, nation), ...raceStory(events, nation, favourites.slice(0, 3), wins)], (l) => l.t), end: events.reduce((m, e) => Math.max(m, e.tEnd), 0),
   };
   known.set(race, out);
@@ -187,6 +195,7 @@ export function startRace(): void {
   const field = now.career ? raceField(career(), now.career).map((a) => ({ ...a, nation: as.get(a.fullName) ?? a.nation })) : now.league?.field ?? athletes;
   loadRace(runRace(applyVenue(field, now.venue_id), now.race_type as RaceType, now.roster, {
     seed: now.seed, coached: now.nation, weather: inSummer() ? withoutSnow(drawWeather()) : now.career ? raceWeather(career(), now.career) : null, course: terrainOf(now.venue_id),
+    ...now.career && { stakes: stakesOf(now.career), experience: experienceOf(career()) },
   }));
   now.tab = "Race";
 }

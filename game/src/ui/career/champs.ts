@@ -12,7 +12,7 @@ import { groupBy, hash, range, round, sortBy, toggle } from "../../core/util.ts"
 import { raceTitle } from "../../race/formats.ts";
 import { app, dialog, on } from "../app.ts";
 import { cls, type Html, html, raw } from "../html.ts";
-import { energyColor, flag, formArrow, mainSkills, moodFace, overallBadge, setbackChip } from "../parts.ts";
+import { energyColor, experienceOfAthlete, flag, formArrow, mainSkills, moodFace, overallBadge, setbackChip } from "../parts.ts";
 import { nameWithPeek, peekDot } from "../peek.ts";
 import { podium } from "../results.ts";
 import { play } from "../sound.ts";
@@ -34,7 +34,7 @@ export function nomination(st: Career): Html | false {
     const row = (a: Current) => {
       const on = picked.includes(a.fullName);
       return html`<button type="button" class="${cls("name-row", on && "is-picked")}" data-key="${a.fullName}" data-do="champs_pick" data-value="${a.fullName}" data-gender="${g}" aria-pressed="${String(on)}" ${full && !on && html`disabled`}><i class="name-row__mark"></i>${moodFace(a.mood)}<span class="name-row__name">${a.fullName}</span>${peekDot(a.fullName)}${formArrow(a.form)}${setbackChip(a.setback)}
-        <span class="name-row__right"><span style="color:${energyColor(a.energy)}">${round(a.energy)}</span>${!(a.fullName in st.unseen) && mainSkills(a)}${overallBadge(st, a.fullName, a.overall_rating)}</span></button>`;
+        <span class="name-row__right"><span class="experience">${experienceOfAthlete(st, a.fullName)}</span><span style="color:${energyColor(a.energy)}">${round(a.energy)}</span>${!(a.fullName in st.unseen) && mainSkills(a)}${overallBadge(st, a.fullName, a.overall_rating)}</span></button>`;
     };
     return places > 0 && html`<div><h3>${g === "M" ? "Men" : "Women"}<span class="${cls(full && "is-full")}">${picked.length} / ${places}</span></h3>${all.slice(0, places + SHOWN).map(row)}</div>`;
   };

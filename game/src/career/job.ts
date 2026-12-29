@@ -11,6 +11,7 @@ import { countryName, athletes as real } from "../core/data.ts";
 import { chance, pickOne, pickSome, shuffle } from "../core/rng.ts";
 import { clamp, count, groupBy, interpolate, mapValues, round, sortBy, sum, top } from "../core/util.ts";
 import { rivalPay } from "./budget.ts";
+import { stopRebuild } from "./rebuild.ts";
 import { fights, rivalTeams } from "./rival_teams.ts";
 import { CHAMPS, champsName, weeksToChamps } from "./calendar.ts";
 import { bestPlaces, goalIdeas, goalsStatus, pickGoal } from "./goals.ts";
@@ -166,6 +167,7 @@ export function signContract(st: Career, choice: { stay: number } | { go: string
 
 /** Takes over another nation between two seasons. The old team stays in the world. */
 function moveTo(st: Career, nation: string): void {
+  stopRebuild(st);
   Object.assign(st, { nation, squads: { M: noSquads(), W: noSquads() }, blocks: {}, plans: {}, scouting: newScouting(), staff: {}, pupils: {}, bonds: {}, sponsor: null, first_strength: null, last_topics: [] });
   st.money.saved = 0;
   // Their goals were never followed, so they had an average season

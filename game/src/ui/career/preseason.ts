@@ -9,7 +9,7 @@ import { hallOfFame } from "../../career/records.ts";
 import { GENDERS, ownAthletes, ownSpots, squadOf } from "../../career/squads.ts";
 import { openJobs } from "../../career/staff.ts";
 import type { Career, NewsAthlete } from "../../career/types.ts";
-import { clamp, groupBy, range, round, sortBy, unique } from "../../core/util.ts";
+import { clamp, groupBy, round, sortBy, unique } from "../../core/util.ts";
 import { on } from "../app.ts";
 import { cls, type Html, html } from "../html.ts";
 import { peekDot } from "../peek.ts";

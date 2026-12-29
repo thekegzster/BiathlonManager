@@ -39,7 +39,7 @@ interface Marker extends MapFlag {
 }
 export const courseMap = (lap: string, snow: { level: number; wind: number }, rangeAt: number, [climbFrom, climbTo]: number[], key: string): Html => html`<div class="course" id="course_map" data-range="${rangeAt}" data-from="${climbFrom}" data-to="${climbTo}" data-key="${key}"><div class="course__lap">${lap}</div>
   <svg viewBox="0 0 700 230" preserveAspectRatio="none"><path class="course-line" data-own></path><polyline class="course-climb" data-own></polyline><line class="course-range" data-own></line><line class="course-finish" data-own></line></svg>
-  <div class="course__range" data-own>Range</div><div class="course__climb" data-own>\u25b2</div>${snow.level >= 0.3 && html`<div class="${cls("course__snow", snow.level >= 1.5 && "is-heavy", windLevel(snow.wind) !== "Calm" && (snow.wind > 0 ? "is-right" : "is-left"))}"></div>`}<div class="course__flags" data-own></div></div>`;
+  <div class="course__range" data-own>Range</div><div class="course__climb" data-own>\u25b2</div><div class="${snow.level >= 0.3 && cls("course__snow", snow.level >= 1.5 && "is-heavy", windLevel(snow.wind) !== "Calm" && (snow.wind > 0 ? "is-right" : "is-left"))}"></div><div class="course__flags" data-own></div></div>`;
 
 // Where a name tag may sit around its flag, nearest first
 const SPOTS = [0, 1, -1, 2, -2].flatMap((col) => [1, 2, 3, 4, 5].flatMap((row): [number, number][] => [[col * 58, -21 * row], [col * 58, 21 * row]])).sort((a, b) => Math.hypot(...a) - Math.hypot(...b));

@@ -544,6 +544,10 @@ export interface NewRecord {
   week: number;
 }
 
+export type RebuildPart = Skill | "speed";
+/** Something an athlete is learning anew: `owed`, the rating points it costs until it is over. */
+export interface Rebuild { name: string; what: RebuildPart; weeks: number; owed: number }
+
 export interface Career {
   meta: { save_name: string; player_name: string; created_at: string; last_saved_at: string; version: number };
   nation: string;
@@ -556,6 +560,9 @@ export interface Career {
   devs: Record<string, Dev>;
   /** What the whole team trains, by week. */
   blocks: Record<string, Plan>;
+  /** Only one at a time; and by athlete, the season of the last one. */
+  rebuild?: Rebuild | null;
+  rebuilt?: Record<string, number>;
   /** Athletes who do something else than the team. */
   plans: Record<string, Plan>;
   world: { athletes: Person[]; nations: Nation[] };

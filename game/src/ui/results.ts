@@ -6,7 +6,7 @@ import { type Result, type SoloResult, spares, type TeamResult } from "../race/r
 import { venue } from "../race/venues.ts";
 import { app, on } from "./app.ts";
 import { cls, type Html, html } from "./html.ts";
-import { flag, headshot, medalClass, missesText, type Row, table } from "./parts.ts";
+import { flag, headshot, medalClass, type Row, table } from "./parts.ts";
 import { nameWithPeek } from "./peek.ts";
 
 const isTeamResult = (r: Result): r is TeamResult => "legs" in r;

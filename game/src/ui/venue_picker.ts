@@ -1,9 +1,12 @@
 // Choosing a venue: a dropdown with the flag of every place.
-import { venue, venues } from "../race/venues.ts";
+import { type Venue, venue, venues } from "../race/venues.ts";
 import { cls, type Html, html } from "./html.ts";
 import { flag } from "./parts.ts";
 
-const GROUPS = ([["World Cup", "WRL"], ["IBU Cup", "IBU"]] as const).map(([label, level]) => ({ label, list: venues.filter((v) => v.level === level).sort((a, b) => a.name.localeCompare(b.name, "en")) }));
+/** On the World Cup calendar in the last five years, though a career uses them as smaller venues. */
+const ALSO_WORLD_CUP = new Set(["LEN", "OTE", "CAN", "SOL"]);
+const byName = venues.toSorted((a, b) => a.name.localeCompare(b.name, "en")), isWorldCup = (v: Venue) => v.level === "WRL" || ALSO_WORLD_CUP.has(v.venue_id);
+const GROUPS = [{ label: "World Cup", list: byName.filter(isWorldCup) }, { label: "IBU Cup", list: byName.filter((v) => !isWorldCup(v)) }];
 
 /** `action` gets the chosen place as `data-venue`. */
 export function venuePicker(action: string, chosen: string): Html {

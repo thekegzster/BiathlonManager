@@ -71,8 +71,8 @@ const light = (color: string) => { const [r, g, b] = channels(color); return (0.
 export function useClubs(all: Colored[]): void {
   clubs.clear();
   for (const c of all) {
-    // Buttons with white text need a dark enough colour, text a light one
-    const strong = c.colors.find((x) => light(x) < 0.62 && light(x) > 0.1) ?? c.colors[0], main = light(strong) > 0.42 ? mix(strong, "#000000", 0.42 / light(strong)) : strong;
+    // Buttons with white text need a dark enough colour that still stands out from the page, text a light one
+    const strong = c.colors.find((x) => light(x) < 0.62 && light(x) > 0.1) ?? c.colors[0], main = light(strong) > 0.42 ? mix(strong, "#000000", 0.42 / light(strong)) : light(strong) < 0.2 ? mix(strong, "#ffffff", 0.78) : strong;
     clubs.set(c.code, { crest: `data:image/svg+xml,${encodeURIComponent(crest(c))}`, colors: c.colors, main, accent: mix(strong, "#ffffff", 0.42) });
   }
 }

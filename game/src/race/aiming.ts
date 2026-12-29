@@ -3,8 +3,8 @@
 // a weak shooter, after hard skiing and right after a shot, and the four levels are set so that a
 // quick player of that level hits a little less often than the athlete would alone, and a patient one more (tools/check_shooting.ts). A
 // bullet goes where the sight points, apart from the wind and sights that are off.
-import { clamp } from "../core/util.ts";
-import { type ShotPlan, spread } from "./simulate.ts";
+import { clamp, hash, range } from "../core/util.ts";
+import { CLICK, type OwnShots, RELOAD_SEC, type ShotPlan, spread, WIND_DRIFT } from "./simulate.ts";
 
 export type Level = "beginner" | "amateur" | "advanced" | "professional";
 export interface LevelRules {
@@ -86,6 +86,66 @@ export function aloneShot({ luck, angle, pMiss, offX, offY }: ShotPlan, shot: nu
   return { x: far * Math.cos(angle[shot]) + offX, y: far * Math.sin(angle[shot]) + offY };
 }
 export const isHit = ({ x, y }: Point): boolean => x * x + y * y < 1;
+
+// ---- At the scope ------------------------------------------------------------
+
+// Those who shoot alone miss some because of the wind and their sights, and some because they shake.
+// Through the scope the first part can be seen, and called: without a call they hit as often as ever.
+const DRIFTS = { wind: 1.1, own: 0.75, up: 0.1, most: 0.9 };
+const CALL_SEC = 0.45; // a click takes them so long
+const HEARD = 0.7; // later than this before a shot, a call only disturbs it
+const DISTURBED = 1.4; // how much wider that shot goes
+const TRIES = range(144).map((i) => ({ far: Math.sqrt(-2 * Math.log(1 - (i % 12 + 0.5) / 12)), turn: 2 * Math.PI * (Math.floor(i / 12) + 0.5 * (i % 2)) / 12 }));
+export interface Watched {
+  plan: ShotPlan;
+  /** The middle of the group, and how wide it is, in target radii. */
+  x: number;
+  y: number;
+  wide: number;
+  /** Clicks to the right, and those that only count after the next shot. */
+  clicks: number;
+  late: number;
+  /** Seconds until the next shot, and how many of them the calls have cost. */
+  next: number;
+  lost: number;
+  shots: OwnShots;
+}
+/** `alone`: their misses from the wind are part of how often they miss, and not of where the middle is. */
+export function watchThem(plan: ShotPlan, alone: boolean): Watched {
+  const { offX, offY, pMiss, event } = plan, size = plan.drift / WIND_DRIFT, luck = (what: string) => 2 * hash(`${event.fullName} ${event.checkpointIndex} ${plan.luck[0]} ${what}`) - 1;
+  const out: Watched = { plan, x: offX, y: offY, wide: sigma(pMiss), clicks: 0, late: 0, next: event.shotTimes![0], lost: 0, shots: { times: [], x: [], y: [] } };
+  if (!alone) return out;
+  out.x = clamp(size * (DRIFTS.wind * (plan.wind - plan.zeroed) + DRIFTS.own * (luck("side") + luck("side too"))), -DRIFTS.most, DRIFTS.most);
+  out.y = size * DRIFTS.up * (luck("up") + luck("up too"));
+  // As wide as it takes to miss as often as they do
+  const misses = (wide: number) => TRIES.filter((t) => Math.hypot(out.x + wide * t.far * Math.cos(t.turn), out.y + wide * t.far * Math.sin(t.turn)) >= 1).length / TRIES.length;
+  let low = 0.05, high = out.wide;
+  for (let i = 0; i < 20; i++) { const mid = (low + high) / 2; if (misses(mid) < pMiss) low = mid; else high = mid; }
+  out.wide = (low + high) / 2;
+  return out;
+}
+const hitsOf = ({ x, y }: OwnShots) => x.filter((_, i) => isHit({ x: x[i], y: y[i] })).length;
+export const doneShooting = ({ shots, plan }: Watched): boolean => shots.x.length >= 5 + plan.spares || (shots.x.length >= 5 && hitsOf(shots) >= 5);
+/** One click to the left (-1) or right (1). False if it came too late for the next shot. */
+export function callClick(w: Watched, by: number): boolean {
+  if (w.next < HEARD && w.shots.x.length) { w.late += by; return false; }
+  w.clicks += by;
+  w.next += CALL_SEC;
+  w.lost += CALL_SEC;
+  return true;
+}
+/** `dt` seconds on. True when they have shot. */
+export function watchOn(w: Watched, dt: number): boolean {
+  if (doneShooting(w) || (w.next -= dt) > 0) return false;
+  const { plan, shots } = w, k = shots.x.length, wide = w.wide * (w.late ? DISTURBED : 1) * Math.sqrt(-2 * Math.log(1 - plan.luck[k]));
+  shots.x.push(w.x + w.clicks * CLICK * plan.drift / WIND_DRIFT + wide * Math.cos(plan.angle[k]));
+  shots.y.push(w.y + wide * Math.sin(plan.angle[k]));
+  shots.times.push((k ? plan.times[k] : plan.event.shotTimes![0]) + w.lost);
+  w.clicks += w.late;
+  w.late = w.lost = 0;
+  w.next += plan.times[k + 1] ?? RELOAD_SEC;
+  return true;
+}
 
 // ---- The sprint --------------------------------------------------------------
 

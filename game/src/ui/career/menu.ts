@@ -4,8 +4,8 @@ import { athletes, countryName, nationSpots } from "../../core/data.ts";
 import { pickOne } from "../../core/rng.ts";
 import { sortBy, top, unique } from "../../core/util.ts";
 import { addScreen, app, dialog, go, notify, on, render } from "../app.ts";
-import { cls, type Html, html } from "../html.ts";
-import { button, flag } from "../parts.ts";
+import { type Html, html } from "../html.ts";
+import { button, flag, flagPicks } from "../parts.ts";
 import { upgrade } from "../../career/upgrade.ts";
 import { cleanName, deleteSave, listSaves, readSave, type Save, save } from "../saves.ts";
 import { squadCard } from "../setup.ts";
@@ -15,20 +15,25 @@ import { startTour } from "./tour.ts";
 const form = { player: "", save: "", pick: "" };
 let saves: Save[] = [];
 const show = (title: string, body: Html, footer: Html, easy = false) => { app.modal = dialog(title, body, footer, "menu-modal", easy); };
+const when = (time: number) => new Date(time).toLocaleString("en-GB", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).replace(" at ", ", ");
+/** The list of saves, on the one that was picked. */
+export const savePicker = (label: string, action: string, saves: Save[], pick: string): Html => html`<div class="form-group"><label class="control-label">${label}</label><select class="form-control" data-change="${action}">${saves.map((s) => html`<option value="${s.name}" ${s.name === pick && html`selected`}>${s.name}  \u2014  ${when(s.changed)}</option>`)}</select></div>`;
 const ghost = (label: string, action: string, style = "bm-btn--ghost") => button(label, action, style);
 function menu(): void {
   show("Career Mode", html`<div class="menu-modal__choices">${button("New Career", "career_new", "bm-btn--primary bm-btn--lg")}${button("Load Career", "career_load", "bm-btn--lg")}</div>`, ghost("Close", "modal_close"), true);
 }
-const when = (time: number) => new Date(time).toLocaleString("en-GB", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).replace(" at ", ", ");
 async function loadMenu(): Promise<void> {
   saves = await listSaves();
   form.pick = saves[0]?.name ?? "";
+  pickMenu();
+  render();
+}
+function pickMenu(): void {
   if (!saves.length) show("Load Career", html`No saved careers yet.`, ghost("Close", "modal_close"), true);
   else {
-    show("Load Career", html`<div class="form-group"><label class="control-label">Career</label><select class="form-control" data-change="save_pick">${saves.map((s, i) => html`<option value="${s.name}" ${i === 0 && html`selected`}>${s.name}  \u2014  ${when(s.changed)}</option>`)}</select></div>`,
+    show("Load Career", savePicker("Career", "save_pick", saves, form.pick),
       html`${ghost("Back", "home_career")}${ghost("Delete", "career_delete", "bm-btn--danger")}${ghost("Load", "career_open", "bm-btn--primary")}`);
   }
-  render();
 }
 const NATIONS = sortBy(unique(athletes.map((a) => a.nation)), countryName);
 const inWorldCup = (n: string) => nationSpots(n, "M") + nationSpots(n, "W") > 0;
@@ -37,12 +42,7 @@ const ownName = () => cleanName(`${form.player.trim() || "My"} ${countryName(app
 on({
   home_career: menu,
   career_load() { void loadMenu(); },
-  save_pick(_, el) {
-    const { value } = el as HTMLSelectElement;
-    form.pick = value;
-    const picked = saves.find((s) => s.name === value)!;
-    saves = [picked, ...saves.filter((s) => s !== picked)];
-  },
+  save_pick(_, el) { form.pick = (el as HTMLSelectElement).value; pickMenu(); },
   career_new() {
     app.modal = null;
     app.nation ??= pickOne(NATIONS.filter(inWorldCup));
@@ -110,9 +110,8 @@ function enter(): void {
 addScreen("career_setup", () => {
   const nation = app.nation!, squad = (g: string) => top(athletes.filter((a) => a.nation === nation && a.gender === g), 15, (a) => a.overall_rating).map(squadCard);
   const text = (label: string, action: string, value: string, hint = "") => html`<div class="form-group"><label class="control-label" for="${action}">${label}</label><input type="text" class="form-control" id="${action}" data-input="${action}" data-enter="career_start" value="${value}" placeholder="${hint}" maxlength="30" autocomplete="off" spellcheck="false"></div>`;
-  const list = (label: string, nations: string[]) => html`<div class="form-group"><span class="control-label">${label}</span><div class="flag-grid">${nations.map((n) => html`<button type="button" class="${cls("flag-pick", n === nation && "is-chosen")}" title="${countryName(n)}" aria-label="${countryName(n)}" data-do="career_nation" data-nation="${n}">${flag(n, 26)}</button>`)}</div></div>`;
   return html`<div class="bm-career"><div class="bm-career__header"><div class="bm-h1">Start Your Career</div></div><div class="bm-career__body"><div class="bm-panel bm-panel--right career-maker">
-      <div class="career-maker__form">${text("Your name", "new_player", form.player)}${text("Career name", "new_save", form.save, ownName())}${list("World Cup nations", NATIONS.filter(inWorldCup))}${list("IBU Cup nations", NATIONS.filter((n) => !inWorldCup(n)))}</div>
+      <div class="career-maker__form">${text("Your name", "new_player", form.player)}${text("Career name", "new_save", form.save, ownName())}${flagPicks("World Cup nations", NATIONS.filter(inWorldCup), "career_nation", nation)}${flagPicks("IBU Cup nations", NATIONS.filter((n) => !inWorldCup(n)), "career_nation", nation)}</div>
       <div class="career-maker__show"><div class="career-maker__nation" data-key="${nation}">${flag(nation, 84)}<div><b>${countryName(nation)}</b><span>${inWorldCup(nation) ? "World Cup" : "IBU Cup"}</span></div></div>
         <div class="career-maker__squads" data-key="${nation} squads">${(["M", "W"] as const).map((g) => html`<div><div class="bm-roster__title">${g === "M" ? "Men" : "Women"}</div><div class="bm-roster__squad">${squad(g)}</div></div>`)}</div></div>
       <div class="bm-actions">${button("Back", "home")}${button("Start Career \u2192", "career_start", "bm-btn--primary bm-btn--lg")}</div></div></div></div>`;

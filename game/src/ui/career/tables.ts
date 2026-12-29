@@ -12,9 +12,9 @@ import type { Result } from "../../race/results.ts";
 import { venue } from "../../race/venues.ts";
 import { afterRender, app, on } from "../app.ts";
 import { cls, type Html, html } from "../html.ts";
-import { flag, tabs, textTabs } from "../parts.ts";
+import { flag, tabs, textTabs, withInitials } from "../parts.ts";
 import { closeTeams, podium, resultsTable, resultsTitle } from "../results.ts";
-import { medalLines, medalTableView, nav, nobody, panel, shortName, thousands } from "./shared.ts";
+import { medalLines, medalTableView, nav, nobody, panel, thousands } from "./shared.ts";
 
 // ---- Standings ---------------------------------------------------------------
 
@@ -47,7 +47,7 @@ function cupTable(st: Career, series: string, who: string): Html {
       ${!team && html`<td ${s.rank === line?.place && html`data-line="${line!.text}"`}>${s.fullName}${line && s.rank <= line.place && s.points > 0 && earning.has(s.nation) && html`<span class="spot-chip">World Cup spot</span>`}</td>`}
       <td class="dt-right">${s.points}</td><td class="dt-right">${s.starts}</td><td class="dt-right">${s.wins}</td></tr>`)}</tbody></table></div>`;
   const own = team ? [] : rows.filter((s) => s.nation === st.nation), strip = own.length > 0 && html`<div class="own-strip">${own.slice(0, OWN_SHOWN).map((s) => html`<button type="button" class="own-strip__one" data-do="athlete" data-name="${s.fullName}" ${!here.has(s.fullName) && html`disabled`}>
-    <b>${ordinal(s.rank)}</b><span class="own-strip__name">${shortName(s.fullName)}</span><span class="own-strip__points">${s.points} pts</span></button>`)}</div>`;
+    <b>${ordinal(s.rank)}</b><span class="own-strip__name">${withInitials(s.fullName, 16)}</span><span class="own-strip__points">${s.points} pts</span></button>`)}</div>`;
   return now.length ? html`${strip}${table}` : lastSeason(st, html`${strip}${table}`);
 }
 function nations(st: Career): Html {

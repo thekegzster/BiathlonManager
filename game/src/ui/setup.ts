@@ -1,22 +1,24 @@
 // Setting up a race: the player's team and the field for a quick race, and the startlist.
-import { athletes, nationSpots } from "../core/data.ts";
+import { athletes, countryName, nationSpots } from "../core/data.ts";
+import { pickOne } from "../core/rng.ts";
 import type { Athlete, Gender, RaceType, Starter } from "../core/types.ts";
-import { count, formatGap, groupBy, sortBy, sum, without } from "../core/util.ts";
+import { count, formatGap, groupBy, sortBy, sum, unique, without } from "../core/util.ts";
 import { fieldCap, isTeamRace, RACE_LABELS, relayLegs } from "../race/formats.ts";
 import { canRunRelay, IBU_SPOTS, quickGender, quickStartlist } from "../race/startlists.ts";
-import { addScreen, go, notify, on, render } from "./app.ts";
+import { addScreen, go, notify, on } from "./app.ts";
 import { courseTraits } from "./course.ts";
 import { draggable } from "./drag.ts";
 import { cls, type Html, html } from "./html.ts";
-import { bust, button, flag, formArrow, headshot, mainSkills, nationButtons, ratingBadge, searchBox, setbackChip, withInitials } from "./parts.ts";
+import { bust, button, flag, flagPicks, formArrow, headshot, mainSkills, ratingBadge, searchBox, setbackChip, withInitials } from "./parts.ts";
 import { peekDot } from "./peek.ts";
+import { playMoments } from "./race.ts";
 import { asCurrent, findAthlete, isQuick, loadRace, newRace, now, raceAthletes, startRace } from "./race_state.ts";
 import { venuePicker } from "./venue_picker.ts";
 
 // ---- Choosing a team ---------------------------------------------------------
 
-/** The team of a quick race, and what it is set up to be. "SPPU" is a sprint and then its pursuit. */
-export const quick = { gender: null as Gender | null, nation: null as string | null, type: "IN" };
+/** What a quick race is set up to be. "SPPU" is a sprint and then its pursuit. */
+export const quick = { gender: "M" as Gender, nation: "", type: "SP", venue: "OST" };
 let typed = "";
 const bestFirst = (from: readonly Athlete[]) => sortBy(from, (a) => -a.overall_rating, (a) => a.fullName);
 const teamName = (g: string, nation: string) => `${nation} ${g === "M" ? "Men" : "Women"}`;
@@ -28,28 +30,45 @@ export function squadCard(a: Athlete): Html {
     <div class="bm-squad__info"><div class="bm-squad__name">${a.fullName}</div>${mainSkills(a)}</div>${ratingBadge(a.overall_rating)}</div>`;
 }
 
+/** The nations with a team, World Cup nations first. */
+const nationsOf = (g: Gender) => {
+  const all = sortBy(unique(athletes.filter((a) => a.gender === g).map((a) => a.nation)), countryName);
+  return [all.filter((n) => nationSpots(n, g) > 0), all.filter((n) => nationSpots(n, g) === 0)];
+};
+const RACE_TYPES = ["SP", "SPPU", "PU", "IN", "SI", "MS", "M6", "RL", "MX", "SMX"];
+/** Only relays the nation can fill. */
+const typesFor = (nation: string, g: Gender) => RACE_TYPES.filter((t) => !isTeamRace(t) || canRunRelay(nation, t as RaceType, g));
+function chooseTeam(g: Gender, nation: string): void {
+  // Not every nation has both a men's and a women's team
+  const [worldCup, ibuCup] = nationsOf(g);
+  Object.assign(quick, { gender: g, nation: [...worldCup, ...ibuCup].includes(nation) ? nation : pickOne(worldCup) });
+  if (!typesFor(quick.nation, g).includes(quick.type)) quick.type = "SP";
+}
+
 addScreen("team", () => {
-  const { gender, nation } = quick, squad = gender && nation ? bestFirst(athletes.filter((a) => a.gender === gender && a.nation === nation)) : null;
-  return html`<div class="bm-career"><div class="bm-career__header"><div class="bm-h1">Choose Your Team</div></div><div class="bm-career__body">
-    <div class="bm-panel bm-panel--left bm-panel--team"><div class="bm-genders">${(["M", "W"] as const).map((g) => html`<button type="button" class="${cls("bm-gender", g === gender && "is-selected")}" data-do="team_gender" data-gender="${g}">${g === "M" ? "Men" : "Women"}</button>`)}</div>
-      <div class="bm-panel__title">Nation</div><div class="bm-nation-list">${gender ? nationButtons(athletes.filter((a) => a.gender === gender).map((a) => a.nation), "team_nation", nation) : html`<div class="bm-empty">Choose men or women first</div>`}</div></div>
-    <div class="bm-panel bm-panel--right bm-panel--squad"><div class="bm-squad-wrap">${squad
-      ? html`<div class="bm-squad__header">${flag(nation, 28)}<div class="bm-h2">${teamName(gender!, nation!)}</div>${nationSpots(nation!, gender!) === 0 && html`<span class="bm-pill">IBU Cup</span>`}
-          <div class="bm-squad__count">${squad.length} ${squad.length === 1 ? "athlete" : "athletes"}</div></div><div class="bm-squad">${squad.map(squadCard)}</div>`
-      : html`<div class="bm-empty bm-empty--right"><div class="bm-h2">Pick a gender and a nation to see your athletes</div></div>`}</div>
-      <div class="bm-actions">${button("Back", "home")}${button("Choose Race \u2192", "team_continue", "bm-btn--primary bm-btn--lg", squad ? html`` : html`disabled`)}</div></div></div></div>`;
+  const { gender, nation, type, venue } = quick, [worldCup, ibuCup] = nationsOf(gender), mixed = quickGender(type, gender) === "X", types = typesFor(nation, gender);
+  const pick = (label: string, chosen: boolean, action: string, value: string, off = false) => html`<button type="button" class="${cls("plain-pick", chosen && "is-chosen")}" aria-pressed="${String(chosen)}" data-do="${action}" data-value="${value}" ${off && html`disabled`}>${label}</button>`;
+  const squad = (g: Gender) => html`<div class="race-maker__squad">${bestFirst(athletes.filter((a) => a.gender === g && a.nation === nation)).map(squadCard)}</div>`;
+  return html`<div class="bm-career"><div class="bm-career__header"><div class="bm-h1">Quick Race</div></div><div class="bm-career__body"><div class="bm-panel bm-panel--right career-maker race-maker">
+      <div class="career-maker__form"><div class="form-group"><span class="control-label">Team</span><div class="plain-picks">${pick("Men", gender === "M", "team_gender", "M")}${pick("Women", gender === "W", "team_gender", "W")}</div></div>
+        ${flagPicks("World Cup nations", worldCup, "team_nation", nation)}${flagPicks("IBU Cup nations", ibuCup, "team_nation", nation)}</div>
+      <div class="race-maker__race"><div class="form-group"><span class="control-label">Venue</span>${venuePicker("team_venue", venue)}${courseTraits(venue)}</div>
+        <div class="form-group"><span class="control-label">Race</span><div class="plain-picks is-list">${RACE_TYPES.map((t) => pick(RACE_LABELS[t], t === type, "team_type", t, !types.includes(t)))}</div></div></div>
+      <div class="career-maker__show"><div class="career-maker__nation" data-key="${nation}">${flag(nation, 84)}<div><b>${countryName(nation)}</b><span>${mixed ? "Mixed team" : `${gender === "M" ? "Men" : "Women"}, ${nationSpots(nation, gender) ? "World Cup" : "IBU Cup"}`}</span></div></div>
+        <div class="race-maker__squads" data-key="${nation} ${mixed ? "X" : gender}">${mixed ? (["W", "M"] as const).map((g) => html`<div class="bm-roster__title">${g === "M" ? "Men" : "Women"}</div>${squad(g)}`) : squad(gender)}</div></div>
+      <div class="bm-actions">${button("Back", "home")}${button("Choose Athletes \u2192", "team_continue", "bm-btn--primary bm-btn--lg")}</div></div></div></div>`;
 });
 on({
-  home_quick() { go("team"); },
-  team_gender({ gender }) {
-    quick.gender = gender as Gender;
-    // Not every nation has both a men's and a women's team
-    if (!athletes.some((a) => a.gender === gender && a.nation === quick.nation)) quick.nation = null;
+  home_quick() {
+    chooseTeam(quick.gender, quick.nation);
+    go("team");
   },
-  team_nation({ nation }) { quick.nation = nation; },
+  team_gender({ value }) { chooseTeam(value as Gender, quick.nation); },
+  team_nation({ nation }) { chooseTeam(quick.gender, nation); },
+  team_type({ value }) { quick.type = value; },
+  team_venue({ venue }) { quick.venue = venue; },
   team_continue() {
-    quick.type = "IN";
-    newRace({ nation: quick.nation!, gender: quick.gender!, race_type: "IN" });
+    newRace({ nation: quick.nation, venue_id: quick.venue });
     build();
     go("quick");
   },
@@ -62,7 +81,7 @@ const quickType = () => (quick.type === "SPPU" ? "SP" : quick.type) as RaceType;
 /** `others`: opponents to keep; without them a new field is drawn. */
 function build(others?: Starter[]): void {
   now.race_type = quickType();
-  now.gender = quickGender(now.race_type, quick.gender!);
+  now.gender = quickGender(now.race_type, quick.gender);
   const { roster, seed } = quickStartlist(quickType(), now.gender, now.nation, { venueId: now.venue_id, picks: now.picks, others });
   loadRace(null);
   now.seed = seed ?? null;
@@ -88,7 +107,7 @@ on({
     quick.type = (el as HTMLSelectElement).value;
     const { picks } = now;
     if (picks) {
-      const type = quickType(), g = quickGender(type, quick.gender!), gender = new Map(athletes.map((a) => [a.fullName, a.gender]));
+      const type = quickType(), g = quickGender(type, quick.gender), gender = new Map(athletes.map((a) => [a.fullName, a.gender]));
       if (isTeamRace(type)) {
         // Keep the picks if they fill a relay team, otherwise choose one
         const legs = relayLegs(type, g === "X" ? "M" : g), team = legs.map(([x, n]) => picks.filter((p) => gender.get(p) === x).slice(0, n));
@@ -101,7 +120,7 @@ on({
     }
     build();
   },
-  quick_venue({ venue }) { now.venue_id = venue; },
+  quick_venue({ venue }) { now.venue_id = quick.venue = venue; },
   new_field() { build(); },
   change_team() { go("team"); },
   pick_athlete({ name }, el) { if (el.ariaDisabled !== "true") toggleAthlete(name); },
@@ -120,7 +139,7 @@ on({
     now.picks = own();
     build([...now.roster.filter((_, i) => i !== last), { fullName: a.fullName, nation: a.nation, gender: a.gender, order: now.roster.length + 1 }]);
   },
-  race_go() {
+  race_go({ how }) {
     if (!now.roster.length) return;
     if (isQuick()) {
       const needed = isTeamRace(now.race_type) ? room() : 1;
@@ -130,7 +149,8 @@ on({
         now.race_type = "SP";
       }
     }
-    startRace();
+    if (how === "moments") playMoments();
+    else startRace();
   },
 });
 
@@ -183,17 +203,15 @@ function startlistCards(): Html {
   })}</div>`;
 }
 
-const RACE_TYPES = ["IN", "SI", "SP", "PU", "SPPU", "MS", "M6", "RL", "MX", "SMX"];
 const choices = (from: [string, string][], chosen: string) => from.map(([value, label]) => html`<option value="${value}" ${value === chosen && html`selected`}>${label}</option>`);
 export function setupTab(): Html {
-  // Only relays the nation can fill
-  const types = RACE_TYPES.filter((t) => !isTeamRace(t) || canRunRelay(now.nation, t as RaceType, quick.gender!)), there = new Set(now.roster.map((s) => s.fullName));
+  const there = new Set(now.roster.map((s) => s.fullName));
   const opponents = () => sortBy(eligible().filter((a) => a.nation !== now.nation && !there.has(a.fullName)), (a) => a.nation, (a) => a.fullName).map((a) => ({ name: `${a.fullName}`, label: `${a.nation} ${a.fullName}` }));
   return html`<div class="setup-shell"><div class="setup-sidebar-panel">
       ${isQuick() && html`<div class="setup-team">${flag(now.nation, 22)}<div class="setup-team__name">${now.gender === "X" ? now.nation : teamName(now.gender, now.nation)}</div>${button("Change", "change_team", "bm-btn--sm")}</div>
-        <h4>Race Type</h4><div class="form-group"><select class="form-control" data-change="quick_type">${choices(types.map((t) => [t, RACE_LABELS[t]]), quick.type)}</select></div>
+        <h4>Race Type</h4><div class="form-group"><select class="form-control" data-change="quick_type">${choices(typesFor(now.nation, quick.gender).map((t) => [t, RACE_LABELS[t]]), quick.type)}</select></div>
         <h4>Venue</h4><div class="form-group">${venuePicker("quick_venue", now.venue_id)}</div>${courseTraits(now.venue_id)}`}
-      <button type="button" class="bm-btn bm-btn--primary" style="width:100%;" data-do="race_go">Continue \u2192</button><hr><div id="my_team">${myTeam()}</div></div>
+      <button type="button" class="bm-btn bm-btn--primary" style="width:100%;" data-do="race_go">Full Race \u2192</button><button type="button" class="bm-btn" style="width:100%; margin-top:8px; text-align:center; justify-content:center;" data-do="race_go" data-how="moments">Big Moments</button><hr><div id="my_team">${myTeam()}</div></div>
     <div class="setup-main-panel"><div class="startlist-bar"><h4>Startlist</h4>${isQuick() && html`<div class="startlist-bar__tools">
         ${!isTeamRace(now.race_type) && searchBox("add_opponent", "Add an opponent", typed, typed ? opponents() : [])}${button("New Field", "new_field", "bm-btn--sm")}</div>`}</div>${startlistCards()}</div></div>`;
 }

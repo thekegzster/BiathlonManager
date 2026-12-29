@@ -1,31 +1,28 @@
 // My Team: the four squads, to be dragged around. Training: the season plan of the team, and the
 // athletes who do something else.
 import { projectedEnergy } from "../../career/career_race.ts";
-import { seasonSoFar } from "../../career/goals.ts";
-import { objectivesStatus } from "../../career/objectives.ts";
 import { isUnseen, knownRating } from "../../career/potential.ts";
 import { GENDERS, moveTo, ownPlaces, ownTeam, SQUAD_KEYS, squadNames, SQUADS } from "../../career/squads.ts";
-import { juniorStandings } from "../../career/standings.ts";
 import { BLOCKS } from "../../career/blocks.ts";
 import { getPlan } from "../../career/training.ts";
 import type { Career, Current, Plan, Squad } from "../../career/types.ts";
 import type { Gender } from "../../core/types.ts";
 import { shootingRating } from "../../core/ratings.ts";
-import { ordinal, round, sortBy } from "../../core/util.ts";
-import { percentText, seasonStats } from "../athlete.ts";
-import { app, career, on } from "../app.ts";
+import { round, sortBy } from "../../core/util.ts";
+import { career, on } from "../app.ts";
 import { draggable } from "../drag.ts";
-import { cls, type Html, html, morph } from "../html.ts";
-import { energyColor, flag, formArrow, headshot, moodFace, overallBadge, potentialBadge, ratingBadge, setbackChip, skillRatings, tabs, unknownBadge, withInitials } from "../parts.ts";
+import { cls, type Html, html } from "../html.ts";
+import { energyColor, formArrow, moodFace, overallBadge, ratingBadge, setbackChip, tabs, unknownBadge, withInitials } from "../parts.ts";
 import { peekDot } from "../peek.ts";
 import { save } from "../saves.ts";
 import { seasonPlan } from "./blocks.ts";
-import { change, coachStrip, jobSwitch, numberOf, objectiveLine } from "./shared.ts";
+import { rebuildPanel } from "./rebuild.ts";
+import { change, coachStrip, jobSwitch, numberOf } from "./shared.ts";
 
 // ---- Squads ------------------------------------------------------------------
 
 /** A long name comes with a short one for narrow cards; the CSS shows one of them. */
-const cardName = (name: string) => name.length <= 12 || !name.includes(" ") ? name : html`<span class="name-full">${name}</span><span class="name-short">${withInitials(name)}</span>`;
+const cardName = (name: string) => name.length <= 11 || !name.includes(" ") ? name : html`<span class="name-full">${name}</span><span class="name-short">${withInitials(name)}</span>`;
 /** Someone ill or injured has that across the card. */
 const card = (st: Career, a: Current) => html`<div class="rank-list-item" data-key="${a.fullName}" data-name="${a.fullName}"><div class="mt-card" data-name="${a.fullName}" tabindex="0" role="button" aria-label="${a.fullName}" data-do="athlete">
   <div class="mt-card__top">${overallBadge(st, a.fullName, a.overall_rating)}<div class="mt-card__name">${cardName(a.fullName)}</div>${peekDot(a.fullName)}${moodFace(a.mood)}</div>
@@ -73,7 +70,7 @@ export function training(st: Career): Html {
     const rows = team.filter((a) => st.squads[shown][key].includes(a.fullName));
     return rows.length > 0 && html`<div class="tr-squad"><div class="tr-row tr-row--head"><div class="tr-name">${SQUADS[key]}</div>${["Age", "OVR", "Ski", "Shoot", "Prone", "Stand", "Speed"].map((x) => html`<div class="tr-num">${x}</div>`)}<div class="tr-energy">Energy</div>${planButtons(`squad:${key}`, null, false, "All ")}</div>${rows.map(row)}</div>`;
   };
-  return html`${coachStrip(st)}${seasonPlan(st)}<div class="tabbable">${tabs(["Men", "Women"], shown === "M" ? "Men" : "Women", "training_tab")}<div class="tab-content"><div class="tab-pane active">${squadNames(st, [shown]).length ? html`${SQUAD_KEYS.map(squad)}` : html`<div class="bm-empty">No athletes in this squad.</div>`}</div></div></div>`;
+  return html`${coachStrip(st)}${seasonPlan(st)}${rebuildPanel(st)}<div class="tabbable">${tabs(["Men", "Women"], shown === "M" ? "Men" : "Women", "training_tab")}<div class="tab-content"><div class="tab-pane active">${squadNames(st, [shown]).length ? html`${SQUAD_KEYS.map(squad)}` : html`<div class="bm-empty">No athletes in this squad.</div>`}</div></div></div>`;
 }
 on({
   training_tab({ tab }) { shown = tab === "Men" ? "M" : "W"; },

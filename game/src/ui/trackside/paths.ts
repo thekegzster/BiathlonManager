@@ -1,0 +1,134 @@
+// Where everybody is, from the start to the finish: along the lap, on a mat, or in the penalty
+// loop. The race only says when they pass its checkpoints; this is what happens in between.
+import { clamp, groupBy, sum } from "../../core/util.ts";
+import { FORMATS } from "../../race/formats.ts";
+import { type Shoot, RANGE_AT } from "../../race/live.ts";
+import { LAP_PARTS, type RaceEvent } from "../../race/simulate.ts";
+import type { RaceType } from "../../core/types.ts";
+import { type Course, roundLoop, type Spot } from "./course.ts";
+
+/** Skiing from `s0` to `s1` (metres since their start), at a mat, or doing penalty loops. */
+export interface Piece { t0: number; t1: number; kind: "ski" | "mat" | "loop"; s0: number; s1: number; m0: number; m1: number; loops: number; shot?: Shoot; side: number }
+export interface Walker {
+  id: string;
+  name: string;
+  nation: string;
+  pieces: Piece[];
+  start: number;
+  end: number;
+  /** Their own line on the track, metres to the right. */
+  lane: number;
+  /** How far back they stand before a start together. */
+  row: number;
+}
+export interface Now {
+  walker: Walker;
+  spot: Spot;
+  /** Metres since their start. */
+  s: number;
+  side: number;
+  speed: number;
+  pose: "ski" | "prone" | "stand";
+  shot?: Shoot;
+  piece?: Piece;
+  /** How tight the bend is, to the right: 1 over its radius. */
+  bend: number;
+}
+const DOWN_SEC = 5.5; // on the mat before the first shot
+const LEAVE_SEC = 1.4; // up again after the last one
+const LOOP_SPEED = 6.5;
+
+export function walkers(events: readonly RaceEvent[], shoots: Shoot[], course: Course, type: RaceType, together: boolean): Walker[] {
+  const shot = new Map(shoots.map((s) => [`${s.fullName} ${s.startOffset} ${s.checkpointIndex}`, s])), { penalty, spares } = FORMATS[type], { long } = course, timeOnly = penalty > 30;
+  return [...groupBy(events.filter((e) => !e.lapped), (e) => `${e.fullName}|${e.startOffset}`)].map(([id, own], index) => {
+    const pieces: Piece[] = [], { fullName, nation, startOffset } = own[0], points: { t: number; s: number }[] = [{ t: startOffset, s: 0 }];
+    // Through all the points at a pace that never jumps and never goes back
+    const skiAll = () => {
+      const n = points.length, d = points.slice(1).map((p, i) => (p.s - points[i].s) / Math.max(0.1, p.t - points[i].t)), m = points.map((_, i) => i === 0 ? d[0] : i === n - 1 ? d[n - 2] : d[i - 1] * d[i] <= 0 ? 0 : 2 * d[i - 1] * d[i] / (d[i - 1] + d[i]));
+      for (let i = 0; i + 1 < n; i++) pieces.push({ t0: points[i].t, t1: points[i + 1].t, kind: "ski", s0: points[i].s, s1: points[i + 1].s, m0: m[i], m1: m[i + 1], loops: 0, side: 0 });
+    };
+    let late = 0; // minutes added to the time are skied off over the next lap
+    const home = own.find((e) => e.isFinish && e.checkpointType !== "SHOOT")?.lap;
+    // The last lap goes on past the range, and they get there bit by bit
+    const reached = ({ lap, part }: RaceEvent) => { const x = part / LAP_PARTS; return RANGE_AT * x + (lap === home ? (1 - RANGE_AT) * x * x : 0); };
+    for (const e of own) {
+      const lap = (e.lap - 1) * long;
+      if (e.checkpointType !== "SHOOT") {
+        points.push({ t: e.tEnd - late * (1 - e.part / LAP_PARTS), s: lap + reached(e) * long });
+        if (e.part === LAP_PARTS) late = 0;
+        continue;
+      }
+      const s = shot.get(`${e.fullName} ${e.startOffset} ${e.checkpointIndex}`), { from, step, side } = course.mats, mat = lap + from + step * ((s?.mat ?? 1) - 0.5), there = e.tStart + Math.max(3, e.shotTimes![0] - DOWN_SEC), up = e.tStart + sum(e.shotTimes!) + LEAVE_SEC;
+      points.push({ t: there, s: mat });
+      skiAll();
+      pieces.push({ t0: there, t1: up, kind: "mat", s0: mat, s1: mat, m0: 0, m1: 0, loops: 0, shot: s ?? undefined, side });
+      points.length = 0;
+      points.push({ t: up, s: mat });
+      const loops = Math.max(0, e.misses!);
+      if (timeOnly) late = loops * penalty;
+      else if (loops) {
+        const at = lap + course.loop.s, t = Math.min(up + (at - mat) / LOOP_SPEED, e.tEnd - loops * penalty * 0.8), over = t + loops * penalty * (spares ? 0.94 : 0.92);
+        points.push({ t, s: at });
+        skiAll();
+        pieces.push({ t0: t, t1: over, kind: "loop", s0: at, s1: at, m0: 0, m1: 0, loops, side: 0 });
+        points.length = 0;
+        points.push({ t: over, s: at });
+      }
+    }
+    if (points.length > 1) skiAll();
+    return { id, name: fullName, nation, pieces, start: startOffset, end: own[own.length - 1].tEnd, lane: ((index * 2) % 5 - 2) * 1.05, row: together ? Math.floor(index / 5) : 0 };
+  });
+}
+const ease = (x: number) => { const t = clamp(x, 0, 1); return t * t * (3 - 2 * t); };
+const AWAY = 7; // seconds they can still be seen after the finish
+
+/** Where someone is at `t`; null when they aren't out there. */
+export function whereIs(w: Walker, t: number, course: Course, before: number): Now | null {
+  if (t < w.start - before || t > w.end + AWAY || !w.pieces.length) return null;
+  const { long, loop, mats } = course;
+  let s: number, side = w.lane, speed: number, pose: Now["pose"] = "ski", shot: Shoot | undefined;
+  if (t < w.start) [s, speed] = [-2.8 * w.row, 0];
+  else {
+    const p = w.pieces.find((p) => t < p.t1) ?? null;
+    if (!p) {
+      // Over the line they let it run
+      const last = w.pieces[w.pieces.length - 1], since = t - last.t1, v = last.kind === "ski" ? Math.max(4, last.m1) : 0;
+      s = last.s1 + v * 6 * (1 - Math.exp(-since / 6));
+      speed = v * Math.exp(-since / 6);
+    } else if (p.kind === "ski") {
+      const h = p.t1 - p.t0, x = clamp((t - p.t0) / h, 0, 1), y = x * x, z = y * x;
+      s = (2 * z - 3 * y + 1) * p.s0 + (z - 2 * y + x) * h * p.m0 + (3 * y - 2 * z) * p.s1 + (z - y) * h * p.m1;
+      speed = Math.max(0, ((6 * y - 6 * x) * (p.s0 - p.s1)) / h + (3 * y - 4 * x + 1) * p.m0 + (3 * y - 2 * x) * p.m1);
+      const hills = course.rolled(s);
+      s = hills.s;
+      speed *= hills.k;
+    } else if (p.kind === "mat") {
+      s = p.s0;
+      side = p.side;
+      speed = 0;
+      shot = p.shot;
+      pose = p.shot?.checkpointLabel.includes("prone") ? "prone" : "stand";
+      return { walker: w, spot: course.at(s, side), s, side, speed, pose, shot, piece: p, bend: 0 };
+    } else {
+      const far = p.loops * loop.long, d = far * (t - p.t0) / (p.t1 - p.t0), out = w.lane * 0.55 * ease(Math.min(d, far - d) / 12), here = roundLoop(course, d, out), next = roundLoop(course, d + 0.4, out), long = Math.hypot(next[0] - here[0], next[2] - here[2]) || 1, x = d % loop.long, bent = Math.PI * loop.r, half = loop.straight / 2;
+      const inBend = (x > half && x < half + bent) || (x > half + bent + loop.straight && x < loop.long - half);
+      return { walker: w, spot: { p: here, fx: (next[0] - here[0]) / long, fz: (next[2] - here[2]) / long, grade: 0 }, s: p.s0, side: loop.side, speed: far / (p.t1 - p.t0), pose, piece: p, bend: inBend ? Math.sign(loop.side) / loop.r : 0 };
+    }
+    // Off the track to the mat and back, and to the penalty loop
+    const i = p ? w.pieces.indexOf(p) : -1, out = i >= 0 ? w.pieces[i + 1] : undefined, from = i > 0 ? w.pieces[i - 1] : undefined, edge = (q?: Piece) => q?.kind === "mat" ? mats.side : q?.kind === "loop" ? loop.side : null;
+    // Along behind the mats, never over the ones of the others
+    const aside = (q: Piece | undefined, d: number) => {
+      const at = edge(q);
+      if (at === null) return;
+      const behind = q!.kind === "mat" ? at - Math.sign(at) * 2.9 : at;
+      side += (behind - side) * ease(1 - (d - 2) / 18);
+      side += (at - side) * ease(1 - d / 3.4);
+    };
+    aside(out, out ? out.s0 - s : 0);
+    aside(from, from ? s - from.s0 : 0);
+    // From the start in rows; it takes a while until they are one line
+    s -= 2.8 * w.row * Math.exp(-(t - w.start) / 25) * (s < long ? 1 : 0);
+  }
+  const spot = course.at(s, side), then = course.at(s + 6);
+  return { walker: w, spot, s, side, speed, pose, shot, bend: clamp((spot.fx * then.fz - spot.fz * then.fx) / 6, -0.1, 0.1) };
+}

@@ -209,7 +209,7 @@ const HILL_COMPANY = { ahead: 4, behind: 2.5 };
  * The big climb, where it matters: twice in a race, around the middle and on the last lap, for the
  * one of the player's athletes with rivals close by who has the most to win there.
  */
-export function climbCalls({ events, engine }: Race, nation: string, firstWins: boolean, alone: ReadonlySet<string>): Call[] {
+export function climbCalls({ events, engine }: Race, nation: string, alone: ReadonlySet<string>): Call[] {
   const at = events.filter((e) => hasClimb(e, engine.course) && !e.lapped).map((e) => ({ e, foot: climbTime(e, engine.course).at })), before = groupBy(events, (e) => e.checkpointIndex);
   const laps = sortBy([...groupBy(at, (x) => `${x.e.leg ?? 1}|${x.e.lap}`).values()], (here) => here[0].e.checkpointIndex), last = laps.length - 1, middle = 0.55 * laps.length;
   const offer = (here: typeof at, slot: string): Call[] => {
