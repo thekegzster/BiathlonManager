@@ -1,5 +1,5 @@
 // Careers saved by an older version get what has been added since.
-import { mendRaces } from "./scouting.ts";
+import { meetProspects, mendRaces } from "./scouting.ts";
 import { newcomerAge } from "../core/data.ts";
 import { pickOne } from "../core/rng.ts";
 import { budgetLeft, COACH_JOBS, levelPrice, SPONSOR_PAY } from "./budget.ts";
@@ -11,7 +11,7 @@ import { SAVE_VERSION } from "./season.ts";
 import { BRANDS } from "./sponsors.ts";
 import { ensureStaff, fillMarket, newCoach, openMarket } from "./staff.ts";
 import { newWish } from "./summer.ts";
-import type { Career, Coach, Goal, Rebuild, Sponsor } from "./types.ts";
+import type { Career, Coach, Goal, Rebuild, Sponsor, Keen } from "./types.ts";
 
 /** The coaches once knew their own team from the first day. In a running career they keep what they could have learned by now. */
 function slowLooks(st: Career): void {
@@ -67,6 +67,8 @@ export function upgrade(st: Career): Career {
   st.inbox ??= [];
   // Training was once chosen anew for every athlete and week
   if (!st.blocks) Object.assign(st, { blocks: {}, plans: {} });
+  // There was a mix of everything once
+  for (const plans of [st.blocks, st.plans] as Record<string, string>[]) for (const [k, plan] of Object.entries(plans)) if (plan === "steady") delete plans[k];
   // One athlete at a time could be rebuilt
   const old = st as { rebuild?: Rebuild | null };
   if (old.rebuild) st.rebuilds = [old.rebuild];
@@ -76,7 +78,15 @@ export function upgrade(st: Career): Career {
   knownAges(st);
   slowLooks(st);
   honestWish(st);
-  if (st.scouting) mendRaces(st.scouting);
+  if (st.scouting) {
+    mendRaces(st.scouting);
+    // Prospects once had no traits, and nobody asked them
+    if (!st.scouting.keen) {
+      meetProspects(st);
+      // Nobody could be won over before a team day that has already begun
+      if (st.offseason?.team) for (const k of Object.values<Keen>(st.scouting.keen)) if (k.other) Object.assign(k, { other: null, value: 75 });
+    }
+  }
   if (st.meta.version >= SAVE_VERSION) {
     fillMarket(st);
     rivalNations(st);

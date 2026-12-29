@@ -12,6 +12,7 @@ import { wentOver } from "./rival_teams.ts";
 import { AGE_NEW, fillRegions, juniorLevel, makeProspects, nameProspects, nationalFinal, sampleAges, seenResults, shiftRatings } from "./scouting.ts";
 import { arrangeSquads, GENDERS, isJunior, ownAthletes, ownPlaces, realSize, settleSquads, SQUAD_LEVELS, squadOf, squadPlaces, teamFits } from "./squads.ts";
 import { staysOn } from "./staff.ts";
+import { askToJoin, PROMISE_WEEK } from "./wooing.ts";
 import { athletes as real } from "../core/data.ts";
 import type { Career, NewsAthlete, Person, Squads } from "./types.ts";
 
@@ -101,10 +102,10 @@ export function releaseAthlete(st: Career, name: string): void {
   const team = st.offseason!.team!;
   if (ownAthletes(st).some((a) => a.fullName === name)) team.released = toggle(team.released, name);
 }
-/** Only someone the player has seen something of. */
+/** Only someone the player has seen something of, and who wants to come. */
 export function signProspect(st: Career, name: string): void {
   const team = st.offseason!.team!;
-  if (name in st.scouting.tests || seenResults(st.scouting).some((r) => r.fullName === name)) team.signed = toggle(team.signed, name);
+  if (name in st.scouting.tests || seenResults(st.scouting).some((r) => r.fullName === name)) { if (team.signed.includes(name) || askToJoin(st, name)) team.signed = toggle(team.signed, name); }
 }
 
 const forNews = ({ fullName, nation, age, overall_rating }: Person): NewsAthlete => ({ fullName, nation, age, overall_rating });
@@ -119,6 +120,7 @@ export function closeTeamDay(st: Career): void {
   const squads = { M: nextSquads(st, "M"), W: nextSquads(st, "W") }, moved = [...guest ? [guest] : [], ...over ? [over] : []], out = new Set([...gone, ...moved].map((a) => a.fullName));
 
   st.world.athletes = [...st.world.athletes.filter((a) => !out.has(a.fullName)), ...signed, ...moved];
+  for (const a of signed) if (st.scouting.keen[a.fullName]?.promised) st.team_life.promises.push({ kind: "chance", name: a.fullName, until: PROMISE_WEEK });
   for (const n of out) {
     delete st.devs[n];
     delete st.plans[n];
@@ -136,7 +138,8 @@ export function closeTeamDay(st: Career): void {
   st.found.push(...signed.map((a) => ({ fullName: a.fullName, nation: a.nation, gender: a.gender, season: st.season })));
 
   const s = st.scouting, joined = new Set(signed.map((a) => a.fullName));
-  s.prospects = s.prospects.filter((p) => !joined.has(p.fullName));
+  // Those who said no have gone to do something else
+  s.prospects = s.prospects.filter((p) => !joined.has(p.fullName) && s.keen[p.fullName]?.answer !== "no");
   const here = new Set(s.prospects.map((p) => p.fullName));
   s.starred = s.starred.filter((n) => here.has(n));
   s.tips = s.tips.filter((n) => here.has(n));

@@ -26,7 +26,7 @@ import { save } from "../saves.ts";
 import { ownRanks, trustBar } from "./hq.ts";
 import { rivalReview } from "./rival_teams.ts";
 import { squadRow } from "./staff.ts";
-import { placesSeen, prospectPanel, starButton } from "./scouting.ts";
+import { keenChip, placesSeen, prospectPanel, starButton } from "./scouting.ts";
 import { change, coins, goalLine, line, medalTableView, numberOf, objectiveLine, openTab, panel, picture, pips, press } from "./shared.ts";
 
 const view = { job: null as string | null, gender: "M" as Gender, open: null as string | null };
@@ -174,8 +174,8 @@ function teamDay(st: Career): Html {
   };
   const prospectRow = (a: Person) => {
     const name = a.fullName, signed = team.signed.includes(name), open = view.open === name;
-    return html`<div class="${cls("day-row", signed && "is-signed")}">${starButton(s, name)}${press("team_prospect", name, "sheet__name day-row__name", [name, html`<span>${a.age}</span>`], html`aria-expanded="${String(open)}"`)}
-      ${placesSeen(results, name)}${potentialBadge(st, a)}${press("team_sign", name, "day-btn", signed ? "\u2713 Signed" : "Sign", html`aria-pressed="${String(signed)}"`)}</div>${open && html`<div class="day-more">${prospectPanel(st, name, false)}</div>`}`;
+    return html`<div class="${cls("day-row", signed && "is-signed")}">${starButton(s, name)}<div class="day-row__who">${press("team_prospect", name, "sheet__name day-row__name", [name, html`<span>${a.age}</span>`], html`aria-expanded="${String(open)}"`)}${keenChip(st, name)}</div>
+      ${placesSeen(results, name)}${potentialBadge(st, a)}${press("team_sign", name, "day-btn", signed ? "\u2713 Signed" : s.keen[name]?.answer === "no" ? "Said no" : "Ask", html`aria-pressed="${String(signed)}" ${s.keen[name]?.answer === "no" && html`disabled`}`)}</div>${open && html`<div class="day-more">${prospectPanel(st, name, false)}</div>`}`;
   };
   return html`<div class="team-day">${wantedCard(st)}${guestCard(st)}${team.leaving.map((l) => leavingCard(st, l))}<div class="team-day__bar"><div class="day-tabs" role="tablist">
       ${GENDERS.map((x) => press("day_gender", x, cls("day-tab", x === g && "is-on", !teamFits(st, x, nextSquads(st, x)) && "is-over"), x === "M" ? "Men" : "Women", html`role="tab" aria-selected="${String(x === g)}"`))}</div>

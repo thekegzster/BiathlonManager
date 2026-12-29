@@ -515,7 +515,7 @@ export interface SeedLine {
  * Runs any race. `seed`: a sprint gives a pursuit its staggered start; without it a pursuit is
  * run as an interval start. `coached`: the nation that gets its orders from the player.
  */
-export function runRace(field: readonly Athlete[], raceType: RaceType, roster: Starter[], options: { seed?: SeedLine[] | null; coached?: string; weather?: Weather | null; course?: Terrain; stakes?: Stakes; experience?: (name: string) => number } = {}): Race {
+export function runRace(field: readonly Athlete[], raceType: RaceType, roster: Starter[], options: { seed?: SeedLine[] | null; coached?: string; weather?: Weather | null; course?: Terrain; stakes?: Stakes; experience?: (name: string) => number; format?: RaceFormat } = {}): Race {
   const { seed, coached = "", course, stakes = PLAIN_RACE, experience = realExperience } = options, weather = options.weather ?? drawWeather(course), all = new Map(field.map((a) => [a.fullName, a]));
   const sky = (n: number) => {
     const line = (values: number[]) => weatherLine(values, n, raceType), { says } = weather;
@@ -538,7 +538,7 @@ export function runRace(field: readonly Athlete[], raceType: RaceType, roster: S
   } else if (isMassStart(raceType)) offsets = names.map(() => 0);
   return buildRace({
     bibs: Object.fromEntries(roster.map((s) => [s.fullName, s.order])),
-    course, stakes, experience, draws: [drawField(all, raceType, names, coached, course)], ...sky(names.length),
+    course, stakes, experience, draws: [drawField(all, raceType, names, coached, course, options.format)], ...sky(names.length),
     firstWins: isMassStart(raceType) || (raceType === "PU" && !!seed), offsets,
   });
 }

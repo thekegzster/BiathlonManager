@@ -6,11 +6,13 @@ import { recordRace } from "../career/career_race.ts";
 import { coachClicks, runsJob } from "../career/coach_jobs.ts";
 import { bibClass } from "../career/standings.ts";
 import { storeSummerRace } from "../career/summer.ts";
+import { countryName } from "../core/data.ts";
 import type { Gender } from "../core/types.ts";
 import { sponsorName } from "../career/sponsors.ts";
 import { clamp, formatHMS, formatMS, formatTenths, groupBy, ordinal, range, round, sortBy, sum, surname, unique } from "../core/util.ts";
 import { aimWord, type Choice, othersAround, type Situation, situation, stillWith, worthAsking } from "../race/coaching.ts";
 import { type BigMoment, nextMoment } from "../race/big_moments.ts";
+import { briefing } from "../race/briefing.ts";
 import { CLIMB_ON_MAP } from "../race/climb.ts";
 import { FORMATS, raceTitle } from "../race/formats.ts";
 import { type Call, CALL_LEAD, aimedAt, autoSpeed, checkpointName, coursePositions, type FinishBoard, finishBoard, focusCheckpoint, hangTime, lapMargin, latestPlaces, leaderboardAt, livePlaces, MATS, nextStop, type OnRange, type Place, rangeNow, rivalsToFollow, RANGE_AT, statusAt, targetStates } from "../race/live.ts";
@@ -24,6 +26,7 @@ import { snowAt, snowSlow, snowWord } from "../race/weather.ts";
 import { WIND_STEP, windAt, windLevel, windBetween } from "../race/wind.ts";
 import { addScreen, afterRender, app, career, dialog, go, notify, on, press, render } from "./app.ts";
 import { athletePanel } from "./athlete.ts";
+import { briefingScreen } from "./briefing.ts";
 import { climbYourself, hillOf } from "./climb_scene.ts";
 import { cls, type Html, html } from "./html.ts";
 import { button, DOTS, flag, headshot, missesText, nervesStyle, nervesWord, PRONE_RING, snowSign, spareRounds, sparesLeft, table, tabs, target, windFlag, windScale } from "./parts.ts";
@@ -251,15 +254,16 @@ function beginMoment(): void {
   if (at.kind === "shoot" && settings.shoot) pickUp(events().find((e) => e.fullName === at.name && e.checkpointIndex === at.checkpoint)!);
   now.running = true;
 }
-/** Where things stand as it begins. */
-function momentCard(): Html | false {
+/** Where things stand as it begins, as the coach sees it. */
+function momentBriefing(rows: TeamRow[]): Html | false {
   const { at, begun, count } = now.moments ?? {};
   if (!at || begun) return false;
-  const a = findAthlete(at.name), around = othersAround(events(), at.name, now.time, firstWins()), apart = (x: number, way: string) => x < 0.3 ? "alongside" : `${x < 60 ? `${x.toFixed(1)} s` : formatMS(x)} ${way}`, front = around.findLast((x) => x.ahead >= 0), back = around.find((x) => x.ahead < 0);
-  const done = events().filter((e) => e.fullName === at.name && e.checkpointType === "SHOOT" && e.tEnd <= now.time), word = nervesWord(nervesNow(now.race!, at.name, now.time)), byHand = settings[at.kind];
-  return html`<div class="moment" data-key="${at.key}">${headshot(at.name) && html`<img class="moment__face" src="${headshot(at.name)}" alt="">`}<div class="moment__text"><div class="moment__kind">${at.title}<span>${count === 1 ? "The first big moment" : `Big moment ${count}`}</span></div><div class="moment__name">${flag(a?.nation, 20)}${at.name}${word && html`<em class="nerves ${nervesStyle(nervesNow(now.race!, at.name, now.time))}">${word}</em>`}</div>
-      <div class="moment__facts"><b>${at.place ? ordinal(at.place) : "Early starter"}</b>${front && at.place !== 1 && html`<span>${front.name} <i>${apart(front.ahead, "ahead")}</i></span>`}${back && at.place && html`<span>${back.name} <i>${apart(-back.ahead, "behind")}</i></span>`}${done.length > 0 && html`<span>${isTeam() ? `${sum(done.map((e) => e.misses!))}+${sum(done.map(spares))}` : missesText(sum(done.map((e) => e.misses!)))} <i>so far</i></span>`}</div></div>
-    <div class="moment__go"><button type="button" class="bm-btn bm-btn--primary" data-do="moment_go">${!byHand ? "Watch" : { shoot: "Take the rifle", climb: "Take the climb", sprint: "Take the sprint" }[at.kind]}</button><button type="button" class="bm-btn bm-btn--ghost" data-do="moment_skip">Skip</button></div></div>`;
+  const row = rows.find((r) => r.name === at.name), nerves = nervesNow(now.race!, at.name, now.time), word = nervesWord(nerves), staff = now.career && career().staff, coach = staff ? at.kind === "shoot" ? staff.shooting_coach ?? staff.ski_coach : staff.ski_coach ?? staff.shooting_coach : undefined;
+  return briefingScreen(briefing(now.race!, at, firstWins(), now.time, countryName), at, {
+    nation: now.nation, gender: findAthlete(at.name)?.gender ?? "M", coach, relay: isTeam(), count: count!, wind: windFlag(wind(), true),
+    more: [!!row && row.legs !== null && html`<div class="meters">${legsMeter(row.legs, row.target!)}</div>`, !!word && html`<div class="nerves ${nervesStyle(nerves)}">${word}</div>`],
+    go: settings[at.kind] ? { shoot: "Take the rifle", climb: "Take the climb", sprint: "Take the sprint" }[at.kind] : "Watch",
+  });
 }
 on({
   moment_go: beginMoment,
@@ -844,10 +848,10 @@ function raceTab(): Html {
       <div class="race-clock ${now.running ? "is-running" : "is-paused"}"><div class="race-clock__label">RACE TIME</div><div class="race-clock__time">${formatHMS(t)}</div></div>
       <div class="race-controls__right">${screen("range", "Range")}${screen("finish", "Finish line")}<button type="button" class="bm-btn" data-do="race_drawer">Startlist</button>${isOver() && html`<button type="button" class="bm-btn bm-btn--primary" data-do="show_results">Show Results</button>`}</div></div>
     <div class="${cls("race-body", now.over && `is-${now.over}`)}"><div class="race-col"><div class="race-col__title"><div class="shiny-html-output">${flag(now.nation, 13)}<strong>${now.nation}</strong> Athletes</div></div><div class="race-col__body">${yourAthletes(team)}</div></div>
-      <div class="race-col">${skyPanel(t)}<div id="zero_room">${zeroRoom()}</div>${watching(courseMap(lead ? `Lap ${lead.lap} / ${lead.laps}` : "", { level: snowAt(now.race!.engine, t), wind: wind() }, RANGE_AT, [0, CLIMB_ON_MAP].map((more) => (hill.part - 1 + hill.from + more) / LAP_PARTS * RANGE_AT) as [number, number], "map"))}<div id="own_range">${(!now.moments || now.moments.begun) && ownRange(active)}</div><div id="coach_call">${momentCard() || coachCall(team)}</div>
+      <div class="race-col">${skyPanel(t)}<div id="zero_room">${zeroRoom()}</div>${watching(courseMap(lead ? `Lap ${lead.lap} / ${lead.laps}` : "", { level: snowAt(now.race!.engine, t), wind: wind() }, RANGE_AT, [0, CLIMB_ON_MAP].map((more) => (hill.part - 1 + hill.from + more) / LAP_PARTS * RANGE_AT) as [number, number], "map"))}<div id="own_range">${(!now.moments || now.moments.begun) && ownRange(active)}</div><div id="coach_call">${!(now.moments?.at && !now.moments.begun) && coachCall(team)}</div>
         <div class="race-col__title race-col__title--split"><span>${checkpointName(events(), k)}</span><select class="form-control" data-change="race_checkpoint"><option value="live" ${now.checkpoint === "live" && html`selected`}>Live</option>${checkpointOptions()}</select></div><div class="race-col__body" id="leaderboard">${leaderboard()}</div></div>
       <div class="race-col">${duelPanel()}${chasePanel()}<div class="race-range">${rangeFeed(active, rivals)}</div><div class="race-col__title">Live</div><div class="race-col__body">${liveFeed()}</div></div>
-      ${now.over === "range" && wholeRange(active)}${now.over === "finish" && finishLine()}
+      ${momentBriefing(team)}${now.over === "range" && wholeRange(active)}${now.over === "finish" && finishLine()}
       <div class="${cls("race-drawer", now.drawer && "is-open")}" id="race_drawer"><div class="left-tab-strip">${(["startlist", "athlete"] as const).map((x) => html`<button class="${cls("left-tab-btn", now.drawerTab === x && "active")}" data-do="drawer_tab" data-tab="${x}">${x === "startlist" ? "Startlist" : "Athlete"}</button>`)}
           <button class="left-tab-btn race-drawer__close" data-do="race_drawer">\u00d7</button></div>
         <div class="left-tab-content"><div class="left-tab-panel active" id="startlist">${now.drawer && (now.drawerTab === "startlist" ? startlist()

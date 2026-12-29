@@ -15,7 +15,7 @@ import { applyVenue } from "../race/venues.ts";
 import { settleGroups, useStartGroups } from "../race/weather.ts";
 import { CHAMPS, ensureWeather, JUNIOR, juniorWeek, nextPendingRace, pendingRaces, raceInfo, raceKey, raceWeather, seasonWeeks, SERIES } from "./calendar.ts";
 import { coachGroups, runsJob } from "./coach_jobs.ts";
-import { experienceOf, stakesOf } from "./experience.ts";
+import { stakesOf, steadyIn } from "./experience.ts";
 import { HOST_PLACES, isHost } from "./hosting.ts";
 import { raceComebacks } from "./comebacks.ts";
 import { awayNow, raceMoods, relayPromise } from "./mood.ts";
@@ -271,7 +271,7 @@ export function careerStartlist(st: Career, info: RaceInfo, picks: Pick[], seed:
 export function simulateCareerRace(st: Career, info: RaceInfo, picks: Pick[], seed: SeedLine[] | null = null, groups?: Map<string, number>, coached = ""): { race: Race; results: Result[] } {
   ensureWeather(st, info);
   const roster = careerStartlist(st, info, picks, seed, groups);
-  const race = runRace(applyVenue(raceField(st, info), info.venue_id), info.race_type as RaceType, roster, { seed, weather: raceWeather(st, info), coached, course: terrainOf(info.venue_id), stakes: stakesOf(info), experience: experienceOf(st) });
+  const race = runRace(applyVenue(raceField(st, info), info.venue_id), info.race_type as RaceType, roster, { seed, weather: raceWeather(st, info), coached, course: terrainOf(info.venue_id), stakes: stakesOf(info), experience: steadyIn(st) });
   return { race, results: computeResults(race, info.race_type, !!seed) };
 }
 

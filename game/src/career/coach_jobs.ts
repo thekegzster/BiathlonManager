@@ -18,6 +18,7 @@ import { holdTryout, raceSeen, regionMap, watchRace } from "./scouting.ts";
 import { ATTENTION, atLevel, isPupil, PUPILS, pupilsOf, skillLevel } from "./staff.ts";
 import { arrangeSquads, GENDERS, IBU_READY, isJunior, ownPlaces, ownTeam, squadNames, squadOf } from "./squads.ts";
 import { draftBlock, planBlock, teamBlock } from "./blocks.ts";
+import { canVisit, sendScout } from "./wooing.ts";
 import { TIRED_BELOW } from "./training.ts";
 import type { Career, Coach, CoachJob, Current, Duty, Moment, RaceInfo, RebuildPart, Squads } from "./types.ts";
 
@@ -173,6 +174,9 @@ export function scoutWeek(st: Career): void {
   // In the preseason the player may still hire another scout
   if (s.season === null || st.offseason) return;
   const coach = jobCoach(st, "scouting")!, weight = new Map(regionMap(st.nation).map((r) => [r.region, r.weight]));
+  // Somebody has to talk to those everyone wants
+  const wanted = best(s.prospects.filter((p) => s.starred.includes(p.fullName) && s.keen[p.fullName].value < 55 && canVisit(st, p.fullName)), (p) => mean(impression(st, p)));
+  if (wanted && (s.trips > 1 || (st.week > 3 && st.week % 2 === 0))) sendScout(st, wanted.fullName);
   while (s.trips > 0) {
     const open = Object.keys(s.events).filter((r) => !raceSeen(s, r));
     if (!open.length) break;

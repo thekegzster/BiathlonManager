@@ -83,7 +83,7 @@ export function tracksideWorks(): boolean {
   return !broken;
 }
 /** A short piece of the race once more, slowly. */
-interface Film extends TurningPoint { to: number; slow: number; puffed: boolean; done: () => void }
+interface Film extends TurningPoint { to: number; slow: number; puffed: boolean; done: () => void; /** From where it is filmed until `at`, and from then on. */ views?: [Shot, Shot] }
 let film: Film | null = null;
 export function filmAgain(box: HTMLElement, point: TurningPoint, sceneAt: (time: number) => Scene, done: () => void): void {
   const [before, after] = { sprint: [3.9, 0.9], pass: [4.4, 2.6], shot: [2.3, 2.3] }[point.kind], set = (at: number) => updateTrackside(box, { ...sceneAt(at), time: at - before, running: true, pace: 1, follow: point.name, places: new Map() });
@@ -102,11 +102,23 @@ export function filmAgain(box: HTMLElement, point: TurningPoint, sceneAt: (time:
   stroke.clear();
   if (!frame) { last = performance.now(); frame = requestAnimationFrame(run); }
 }
+/** A few seconds of somebody at their real speed: from one side, and from `turn` on from another. */
+export function filmGlimpse(box: HTMLElement, sceneAt: (time: number) => Scene, g: { name: string; from: number; to: number; turn: number; first: Shot; second: Shot }, done: () => void): void {
+  if (film) hold(0.45);
+  film = null;
+  updateTrackside(box, { ...sceneAt(g.from), time: g.from, follow: g.name });
+  film = { kind: "sprint", name: g.name, other: "", at: g.turn, to: g.to, slow: 1, puffed: true, done, views: [g.first, g.second] };
+  [clock, focus, cut, jump] = [g.from, "", 0, true];
+  bits = [];
+  if (!frame) { last = performance.now(); frame = requestAnimationFrame(run); }
+}
+export const filmClock = (): number => clock;
 export function stopFilm(): void {
   if (film) [film, jump, focus, scene] = [null, true, "", null];
 }
 /** From where it is filmed. */
-function filmed({ kind, at }: Film): Shot {
+function filmed({ kind, at, views }: Film): Shot {
+  if (views) return views[clock < at ? 0 : 1];
   if (kind === "shot") return clock < at - 0.75 || clock > at + 0.95 ? "face" : "plate";
   if (kind === "sprint") return clock < at - 2.1 ? "beside" : "line";
   return clock < at + 0.2 ? "front" : "beside";
@@ -163,6 +175,7 @@ function run(t: number): void {
   if (film) {
     clock += dt * film.slow;
     rate = film.slow;
+    if (fade > 0 && film.views) { fade = Math.max(0, fade - dt / fadeSec); held!.style.opacity = String(fade * fade * (3 - 2 * fade)); }
     if (clock >= film.to) film.done();
     else picture(dt);
     return;

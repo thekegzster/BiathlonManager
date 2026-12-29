@@ -6,6 +6,7 @@
 //   - now and then an illness or injury
 // Nothing here is explained on screen; players find out by playing.
 import { rivalEdge } from "./rival_teams.ts";
+import { traitCost, traitGain, traitPoints } from "./traits.ts";
 import type { Athlete } from "../core/types.ts";
 import { chance, exponential, normal, pickOne, random, uniform } from "../core/rng.ts";
 import { quicker, SPEED_OVERALL } from "../core/ratings.ts";
@@ -110,7 +111,7 @@ function developAthlete(d: Dev, plan: Plan, a: Person, care: Care): void {
   const growing = growAge(a), share = growthShare(a, growing), ill = d.setback, tired = tiredness(d.energy);
   const work = WORK[plan], shape = shapeAfter(plan, d.load ?? 0), weak: Skill = a.prone_rating < a.stand_rating ? "prone" : "stand";
   // Most sessions give a little, a few click; tired athletes gain less
-  const session = (rating: number, skill: Skill) => ill ? 0 : exponential() * sessionGain(growing, rating, skill) * (1 - 0.7 * tired) * share * care.gain(skill, a);
+  const session = (rating: number, skill: Skill) => ill ? 0 : traitGain(a) * exponential() * sessionGain(growing, rating, skill) * (1 - 0.7 * tired) * share * care.gain(skill, a);
   for (const skill of SKILLS) {
     // On the range they work on what they are worse at first
     const amount = skill === "ski" ? work.ski : work.shoot * (skill === weak ? 1.25 : 0.75), drift = ageDrift(growing, skill);
@@ -121,7 +122,7 @@ function developAthlete(d: Dev, plan: Plan, a: Person, care: Care): void {
   }
   if (work.speed) d.quick = (d.quick ?? 0) + work.speed * session(a.shoot_speed_rating, "stand");
   d.load = shape.load;
-  d.energy = clamp(d.energy + PLANS[plan].energy, 0, 100);
+  d.energy = clamp(d.energy + PLANS[plan].energy * (PLANS[plan].energy < 0 ? traitCost(a) : 1), 0, 100);
 
   if (ill) {
     // Training through it can make it drag on; rest sometimes clears it early
@@ -142,7 +143,7 @@ function rivalPlans(st: Career, athletes: Current[], toChamps: number): Plan[] {
   return athletes.map((a) => {
     const below = best.has(a.fullName) ? toChamps > 0 ? 85 : 72 : uniform(45, 80);
     if (a.setback || a.energy < below) return "rest";
-    return chance(0.2) ? pickOne(["ski", "range", "steady"] as Plan[]) : plans.get(a.nation)!;
+    return chance(0.2) ? pickOne(["ski", "range", "sharp"] as Plan[]) : plans.get(a.nation)!;
   });
 }
 
@@ -169,10 +170,10 @@ export const availableAthletes = (st: Career): Current[] =>
 export function raceField(st: Career, info: RaceInfo): Athlete[] {
   const peak = dayForm(st), skis = info.series !== "Summer" ? prepareSkis(st, info) : new Map<string, number>(), edges = rivalEdge(st, info);
   return st.world.athletes.map((a) => {
-    const d = st.devs[a.fullName] ?? newDev(), extra = peak(a.nation), edge = edges.get(a.nation);
+    const d = st.devs[a.fullName] ?? newDev(), extra = peak(a.nation), edge = edges.get(a.nation), trait = traitPoints(st, a, info);
     // Racing while ill usually costs something, but now and then it doesn't
     const cost = !d.setback || chance(0.25) ? 0 : d.setback.cost * uniform(0.5, 1.3);
-    const points = skills((s) => d.base[s] + d.form[s] + extra + (edge?.[s === "ski" ? "ski" : "shoot"] ?? 0) - cost * (s === "ski" ? 1 : 0.5));
+    const points = skills((s) => d.base[s] + d.form[s] + extra + (edge?.[s === "ski" ? "ski" : "shoot"] ?? 0) + trait[s === "ski" ? "ski" : "shoot"] - cost * (s === "ski" ? 1 : 0.5));
     return {
       ...a, skiSpeedKPH: a.skiSpeedKPH * (1 + points.ski * SPEED_PER_POINT + (skis.get(a.nation) ?? 0)) * (1 - tiredness(d.energy) * MAX_SLOWDOWN),
       prone: clamp(a.prone + points.prone * HIT_PER_POINT, 0, 1), stand: clamp(a.stand + points.stand * HIT_PER_POINT, 0, 1),
@@ -193,10 +194,11 @@ export function expectedRanks(st: Career, names: string[]): number[] {
  */
 export function raceEffects(st: Career, results: Result[], starters: string[]): void {
   const solo = results.flatMap((r) => "fullName" in r ? [r] : []), expected = expectedRanks(st, solo.map((r) => r.fullName));
+  const people = new Map(st.world.athletes.map((a) => [a.fullName, a]));
   const surprise = new Map(solo.map((r, i) => [r.fullName, (expected[i] - r.rank) / solo.length]));
   for (const name of starters) {
     const d = getDev(st, name), s = surprise.get(name);
-    d.energy = clamp(d.energy + RACE_ENERGY, 0, 100);
+    d.energy = clamp(d.energy + RACE_ENERGY * traitCost(people.get(name)), 0, 100);
     if (s !== undefined) {
       d.luck = [(d.luck?.[0] ?? 0) + 1, (d.luck?.[1] ?? 0) + s];
       for (const skill of SKILLS) {

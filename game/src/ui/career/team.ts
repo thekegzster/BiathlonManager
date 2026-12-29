@@ -55,7 +55,7 @@ draggable({
 // ---- Training ----------------------------------------------------------------
 
 let shown: Gender = "M";
-const SHORT: Record<Plan, string> = { ski: "Hard ski", range: "Range", sharp: "Sharpen", rest: "Rest", steady: "Mixed" };
+const SHORT: Record<Plan, string> = { ski: "Hard ski", range: "Range", sharp: "Sharpen", rest: "Rest" };
 /** Everyone does one of these this week; the choice looks the same whoever made it, and next to it is why. */
 function planCells(st: Career, a: Current): Html {
   const plan = getPlan(st, a.fullName), own = a.fullName in st.plans && !a.out, team = teamBlock(st), coached = runsJob(st, "training") && plan === "rest";

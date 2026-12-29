@@ -1,5 +1,5 @@
 // The race being set up or run, shared by the screens of the quick race and of a career.
-import { experienceOf, stakesOf } from "../career/experience.ts";
+import { stakesOf, steadyIn } from "../career/experience.ts";
 import { terrainOf } from "../race/terrain.ts";
 import { raceField } from "../career/training.ts";
 import { currentAthletes } from "../career/training.ts";
@@ -195,7 +195,7 @@ export function startRace(): void {
   const field = now.career ? raceField(career(), now.career).map((a) => ({ ...a, nation: as.get(a.fullName) ?? a.nation })) : now.league?.field ?? athletes;
   loadRace(runRace(applyVenue(field, now.venue_id), now.race_type as RaceType, now.roster, {
     seed: now.seed, coached: now.nation, weather: inSummer() ? withoutSnow(drawWeather()) : now.career ? raceWeather(career(), now.career) : null, course: terrainOf(now.venue_id),
-    ...now.career && { stakes: stakesOf(now.career), experience: experienceOf(career()) },
+    ...now.career && { stakes: stakesOf(now.career), experience: steadyIn(career()) },
   }));
   now.tab = "Race";
 }
