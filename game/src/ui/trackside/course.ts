@@ -164,11 +164,12 @@ function build(venue: string, km: number): Course {
     const dx = x - there.p[0], dz = z - there.p[2], along = dx * there.fx + dz * there.fz, out = (-dx * there.fz + dz * there.fx) * side;
     return Math.max(Math.abs(along) - (straight / 2 + 12), -28 - out, out - (TARGETS + 20)) < more;
   };
+  const [cx, cz, cy] = [0, 1, 2].map((k) => Float64Array.from(coarse, (p) => p[k])), many = coarse.length;
   const near = (x: number, z: number) => {
     let sum = 0, weight = 0, best = Infinity;
-    for (const [px, pz, y] of coarse) {
-      const d = (x - px) ** 2 + (z - pz) ** 2, w = 1 / (d + 20) ** 3;
-      sum += w * y;
+    for (let i = 0; i < many; i++) {
+      const dx = x - cx[i], dz = z - cz[i], d = dx * dx + dz * dz, e = d + 20, w = 1 / (e * e * e);
+      sum += w * cy[i];
       weight += w;
       if (d < best) best = d;
     }

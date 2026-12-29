@@ -9,6 +9,7 @@ import { because, button, flag } from "../parts.ts";
 import { save } from "../saves.ts";
 import { auction } from "./auction.ts";
 import { club, showReport } from "./club.ts";
+import { lab } from "./lab.ts";
 import { history, league } from "./league.ts";
 import { packs } from "./packs.ts";
 import { complete, prepare } from "./race.ts";
@@ -16,7 +17,7 @@ import { change, money, nav, openTab, type Tab } from "./shared.ts";
 import { squad } from "./squad.ts";
 import { trades } from "./trades.ts";
 
-const TABS: Record<Tab, (st: Ultimate) => Html> = { Club: club, Squad: squad, Packs: packs, Trades: trades, Auction: auction, League: league, History: history };
+const TABS: Record<Tab, (st: Ultimate) => Html> = { Club: club, Squad: squad, "The Lab": lab, Packs: packs, Trades: trades, Auction: auction, League: league, History: history };
 addScreen("ultimate", () => {
   const st = ultimate(), own = mine(st), ready = !!st.rival, dot: Partial<Record<Tab, boolean>> = { Packs: st.packs.length > 0 || !!st.open, Trades: st.offers.length > 0, Auction: (st.market?.round ?? 3) < 3, Squad: squadOf(st, st.me).some((n) => canUpgrade(st.cards[n])) };
   const side = (action: string, label: string, style = "") => html`<button type="button" class="btn bm-btn bm-btn--sm ${style}" style="width:100%;" data-do="${action}">${label}</button>`;

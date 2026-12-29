@@ -71,7 +71,7 @@ export const contractEnd = (st: Ultimate, seasons: number): number => st.season 
 /** Why somebody can't be signed; null when it works. */
 export function cantSign(st: Ultimate, name: string, seasons: number): string | null {
   const g = baseOf(st, name).gender, wage = wageDeal(wageFor(overall(st, name)), seasons);
-  if (squadOf(st, st.me, g).length >= SQUAD.most) return `You already have ${SQUAD.most} ${g === "M" ? "men" : "women"}`;
+  if (squadOf(st, st.me, g).length >= SQUAD.most) return `You already have ${SQUAD.most} ${g === "M" ? "men" : "women"}${st.lab || st.slot ? "" : ". The Lab has a free place."}`;
   if (wagesOf(st, st.me) + wage > wageLimit(st)) return "Over the wage limit";
   return null;
 }

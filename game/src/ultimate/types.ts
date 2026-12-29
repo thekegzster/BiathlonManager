@@ -156,6 +156,8 @@ export interface Report {
   goals: number;
   quote: { club: string; text: string } | null;
   hot: string[];
+  /** Who worked in The Lab, and how many upgrades came of it. */
+  lab?: { name: string; skill: Skill; ups: number };
   /** What the weekend meant for the season. */
   headline?: string;
 }
@@ -195,6 +197,8 @@ export interface Ultimate {
   /** Who can be borrowed this season, and the last season somebody was. */
   loans?: string[];
   loaned?: number;
+  /** Who is in The Lab instead of racing, and what they work on. */
+  lab?: { name: string; skill: Skill };
   goals: Goal[];
   tasks: Goal[];
   milestones: string[];

@@ -1,15 +1,20 @@
 // What stands around the track: the range with its mats and targets, the finish, boards, the
 // crowd, and the light of the day.
-import { flagFile } from "../theme.ts";
+import { BRANDS } from "../../career/sponsors.ts";
 import { hash } from "../../core/util.ts";
 import { MATS } from "../../race/live.ts";
+import { venue as venueOf } from "../../race/venues.ts";
 import { terrainOf } from "../../race/terrain.ts";
 import { moodOf, type Place, placeOf } from "../places.ts";
 import { scatter } from "../stage.ts";
 import { CELL, type Course, ROAD, TARGETS, type Vec, roundLoop } from "./course.ts";
 import { type Color, type Glow, hex, type Light, mixed, type Painter, Shapes, Specks } from "./draw.ts";
+import { Rows } from "./figure.ts";
+import { mountains } from "./peaks.ts";
+import { FAN, type Posters, Signs, type Spot4 } from "./stadium.ts";
 
-export interface Fan { p: Vec; seed: number; coat: Color; flag: boolean }
+/** `way`: where they look; `calm`: they are at work. */
+export interface Fan { p: Vec; seed: number; coat: Color; flag: boolean; way: [x: number, z: number]; calm?: boolean }
 export interface Look { place: Place; light: Light; summer: boolean; trees: { dark: Color; light: Color; frost: Color; load: number } }
 
 const unit = (v: Vec): Vec => { const l = Math.hypot(...v); return v.map((x) => x / l) as Vec; };
@@ -17,7 +22,7 @@ const unit = (v: Vec): Vec => { const l = Math.hypot(...v); return v.map((x) => 
 export function lookOf(venue: string, day: string, snow: number, summer: boolean): Look {
   const turn = 6.28 * hash(`${venue} sun`), mood = moodOf(venue, day, snow);
   const sun = unit([Math.cos(turn), mood === "late" ? 0.27 : 0.62, Math.sin(turn)]);
-  const own = placeOf(venue), place = { peaks: own.peaks ?? [0.09, 0.17, 0.25][terrainOf(venue).hills + 1], walls: own.walls ?? 0, seed: Math.floor(90 * hash(`${venue} peaks`)), night: 0 };
+  const own = placeOf(venue), place = { peaks: own.peaks ?? [0.09, 0.17, 0.25][terrainOf(venue).hills + 1], walls: own.walls ?? 0, bare: summer ? 1 : 0, seed: Math.floor(90 * hash(`${venue} peaks`)), night: 0 };
   const light: Light = own.night ? { ...place, sun: unit([Math.cos(turn), 1.5, Math.sin(turn)]), direct: [0.62, 0.61, 0.56], around: [0.36, 0.44, 0.6], haze: hex("#16233a"), zenith: hex("#060b18"), far: snow >= 0.3 ? 230 : 420, shadow: 0.8, peaks: 0, clouds: 0, night: 1 }
     : own.fog ? { ...place, sun: unit([Math.cos(turn), 1.6, Math.sin(turn)]), direct: [0.14, 0.14, 0.13], around: [0.77, 0.8, 0.84], haze: hex("#cdd4db"), zenith: hex("#b4bec8"), far: own.fog * (0.75 + 0.5 * hash(`${venue} ${day} fog`)), shadow: 0.4, peaks: 0, clouds: 0 }
     : mood === "dusk" ? { ...place, sun: unit([Math.cos(turn), 1.5, Math.sin(turn)]), direct: [0.5, 0.47, 0.42], around: [0.56, 0.52, 0.68], haze: hex("#c99aa0"), zenith: hex("#38467a"), far: 900, shadow: 0.75, clouds: 0.7, night: 0.5 }
@@ -30,95 +35,53 @@ export function lookOf(venue: string, day: string, snow: number, summer: boolean
   return { place: own, light, summer, trees };
 }
 
-const COATS = ["#c0392b", "#2c5f9e", "#e0a526", "#2f7d5b", "#34404e", "#d8dde3", "#8a4b9c", "#d86a34"].map(hex);
-const SKINS: Color[] = ["#dcae8f", "#e8bfa0", "#c98f6b", "#8d5b3f"].map(hex), HAIR: Color[] = ["#4a3326", "#8a6a45", "#2a2523", "#c7a66b"].map(hex), SCARVES: Color[] = ["#f0f0ec", "#b8322c", "#2a3a55", "#e3b23c"].map(hex);
+const COATS = ["#c0392b", "#2c5f9e", "#e0a526", "#2f7d5b", "#34404e", "#d8dde3", "#7d5a94", "#d86a34", "#4a6d8c", "#8c2f39"].map(hex), ORANGE = hex("#e8742c");
 const rowsOf = (loud: boolean | undefined) => loud ? 8 : 5;
+const COACHES = ["#c8102e", "#1f3a68", "#0055a4", "#2f3a45", "#f2c500", "#1e7a4c", "#d9dee4", "#b3202c"];
+/** The first row, and how far apart and how high the others are. */
+const ROW = { first: 9.2, deep: 1.1, high: 0.55, floor: 0.6 }, AISLE = { every: 17, wide: 1.5 };
+const standFrom = (c: Course) => c.mats.from - 1, standTo = (c: Course) => c.long + 14;
 /** Everybody who came to watch: at the finish, along the range, and where it hurts most. */
 export function fans(c: Course, home: string[], many: number, loud = false): Fan[] {
   const out: Fan[] = [], coats = [...COATS, ...home.flatMap((x) => [hex(x), hex(x)])];
   const put = (s: number, side: number, up: number, i: number) => {
-    const { p } = c.at(s, side), y = up || c.ground(p[0], p[2]);
-    out.push({ p: [p[0], up ? p[1] + up : Math.max(y, p[1] - 0.4), p[2]], seed: i, coat: coats[Math.floor(scatter(i + 3) * coats.length)], flag: scatter(i + 11) < 0.13 });
+    const { p, fx, fz } = c.at(s, side), y = up || c.ground(p[0], p[2]), k = side > 0 ? 1 : -1, turn = 0.7 * (scatter(i + 21) - 0.5);
+    out.push({ p: [p[0], up ? p[1] + up : Math.max(y, p[1] - 0.4), p[2]], seed: i % 9973, coat: coats[Math.floor(scatter(i + 3) * coats.length)], flag: scatter(i + 11) < 0.07, way: [fz * k + fx * turn, -fx * k + fz * turn] });
   };
   let i = 0;
-  for (let s = c.mats.from; s < c.long + 14; s += 0.85) for (let row = 0; row < rowsOf(loud); row++) if (scatter(++i) < 0.72 * many) put(s, -c.side * (9.2 + 1.1 * row), 0.6 + 0.55 * row, i);
+  const from = standFrom(c), aisle = (s: number) => (s - from) % AISLE.every < AISLE.wide;
+  for (let s = from; s < standTo(c); s += 0.62) for (let row = 0; row < rowsOf(loud); row++) if (scatter(++i) < 0.9 * many && !aisle(s)) put(s + 0.2 * scatter(i + 31), -c.side * (ROW.first + ROW.deep * row), ROW.floor + ROW.high * row, i);
   for (let s = c.climb.from + 0.25 * (c.climb.to - c.climb.from); s < c.climb.to + 8; s += 0.8) for (const way of [-1, 1]) for (let row = 0; row < (loud ? 5 : 3); row++) if (scatter(++i) < (0.75 - (loud ? 0.1 : 0.2) * row) * many * (loud ? 1 : 0.45 + 0.55 * Math.sin(s / 13) ** 2)) put(s, way * (5.4 + 0.9 * row + 0.3 * scatter(i)), 0, i);
   return out;
 }
-/** `t`: for how they jump; `loud`: from 0 to 1. */
-export function drawFan(f: Fan, t: number, loud: number, banner: Color[], out: Shapes, up: Vec, near: boolean): void {
-  const [x, , z] = f.p, y = f.p[1] + Math.max(0, Math.sin(t * (5 + 3 * scatter(f.seed)) + 9 * scatter(f.seed + 1))) * 0.16 * loud, r = 0.2 + 0.03 * scatter(f.seed + 5), tall = 1.5 + 0.15 * scatter(f.seed + 7);
-  if (near) {
-    for (const way of [-1, 1]) {
-      const sx = x + up[0] * 0.1 * way, sz = z + up[2] * 0.1 * way, ax = up[0] * way, az = up[2] * way, high = f.flag && way > 0 ? 1.25 : 0.92 + 0.5 * loud * Math.max(0, Math.sin(t * 3 + f.seed)) * (f.seed % 3 ? 0 : 1);
-      out.add([sx, y + 0.08, sz], [sx, y + 0.75, sz], 0.095, 0.095, [0.17, 0.2, 0.25]);
-      out.add([x + ax * 0.21, y + tall - 0.3, z + az * 0.21], [x + ax * 0.31, y + high, z + az * 0.31], 0.066, 0.066, f.coat, 0.8);
-    }
-    out.add([x, y + 0.8, z], [x, y + tall - 0.3, z], r, r * 0.78, f.coat, 0.88);
-    out.add([x, y + tall - 0.17, z], [x, y + tall - 0.12, z], 0.095, 0.095, SCARVES[f.seed % SCARVES.length]);
-  } else {
-    out.add([x, y + 0.08, z], [x, y + 0.75, z], 0.14, 0.1, [0.17, 0.2, 0.25]);
-    out.add([x, y + 0.82, z], [x, y + tall - 0.3, z], r, r * 0.75, f.coat, 0.85);
-  }
-  // A face, and mostly a hat
-  const hat = COATS[f.seed % COATS.length], bare = scatter(f.seed + 9) < 0.2;
-  out.add([x, y + tall - 0.03, z], [x, y + tall + 0.04, z], 0.1, 0.1, SKINS[f.seed % SKINS.length]);
-  out.add([x, y + tall + 0.07, z], [x, y + tall + 0.1, z], 0.108, 0.108, bare ? HAIR[f.seed % HAIR.length] : hat);
-  if (near && !bare && f.seed % 2) out.add([x, y + tall + 0.22, z], [x, y + tall + 0.23, z], 0.035, 0.035, [0.95, 0.95, 0.95]);
-  if (!f.flag) return;
-  const wave = Math.sin(t * 4 + f.seed) * 0.35, top: Vec = [x + up[0] * (0.3 + 0.4 * wave), y + tall + 1.1, z + up[2] * (0.3 + 0.4 * wave)];
-  out.add([x + up[0] * 0.31, y + 1.2, z + up[2] * 0.31], top, 0.015, 0.015, [0.8, 0.8, 0.8]);
-  // The cloth in pieces, with a wave running through it
-  const pieces = near ? 4 : 2, fold = (k: number): Vec => [up[0] * 0.27 * k * 4 / pieces, 0.07 * Math.sin(t * 7 + f.seed - 1.5 * k) * (k / pieces) - 0.02 * k, up[2] * 0.27 * k * 4 / pieces];
-  banner.forEach((c, i) => {
-    const h = 0.2 * (banner.length === 2 ? 1.4 : 1), at = top[1] - 0.12 - i * h;
-    for (let k = 0; k < pieces; k++) { const u = fold(k), v = fold(k + 1); out.add([top[0] + u[0], at + u[1], top[2] + u[2]], [top[0] + v[0], at + v[1], top[2] + v[2]], 0.012, h * 0.52, c); }
-  });
-}
-/** A flag on a pole: `top` is its upper corner, it blows towards `way`. It hangs down when it is calm, and stands and beats in a gust. */
-function cloth(top: Vec, way: Vec, wind: number, long: number, t: number, seed: number, PIECES: number): Vec[] {
-  const blow = Math.min(1, wind), each = long / PIECES, beat = 3 + 9 * blow;
-  const spine: Vec[] = [top];
-  for (let k = 1; k <= PIECES; k++) {
-    const last = spine[k - 1], flap = Math.sin(t * beat + seed - 6.9 * k / PIECES) * (0.1 + 0.25 * blow) * (k / PIECES), up = -1.35 * (1 - blow) ** 1.6 + 0.35 * flap, side = 0.9 * flap;
-    spine.push([last[0] + each * (Math.cos(up) * way[0] - side * way[2]), last[1] + each * Math.sin(up), last[2] + each * (Math.cos(up) * way[2] + side * way[0])]);
-  }
-  return spine;
-}
-/** In plain stripes, for the little ones. */
-export function drawFlag(top: Vec, way: Vec, wind: number, long: number, high: number, colors: Color[], t: number, seed: number, out: Shapes): void {
-  const PIECES = 6, spine = cloth(top, way, wind, long, t, seed, PIECES), h = high / colors.length;
-  colors.forEach((c, i) => { for (let k = 0; k < PIECES; k++) { const [u, v] = [spine[k], spine[k + 1]], y = -(i + 0.5) * h; out.add([u[0], u[1] + y, u[2]], [v[0], v[1] + y, v[2]], 0.012, h * 0.52, c); } });
-}
-/** The flag of a nation as it really is, in small squares; null until its picture is there. */
-const patterns = new Map<string, Color[][] | null>(), ACROSS = 16, DOWN = 11;
-function patternOf(nation: string): Color[][] | null {
-  if (patterns.has(nation)) return patterns.get(nation)!;
-  patterns.set(nation, null);
-  const img = new Image();
-  img.onload = () => {
-    const c = document.createElement("canvas"), g = c.getContext("2d", { willReadFrequently: true })!;
-    [c.width, c.height] = [ACROSS, DOWN];
-    g.fillStyle = "#fff";
-    g.fillRect(0, 0, ACROSS, DOWN);
-    g.imageSmoothingQuality = "high";
-    g.drawImage(img, 0, 0, ACROSS, DOWN);
-    const { data } = g.getImageData(0, 0, ACROSS, DOWN);
-    patterns.set(nation, Array.from({ length: DOWN }, (_, y) => Array.from({ length: ACROSS }, (_, x) => [0, 1, 2].map((k) => data[(y * ACROSS + x) * 4 + k] / 255) as Color)));
-  };
-  img.src = flagFile(nation);
-  return null;
-}
-export function drawNation(top: Vec, way: Vec, wind: number, long: number, high: number, nation: string, t: number, seed: number, out: Shapes): void {
-  const pattern = patternOf(nation);
-  if (!pattern) return;
-  const spine = cloth(top, way, wind, long, t, seed, ACROSS), h = high / DOWN;
-  for (const [i, row] of pattern.entries()) for (const [k, color] of row.entries()) { const u = spine[k], v = spine[k + 1], y = -(i + 0.5) * h; out.add([u[0], u[1] + y, u[2]], [v[0], v[1] + y, v[2]], 0.01, h * 0.52, color); }
+/** The flag somebody in the crowd waves. */
+export function fanFlag({ p: [x, y, z], seed, way: [fx, fz] }: Fan, t: number, spot: Spot4, sticks: Shapes, signs: Signs): void {
+  const l = Math.hypot(fx, fz), rx = -fz / l, rz = fx / l, wave = 0.35 * Math.sin(t * 2.6 + seed), at = (along: number, up: number): Vec => [x + rx * along + 0.12 * fx / l, y + up, z + rz * along + 0.12 * fz / l], top = at(0.32 + 0.5 * wave, 2.75);
+  sticks.add(at(0.27, 1.25), top, 0.014, 0.014, [0.82, 0.82, 0.8]);
+  signs.flag(top, [rx, 0.08, rz], 0.82 + 0.1 * Math.cos(t * 2.6 + seed), 1.05, 0.7, spot, seed);
 }
 export const targetAt = (c: Course, mat: number, i: number): Vec => { const { p } = c.at(c.mats.from + c.mats.step * (mat - 0.5) - (i - 2) * Math.min(0.42, c.mats.step * 0.17) * c.side, c.mats.side + c.side * TARGETS); return [p[0], p[1] + 0.95, p[2]]; };
 
+/** What the boards say: where it is, and who pays for it. */
+function boardsOf(posters: Posters, name: string, main: string): { all: Spot4[]; colors: Color[] } {
+  const own = ["#ffffff", main] as const, words = [posters.words(name, ...own, 3.55), ...Object.entries(BRANDS).slice(0, 5).map(([brand, { color, ink }]) => posters.words(brand, ink ?? "#ffffff", color)), posters.words("Biathlon", "#16233a", "#f4f6f9")];
+  const colors = [main, ...Object.values(BRANDS).slice(0, 5).map((b) => b.color), "#f4f6f9"].map(hex);
+  return { all: words, colors };
+}
+/** A picture on a board from `a` to `b` (its upper corners), to be read from both sides, or only from where `towards` points. */
+function poster(signs: Signs, a: Vec, b: Vec, high: number, spot: Spot4, thick: number, towards?: [number, number], glow = 0): void {
+  const dx = b[0] - a[0], dz = b[2] - a[2], l = Math.hypot(dx, dz) || 1, n: [number, number] = [-dz / l, dx / l];
+  for (const k of [-1, 1]) {
+    const m = [n[0] * k, n[1] * k];
+    if (towards && m[0] * towards[0] + m[1] * towards[1] < 0) continue;
+    // Seen from there, right is this way
+    const right = m[1] * dx - m[0] * dz > 0, [from, to] = right ? [a, b] : [b, a], out = (p: Vec): Vec => [p[0] + m[0] * thick, p[1], p[2] + m[1] * thick];
+    signs.board(out(from), out(to), high, spot, glow);
+  }
+}
+
 /** Around the penalty loop: low dividers inside, boards outside, the way in, and the officials who count the loops. */
-function penaltyArea(course: Course, boxes: Shapes, sticks: Shapes, signs: Color[], lift: (p: Vec, y: number) => Vec): void {
+function penaltyArea(course: Course, boxes: Shapes, sticks: Shapes, signs: Signs, boards: ReturnType<typeof boardsOf>, staff: Fan[], lift: (p: Vec, y: number) => Vec): void {
   const { loop, at, side } = course, half = loop.straight / 2, red = hex("#c9302c"), white: Color = [0.93, 0.95, 0.97], blue = hex("#23508f"), inside = -3.6;
   // Wedges of foam, one after the other, as they lie at the edge of the inner side
   const gap = 2.1, amount = Math.floor((loop.long + 2 * Math.PI * inside) / gap);
@@ -127,24 +90,20 @@ function penaltyArea(course: Course, boxes: Shapes, sticks: Shapes, signs: Color
     boxes.add(lift(a, 0.19), lift(b, 0.19), 0.13, 0.17, i % 2 ? white : red);
   }
   // Boards around the outer side; next to the track it is open for the way in and out
-  for (let d = half - 2, i = 0; d < loop.long - half + 2; d += 3.05, i++) boxes.add(lift(roundLoop(course, d, 4.3), 0.5), lift(roundLoop(course, d + 2.85, 4.3), 0.5), 0.045, 0.42, signs[i % signs.length]);
+  for (let d = half - 2, i = 0; d < loop.long - half + 2; d += 3.05, i++) {
+    const a = roundLoop(course, d, 4.3), b = roundLoop(course, d + 2.85, 4.3), k = Math.floor(i / 2) % boards.all.length;
+    boxes.add(lift(a, 0.5), lift(b, 0.5), 0.045, 0.42, boards.colors[k]);
+    poster(signs, lift(a, 0.9), lift(b, 0.9), 0.8, boards.all[k], 0.055);
+  }
   // Between the loop and the track
   for (let ds = -7; ds <= 7; ds += 2.3) boxes.add(lift(at(loop.s + ds, side * 5.7).p, 0.2), lift(at(loop.s + ds + 1.6, side * 5.7).p, 0.2), 0.13, 0.18, blue);
   // Flags where they come in and go out
   for (const ds of [-12, 12]) { const p = at(loop.s + ds, side * 5.4).p; sticks.add(p, lift(p, 2.4), 0.03, 0.03, white); const q = at(loop.s + ds + 0.75, side * 5.4).p; boxes.add(lift(p, 2.05), lift(q, 2.05), 0.014, 0.3, ds < 0 ? red : hex("#2f8f55")); }
   // Two officials with their list, and their table under a small roof where there is room
-  const person = (ds: number, x: number, turn: number, coat: Color) => {
-    const { p, fx, fz } = at(loop.s + ds, side * x), k = turn * side, hand = (along: number, out: number, y: number): Vec => [p[0] + fx * along - fz * k * out, p[1] + y, p[2] + fz * along + fx * k * out];
-    for (const w of [-0.1, 0.1]) sticks.add(hand(w, 0, 0.05), hand(w, 0, 0.85), 0.09, 0.09, [0.15, 0.17, 0.22]);
-    sticks.add(hand(0, 0, 0.85), hand(0, 0.03, 1.38), 0.2, 0.15, coat, 0.88);
-    for (const w of [-1, 1]) { sticks.add(hand(0.23 * w, 0.02, 1.36), hand(0.25 * w, 0.12, 1.08), 0.06, 0.06, coat, 0.8); sticks.add(hand(0.25 * w, 0.12, 1.08), hand(0.1 * w, 0.34, 1.14), 0.05, 0.05, coat, 0.8); }
-    boxes.add(hand(-0.13, 0.4, 1.17), hand(0.13, 0.4, 1.17), 0.1, 0.012, white);
-    sticks.add(hand(0, 0.03, 1.5), hand(0, 0.03, 1.56), 0.1, 0.1, SKINS[0]);
-    sticks.add(hand(0, 0.02, 1.6), hand(0, 0.02, 1.63), 0.108, 0.108, [0.13, 0.16, 0.22]);
-  };
-  const orange = hex("#e8842c"), small = loop.r < 9, mid = small ? Math.abs(loop.side) + loop.r : 15;
-  person(small ? -8.2 : -3.4, mid, -1, orange);
-  person(small ? -6.4 : 3.1, mid, -1, orange);
+  const person = (ds: number, x: number) => { const { p, fx, fz } = at(loop.s + ds, side * x); staff.push({ p, seed: 40 + ds, coat: ORANGE, flag: false, way: [fz * side, -fx * side], calm: true }); };
+  const small = loop.r < 9, mid = small ? Math.abs(loop.side) + loop.r : 15;
+  person(small ? -8.2 : -3.4, mid);
+  person(small ? -6.4 : 3.1, mid);
   if (small) return; // no room for more
   const corner = (ds: number, x: number) => at(loop.s + ds, side * x).p;
   boxes.add(lift(corner(-1.1, mid + 0.5), 0.78), lift(corner(1.1, mid + 0.5), 0.78), 0.36, 0.03, white);
@@ -154,20 +113,13 @@ function penaltyArea(course: Course, boxes: Shapes, sticks: Shapes, signs: Color
 
 /** Where relay teams hand over: a red line at either end, blue lines between the lanes, low boards along the side, and two officials who watch the touch. */
 const ZONE = [-15, 15];
-function swapZone({ at, side }: Course, boxes: Shapes, sticks: Shapes, lift: (p: Vec, y: number) => Vec): void {
+function swapZone({ at, side }: Course, boxes: Shapes, sticks: Shapes, staff: Fan[], lift: (p: Vec, y: number) => Vec): void {
   const red = hex("#d8322c"), blue = hex("#2f6fbe"), white: Color = [0.93, 0.95, 0.97];
   for (const s of ZONE) for (let x = -ROAD; x < ROAD; x += 1) boxes.add(lift(at(s, x).p, 0.034), lift(at(s, x + 1).p, 0.034), 0.07, 0.006, red);
   for (const x of [-2, 0, 2]) for (let s = ZONE[0] + 1; s < ZONE[1] - 1; s += 2.4) if (Math.abs(s + 0.6) > 1.4) boxes.add(lift(at(s, x).p, 0.034), lift(at(s + 1.3, x).p, 0.034), 0.045, 0.006, blue);
   for (let s = ZONE[0], i = 0; s < ZONE[1]; s += 2.5, i++) boxes.add(lift(at(s, side * (ROAD + 4.2)).p, 0.3), lift(at(s + 2.4, side * (ROAD + 4.2)).p, 0.3), 0.05, 0.27, i % 2 ? white : blue);
   for (const s of ZONE) { const p = at(s, side * (ROAD + 0.7)).p, q = at(s + 0.9, side * (ROAD + 0.7)).p; sticks.add(p, lift(p, 2.7), 0.035, 0.035, white); boxes.add(lift(p, 2.35), lift(q, 2.35), 0.016, 0.32, s < 0 ? blue : red); }
-  for (const [s, turn] of [[-3.4, 1], [5.2, -1]]) {
-    const { p, fx, fz } = at(s, side * (ROAD + 1.5)), hand = (along: number, out: number, y: number): Vec => [p[0] + fx * along + fz * side * out, p[1] + y, p[2] + fz * along - fx * side * out], coat = hex("#e8842c");
-    for (const w of [-0.1, 0.1]) sticks.add(hand(w, 0, 0.05), hand(w, 0, 0.85), 0.09, 0.09, [0.15, 0.17, 0.22]);
-    sticks.add(hand(0, 0, 0.85), hand(0, 0.04, 1.38), 0.2, 0.15, coat, 0.88);
-    for (const w of [-1, 1]) { sticks.add(hand(0.23 * w, 0.02, 1.36), hand(0.27 * w, w === turn ? 0.2 : 0.04, 1.06), 0.06, 0.06, coat, 0.8); sticks.add(hand(0.27 * w, w === turn ? 0.2 : 0.04, 1.06), hand(0.16 * w, w === turn ? 0.4 : 0.16, w === turn ? 1.2 : 0.84), 0.05, 0.05, coat, 0.8); }
-    sticks.add(hand(0, 0.04, 1.5), hand(0, 0.04, 1.56), 0.1, 0.1, SKINS[1]);
-    sticks.add(hand(0, 0.03, 1.6), hand(0, 0.03, 1.63), 0.108, 0.108, [0.13, 0.16, 0.22]);
-  }
+  for (const s of [-3.4, 5.2]) { const { p, fx, fz } = at(s, side * (ROAD + 1.5)); staff.push({ p, seed: 60 + s, coat: ORANGE, flag: false, way: [fz * side, -fx * side], calm: true }); }
 }
 
 /** Where the wind can be seen: little red flags between the mats and the targets, and the tall ones of the nations. */
@@ -246,10 +198,57 @@ function skiJump(course: Course, boxes: Shapes, sticks: Shapes, summer: boolean)
   return ([x, , z]) => { const dx = x - o[0], dz = z - o[2], a = dx * fx + dz * fz, u = (-dx * fz + dz * fx) * course.side - out; return Math.abs(u) < 23 && a > -134 && a < 112; };
 }
 
+/** The stand along the straight, with roofs over parts of it, and what is behind and across from it. */
+function grandstand(course: Course, look: Look, name: string, country: string, posters: Posters, main: string, boxes: Shapes, sticks: Shapes, signs: Signs, summer: boolean): void {
+  const { at, side, mats, long } = course, rows = rowsOf(look.place.loud), back = ROW.first + ROW.deep * (rows - 1), from = standFrom(course), to = standTo(course), color = hex(main), night = look.light.night > 0;
+  const spot = (s: number, x: number, y: number): Vec => { const { p } = at(s, -side * x); return [p[0], at(long - 20).p[1] + y, p[2]]; }, white: Color = [0.93, 0.95, 0.97], steel: Color = [0.62, 0.66, 0.71], concrete: Color = [0.4, 0.44, 0.5], snow: Color = summer ? [0.7, 0.72, 0.74] : [0.96, 0.98, 1];
+  const step = (row: number) => ROW.floor + ROW.high * row;
+  for (let row = 0; row < rows; row++) boxes.add(spot(from, ROW.first + ROW.deep * row, step(row) / 2), spot(to, ROW.first + ROW.deep * row, step(row) / 2), 0.55, step(row) / 2, mixed(concrete, [0.27, 0.31, 0.37], row % 2));
+  // The way up between the blocks
+  for (let s = from; s < to; s += AISLE.every) for (let row = 0; row < rows; row++) boxes.add(spot(s + 0.15, ROW.first + ROW.deep * row, step(row) + 0.02), spot(s + AISLE.wide - 0.15, ROW.first + ROW.deep * row, step(row) + 0.02), 0.42, 0.02, [0.78, 0.8, 0.83]);
+  // A wall behind the last row and at both ends
+  const wall = step(rows - 1) + 1.25;
+  boxes.add(spot(from, back + 0.72, wall / 2), spot(to, back + 0.72, wall / 2), 0.07, wall / 2, color);
+  for (const s of [from - 0.1, to + 0.1]) for (let row = 0; row < rows; row++) boxes.add(spot(s, ROW.first + ROW.deep * row - 0.55, step(row) / 2 + 0.5), spot(s, ROW.first + ROW.deep * row + 0.56, step(row) / 2 + 0.5), 0.07, step(row) / 2 + 0.5, color);
+  // Roofs, higher in front, on slim posts
+  const roof = { long: 2 * AISLE.every - 2, low: step(rows - 1) + 3.1, high: step(rows - 1) + 4.1, front: ROW.first - 0.7, back: back + 1.1 };
+  for (let s = from + AISLE.every + 1, k = 0; s + roof.long < to + 2; s += 3 * AISLE.every, k++) {
+    const m = s + roof.long / 2, half = roof.long / 2;
+    boxes.add(spot(m, roof.back, roof.low), spot(m, roof.front, roof.high), half, 0.09, steel);
+    boxes.add(spot(m, roof.back + 0.02, roof.low + 0.17), spot(m, roof.front + 0.25, roof.high + 0.14), half - 0.1, 0.1, snow);
+    for (let x = 0; x <= 4; x++) {
+      const a = s + 0.4 + x * (roof.long - 0.8) / 4;
+      sticks.add(spot(a, roof.back - 0.2, 0), spot(a, roof.back - 0.2, roof.low), 0.11, 0.11, white);
+      sticks.add(spot(a, roof.back - 0.2, roof.low - 1.5), spot(a, roof.front + 2.6, roof.low + 0.55), 0.06, 0.06, white);
+      if (night) boxes.add(spot(a - 0.8, roof.front + 1, roof.high - 0.32), spot(a + 0.8, roof.front + 1, roof.high - 0.32), 0.12, 0.05, [5, 5, 4.8]);
+    }
+    boxes.add(spot(s, roof.front, roof.high), spot(s + roof.long, roof.front, roof.high), 0.05, 0.46, color);
+    const parts = 5, each = roof.long / parts, toTrack = at(m, side).p.map((v, i) => v - at(m).p[i]);
+    for (let i = 0; i < parts; i++) poster(signs, spot(s + each * i, roof.front, roof.high + 0.45), spot(s + each * (i + 1), roof.front, roof.high + 0.45), 0.9, posters.words(i % 2 ? "Biathlon" : name, "#ffffff", main, 7), 0.06, [toTrack[0], toTrack[2]]);
+  }
+  // The house for the guests and the clock, all glass towards the snow
+  const deep = back + 9.2, middle = long - 32, half = 13, glass: Color = night ? [1.5, 1.25, 0.82] : [0.3, 0.42, 0.53];
+  boxes.add(spot(middle - half, deep, 1.6), spot(middle + half, deep, 1.6), 3.6, 1.7, [0.5, 0.54, 0.6]);
+  for (const [i, floor] of [3.3, 6.5].entries()) {
+    const less = i * 3;
+    boxes.add(spot(middle - half + less, deep, floor + 1.5), spot(middle + half - less, deep, floor + 1.5), 3.3, 1.45, glass);
+    for (let x = -half + less; x <= half - less + 0.1; x += 2.0) boxes.add(spot(middle + x - 0.06, deep, floor + 1.5), spot(middle + x + 0.06, deep, floor + 1.5), 3.36, 1.45, white);
+    boxes.add(spot(middle - half - 0.6 + less, deep, floor), spot(middle + half + 0.6 - less, deep, floor), 4, 0.16, white);
+  }
+  boxes.add(spot(middle - half + 2.2, deep, 9.6), spot(middle + half - 2.2, deep, 9.6), 4.1, 0.2, white);
+  boxes.add(spot(middle - half + 2.3, deep, 9.86), spot(middle + half - 2.3, deep, 9.86), 3.9, 0.14, snow);
+  // The big screen on the other side, where all of them can see it
+  const s = mats.from - 17, x = side * 21, q = at(s, x), base = q.p, foot = (along: number, out: number, y: number): Vec => { const { p } = at(s + along, x + side * out); return [p[0], base[1] + y, p[2]]; };
+  for (const a of [-3.6, 3.6]) for (const o of [0.3, 1.7]) sticks.add(foot(a, o, 0), foot(a, 0.3, 7.6), 0.13, 0.13, steel);
+  boxes.add(foot(-5, 0, 5.2), foot(5, 0, 5.2), 0.22, 2.9, [0.09, 0.11, 0.14]);
+  poster(signs, foot(-4.8, 0, 7.9), foot(4.8, 0, 7.9), 5.4, posters.screen(name, country), 0.25, undefined, night ? 1 : 0.55);
+}
+
 /** Everything that never moves. */
 export interface World {
   course: Course;
   land: ReturnType<Painter["mesh"]>;
+  peaks: ReturnType<Painter["mesh"]> | null;
   track: ReturnType<Painter["mesh"]>;
   /** The same trees with all their boughs, and simpler for further away. */
   trees: ReturnType<Painter["many"]>;
@@ -262,10 +261,30 @@ export interface World {
   /** Where flags stand: the feet of the poles. */
   flags: { small: Vec[]; tall: Vec[] };
   sticks: ReturnType<Painter["many"]>;
+  /** What is printed on the boards. */
+  signs: ReturnType<Painter["many"]>;
+  /** The crowd and everybody at work, up close and from further away, and where each block of them is. */
+  fans: ReturnType<Painter["many"]>;
+  farFans: ReturnType<Painter["many"]>;
+  blocks: { from: number; amount: number; x: number; z: number }[];
+}
+const BLOCK = 13;
+/** The crowd block by block, so that only those in sight are drawn. */
+function crowdOf(paint: Painter, all: Fan[]): Pick<World, "fans" | "farFans" | "blocks"> {
+  const groups = new Map<string, Fan[]>(), list = new Rows(FAN), blocks: World["blocks"] = [];
+  for (const f of all) { const k = `${Math.floor(f.p[0] / BLOCK)} ${Math.floor(f.p[2] / BLOCK)}`, own = groups.get(k); if (own) own.push(f); else groups.set(k, [f]); }
+  for (const [k, own] of groups) {
+    const [x, z] = k.split(" ").map(Number);
+    blocks.push({ from: list.count, amount: own.length, x: (x + 0.5) * BLOCK, z: (z + 0.5) * BLOCK });
+    for (const f of own) list.add(...f.p, f.seed, ...f.coat, ...f.way, f.calm ? 0 : 1);
+  }
+  const values = list.data.slice(0, list.count * FAN);
+  return { fans: paint.many("fan", values), farFans: paint.many("farFan", values), blocks };
 }
 const SQUARE = 110;
-export function build(paint: Painter, course: Course, look: Look, colors: string[], crowded: boolean, relay = false): World {
-  const { box, nx, nz, long, at, ground, away } = course, { summer } = look;
+export function build(paint: Painter, course: Course, look: Look, colors: string[], place: { venue: string; home: string; crowd: Fan[]; crowded: boolean; relay: boolean }): World {
+  const { crowded, relay, home } = place, { box, nx, nz, long, at, ground, away } = course, { summer } = look;
+  const hills = look.light.peaks ? mountains(look.light.peaks, look.light.walls, look.light.seed) : null;
   // The land
   const land = new Float32Array(nx * nz * 11), corners = new Uint32Array((nx - 1) * (nz - 1) * 6), snow: Color[] = summer ? [hex("#77994f"), hex("#8aa85c")] : [hex("#e6edf5"), hex("#f8fafd")];
   const deep = (x: number, z: number) => ground(x, z) - (away(x, z) < 11 ? 0.75 : 0);
@@ -290,32 +309,53 @@ export function build(paint: Painter, course: Course, look: Look, colors: string
   strip(24, (i) => (x) => at(wayIn[0] + (wayIn[1] - wayIn[0]) * i / 24, side * (ROAD - 0.6) + x * side).p, [[0, 0.03], [0.05, 0.05, 1], [5.9, 0.05, 1], [6, 0.03]], verts.length / 11, 3);
 
   // Boards, targets, mats, the arch and the stand
-  const boxes = new Shapes(), sticks = new Shapes(), main = colors.map(hex), white: Color = [0.93, 0.95, 0.97], dark: Color = [0.14, 0.17, 0.21], first = main.find((c) => c[0] + c[1] + c[2] < 2.4) ?? dark;
+  const boxes = new Shapes(), sticks = new Shapes(), signs = new Signs(), staff: Fan[] = [], white: Color = [0.93, 0.95, 0.97], dark: Color = [0.14, 0.17, 0.21], strong = colors.find((c) => { const [r, g, b] = hex(c); return r + g + b < 1.95 && Math.max(r, g, b) > 0.3; }) ?? "#1d3f73", first = hex(strong), { posters } = paint;
+  posters.clear();
+  const name = venueOf(place.venue)?.name ?? "", short = name.split(/[ -]/)[0].length > 4 ? name.split(/ - | \/ |-/)[0] : name, boards = boardsOf(posters, short, strong);
   const lift = (p: Vec, y: number): Vec => [p[0], p[1] + y, p[2]];
   for (let m = 1; m <= MATS; m++) {
     const s = mats.from + mats.step * (m - 0.5), half = 0.36 * mats.step;
     boxes.add(lift(at(s, mats.side - side * 2.15).p, 0.05), lift(at(s, mats.side + side * 0.9).p, 0.05), half, 0.035, hex("#23405f"));
-    const plate = at(s, mats.side + side * 2).p, t = targetAt(course, m, 2), a = targetAt(course, m, 0), b = targetAt(course, m, 4), wideMore = 0.24, out: Vec = [(b[0] - a[0]) * wideMore, 0, (b[2] - a[2]) * wideMore];
-    boxes.add(lift(plate, 0.15), lift(plate, 0.42), 0.17, 0.02, m % 5 ? white : first);
+    const t = targetAt(course, m, 2), a = targetAt(course, m, 0), b = targetAt(course, m, 4), wideMore = 0.24, out: Vec = [(b[0] - a[0]) * wideMore, 0, (b[2] - a[2]) * wideMore];
     boxes.add([a[0] - out[0], t[1], a[2] - out[2]], [b[0] + out[0], t[1], b[2] + out[2]], 0.05, 0.33, white);
     sticks.add(lift(a, -0.95), a, 0.03, 0.03, dark);
     sticks.add(lift(b, -0.95), b, 0.03, 0.03, dark);
+    // The number of the lane in front of the mat and above the targets
+    const [n, o] = [-0.2, 0.2].map((d) => at(s + d, mats.side + side * 2).p), label = posters.words(String(m), m % 5 ? "#16233a" : "#ffffff", m % 5 ? "#f4f6f9" : strong, 1.36);
+    boxes.add(lift(n, 0.29), lift(o, 0.29), 0.02, 0.15, m % 5 ? white : first);
+    poster(signs, lift(n, 0.44), lift(o, 0.44), 0.3, label, 0.025);
+    const w = 0.3, c = at(s, mats.side + side * (TARGETS + 0.2)).p, [e, f] = [-w, w].map((d) => at(s + d, mats.side + side * (TARGETS + 0.2)).p), facing: [number, number] = [at(s).p[0] - c[0], at(s).p[2] - c[2]];
+    boxes.add(lift(e, 1.72), lift(f, 1.72), 0.02, 0.22, m % 5 ? white : first);
+    poster(signs, lift(e, 1.94), lift(f, 1.94), 0.44, label, 0.03, facing);
   }
   // Behind the targets a wall of snow, and wind flags on the way there
   const end = mats.side + side * (TARGETS + 9), low = (s: number) => lift(at(s, end).p, 1.2);
   boxes.add(low(mats.from - 6), low(mats.from + mats.step * MATS + 6), 4.5, 2.2, summer ? hex("#55703c") : hex("#93a5b8"));
-  const board = (s: number, x: number, len: number, color: Color) => { const p = at(s, x).p, q = at(s + len, x).p; boxes.add(lift(p, 0.45), lift(q, 0.45), 0.04, 0.42, color); };
-  const signs = [first, white, ...main, dark];
-  if (crowded) for (let s = mats.from - 26, i = 0; s < long + 26; s += 3.1, i++) board(s, -side * (ROAD + 1.6), 3, signs[i % signs.length]);
-  if (crowded) for (let s = course.climb.from, i = 0; s < course.climb.to; s += 3.1, i++) if (i % 9 < 3) board(s, (i % 18 < 9 ? 1 : -1) * (ROAD + 0.75), 3, signs[i % signs.length]);
-  if (crowded) for (let row = 0; row < rowsOf(look.place.loud); row++) boxes.add(lift(at(mats.from - 1, -side * (9.2 + 1.1 * row)).p, 0.3 + 0.27 * row), lift(at(long + 14, -side * (9.2 + 1.1 * row)).p, 0.3 + 0.27 * row), 0.54, 0.3 + 0.27 * row, dark);
-  penaltyArea(course, boxes, sticks, signs, lift);
+  const board = (s: number, x: number, i: number) => {
+    const p = at(s, x).p, q = at(s + 3, x).p, k = i % boards.all.length;
+    boxes.add(lift(p, 0.47), lift(q, 0.47), 0.04, 0.44, boards.colors[k]);
+    poster(signs, lift(p, 0.9), lift(q, 0.9), 0.85, boards.all[k], 0.05);
+  };
+  // Two next to each other say the same
+  if (crowded) {
+    for (let s = mats.from - 26, i = 0; s < long + 26; s += 3.06, i++) board(s, -side * (ROAD + 1.6), Math.floor(i / 2));
+    for (let s = course.climb.from, i = 0; s < course.climb.to; s += 3.06, i++) if (i % 9 < 3) board(s, (i % 18 < 9 ? 1 : -1) * (ROAD + 0.75), Math.floor(i / 9));
+    // The coaches behind their athletes, each with a scope on its three legs
+    for (let i = 0; i < 15; i++) {
+      const s = mats.from + mats.step * (i * 2 + 0.6 + 0.8 * scatter(i + 90)), { p, fx, fz } = at(s, -side * (ROAD + 3.2)), foot = (along: number, out: number, y: number): Vec => { const { p } = at(s + along, -side * (ROAD + 2.5 - out)); return [p[0], p[1] + y, p[2]]; };
+      staff.push({ p, seed: 200 + i, coat: hex(COACHES[i % COACHES.length]), flag: false, way: [-fz * side, fx * side], calm: true });
+      for (const [a, o] of [[-0.28, -0.18], [0.28, -0.18], [0, 0.3]]) sticks.add(foot(a, o, 0), foot(0, 0, 1.36), 0.016, 0.016, dark);
+      sticks.add(foot(0, -0.2, 1.4), foot(0, 0.2, 1.42), 0.045, 0.06, [0.2, 0.23, 0.27]);
+    }
+    grandstand(course, look, short, home, posters, strong, boxes, sticks, signs, summer);
+  }
+  penaltyArea(course, boxes, sticks, signs, boards, staff, lift);
   const [l, r] = [-1, 1].map((k) => at(0, k * (ROAD + 0.6)).p);
   for (const p of [l, r]) boxes.add(p, lift(p, 4.9), 0.32, 0.32, first);
   boxes.add(lift(l, 4.6), lift(r, 4.6), 0.3, 0.55, first);
-  boxes.add(lift(l, 4.6), lift(r, 4.6), 0.32, 0.12, white);
+  for (const [text, k] of [["Finish", -1], ["Start", 1]] as const) { const { fx, fz } = at(0); poster(signs, lift(mixed(l, r, 0.24), 5.02), lift(mixed(l, r, 0.76), 5.02), 0.84, posters.words(text, "#ffffff", strong, 5.6), 0.32, [fx * k, fz * k]); }
   for (let x = -ROAD, k = 0; x < ROAD; x += 0.5, k++) for (let j = 0; j < 2; j++) { const q = at(0.35 * j - 0.2, x + 0.25).p, e = at(0.35 * j + 0.15, x + 0.25).p; boxes.add(lift(q, 0.035), lift(e, 0.035), 0.25, 0.006, (k + j) % 2 ? dark : white); }
-  if (relay) swapZone(course, boxes, sticks, lift);
+  if (relay) swapZone(course, boxes, sticks, staff, lift);
   // Poles along the edge, closer together in the bends
   for (let s = 20; s < long - 10; s += 12) for (const way of [-1, 1]) {
     if (s > mats.from - 30 && way === side) continue;
@@ -343,5 +383,5 @@ export function build(paint: Painter, course: Course, look: Look, colors: string
   }
   const shine = new Specks();
   for (const l of lamps) shine.add([l.p[0], l.p[1] + l.high, l.p[2]], l.high * 0.36, 0.42);
-  return { course, shine, flags: poles, glow: lamps.length ? paint.lamps(...pools(course, lamps)) : null, land: paint.mesh(land, corners), track: paint.mesh(new Float32Array(verts), new Uint32Array(index)), trees: paint.many("tree", list), farTrees: paint.many("farTree", list), squares, boxes: paint.many("box", boxes.data.slice(0, boxes.count * 13)), sticks: paint.many("stick", sticks.data.slice(0, sticks.count * 13)) };
+  return { course, shine, flags: poles, glow: lamps.length ? paint.lamps(...pools(course, lamps)) : null, peaks: hills && paint.mesh(hills.values, hills.corners), land: paint.mesh(land, corners), track: paint.mesh(new Float32Array(verts), new Uint32Array(index)), trees: paint.many("tree", list), farTrees: paint.many("farTree", list), squares, boxes: paint.many("box", boxes.data.slice(0, boxes.count * 13)), sticks: paint.many("stick", sticks.data.slice(0, sticks.count * 13)), signs: paint.many("sign", signs.data.slice(0, signs.count * signs.each)), ...crowdOf(paint, [...place.crowd, ...staff]) };
 }

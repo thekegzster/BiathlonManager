@@ -16,6 +16,7 @@ import { percentText } from "../athlete.ts";
 import { cls, type Html, html } from "../html.ts";
 import { because, bust, button, energyColor, flag, headshot } from "../parts.ts";
 import { play } from "../sound.ts";
+import { labButton } from "./lab.ts";
 import { change, money, openTab, plural } from "./shared.ts";
 
 const PARTS = [["prone", "PRN"], ["stand", "STA"], ["speed", "SPD"]] as const;
@@ -33,15 +34,15 @@ let firing = "";
 function details(st: Ultimate, name: string): Html {
   const c = st.cards[name], a = baseOf(st, name), own = c.club === st.me, stats = ultimateStats(st, name), line = ranking(st, a.gender, c.club ? clubOf(st, c.club).league : undefined).find((l) => l.name === name), club = c.club ? clubOf(st, c.club) : null;
   const fact = (label: string, value: Html | string | number) => html`<div><span>${label}</span><b>${value}</b></div>`;
-  const few = squadOf(st, st.me, a.gender).length <= SQUAD.least, up = own && canUpgrade(c);
+  const inLab = st.lab?.name === name, few = !inLab && squadOf(st, st.me, a.gender).length <= SQUAD.least, up = own && canUpgrade(c);
   return html`<div class="ucard-page">${athleteCard(st, name, "is-large")}<div class="ucard-page__about"><div class="ucard-page__name">${name}</div><div class="ucard-page__from">${flag(a.nation, 14)} ${a.nation}${a.age != null && html`<span>Age ${a.age}</span>`}${club ? html`<span class="ucard-page__club">${flag(club.code, 18)} ${club.name}</span>` : html`<span>${inMarket(st, name) ? "Up for auction" : "Without a club"}</span>`}</div>
     <div class="ucard-page__facts">${line && fact("This season", `${ordinal(line.place)}, ${line.points} pts`)}${line && fact("Fastest legs", line.wins)}${fact("Prone hits", percentText(stats.prone))}${fact("Standing hits", percentText(stats.stand))}
-      ${club && fact("Wage", money(c.wage))}${club && fact("Contract", c.loan ? "On loan" : c.until <= st.season ? "Last season" : `Until season ${c.until}`)}${own && fact("Energy", html`<span style="color:${energyColor(c.energy)}">${round(c.energy)}</span>`)}${own && fact("Chemistry", chemistryDots(chemistryOf(st, st.me).get(name)!))}
+      ${club && fact("Wage", money(c.wage))}${club && fact("Contract", c.loan ? "On loan" : c.until <= st.season ? "Last season" : `Until season ${c.until}`)}${own && fact("Energy", html`<span style="color:${energyColor(c.energy)}">${round(c.energy)}</span>`)}${own && !inLab && fact("Chemistry", chemistryDots(chemistryOf(st, st.me).get(name)!))}
       ${club && fact("Upgrades", upgradesOf(c))}${c.loan && fact("Belongs to", clubOf(st, c.loan.from).name)}${own && !up && !c.loan && fact("Next upgrade", `${round(c.xp)} / ${nextUpgrade(c)}`)}</div>
     ${up && html`<div class="ucard-page__part"><h3>Upgrade</h3><div class="ult-choices">${SKILLS.map((u) => html`<button type="button" class="ult-choice" data-do="ult_upgrade" data-name="${name}" data-what="${u}"><b>+${UPGRADES[u].by}</b>${UPGRADES[u].label}</button>`)}</div></div>`}
     ${c.loan && html`<div class="ucard-page__part">${button("Send back", "ult_send_back", "bm-btn--sm bm-btn--ghost", html`data-name="${name}"`)}</div>`}
     ${lendable(st).includes(name) && html`<div class="ucard-page__part">${because(cantBorrow(st, name), button(html`Borrow until the summer ${money(loanWage(st, name))}`, "ult_borrow", "bm-btn--primary", html`data-name="${name}" ${cantBorrow(st, name) && html`disabled`}`))}</div>`}
-    ${own && !c.loan && html`<div class="ucard-page__part">${firing === name ? html`<span class="ucard-page__sure">${buyout(st, name) ? html`Pay ${money(buyout(st, name))} to let ${surname(name)} go?` : `Let ${surname(name)} go for free?`}</span> ${button("Yes", "ult_release", "bm-btn--sm bm-btn--danger", html`data-name="${name}"`)} ${button("No", "ult_keep", "bm-btn--sm")}` : because(few && `You need at least ${SQUAD.least} ${a.gender === "M" ? "men" : "women"}`, button("Release", "ult_fire", "bm-btn--sm bm-btn--ghost", html`data-name="${name}" ${few && html`disabled`}`))}</div>`}
+    ${own && !c.loan && html`<div class="ucard-page__part">${firing !== name && html`${labButton(st, name)} `}${firing === name ? html`<span class="ucard-page__sure">${buyout(st, name) ? html`Pay ${money(buyout(st, name))} to let ${surname(name)} go?` : `Let ${surname(name)} go for free?`}</span> ${button("Yes", "ult_release", "bm-btn--sm bm-btn--danger", html`data-name="${name}"`)} ${button("No", "ult_keep", "bm-btn--sm")}` : because(few && `You need at least ${SQUAD.least} ${a.gender === "M" ? "men" : "women"}`, button("Release", "ult_fire", "bm-btn--sm bm-btn--ghost", html`data-name="${name}" ${few && html`disabled`}`))}</div>`}
     ${club && !own && html`<div class="ucard-page__part"><p>${STYLES[club.style].label}</p>${tradesOpen(st) && button("Make an offer", "trade_for", "bm-btn--primary", html`data-name="${name}"`)}</div>`}</div></div>`;
 }
 /** One to three seasons, and what each costs. */

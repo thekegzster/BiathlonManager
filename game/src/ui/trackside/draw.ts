@@ -2,6 +2,9 @@
 // everything else (people, skis, boards, targets) made of rounded sticks and boxes.
 import { scatter } from "../stage.ts";
 import type { Vec } from "./course.ts";
+import { type Figures, grid, LIMB, LIMBS, type Print, Prints, SKULL, SKULLS } from "./figure.ts";
+import { PEAKS } from "./peaks.ts";
+import { FAN, fan, FANS, Posters, SIGN, SIGNS } from "./stadium.ts";
 
 export type Color = [number, number, number];
 export const hex = (c: string): Color => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255) as Color;
@@ -29,7 +32,14 @@ export class Specks {
   }
 }
 interface Mesh { array: WebGLVertexArrayObject; buffers: WebGLBuffer[]; count: number }
-interface Many extends Mesh { buffer: WebGLBuffer; amount: number }
+interface Many extends Mesh { buffer: WebGLBuffer; amount: number; each: number }
+/** Things that are drawn many times: what one of them is made of, and what is different about each. */
+const PARTS: Record<"tree" | "shape" | "limb" | "skull" | "fan" | "sign", { corner: [number, number][]; own: [number, number][]; each: number }> = {
+  tree: { corner: [[0, 3], [1, 3], [2, 1]], own: [[4, 4], [5, 1]], each: 5 }, shape: { corner: [[0, 3], [1, 3]], own: [[4, 3], [5, 3], [6, 2], [7, 4], [8, 1]], each: EACH },
+  limb: { corner: [[0, 2]], own: [[1, 3], [2, 3], [3, 3], [4, 3], [5, 3], [6, 4], [7, 3], [8, 3], [9, 3], [10, 1]], each: LIMB }, skull: { corner: [[0, 2]], own: [[1, 3], [2, 3], [3, 3], [4, 1], [5, 3], [6, 3], [7, 3], [8, 3], [9, 3], [10, 2]], each: SKULL },
+  fan: { corner: [[0, 3], [1, 3], [2, 1]], own: [[4, 3], [5, 1], [6, 3], [7, 3]], each: FAN }, sign: { corner: [[0, 2]], own: [[1, 3], [2, 3], [3, 1], [4, 4], [5, 3]], each: SIGN },
+};
+type Form = "tree" | "farTree" | "stick" | "fine" | "disc" | "box" | "limb" | "farLimb" | "skull" | "farSkull" | "fan" | "farFan" | "sign";
 
 export interface Light {
   sun: Vec;
@@ -50,10 +60,12 @@ export interface Light {
   night: number;
   /** 1: the mountains stand up like walls. */
   walls: number;
+  /** 1 in summer: little snow up there. */
+  bare: number;
 }
 /** Where the light of the lamps falls, seen from above. */
 export interface Glow { map: WebGLTexture; box: [x: number, z: number, wide: number, deep: number] }
-export interface Camera { eye: Vec; to: Vec; /** Degrees from top to bottom. */ zoom: number }
+export interface Camera { eye: Vec; to: Vec; /** Degrees from top to bottom. */ zoom: number; /** Moves what it looks at to the right, up to 1 at the edge. */ shift?: number }
 
 /** Dots across the picture the sun takes. */
 const SHADE = 2048;
@@ -73,7 +85,7 @@ void main(){ p = pos; n = nor; c = col; g = groomed; gl_Position = view * vec4(p
 `${HEAD}${LIGHTS}${NOISE} in vec3 p, n, c; in vec2 g; out vec4 o; uniform float snowy;
 float mark(vec2 q, float lean, float shift){ float s = q.y / 3.1 + q.x * lean + shift, i = floor(s), x = abs(fract(s) - 0.5); return (1.0 - smoothstep(0.0, 0.075, x)) * step(0.35, dice(vec2(i, shift * 9.0))) * smoothstep(0.0, 0.3, 1.0 - abs(q.x - (dice(vec2(i, 3.0)) - 0.5) * 5.0) / 0.75); }
 void main(){ float away = length(p - eye), near = clamp(1.0 - away / 45.0, 0.0, 1.0); vec3 m = normalize(n), k = c;
-if (g.y == 0.0) { float a = noise(p.xz * 0.21) + 0.5 * noise(p.xz * 0.6), b = noise(p.xz * 0.21 + vec2(0.13, 0.0)) + 0.5 * noise(p.xz * 0.6 + vec2(0.35, 0.0)), d = noise(p.xz * 0.21 + vec2(0.0, 0.13)) + 0.5 * noise(p.xz * 0.6 + vec2(0.0, 0.35)); m = normalize(m + vec3(a - b, 0.0, a - d) * 0.75); k *= 0.965 + 0.05 * a; }
+if (g.y == 0.0) { float a = noise(p.xz * 0.21) + 0.5 * noise(p.xz * 0.6), b = noise(p.xz * 0.21 + vec2(0.13, 0.0)) + 0.5 * noise(p.xz * 0.6 + vec2(0.35, 0.0)), d = noise(p.xz * 0.21 + vec2(0.0, 0.13)) + 0.5 * noise(p.xz * 0.6 + vec2(0.0, 0.35)); m = normalize(m + vec3(a - b, 0.0, a - d) * 0.45); if (away < 160.0) { float e = 0.09, q = noise(p.xz * vec2(2.6, 1.7)); m = normalize(m + vec3(q - noise((p.xz + vec2(e, 0.0)) * vec2(2.6, 1.7)), 0.0, q - noise((p.xz + vec2(0.0, e)) * vec2(2.6, 1.7))) * 0.62 * smoothstep(160.0, 20.0, away)); } k *= 0.965 + 0.05 * a; }
 else if (snowy > 0.0) { float w = smoothstep(4.0, 3.2, abs(g.x)); k *= 1.0 - 0.05 * clamp(1.0 - away / 16.0, 0.0, 1.0) * (0.5 + 0.5 * sin(g.x * 130.0)); k *= 0.975 + 0.05 * noise(vec2(g.x * 1.6, g.y * 0.35));
   float v = mark(g, 1.05, 0.1) + mark(g, -1.05, 0.6) + mark(g, 0.9, 0.37) + mark(g, -0.9, 0.83); k *= 1.0 - 0.055 * w * min(v, 1.0) * smoothstep(95.0, 12.0, away); }
 else k *= 0.96 + 0.07 * noise(p.xz * 9.0) * near;
@@ -90,14 +102,11 @@ n = normalize(x * nor.x / max(z.x, 0.001) + y * nor.y / max(z.y, 0.001) + d * no
 // A little light around the edges lifts people off the snow and the woods
 `${HEAD}${LIGHTS} in vec3 p, n; in vec4 c; uniform float round; out vec4 o; void main(){ vec3 m = normalize(n); float e = 1.0 - max(dot(m, normalize(eye - p)), 0.0); o = done(misty(lit(c.rgb, m, p) + max(round, 0.0) * around * 0.24 * e * e, p)); }`];
 const SKY = [`${HEAD}out vec2 q; void main(){ q = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4.0 - 1.0; gl_Position = vec4(q, 0.9999, 1.0); }`,
-`${HEAD}${NOISE} in vec2 q; out vec4 o; uniform vec3 haze, zenith, ahead, right, up, sun, direct; uniform float peaks, seed, clouds, night, walls;
-float ridge(float a, float n){ float h = 0.0, k = 0.55, w = 1.0; for (int i = 0; i < 5; i++) { float x = a * n * w, m = n * w * 6.2831853, r = noise(vec2(mod(x, m), seed + float(i) * 7.0)); float j = noise(vec2(mod(x, m) - m, seed + float(i) * 7.0)); h += k * (1.0 - abs(2.0 * mix(r, j, smoothstep(m - 1.0, m, mod(x, m))) - 1.0)); w *= 2.0; k *= 0.5; } return mix(h, 0.62 * h + 0.36 * smoothstep(0.4, 0.62, h) + 0.13 * (noise(vec2(a * 46.0, seed)) + 0.6 * noise(vec2(a * 120.0, seed))) * smoothstep(0.4, 0.6, h), walls); }
+`${HEAD}${NOISE} in vec2 q; out vec4 o; uniform vec3 haze, zenith, ahead, right, up, sun, direct; uniform float seed, clouds, night;
 void main(){ vec3 d = normalize(ahead + right * q.x + up * q.y); float h = clamp(d.y * 2.4, 0.0, 1.0); vec3 c = mix(haze, zenith, pow(h, 0.62)); float s = max(dot(d, sun), 0.0);
 if (d.y > 0.0) { vec2 u = d.xz / (d.y + 0.34) * 2.4 + seed; mat2 m = mat2(0.8, 0.6, -0.6, 0.8); float b = 0.0, k = 0.5; for (int i = 0; i < 5; i++) { b += k * noise(u); u = m * u * 2.07 + 3.1; k *= 0.5; } c = mix(c, mix(vec3(0.97), haze, 0.35), smoothstep(0.44, 0.78, b) * clouds * smoothstep(0.03, 0.3, d.y)); }
 if (night > 0.6 && d.y > 0.0) { vec2 u = vec2(atan(d.z, d.x) * 210.0, d.y * 240.0), i = floor(u); float t = dice(i); c += step(0.99, t) * smoothstep(0.42, 0.05, length(fract(u) - 0.5)) * (0.08 + 0.6 * pow(fract(t * 911.0), 3.0)) * smoothstep(0.05, 0.3, d.y); }
 c += (1.0 - night) * direct * (0.2 * pow(s, 10.0) + 0.7 * pow(s, 900.0));
-float a = atan(d.z, d.x) + 3.14159265, e = d.y / length(d.xz);
-for (int i = 0; i < 2; i++) { float n = i == 0 ? 2.0 : 3.0, t = peaks * (i == 0 ? 1.0 : 0.62) * (0.25 + 1.0 * ridge(a, n)); if (peaks > 0.0 && e < t) { mat2 m = mat2(0.8, 0.6, -0.6, 0.8); vec2 v = m * vec2(a * 34.0, e * 26.0); float rough = 0.5 * noise(v) + 0.3 * noise(m * v * 2.3) + 0.2 * noise(v * 5.1), lean = a + (t - e) * (i == 0 ? 0.9 : -0.8) + (rough - 0.5) * 0.09, g = ridge(lean + 0.012, n) - ridge(lean - 0.012, n), white = smoothstep(0.35, 0.75, e / t + 0.7 * rough - 0.2); float ledge = noise(vec2(a * 9.0, e * 95.0 + rough * 5.0)), gully = noise(vec2(a * 150.0, e * 7.0)); white = mix(white, 0.85 * smoothstep(0.62, 0.8, ledge * (1.15 - 0.5 * e / t) + 0.25 * gully) + 0.9 * smoothstep(0.42, 0.2, e / t), walls); vec3 rock = mix(mix(zenith * 0.62, vec3(0.6, 0.55, 0.53) * (0.62 + 0.55 * gully), walls), vec3(0.94, 0.96, 1.0), white) * (0.86 + clamp(g * 0.9, -0.1, 0.09)); c = mix(rock, haze, ((i == 0 ? 0.5 : 0.3) + 0.3 * (1.0 - e / t)) * (1.0 - 0.5 * walls)); } }
 o = vec4(mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 1.1), 1.0); }`];
 const DOTS = [`${HEAD}layout(location=0) in vec4 at; layout(location=1) in vec2 more; uniform mat4 view; uniform float tall; out float a; void main(){ gl_Position = view * vec4(at.xyz, 1.0); gl_PointSize = clamp(at.w * tall / gl_Position.w, 1.0, 220.0); a = more.x; }`,
 `${HEAD}in float a; uniform vec3 tint; out vec4 o; void main(){ float r = length(gl_PointCoord - 0.5) * 2.0; o = vec4(tint, a * smoothstep(1.0, 0.15, r)); }`];
@@ -120,7 +129,17 @@ export class Painter {
   #trees: WebGLProgram;
   #shapes: WebGLProgram;
   #sky: WebGLProgram;
-  #cast: Record<"ground" | "trees" | "shapes", WebGLProgram>;
+  #limbs: WebGLProgram;
+  #skulls: WebGLProgram;
+  #fans: WebGLProgram;
+  #peaks: WebGLProgram;
+  #signs: WebGLProgram;
+  #cast: Record<"ground" | "trees" | "shapes" | "limbs" | "skulls" | "fans", WebGLProgram>;
+  #figures: Many[];
+  readonly prints = new Prints();
+  readonly posters = new Posters();
+  #printed: WebGLTexture;
+  #posted: WebGLTexture;
   #dots: WebGLProgram;
   #flakes: WebGLProgram;
   #sunlit: { frame: WebGLFramebuffer; map: WebGLTexture };
@@ -128,11 +147,7 @@ export class Painter {
   #casting = false;
   #speck: { array: WebGLVertexArrayObject; buffer: WebGLBuffer };
   #flake: { array: WebGLVertexArrayObject; count: number };
-  #tree: { points: WebGLBuffer; count: number };
-  #farTree: { points: WebGLBuffer; count: number };
-  #stick: { points: WebGLBuffer; count: number };
-  #disc: { points: WebGLBuffer; count: number };
-  #box: { points: WebGLBuffer; count: number };
+  #forms: Record<Form, { points: WebGLBuffer; count: number }>;
   #empty: WebGLVertexArrayObject;
   #unlit: WebGLTexture;
   /** The lamps of the course, at night. */
@@ -160,9 +175,11 @@ export class Painter {
       return p;
     };
     [this.#ground, this.#trees, this.#shapes, this.#sky] = [GROUND, TREES, SHAPES, SKY].map(program);
-    [this.#dots, this.#flakes] = [DOTS, FLAKES].map(program);
-    const [ground, trees, shapes] = [GROUND, TREES, SHAPES].map(([v]) => program([v, NOTHING]));
-    this.#cast = { ground, trees, shapes };
+    [this.#dots, this.#flakes, this.#peaks] = [DOTS, FLAKES, PEAKS(HEAD, NOISE)].map(program);
+    const limb = LIMBS(HEAD, LIGHTS), skull = SKULLS(HEAD, LIGHTS), people = FANS(HEAD, LIGHTS);
+    [this.#limbs, this.#skulls, this.#fans, this.#signs] = [limb, skull, people, SIGNS(HEAD, LIGHTS)].map(program);
+    const [ground, trees, shapes, limbs, skulls, fans] = [GROUND, TREES, SHAPES, limb, skull, people].map(([v]) => program([v, NOTHING]));
+    this.#cast = { ground, trees, shapes, limbs, skulls, fans };
     // What the sun sees: everything it doesn't is in the shade
     const map = gl.createTexture()!, frame = gl.createFramebuffer()!;
     gl.bindTexture(gl.TEXTURE_2D, map);
@@ -180,11 +197,17 @@ export class Painter {
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(values), gl.STATIC_DRAW);
       return { points: b, count: values.length / each };
     };
-    this.#tree = points(fir(true), 7);
-    this.#farTree = points(fir(false), 7);
-    this.#stick = points(capsule(10), 6);
-    this.#disc = points(capsule(48), 6);
-    this.#box = points(cube(), 6);
+    this.#forms = { tree: points(fir(true), 7), farTree: points(fir(false), 7), stick: points(capsule(10), 6), fine: points(capsule(18, 5), 6), disc: points(capsule(48), 6), box: points(cube(), 6), limb: points(grid(22, 18), 2), farLimb: points(grid(8, 8), 2), skull: points(grid(40, 30), 2), farSkull: points(grid(12, 10), 2), fan: points(fan(true), 7), farFan: points(fan(false), 7), sign: points(grid(12, 1), 2) };
+    this.#figures = (["limb", "farLimb", "skull", "farSkull"] as const).map((f) => this.many(f));
+    const fine = gl.getExtension("EXT_texture_filter_anisotropic"), sheet = (size: number) => {
+      const t = gl.createTexture()!;
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.texStorage2D(gl.TEXTURE_2D, 7, gl.RGBA8, size, size);
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+      if (fine) gl.texParameterf(gl.TEXTURE_2D, fine.TEXTURE_MAX_ANISOTROPY_EXT, 8);
+      return t;
+    };
+    [this.#printed, this.#posted] = [this.prints, this.posters].map((p) => sheet(p.size));
     this.#empty = gl.createVertexArray()!;
     const loose = (values: Float32Array | null, parts: [number, number][]) => {
       const array = gl.createVertexArray()!, buffer = gl.createBuffer()!;
@@ -230,16 +253,16 @@ export class Painter {
     }
   }
   /** Things of the same form, `each` numbers for every one. */
-  many(form: "tree" | "farTree" | "stick" | "disc" | "box", values?: Float32Array): Many {
-    const gl = this.#gl, array = gl.createVertexArray()!, tree = form === "tree" || form === "farTree", shape = form === "tree" ? this.#tree : form === "farTree" ? this.#farTree : form === "stick" ? this.#stick : form === "disc" ? this.#disc : this.#box, buffer = gl.createBuffer()!, each = tree ? 5 : EACH;
+  many(form: Form, values?: Float32Array): Many {
+    const gl = this.#gl, array = gl.createVertexArray()!, shape = this.#forms[form], buffer = gl.createBuffer()!, { corner, own, each } = PARTS[(["tree", "limb", "skull", "fan", "sign"] as const).find((x) => form.toLowerCase().endsWith(x)) ?? "shape"];
     gl.bindVertexArray(array);
     gl.bindBuffer(gl.ARRAY_BUFFER, shape.points);
-    this.#read(tree ? [[0, 3], [1, 3], [2, 1]] : [[0, 3], [1, 3]], 0);
+    this.#read(corner, 0);
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     if (values) gl.bufferData(gl.ARRAY_BUFFER, values, gl.STATIC_DRAW);
-    this.#read(tree ? [[4, 4], [5, 1]] : [[4, 3], [5, 3], [6, 2], [7, 4], [8, 1]], 1);
+    this.#read(own, 1);
     gl.bindVertexArray(null);
-    return { array, buffers: [buffer], count: shape.count, buffer, amount: values ? values.length / each : 0 };
+    return { array, buffers: [buffer], count: shape.count, buffer, each, amount: values ? values.length / each : 0 };
   }
   #read(parts: [number, number][], every: number): void {
     const gl = this.#gl, all = 4 * parts.reduce((a, [, n]) => a + n, 0);
@@ -251,10 +274,10 @@ export class Painter {
       from += 4 * n;
     }
   }
-  refill(many: Many, shapes: Shapes): void {
+  refill(many: Many, shapes: { data: Float32Array; count: number }): void {
     const gl = this.#gl;
     gl.bindBuffer(gl.ARRAY_BUFFER, many.buffer);
-    gl.bufferData(gl.ARRAY_BUFFER, shapes.data.subarray(0, shapes.count * EACH), gl.DYNAMIC_DRAW);
+    gl.bufferData(gl.ARRAY_BUFFER, shapes.data.subarray(0, shapes.count * many.each), gl.DYNAMIC_DRAW);
     many.amount = shapes.count;
   }
   /** `draw`: everything that throws a shadow within `reach` metres of `middle`. */
@@ -279,24 +302,30 @@ export class Painter {
     this.#casting = false;
   }
   #tall = 1;
-  begin(width: number, height: number, { eye, to, zoom }: Camera, light: Light): void {
+  begin(width: number, height: number, { eye, to, zoom, shift = 0 }: Camera, light: Light, peaks: Mesh | null = null): void {
     const gl = this.#gl, ahead = unit(minus(to, eye)), right = unit(cross(ahead, [0, 1, 0])), up = cross(right, ahead), t = Math.tan(zoom * Math.PI / 360), wide = width / height, near = 0.3, far = 2600;
     this.#tall = height / (2 * t);
     this.#light = light;
     const k = -(far + near) / (far - near), e = -2 * far * near / (far - near);
     // Turned to the camera and seen from there, in one step
-    const rows = [[...right.map((x) => x / (t * wide)), -dot(right, eye) / (t * wide)], [...up.map((x) => x / t), -dot(up, eye) / t], [...ahead.map((x) => -x * k), k * dot(ahead, eye) + e], [...ahead, -dot(ahead, eye)]];
+    const rows = [[...right.map((x, i) => x / (t * wide) + shift * ahead[i]), -dot(right, eye) / (t * wide) - shift * dot(ahead, eye)], [...up.map((x) => x / t), -dot(up, eye) / t], [...ahead.map((x) => -x * k), k * dot(ahead, eye) + e], [...ahead, -dot(ahead, eye)]];
     for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) this.view[c * 4 + r] = rows[r][c];
     gl.viewport(0, 0, width, height);
     gl.enable(gl.DEPTH_TEST);
     gl.disable(gl.BLEND);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     this.#use(this.#sky, eye);
-    this.#set(this.#sky, { zenith: light.zenith, ahead, right: right.map((x) => x * t * wide), up: up.map((x) => x * t), peaks: light.peaks, seed: light.seed, clouds: light.clouds, walls: light.walls });
+    this.#set(this.#sky, { zenith: light.zenith, ahead: ahead.map((x, i) => x - right[i] * shift * t * wide), right: right.map((x) => x * t * wide), up: up.map((x) => x * t), seed: light.seed, clouds: light.clouds });
     gl.depthMask(false);
     gl.bindVertexArray(this.#empty);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.depthMask(true);
+    if (!peaks) return;
+    this.#use(this.#peaks);
+    this.#set(this.#peaks, { zenith: light.zenith, walls: light.walls, bare: light.bare, top: 1500 * light.peaks });
+    gl.bindVertexArray(peaks.array);
+    gl.drawElements(gl.TRIANGLES, peaks.count, gl.UNSIGNED_INT, 0);
+    gl.clear(gl.DEPTH_BUFFER_BIT); // behind everything else
   }
   #eye: Vec = [0, 0, 0];
   #use(p: WebGLProgram, eye?: Vec): void {
@@ -349,6 +378,59 @@ export class Painter {
       gl.vertexAttribPointer(5, 1, gl.FLOAT, false, 20, from * 20 + 16);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, all.count, amount);
     }
+  }
+  /** Takes over who is there now, and prints their numbers. */
+  people({ limbs, skulls }: Figures): void {
+    [...limbs, ...skulls].forEach((r, i) => this.refill(this.#figures[i], r));
+    this.#print(this.#printed, this.prints);
+  }
+  /** Puts what is new on a sheet. */
+  #print(texture: WebGLTexture, sheet: { dirty: Print[] }): void {
+    if (!sheet.dirty.length) return;
+    const gl = this.#gl;
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    for (const { x, y, canvas } of sheet.dirty) gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.activeTexture(gl.TEXTURE0);
+    sheet.dirty.length = 0;
+  }
+  /** Boards and flags. */
+  signs(many: Many, t: number): void {
+    if (!many.amount || this.#casting) return;
+    const gl = this.#gl, p = this.#signs;
+    this.#print(this.#posted, this.posters);
+    this.#use(p);
+    this.#set(p, { t });
+    gl.uniform1i(this.#at(p, "sheet"), 2);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, this.#posted);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindVertexArray(many.array);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, many.count, many.amount);
+  }
+  /** The crowd, block by block. `aim`: where the camera looks and how far that is, and 1 where nobody may stand in between. */
+  fans(all: Many, blocks: { from: number; amount: number }[], look: { t: number; loud: number; from: Vec; aim: [number, number, number, number] }): void {
+    const gl = this.#gl, p = this.#casting ? this.#cast.fans : this.#fans, long = 4 * FAN;
+    this.#use(p);
+    this.#set(p, look);
+    gl.bindVertexArray(all.array);
+    gl.bindBuffer(gl.ARRAY_BUFFER, all.buffer);
+    for (const { from, amount } of blocks) {
+      [[4, 3, 0], [5, 1, 12], [6, 3, 16], [7, 3, 28]].forEach(([i, n, at]) => gl.vertexAttribPointer(i, n, gl.FLOAT, false, long, from * long + at));
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, all.count, amount);
+    }
+  }
+  figures(): void {
+    const gl = this.#gl;
+    this.#figures.forEach((f, i) => {
+      if (!f.amount) return;
+      const kind = i < 2 ? "limbs" : "skulls", p = this.#casting ? this.#cast[kind] : i < 2 ? this.#limbs : this.#skulls;
+      this.#use(p);
+      if (!this.#casting && i < 2) { gl.uniform1i(this.#at(p, "numbers"), 2); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.#printed); gl.activeTexture(gl.TEXTURE0); }
+      gl.bindVertexArray(f.array);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, f.count, f.amount);
+    });
   }
   /** `flat`: round seen from the front, like a sheet of metal. */
   shapes(many: Many, round: boolean | "flat"): void {
@@ -423,8 +505,9 @@ function fir(close: boolean): number[] {
   return out;
 }
 /** A round stick along z from 0 to 1; its caps reach from -1 to 2. */
-function capsule(sides: number): number[] {
-  const out: number[] = [], rings: [number, number, number][] = [[-1, 0, -1], [-0.75, 0.66, -0.75], [0, 1, 0], [1, 1, 0], [1.75, 0.66, 0.75], [2, 0, 1]];
+function capsule(sides: number, caps = 0): number[] {
+  const out: number[] = [], bow = Array.from({ length: caps }, (_, i): [number, number] => { const a = i / caps * Math.PI / 2; return [Math.cos(a), Math.sin(a)]; });
+  const rings: [number, number, number][] = caps ? [...bow.map(([z, r]): [number, number, number] => [-z, r, -z]), [0, 1, 0], [1, 1, 0], ...bow.reverse().map(([z, r]): [number, number, number] => [1 + z, r, z])] : [[-1, 0, -1], [-0.75, 0.66, -0.75], [0, 1, 0], [1, 1, 0], [1.75, 0.66, 0.75], [2, 0, 1]];
   for (let k = 0; k + 1 < rings.length; k++) for (let i = 0; i < sides; i++) {
     const p = ([z, r, nz]: [number, number, number], j: number) => { const t = 2 * Math.PI * j / sides, q = Math.sqrt(1 - nz * nz); return [r * Math.cos(t), r * Math.sin(t), z, q * Math.cos(t), q * Math.sin(t), nz]; };
     const [a, b] = [rings[k], rings[k + 1]];

@@ -11,6 +11,7 @@ import { cls, type Html, html } from "../html.ts";
 import { button, flag, ratingBadge } from "../parts.ts";
 import { athleteCard } from "./card.ts";
 import { groupBox, weekend, whatNext } from "./cup.ts";
+import { labReport } from "./lab.ts";
 import { flow, plural, reward, section } from "./shared.ts";
 import { offerView } from "./trades.ts";
 
@@ -44,6 +45,6 @@ export function club(st: Ultimate): Html {
 export function showReport(st: Ultimate): void {
   const r = st.report!, sum = (r.base ?? 0) + r.prize + r.home + r.goals - r.wages, line = (label: string, n: number) => html`<div><span>${label}</span>${flow(n)}</div>`, hot = r.hot.filter((n) => st.cards[n].club === st.me);
   app.modal = dialog(r.headline ?? `${ordinal(r.place)} of the weekend`, html`${whatNext(st)}<div class="ult-book">${line("Sponsors", r.base ?? 0)}${r.prize > 0 && line("Prize money", r.prize)}${r.home > 0 && line("Home crowd", r.home)}${r.goals > 0 && line("Goals", r.goals)}${line("Wages", -r.wages)}<div class="is-sum"><span>Together</span>${flow(sum)}</div></div>
-    ${hot.length > 0 && html`<h3>In form next weekend</h3><div class="ult-cards is-small">${hot.map((n) => athleteCard(st, n))}</div>`}
+    ${labReport(st)}${hot.length > 0 && html`<h3>In form next weekend</h3><div class="ult-cards is-small">${hot.map((n) => athleteCard(st, n))}</div>`}
     ${r.quote && html`<div class="ult-rival">${flag(r.quote.club, 40)}<div><b>${clubOf(st, r.quote.club).boss}</b><span>\u201c${r.quote.text}\u201d</span></div></div>`}`, button("Continue", "modal_close", "bm-btn--primary"), "menu-modal ult-report");
 }

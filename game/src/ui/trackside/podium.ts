@@ -4,7 +4,7 @@ import { clamp, hash } from "../../core/util.ts";
 import { type Course, type Spot, type Vec } from "./course.ts";
 import { type Camera, type Color, hex, type Shapes } from "./draw.ts";
 import { digits } from "./people.ts";
-import { drawNation } from "./scene.ts";
+import type { Posters, Signs } from "./stadium.ts";
 
 export interface Honours {
   /** From the first to the sixth: one athlete, or all of a relay team. */
@@ -39,7 +39,7 @@ const wideOf = (h: Honours) => Math.max(...h.teams.map((t) => t.names.length)) >
 const placeX = (h: Honours, rank: number) => (STAND.indexOf(rank) - 2.5) * wideOf(h);
 
 /** The blocks with their numbers, and the flags of the first three. */
-export function theStand(h: Honours, c: Course, boxes: Shapes, sticks: Shapes, air: number): void {
+export function theStand(h: Honours, c: Course, boxes: Shapes, sticks: Shapes, signs: Signs, posters: Posters): void {
   const { at, n, r } = ground(c), wide = wideOf(h), white: Color = [0.94, 0.95, 0.97], blue = hex("#1d3f73"), up: Vec = [0, 1, 0];
   for (const rank of STAND) {
     const x = placeX(h, rank), y = HIGH[rank], half = wide / 2 - 0.012, box = (from: number, to: number, out: number, deep: number, color: Color) => boxes.add(at(x - half, (from + to) / 2, out), at(x + half, (from + to) / 2, out), deep, (to - from) / 2, color);
@@ -51,7 +51,7 @@ export function theStand(h: Honours, c: Course, boxes: Shapes, sticks: Shapes, a
     const team = h.teams[rank - 1], x = (i - 1) * 2.7 * Math.max(1, wide / 1.5), top = rank === 1 ? 5.6 : 5, rise = soft((h.t - callOf(h, rank)) / 2.2);
     if (!team) continue;
     sticks.add(at(x, -0.2, -2.4), at(x, top + 0.1, -2.4), 0.04, 0.04, white, 0.7);
-    drawNation(at(x, 2.2 + (top - 2.2) * rise, -2.4), r, 0.75, 1.75, 1.15, team.nation, air, i * 2, boxes);
+    signs.flag(at(x, 2.2 + (top - 2.2) * rise, -2.4), r, 0.75, 1.75, 1.15, posters.flag(team.nation), i * 2);
   }
 }
 /** Everybody on the stand or behind it. */

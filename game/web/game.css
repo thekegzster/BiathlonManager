@@ -832,6 +832,48 @@ select.form-control option { background: var(--bg-panel); color: var(--text); }
 .ult-spot__up { position: absolute; top: 158px; left: 50%; padding: 3px 12px; font-size: 12px; font-weight: 700; color: #06281a; background: #7fe0b0; border-radius: 12px; transform: translateX(-50%); }
 
 /* An athlete */
+/* The Lab */
+.lab-room { position: relative; display: flex; align-items: center; justify-content: center; gap: 64px; max-width: 860px; min-height: 330px; padding: 26px 40px 30px; overflow: hidden; background: linear-gradient(#1a2430 0 72%, #0f151c 72%); border: 1px solid var(--border); border-radius: 8px; }
+.lab-room::before { content: ""; position: absolute; inset: 0 0 28%; background: repeating-linear-gradient(90deg, transparent 0 118px, rgba(255,255,255,0.045) 118px 120px); }
+.lab-room.is-on::after { content: ""; position: absolute; top: 0; left: 0; width: 56%; height: 100%; background: radial-gradient(ellipse 46% 70% at 50% 45%, rgba(190,222,240,0.16), transparent); pointer-events: none; }
+.lab-room__place { position: relative; z-index: 1; display: grid; justify-items: center; }
+.lab-room__place .ult-spot { z-index: 1; }
+.lab-mill { width: 300px; height: 46px; margin-top: -12px; padding: 5px 12px 9px; background: #39444f; clip-path: polygon(11% 0, 89% 0, 100% 78%, 100% 100%, 0 100%, 0 78%); }
+.lab-mill__belt { height: 100%; background: repeating-linear-gradient(#11161b 0 9px, #1d252d 9px 11px); clip-path: polygon(10% 0, 90% 0, 100% 100%, 0 100%); }
+.lab-room.is-on .lab-mill__belt { animation: lab-belt 0.5s linear infinite; }
+@keyframes lab-belt { to { background-position: 0 11px; } }
+.lab-empty { display: grid; place-items: center; width: 150px; height: 210px; font-size: 14px; font-weight: 600; color: var(--text-dim); border: 2px dashed rgba(255,255,255,0.18); border-radius: 9px; }
+.lab-monitor { position: relative; z-index: 1; flex: 0 1 330px; min-width: 0; padding: 18px 20px; background: #070b0f; border: 6px solid #2b343d; border-radius: 6px; }
+.lab-monitor__name { font-size: 16px; font-weight: 700; color: var(--text); }
+.lab-monitor p { margin: 8px 0 0; font-size: 13px; line-height: 1.5; color: var(--text-muted); }
+.lab-monitor svg { display: block; width: 100%; margin: 12px 0; overflow: hidden; }
+.lab-monitor__skill { display: flex; align-items: baseline; gap: 9px; font-size: 14px; color: var(--text-muted); }
+.lab-monitor__skill span { margin-right: auto; }
+.lab-monitor__skill b { font-size: 24px; font-variant-numeric: tabular-nums; color: var(--text); }
+.lab i { font-style: normal; color: var(--text-dim); }
+.lab .is-next, .lab-report .is-next { color: #7fe0b0 !important; }
+.lab-monitor__when { margin-top: 2px; font-size: 13px; color: var(--text-muted); }
+.lab-heart path { fill: none; stroke: #7fe0b0; stroke-width: 2; stroke-linejoin: round; }
+.lab-heart { animation: lab-heart 1.7s linear infinite; }
+@keyframes lab-heart { to { transform: translateX(-240px); } }
+.lab-floor { stroke: rgba(255,255,255,0.25); }
+.lab-shot { stroke: #7fe0b0; stroke-width: 4; animation: lab-turn 5s calc(var(--i) * 0.55s) infinite both; }
+.lab-target { fill: #20272e; stroke: rgba(255,255,255,0.35); }
+.lab-hit { fill: #f2f5f7; animation: lab-turn 6s calc(var(--i) * 0.75s) infinite both; }
+@keyframes lab-turn { 0%, 6% { opacity: 0; } 8%, 78% { opacity: 1; } 84%, 100% { opacity: 0; } }
+.lab-skills { max-width: 860px; }
+.lab-skills .ult-choice.is-chosen { background: var(--bg-active); border-color: var(--accent); }
+.lab-skills .ult-choice span { display: flex; align-items: baseline; gap: 6px; }
+.lab-out { margin-top: 14px; }
+.lab-pick { display: grid; justify-items: center; gap: 7px; width: 128px; }
+.lab-pick__weak { font-size: 12px; color: var(--text-muted); }
+.lab-pick__weak b { color: var(--text); }
+.lab-report { display: flex; align-items: baseline; gap: 10px; margin-top: 14px; font-size: 14px; }
+.lab-report span:first-child { margin-right: auto; }
+.lab-report span { color: var(--text-muted); }
+@media (max-width: 860px) { .lab-room.is-on::after { width: 100%; } .lab-room { flex-direction: column; gap: 22px; padding: 22px 16px; } .lab-monitor { flex: none; width: 100%; max-width: 330px; } .lab-skills { flex-wrap: wrap; } .lab-skills .ult-choice { flex: 1 1 40%; } }
+@media (prefers-reduced-motion: reduce) { .lab-room.is-on .lab-mill__belt, .lab-heart, .lab-shot, .lab-hit { animation: none; } }
+
 .ucard-modal .modal-dialog { width: 660px; }
 .ucard-modal .modal-header { display: none; }
 .ucard-page { display: flex; gap: 26px; padding-top: 8px; }
@@ -1688,6 +1730,7 @@ button.face-off__side:hover { border-color: var(--accent); }
   .is-big #own_range > * { background: var(--glass); }
   .is-big .race-col:has(#coach_call > *) #own_range { top: 84px; bottom: auto; }
   .is-big #zero_room { position: absolute; z-index: 8; top: 12px; bottom: 12px; left: calc(var(--side) + 24px); right: calc(var(--side) + 24px); overflow-y: auto; border-radius: 8px; }
+  .is-big #zero_room:not(:has(*)) { display: none; } /* empty, it would lie over everything else */
   .is-big .race-col:has(.zero-room) { overflow: hidden; }
   .is-big .race-col:has(.zero-room) .sky { display: none; }
   .is-big .watch__who { left: calc(var(--side) + 24px); bottom: 12px; max-width: calc(100% - 2 * var(--side) - 260px); }
@@ -1708,9 +1751,6 @@ button.face-off__side:hover { border-color: var(--accent); }
 .place-view.is-there { opacity: 1; }
 .place-view canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
 .place-view canvas + canvas, .place-view .watch__passed { display: none; }
-.home-visual { position: relative; padding: 0; overflow: hidden; }
-.home-visual::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, var(--bg-darkest), transparent 22%); pointer-events: none; }
-.home-place { position: absolute; z-index: 1; right: 22px; bottom: 20px; display: flex; align-items: center; gap: 10px; padding: 8px 15px; font-size: 15px; font-weight: 650; color: #fff; background: rgba(12, 16, 24, 0.7); border-radius: 6px; }
 .hq-week.has-view { position: relative; overflow: hidden; }
 .hq-week.has-view::before { content: ""; position: absolute; z-index: 1; inset: 0; background: linear-gradient(90deg, color-mix(in srgb, var(--nation) 94%, #000) 0, color-mix(in srgb, var(--nation) 80%, transparent) 330px, rgba(10, 14, 22, 0.12) 62%); pointer-events: none; }
 .hq-week.has-view > .hq-event { position: relative; z-index: 2; }

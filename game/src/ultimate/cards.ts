@@ -48,15 +48,18 @@ export function racerOf(st: Ultimate, name: string, chemistry: number): Athlete 
   return { ...a, ski_rating, prone_rating, stand_rating, shoot_speed_rating, shoot_accuracy_rating, overall_rating, nation: club!, skiSpeedKPH: a.skiSpeedKPH * (1 - 0.04 * tiredness(energy)) };
 }
 
+/** Everybody who can race for a club: not whoever is in The Lab. */
 export const squadOf = (st: Ultimate, club: string, g?: Gender): string[] =>
-  Object.keys(st.cards).filter((n) => st.cards[n].club === club && (!g || baseOf(st, n).gender === g));
+  Object.keys(st.cards).filter((n) => st.cards[n].club === club && n !== st.lab?.name && (!g || baseOf(st, n).gender === g));
+/** With whoever is in The Lab. */
+export const everybody = (st: Ultimate, club: string): string[] => Object.keys(st.cards).filter((n) => st.cards[n].club === club);
 export const bestFirst = (st: Ultimate, names: string[]): string[] => sortBy(names, (n) => -overall(st, n), (n) => n);
 export const clubOf = (st: Ultimate, code: string): Club => st.clubs.find((c) => c.code === code)!;
 export const mine = (st: Ultimate): Club => clubOf(st, st.me);
 /** The league a club races in next: in the summer they have already moved up or down. */
 export const leagueOf = (st: Ultimate, code: string): League => st.market?.leagues[code] ?? clubOf(st, code).league;
 export const wageLimit = (st: Ultimate, code = st.me): number => WAGE_LIMIT[leagueOf(st, code)];
-export const wagesOf = (st: Ultimate, club: string): number => sum(squadOf(st, club).map((n) => st.cards[n].wage));
+export const wagesOf = (st: Ultimate, club: string): number => sum(everybody(st, club).map((n) => st.cards[n].wage));
 
 // ---- Chemistry ---------------------------------------------------------------
 

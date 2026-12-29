@@ -4,7 +4,7 @@ import { shuffle } from "../core/rng.ts";
 import type { Gender } from "../core/types.ts";
 import { clamp, count, ordinal, round, sortBy } from "../core/util.ts";
 import { raceTitle } from "../race/formats.ts";
-import { baseOf, mine, overall, squadOf, upgradesOf } from "./cards.ts";
+import { baseOf, everybody, mine, overall, squadOf, upgradesOf } from "./cards.ts";
 import { alive, clubsIn, cupOf, duelOf, groupOf, inKnockout, other, placesOf, powerOf, racesOn, reached } from "./cup.ts";
 import { isClean, legsOf, teamsOf } from "./legs.ts";
 import { lineupFor, starters } from "./season.ts";
@@ -109,7 +109,7 @@ export const MILESTONES: Milestone[] = [
   { id: "deal", text: "First trade", coins: 200, done: (st) => st.count.trades >= 1 },
   { id: "dealer", text: "Ten trades", pack: "standard", done: (st) => st.count.trades >= 10 },
   { id: "packs", text: "Open 20 packs", pack: "rare", done: (st) => st.count.packs >= 20 },
-  { id: "grown", text: "Five upgrades on one card", pack: "standard", done: (st) => squadOf(st, st.me).some((n) => upgradesOf(st.cards[n]) >= 5) },
+  { id: "grown", text: "Five upgrades on one card", pack: "standard", done: (st) => everybody(st, st.me).some((n) => upgradesOf(st.cards[n]) >= 5) },
   { id: "eight", text: "Eight athletes rated 70", pack: "standard", done: (st) => has(st, 70, 8) },
   { id: "up", text: "Reach the World Cup", pack: "rare", done: (st) => mine(st).league === "wc" },
   { id: "wcwin", text: "Win a World Cup race", pack: "rare", done: (st) => mine(st).league === "wc" && ownBest(st) === 1 },

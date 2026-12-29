@@ -24,14 +24,14 @@ export interface Place {
   frosty?: boolean;
 }
 const PLACES: Record<string, Place> = {
-  ANT: { peaks: 0.35, walls: 1 },
+  ANT: { peaks: 0.36, walls: 0.55 },
   OST: { night: true },
   KON: { night: true },
   OSL: { jump: true, peaks: 0.09 },
   OBE: { fog: 175 },
   RUH: { loud: true },
   NMS: { loud: true },
-  HOC: { peaks: 0.34, walls: 0.35 },
+  HOC: { peaks: 0.34, walls: 0.2 },
   LGB: { peaks: 0.3, chalets: true },
   POK: { frosty: true },
 };
