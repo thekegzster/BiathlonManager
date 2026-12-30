@@ -5,6 +5,7 @@ import { chance, normal, pickOne, uniform } from "../core/rng.ts";
 import { clamp, count, mean, round, sortBy } from "../core/util.ts";
 import { askOf, baseOf, bestFirst, CONTRACTS, clubOf, leagueOf, overall, priceOf, squadOf, wageDeal, wageLimit, wagesOf } from "./cards.ts";
 import { CLUBS_PER_LEAGUE, MOVES, SQUAD } from "./clubs.ts";
+import { pull } from "./mix.ts";
 import { cupOf, placesOf, reached } from "./cup.ts";
 import { release } from "./season.ts";
 import { isLegend } from "./retired.ts";
@@ -79,7 +80,7 @@ function limitOf(st: Ultimate, code: string, name: string): number {
   let x = priceOf(rating) * EAGER[m.round] * uniform(0.75, 1.2) * (better < 2 ? 1.1 : better < 4 ? 1 : league === "wc" ? 0.9 : 0.65);
   if (c.style === "spender") x *= rating >= 80 ? 1.2 : 0.85;
   if (c.style === "young") x *= (a.age ?? 27) < 24 ? 1.3 : 0.95;
-  if (c.style === "loyal") x *= a.nation === c.country ? 1.3 : 0.95;
+  x *= [0.6, 1, 1.4][pull(st, c, name, team) + 1];
   if (c.style === "bargain") x *= 0.85;
   if (m.lots[name].from === code) x *= 1.15; // they would like to keep them
   return Math.min(x, c.coins * (rating >= 88 ? 0.9 : 0.6));

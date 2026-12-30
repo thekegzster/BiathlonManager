@@ -4,6 +4,7 @@ import { chance, pickOne, pickSome, shuffle, uniform } from "../core/rng.ts";
 import { round, sortBy, sum } from "../core/util.ts";
 import { baseOf, clubOf, overall, squadOf, valueOf, wageLimit, wagesOf } from "./cards.ts";
 import { DEADLINE, SQUAD, WEEKENDS } from "./clubs.ts";
+import { suits } from "./mix.ts";
 import { say } from "./season.ts";
 import type { Deal, Offer, Ultimate } from "./types.ts";
 
@@ -180,7 +181,7 @@ export function clubTrades(st: Ultimate): void {
   for (let i = 0; i < (st.weekend === DEADLINE ? 4 : 1); i++) {
     const [a, b] = pickSome(st.clubs.filter((c) => c.code !== st.me), 2), mineOf = shuffle(squadOf(st, a.code));
     for (const x of mineOf.slice(0, 5)) {
-      const y = squadOf(st, b.code).find((n) => baseOf(st, n).gender === baseOf(st, x).gender && Math.abs(valueOf(st, n) / valueOf(st, x) - 1) < 0.15);
+      const y = squadOf(st, b.code).find((n) => baseOf(st, n).gender === baseOf(st, x).gender && Math.abs(valueOf(st, n) / valueOf(st, x) - 1) < 0.15 && suits(st, a.code, x, b.code, n));
       if (!y) continue;
       move(st, x, b.code, st.season);
       move(st, y, a.code, st.season);

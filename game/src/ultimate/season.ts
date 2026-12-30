@@ -21,6 +21,7 @@ import { workInLab } from "./lab.ts";
 import { borrowed, drawLoans, sendBack } from "./loans.ts";
 import { sheetFor } from "./sheets.ts";
 import { finishMarket, openMarket } from "./market.ts";
+import { evenOut, pull, wantsOwn } from "./mix.ts";
 import { freeAgents } from "./packs.ts";
 import { clubTrades, makeOffers } from "./trades.ts";
 import { isLegend, retired } from "./retired.ts";
@@ -219,24 +220,26 @@ const DEPTH: Record<League, number[]> = { wc: [8, 4, 1, -1, -5, -7], ibu: [6, 3,
 const TOO_WEAK = 5; // so far below their place in the team, World Cup clubs look for somebody better
 /** Rival clubs fill their squads, the strongest first. */
 function fillSquads(st: Ultimate, target: Map<string, number>, first: boolean): void {
-  const held = first ? new Set(shuffle(freeAgents(st).filter((n) => overall(st, n) >= 68)).filter((_, i, all) => i < all.length * 0.3)) : new Set<string>();
+  const known = new Map<string, number>(), rated = (n: string) => known.get(n) ?? known.set(n, overall(st, n)).get(n)!; // nobody gets better meanwhile
+  const held = first ? new Set(shuffle(freeAgents(st).filter((n) => rated(n) >= 68)).filter((_, i, all) => i < all.length * 0.3)) : new Set<string>();
   // Whoever is out on loan keeps the place
   const lent = (code: string, g: Gender) => count(Object.keys(st.cards), (n) => st.cards[n].loan?.from === code && baseOf(st, n).gender === g);
   const wants = st.clubs.filter((c) => c.code !== st.me && target.has(c.code)).flatMap((c) => GENDERS.flatMap((g) => {
     // The places nobody in the team is good enough for
     const open = [...DEPTH[c.league]], own = squadOf(st, c.code, g);
-    for (const n of own) open.splice(open.reduce((best, d, i) => Math.abs(target.get(c.code)! + d - overall(st, n)) < Math.abs(target.get(c.code)! + open[best] - overall(st, n)) ? i : best, 0), 1);
+    for (const n of own) open.splice(open.reduce((best, d, i) => Math.abs(target.get(c.code)! + d - rated(n)) < Math.abs(target.get(c.code)! + open[best] - rated(n)) ? i : best, 0), 1);
     return open.slice(0, Math.max(0, open.length - lent(c.code, g))).map((d) => ({ c, g, rating: Math.min(98, target.get(c.code)! + d + normal(0, 1.5)) }));
   }));
   const later = new Map<string, number>(); // wages of the places still to fill
   for (const w of wants) later.set(w.c.code, (later.get(w.c.code) ?? 0) + wageFor(w.rating));
   for (const { c, g, rating } of sortBy(wants, (w) => -w.rating)) {
     later.set(c.code, later.get(c.code)! - wageFor(rating));
-    const spare = wageLimit(st, c.code) - wagesOf(st, c.code) - later.get(c.code)!, stars = count(squadOf(st, c.code), (n) => overall(st, n) >= 85 && st.cards[n].since === st.season);
-    const pool = freeAgents(st).filter((n) => !held.has(n) && !isLegend(n) && baseOf(st, n).gender === g && wageFor(overall(st, n)) <= Math.max(60, spare) && (first || stars < 1 || overall(st, n) < 85));
-    const fit = (n: string) => Math.abs(overall(st, n) - rating) - (baseOf(st, n).nation === c.country ? c.style === "loyal" ? 5 : 2.5 : 0) - (c.style === "young" && (baseOf(st, n).age ?? 27) < 24 ? 2 : 0);
-    const [name] = sortBy(pool, fit), chosen = name && fit(name) < 9 ? name : makeJunior(st, g, Math.min(rating, 66));
-    st.cards[chosen] = { ...st.cards[chosen], club: c.code, since: st.season, until: st.season + Math.floor(uniform(0, 3)), wage: wageFor(overall(st, chosen)) };
+    const spare = wageLimit(st, c.code) - wagesOf(st, c.code) - later.get(c.code)!, stars = count(squadOf(st, c.code), (n) => rated(n) >= 85 && st.cards[n].since === st.season);
+    const pool = freeAgents(st).filter((n) => !held.has(n) && !isLegend(n) && baseOf(st, n).gender === g && wageFor(rated(n)) <= Math.max(60, spare) && (first || stars < 1 || rated(n) < 85));
+    const team = squadOf(st, c.code, g), own = wantsOwn(st, c, g, team), suit = (n: string) => baseOf(st, n).nation === c.country ? own ? 6 : -6 : 3 * pull(st, c, n, team);
+    const fit = (n: string) => Math.abs(rated(n) - rating) - suit(n) - (c.style === "young" && (baseOf(st, n).age ?? 27) < 24 ? 2 : 0);
+    const [name] = sortBy(pool, fit), chosen = name && (!own || rating > 70 || baseOf(st, name).nation === c.country) && Math.abs(rated(name) - rating) < 9 ? name : makeJunior(st, g, Math.min(rating, 66), own ? c.country : undefined);
+    st.cards[chosen] = { ...st.cards[chosen], club: c.code, since: st.season, until: st.season + Math.floor(uniform(0, 3)), wage: wageFor(rated(chosen)) };
   }
 }
 const targets = (st: Ultimate): Map<string, number> => new Map((["wc", "ibu"] as League[]).flatMap((l) => {
@@ -270,8 +273,8 @@ function chooseRival(st: Ultimate): string {
 }
 
 export const START_COINS = 300;
-/** 2: relays only, with groups and a knockout, and smaller squads. 3: World Cup clubs with good reserves. 5: athletes who have retired. */
-export const VERSION = 5;
+/** 2: relays only, with groups and a knockout, and smaller squads. 3: World Cup clubs with good reserves. 5: athletes who have retired. 6: rivals from more than one country. */
+export const VERSION = 6;
 export function newUltimate(save: string, player: string, look: Look & { home: string }): Ultimate {
   const st: Ultimate = {
     kind: "ultimate", version: VERSION, meta: { save_name: save, player_name: player, last_saved_at: "" }, me: look.code, season: 1, weekend: 1, slot: 0, venues: [],
@@ -353,8 +356,12 @@ function freshSeason(st: Ultimate): void {
 /** Teams from before there were groups and auctions: the season they are in starts again. Says whether it did. */
 export function renewSave(st: Ultimate): boolean {
   if (st.version >= VERSION) return false;
-  const was = st.version;
+  const again = bringUp(st, st.version);
   st.version = VERSION;
+  evenOut(st);
+  return again;
+}
+function bringUp(st: Ultimate, was: number): boolean {
   for (const { fullName } of retired) st.cards[fullName] ??= newCard(null, 1, 0, 0);
   // A weak side once counted no more than any other in the overall rating
   if (was < 4) for (const a of st.made) a.overall_rating = Math.max(1, a.overall_rating - lopsided(a));
