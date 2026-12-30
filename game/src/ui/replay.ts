@@ -7,7 +7,7 @@ import type { TurningPoint } from "../race/turning_point.ts";
 import { play } from "./sound.ts";
 import { flagFile } from "./theme.ts";
 import { STAND } from "./trackside/podium.ts";
-import { filmAgain, filmHonours, type Scene, stopFilm, stopHonours } from "./trackside/view.ts";
+import { filmAgain, filmGlimpse, filmHonours, type Scene, stopFilm, stopHonours } from "./trackside/view.ts";
 
 const make = (tag: string, kind: string, text = "") => Object.assign(document.createElement(tag), { className: kind, textContent: text });
 let close: (() => void) | null = null;
@@ -42,6 +42,11 @@ function onScreen(title: string, stop: () => void, then: () => void): { el: HTML
 export function replay(point: TurningPoint, scene: (time: number) => Scene, then: () => void = () => {}): void {
   const { box, end } = onScreen("Replay", stopFilm, then);
   filmAgain(box, point, scene, end);
+}
+/** Somebody comes to the range and takes the mat at `turn`. */
+export function arrival(name: string, scene: (time: number) => Scene, from: number, turn: number, to: number, then: () => void): void {
+  const { box, end } = onScreen(name, stopFilm, then);
+  filmGlimpse(box, scene, { name, from, to, turn, first: "front", second: "mat" }, end);
 }
 /** The best six step up with their flowers, the winner last. */
 export function flowers(results: Result[], scene: Scene, women: Set<string>, own: string): void {

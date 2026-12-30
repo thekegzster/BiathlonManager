@@ -52,6 +52,10 @@ function children(now: Node, goal: Node): void {
 }
 function element(now: Element, goal: Element): void {
   if (goal.hasAttribute("data-own")) return;
+  if (now.isEqualNode(goal)) {
+    for (const el of now.nodeName === "SELECT" ? [now] : now.getElementsByTagName("select")) chosen(el as HTMLSelectElement);
+    return;
+  }
   for (const { name, value } of goal.attributes) {
     if (name === "open" || now.getAttribute(name) === value) continue;
     now.setAttribute(name, value);
@@ -64,6 +68,7 @@ function element(now: Element, goal: Element): void {
     if (name === "checked" && now instanceof HTMLInputElement) now.checked = false;
   }
   children(now, goal);
-  // Which option is chosen is up to the game, not to the browser
-  if (now instanceof HTMLSelectElement) now.selectedIndex = Math.max(0, [...now.options].findIndex((o) => o.hasAttribute("selected")));
+  if (now instanceof HTMLSelectElement) chosen(now);
 }
+/** Which option is chosen is up to the game, not to the browser. */
+function chosen(el: HTMLSelectElement): void { el.selectedIndex = Math.max(0, [...el.options].findIndex((o) => o.hasAttribute("selected"))); }

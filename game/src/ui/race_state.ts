@@ -37,6 +37,8 @@ export interface LeagueRace {
 export const PACE_WORDS = { Save: "Recover", Steady: "Hold", Push: "Attack" };
 export type Pace = keyof typeof PACE_WORDS;
 
+/** To the right and up. `at`: for which shooting. */
+export interface Clicks { at: string; x: number; y: number }
 export interface RaceNow {
   /** The place in the calendar of a career race. */
   career: RaceInfo | null;
@@ -67,8 +69,10 @@ export interface RaceNow {
   climbed: Set<string>;
   /** What the coach said to those who want to go after their rival. */
   wishes: Map<string, Wish>;
-  /** Clicks to the right and up that a call is still thinking about. */
-  clicks: Map<string, { x: number; y: number }>;
+  /** By athlete: the clicks for the shooting that comes next. */
+  clicks: Map<string, Clicks>;
+  /** Whose sights are open on their card. */
+  sights: string;
   /** Whose rifle the player zeroed, and where the shots are on the paper. */
   zeroed: Map<string, { x: number; y: number }[]>;
   /** Whom the player watches through the scope when they shoot on their own. */
@@ -95,7 +99,7 @@ export interface RaceNow {
 }
 const empty = (): RaceNow => ({
   career: null, league: null, race_type: "IN", gender: "M", venue_id: "OST", nation: "", roster: [], seed: null, picks: null, race: null, tab: "Setup", view: "race",
-  time: 0, running: false, speed: "auto", pace: 1, answered: new Set(), calls: [], taken: new Map(), byHand: [], climbed: new Set(), wishes: new Map(), clicks: new Map(), zeroed: new Map(), auto: new Set(), scope: new Set(), given: new Map(), standing: new Map(), moments: null, follow: "", viewer: "",
+  time: 0, running: false, speed: "auto", pace: 1, answered: new Set(), calls: [], taken: new Map(), byHand: [], climbed: new Set(), wishes: new Map(), clicks: new Map(), sights: "", zeroed: new Map(), auto: new Set(), scope: new Set(), given: new Map(), standing: new Map(), moments: null, follow: "", viewer: "",
   drawer: false, drawerTab: "startlist", over: null, checkpoint: "live", focus: { k: 1, name: "" }, focusSince: -Infinity,
 });
 export let now: RaceNow = empty();

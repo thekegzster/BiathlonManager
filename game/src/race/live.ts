@@ -21,6 +21,13 @@ const latest = (events: RaceEvent[], key: (e: RaceEvent) => string): RaceEvent[]
   for (const e of events) if ((out.get(key(e))?.checkpointIndex ?? 0) < e.checkpointIndex) out.set(key(e), e);
   return [...out.values()];
 };
+/** Several parts of the screen ask the same of the same moment: it is worked out once. */
+function once<T>(f: (events: Events, t: number) => T): (events: Events, t: number) => T {
+  let of: Events | null = null, at = NaN, was: T;
+  return (events, t) => { if (of !== events || at !== t) [of, at, was] = [events, t, f(events, t)]; return was; };
+}
+/** Who has passed which checkpoint. */
+const passedBy = once((events, t) => { const done = events.filter((e) => e.tEnd <= t && !e.lapped); return { done, at: groupBy(done, (e) => e.checkpointIndex) }; });
 const highest = (xs: number[], none = 0) => xs.reduce((a, b) => Math.max(a, b), none);
 const lowest = (xs: number[], none = Infinity) => xs.reduce((a, b) => Math.min(a, b), none);
 
@@ -45,9 +52,9 @@ export interface Place {
 
 /** Place and gap of each athlete at the last checkpoint they passed by time `t`. */
 export function latestPlaces(events: Events, names: string[], t: number): Place[] {
-  const done = events.filter((e) => e.tEnd <= t && !e.lapped), wanted = new Set(names);
+  const { done, at } = passedBy(events, t), wanted = new Set(names);
   return latest(done.filter((e) => wanted.has(e.fullName)), (e) => e.fullName).map((mine) => {
-    const times = done.filter((e) => e.checkpointIndex === mine.checkpointIndex).map((e) => e.raceTime);
+    const times = at.get(mine.checkpointIndex)!.map((e) => e.raceTime);
     return { id: mine.id, fullName: mine.fullName, place: count(times, (x) => x < mine.raceTime) + 1, gap: mine.raceTime - lowest(times) };
   });
 }
@@ -56,7 +63,7 @@ export function latestPlaces(events: Events, names: string[], t: number): Place[
  * The order out on the course at time `t` when the first across the line wins: place and gap
  * (in time) to the leader for everyone who has started.
  */
-export function livePlaces(events: Events, t: number): Place[] {
+export const livePlaces = once((events, t): Place[] => {
   const gone = lappedBy(events, t);
   const now = latest(events.filter((e) => e.tStart < t && e.startOffset < t - 20), (e) => e.id) // the first metres say nothing
     .filter((e) => !(e.tEnd <= t && (e.lapped || gone.has(e.id)))) // out of the race, and not going on
@@ -67,7 +74,7 @@ export function livePlaces(events: Events, t: number): Place[] {
   return order.map(({ e, dist }, i) => (
     { id: e.id, fullName: e.fullName, place: i + 1, gap: Math.max(0, Math.min(t, e.tEnd) - interpolate(at, times, dist)) } // when the leader was there
   ));
-}
+});
 
 /** Seconds until the leader catches this one, at the pace the leader has had so far. */
 export function lapMargin(events: Events, places: Place[], who: string, t: number): number {
@@ -460,15 +467,15 @@ export interface Position {
 }
 
 /** Everyone on the course at time `t`. */
-export function coursePositions(events: Events, t: number): Position[] {
-  return events.filter((e) => e.tStart <= t && e.tEnd > t).map((e) => {
+export const coursePositions = once((events, t): Position[] =>
+  events.filter((e) => e.tStart <= t && e.tEnd > t).map((e) => {
     const part = (t - e.tStart) / e.segmentSeconds, from = (e.part - 1) / LAP_PARTS * RANGE_AT;
     // The last part of a lap ends at the range, or on the last lap at the line beyond it
     const to = e.isFinish ? 1 : e.part / LAP_PARTS * RANGE_AT;
     const x = isShoot(e) ? RANGE_AT + (0.2 + 0.6 * part) * (1 - RANGE_AT) : from + part * (to - from);
     return { fullName: e.fullName, nation: e.nation, id: e.id, lap: e.lap, laps: e.laps, x };
-  });
-}
+  })
+);
 
 /**
  * The rivals to follow. Where the first across the line wins: the top ten at the latest
@@ -481,7 +488,7 @@ export function rivalsToFollow(events: Events, nation: string, favourites: strin
     const out = unique(events.filter((e) => e.tStart <= t && e.tEnd > t && e.nation !== nation && !favourites.includes(e.fullName)).map((e) => e.fullName));
     return [...favourites, ...sortBy(latestPlaces(events, out, t).filter((p) => p.place <= 5), (p) => p.place, (p) => p.gap).slice(0, n).map((p) => p.fullName)];
   }
-  const passed = [...groupBy(events.filter((e) => e.tEnd <= t && !e.lapped), (e) => e.checkpointIndex)].filter(([, here]) => here.length >= n);
+  const passed = [...passedBy(events, t).at].filter(([, here]) => here.length >= n);
   if (!passed.length) return favourites;
   const [, here] = passed.reduce((a, b) => b[0] > a[0] ? b : a);
   return sortBy(here, (e) => e.raceTime).slice(0, n).filter((e) => e.nation !== nation).map((e) => e.id);

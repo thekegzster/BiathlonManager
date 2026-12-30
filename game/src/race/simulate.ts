@@ -762,6 +762,8 @@ export interface ShotPlan {
   blows: (t: number) => number;
   /** What the athlete makes of it without the player: they look after their sights and the wind themselves. */
   alone: { pMiss: number; offX: number; offY: number };
+  /** Seconds for the clicks on the sights before the first shot. */
+  fuss: number;
   /** For each shot of the athlete alone. */
   times: number[];
   luck: number[];
@@ -776,7 +778,7 @@ export function shotPlan({ events, engine }: Race, name: string, now: number, pl
   const more = player ? OWN_DRIFT : 1, left = conditions(draw, engine, i, k, event.tStart, event.legs, breathOf(draw, i, event.lap), event.nerves!);
   return {
     event, prone: FORMATS[draw.raceType].shoots[k] === "prone", pMiss: clamp(pMiss, 0.01, 0.95), offX: more * offX, offY: more * offY, wind, zeroed, drift: more * stage.scale * WIND_DRIFT, blows: (t) => gustAt(engine.wind, t),
-    alone: { pMiss: clamp(left.pMiss, 0.01, 0.95), offX: left.offX, offY: left.offY }, strain, quick: stage.quick[i], spares: FORMATS[draw.raceType].spares,
+    alone: { pMiss: clamp(left.pMiss, 0.01, 0.95), offX: left.offX, offY: left.offY }, strain, fuss: draw.orders.fuss[i][k], quick: stage.quick[i], spares: FORMATS[draw.raceType].spares,
     times: stage.times[i].map((t, shot) => shotSeconds(shot, t * STYLE_TIME[style])), luck: stage.luck[i], angle: stage.angle[i],
   };
 }

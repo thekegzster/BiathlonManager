@@ -32,6 +32,8 @@ export interface Scene {
   nation: string;
   /** Whom to follow, if the player has picked somebody. */
   follow: string;
+  /** They come to the range to shoot for the player: the picture may not be behind. */
+  coming?: boolean;
   /** Everyone goes at once, or behind each other: gaps on the track count. */
   together: boolean;
   /** Labels are nations. */
@@ -276,7 +278,7 @@ function run(t: number): void {
   const { time, pace, running } = scene, montage = running && pace > CALM;
   shown = montage ? shown + dt : 0;
   const moment = montage ? worthSeeing(Math.max(clock + 5, time - 40), time) : null;
-  if (time - clock > (montage ? 8 : 4 * CALM) && (!montage || shown > sceneSec || (moment !== null && sceneSec === SCENE_SEC && shown > 2) || !focus)) {
+  if (time - clock > (montage ? 8 : scene.coming ? 1.8 : 4 * CALM) && (!montage || shown > sceneSec || (moment !== null && sceneSec === SCENE_SEC && shown > 2) || !focus)) {
     hold(0.7);
     sceneSec = moment !== null ? 10 : SCENE_SEC;
     clock = Math.max(clock, moment ?? time - (montage ? 1 : LATE));
@@ -306,12 +308,16 @@ function playShow(show: Show, dt: number): void {
   else if (show.t >= cuts[show.now].sec && show.done) { const { done } = show; show.done = null; return done(); }
   picture(dt);
 }
-/** The picture is drawn a little less sharp on a computer that can't keep up. */
-let detail = 1, slow = 0;
+/** The picture is drawn a little less sharp on a computer that can't keep up. Some screens just don't show more than 30 a second: there it stays sharp. */
+let detail = 1, slow = 0, frames = 0, unsharp = 0;
 function keepUp(ms: number): void {
   if (ms > 200) return; // the window was away
   slow += (ms - slow) * 0.03;
-  if (slow > 27 && detail > 0.65) { detail = Math.max(0.65, detail * 0.82); slow = 12; }
+  if (++frames < 150) return;
+  frames = 0;
+  if (unsharp && slow > 0.88 * unsharp) [detail, frames] = [1, -1e9]; // it wasn't that
+  else if (detail === 1 && slow > 20) [detail, unsharp] = [0.7, slow];
+  else unsharp = 0;
 }
 let sceneSec = SCENE_SEC;
 /** Just before the first shot of the player's athletes, or before their finish, if there was one in that time: nobody wants to miss it. */
@@ -327,8 +333,9 @@ function worthSeeing(from: number, to: number): number | null {
 function hold(sec: number): void {
   if (!world || !canvas!.width || jump) return;
   paintAll();
-  [held!.width, held!.height] = [canvas!.width, canvas!.height];
-  held!.getContext("2d")!.drawImage(canvas!, 0, 0);
+  // It is gone in a moment: half the dots are enough, and two full pictures at once are slow
+  [held!.width, held!.height] = [canvas!.width, canvas!.height].map((x) => Math.round(x * 0.6));
+  held!.getContext("2d")!.drawImage(canvas!, 0, 0, held!.width, held!.height);
   held!.style.opacity = "1";
   fade = 1;
   fadeSec = sec;
@@ -418,6 +425,8 @@ function postCamera(post: "range" | "finish", out: Now[], course: Course, dt: nu
   return { eye: up(m + slide + 0.16 * wide, mats.side + side * d, 1 + 0.07 * d), to: up(m, mats.side, 0.3 - 0.06 * d), zoom: clamp(2 * Math.atan(wide / 2 / d / across * 1.08) * 180 / Math.PI, 24, 52) };
 }
 
+/** When it was last checked for trees in the way, and what came out. */
+let looked = 0, blocked = false;
 /** A tree stands between the camera and them, or right in front of it. */
 function hidden({ eye: a, to: b }: Camera, course: Course): boolean {
   const dx = b[0] - a[0], dz = b[2] - a[2], long = dx * dx + dz * dz || 1;
@@ -470,7 +479,8 @@ function picture(dt: number): void {
       cut = HOLD[shot] || 1;
       if (shot !== was || passed) { jump = true; began = seconds; }
     }
-    if (s.running) cut -= dt * (shot !== "behind" && !PLACE(f) && hidden({ eye, to: aim, zoom: zoomed }, course) ? 12 : 1);
+    if (seconds - looked > 0.15 || seconds < looked) [looked, blocked] = [seconds, shot !== "behind" && !PLACE(f) && hidden({ eye, to: aim, zoom: zoomed }, course)];
+    if (s.running) cut -= dt * (blocked ? 12 : 1);
     const c = camera(f, course), partner = film?.kind === "pass" && out.find((o) => o.walker.name === film!.other);
     // In a pass both of them count
     if (partner && Math.hypot(partner.spot.p[0] - f.spot.p[0], partner.spot.p[2] - f.spot.p[2]) < 9) c.to = c.to.map((v, i) => v + 0.5 * (partner.spot.p[i] - f.spot.p[i])) as Vec;
@@ -528,7 +538,7 @@ function picture(dt: number): void {
   for (const o of out) {
     const { walker: a, spot } = o;
     if (away(spot.p) > 240) continue;
-    if (shot === "swap" && f && away(spot.p) < 3.2 && a !== f.walker && a !== f.walker.from && a !== f.walker.to) continue; // right in front of the camera
+    if (f && away(spot.p) < (shot === "swap" ? 3.2 : 2.6) && a !== f.walker && a !== f.walker.from && a !== f.walker.to) continue; // right in front of the camera
     const how = manner(o, dt), own = ownOf(a.id), pulse = cadence(o.speed, how.up, how.free, own), beat = (stroke.get(a.id) ?? a.lane * 2) + dt * (o.speed > 0.5 ? pulse * Math.min(1.35, rate) : 0);
     stroke.set(a.id, beat);
     const [suit, trim] = suitOf(a.nation), number = s.numbers?.[a.name] ?? s.numbers?.[a.nation] ?? 0, close = away(spot.p) * sharpness < 13, moving = going.get(a.id) ?? 0, wanted = o.speed > 0.8 ? 1 : 0;

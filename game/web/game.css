@@ -88,7 +88,6 @@ select.form-control option { background: var(--bg-panel); color: var(--text); }
 @keyframes stage-beat { 0%, 60%, 100% { transform: scale(0.88); } 18% { transform: scale(1.12); } }
 .stage__shots { left: 50%; bottom: 26px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; padding: 12px 20px; background: rgba(8, 12, 18, 0.72); border-radius: 30px; }
 .stage__shots > .dot { width: 22px; height: 22px; margin: 0; }
-.stage__wind { right: 28px; bottom: 30px; }
 .stage__rival { bottom: 30px; display: flex; align-items: center; gap: 10px; padding: 9px 14px; font-size: 14px; background: rgba(8, 12, 18, 0.6); border-radius: 22px; transition: opacity 0.4s; animation: stage-in 0.25s; }
 .stage__rival.is-left { right: calc(50% + 200px); }
 .stage__rival.is-right { left: calc(50% + 200px); }
@@ -99,7 +98,7 @@ select.form-control option { background: var(--bg-panel); color: var(--text); }
   .stage__rival.is-left, .stage__rival.is-right { left: 28px; right: auto; bottom: 88px; }
   .stage__rival.is-left { bottom: 138px; }
 }
-:is(.stage__wind, .stage__flag) .wind { font-size: 16px; font-weight: 700; color: #fff; }
+.stage__flag .wind { font-size: 16px; font-weight: 700; color: #fff; }
 .stage__hint { left: 50%; top: 13%; transform: translateX(-50%); padding: 10px 18px; font-size: 17px; font-weight: 600; text-align: center; background: rgba(8, 12, 18, 0.72); border-radius: 6px; }
 .stage__result { left: 50%; top: 40%; transform: translate(-50%, -50%); display: grid; justify-items: center; gap: 4px; padding: 20px 46px; background: rgba(8, 12, 18, 0.8); border-radius: 10px; animation: stage-in 0.2s; }
 .stage__result b { font-size: 50px; line-height: 1; }
@@ -1215,9 +1214,8 @@ select.form-control option { background: var(--bg-panel); color: var(--text); }
 .stage__ask span { grid-column: 1 / -1; margin-bottom: 12px; font-size: 15px; opacity: 0.8; }
 .stage__ask button { padding: 11px 8px; font: inherit; font-size: 14px; font-weight: 700; color: #fff; background: rgba(255, 255, 255, 0.09); border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 6px; cursor: pointer; }
 .stage__ask button.is-main { color: #0d1420; background: #fff; border-color: #fff; }
-.stage__ask > :is(.stage__ready, .stage__zero) { width: min(400px, 94vw); padding: 20px 24px 22px; }
+.stage__ask > .stage__zero { width: min(400px, 94vw); padding: 20px 24px 22px; }
 
-/* Wind and sights on one line: a tick is a click */
 .stage__ask button:hover, .stage__ask button:focus-visible { filter: brightness(1.15); outline: 2px solid rgba(255, 255, 255, 0.5); }
 
 /* How they go about the race: before the start, and on the card on the way */
@@ -1388,13 +1386,10 @@ button.face-off__side:hover { border-color: var(--accent); }
 @keyframes map-snow-heavy { to { background-position: calc(var(--x) * 170px) 170px, calc(var(--x) * 120px) 120px; } }
 @media (prefers-reduced-motion: reduce) { .course__snow { animation: none; } }
 
-/* Zeroing: for the wind now, or the one to come */
 
-/* Before a shooting: the wind next to what the sights are set for */
-.stage__wind { display: grid; justify-items: center; gap: 8px; padding: 12px 14px; background: rgba(8, 12, 18, 0.72); border-radius: 8px; }
 .forecast.is-plain .forecast__part { padding-block: 10px; }
-:is(.stage__wind, .stage__flag) .wind { justify-content: center; gap: 10px; min-width: 196px; white-space: nowrap; }
-:is(.stage__wind, .stage__flag) .wind svg { width: 84px; height: 34px; }
+.stage__flag .wind { justify-content: center; gap: 10px; min-width: 196px; white-space: nowrap; }
+.stage__flag .wind svg { width: 84px; height: 34px; }
 
 /* ---- Beside the track ---------------------------------------------------------- */
 .watch { position: relative; flex: none; }
@@ -1886,8 +1881,6 @@ button.face-off__side:hover { border-color: var(--accent); }
 .stage__ask .pad button { padding: 0; font-size: 14px; }
 .stage__ask .stage__flag { grid-column: 1 / -1; justify-self: center; }
 .stage__ask .stage__flag span { margin: 0; opacity: 1; }
-.stage__ready em { grid-column: 1 / -1; display: grid; place-items: center; min-height: 24px; margin-bottom: 4px; font-size: 14px; font-style: normal; opacity: 0.85; }
-.stage__ready em .stage__hint { position: static; padding: 0; font-size: 14px; background: none; transform: none; }
 .stage__zero .stage__zeroed { min-height: 22px; margin: 2px 0 8px; }
 .stage__zero .stage__zeroed.is-good { color: #6fd3a4; font-weight: 700; opacity: 1; }
 .stage__hud > .stage__flag { right: 28px; bottom: 30px; padding: 10px 14px; background: rgba(8, 12, 18, 0.72); border-radius: 8px; }
@@ -1910,21 +1903,18 @@ button.face-off__side:hover { border-color: var(--accent); }
 .stage__go button { padding: 7px 14px; font-size: 13px; font-weight: 600; color: #fff; background: rgba(255, 255, 255, 0.09); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 5px; pointer-events: auto; cursor: pointer; }
 .stage__go button:hover, .stage__go button:focus-visible { background: rgba(255, 255, 255, 0.22); }
 .stage--range:has(.stage__go) { cursor: pointer; }
-.stage__ways { left: 50%; top: 20px; z-index: 2; transform: translateX(-50%); display: flex; padding: 3px; background: rgba(8, 12, 18, 0.82); border-radius: 7px; pointer-events: auto; }
-.stage__ways button { padding: 7px 14px; font-size: 13px; font-weight: 600; white-space: nowrap; color: rgba(255, 255, 255, 0.75); background: none; border: 0; border-radius: 5px; cursor: pointer; }
-.stage__ways button:hover, .stage__ways button:focus-visible { color: #fff; }
-.stage__ways .is-on { color: #0d1420; background: #fff; }
-.stage__ways .is-on:hover, .stage__ways .is-on:focus-visible { color: #0d1420; }
-@media (max-width: 1080px) { .stage__hud:has(.stage__ways) .stage__who span { display: none; } }
 @media (max-height: 620px) {
-  .stage__wind .pad { width: 158px; grid-template: "a u b" 24px "l p r" auto "c d e" 24px / 24px minmax(0, 1fr) 24px; }
-  .stage__ask > :is(.stage__ready, .stage__zero) { gap: 6px 10px; padding: 12px 20px 14px; margin-top: 40px; }
+  .stage__ask > .stage__zero { gap: 6px 10px; padding: 12px 20px 14px; margin-top: 40px; }
 }
 
-/* The same paper beside the track */
-.call__sights { display: grid; justify-items: center; gap: 4px; font-size: 12px; }
-.call__sights em { font-style: normal; font-weight: 700; }
-.call__sights .pad { width: 170px; grid-template: "a u b" 24px "l p r" auto "c d e" 24px / 24px minmax(0, 1fr) 24px; gap: 4px; }
+/* The sights on the card of an athlete */
+.ath-sights__open { margin: -2px 0 -2px auto; padding: 1px 9px; font-size: 11px; font-weight: 600; color: var(--text-dim); background: none; border: 1px solid var(--border-light); border-radius: 10px; cursor: pointer; }
+.ath-card__order + .ath-sights__open { margin-left: 0; }
+.ath-sights__open:hover, .ath-sights__open:focus-visible { color: var(--text); }
+.ath-sights__open[aria-expanded="true"] { color: var(--bg-deep, #0d1220); background: var(--text-muted); border-color: var(--text-muted); }
+.ath-sights { display: flex; align-items: center; gap: 14px; margin-top: 8px; cursor: default; }
+.ath-sights .pad { flex: none; width: 176px; grid-template: "a u b" 26px "l p r" auto "c d e" 26px / 26px minmax(0, 1fr) 26px; gap: 4px; }
+.ath-sights em { display: block; min-height: 20px; margin-top: 8px; font-size: 13px; font-style: normal; font-weight: 700; color: var(--yellow); }
 .zero-room__top { display: flex; align-items: center; justify-content: space-between; }
 .zero-pad { display: grid; justify-items: stretch; font: inherit; color: var(--text); cursor: pointer; transition: border-color 0.15s, background 0.15s; }
 .zero-pad .paper { width: 96px; margin: 0 auto; border-radius: 3px; }

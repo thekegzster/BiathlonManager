@@ -1,11 +1,10 @@
 // The parts of the race screen that move by themselves: the map, the whole range and the finish
 // line. The game says about twice a second where everyone is; in between they ski on.
 import { flagFile } from "./theme.ts";
-import { clamp, ordinal } from "../core/util.ts";
+import { clamp, ordinal, range } from "../core/util.ts";
 import { windLevel } from "../race/wind.ts";
 import { MATS, type FinishRun } from "../race/live.ts";
 import { cls, type Html, html } from "./html.ts";
-import { range } from "../core/util.ts";
 
 export const TICK_MS = 500;
 const byId = (id: string) => document.getElementById(id);
@@ -43,43 +42,63 @@ export const courseMap = (lap: string, snow: { level: number; wind: number }, ra
 
 // Where a name tag may sit around its flag, nearest first
 const SPOTS = [0, 1, -1, 2, -2].flatMap((col) => [1, 2, 3, 4, 5].flatMap((row): [number, number][] => [[col * 58, -21 * row], [col * 58, 21 * row]])).sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
-let markers = new Map<string, Marker>(), mapFrame = 0, mapLast = 0;
+let markers = new Map<string, Marker>(), mapFrame = 0, mapLast = 0, drawnAt = 0;
+const mix = (a: number, b: number, k: number) => a + (b - a) * k;
+/** Points along the lap: asking the browser for each flag in each picture would take longer than all the rest. */
+const STEPS = 600;
+let lapLine: { d: string; points: Float32Array } | null = null, drawnFor: Element | null = null, drawnAs = "";
+function alongLap(path: SVGPathElement): (part: number) => { x: number; y: number } {
+  const d = path.getAttribute("d")!;
+  if (lapLine?.d !== d) {
+    const points = new Float32Array(2 * STEPS + 4), length = path.getTotalLength();
+    for (let i = 0; i <= STEPS; i++) { const { x, y } = path.getPointAtLength(i / STEPS * length); points.set([x, y, x, y], 2 * i); }
+    lapLine = { d, points };
+  }
+  const { points } = lapLine;
+  return (part) => { const at = clamp(part, 0, 1) * STEPS, i = Math.floor(at), k = at - i; return { x: mix(points[2 * i], points[2 * i + 2], k), y: mix(points[2 * i + 1], points[2 * i + 3], k) }; };
+}
 
 function drawMap(): void {
   const box = byId("course_map"), path = box?.querySelector<SVGPathElement>("path.course-line");
-  if (!box || !box.offsetWidth || !path?.getAttribute("d")) return;
-  const apart = box.offsetHeight < 100 ? 0.8 : 3.5; // pixels from one line to the next: every flag stays on the track
-  const length = path.getTotalLength(), sx = box.offsetWidth / 700, sy = box.offsetHeight / 230;
+  const W = box?.offsetWidth ?? 0, H = box?.offsetHeight ?? 0;
+  if (!box || !W || !path?.getAttribute("d")) return;
+  const small = H < 100, apart = small ? 0.8 : 3.5; // pixels from one line to the next: every flag stays on the track
+  const lap = alongLap(path), sx = W / 700, sy = H / 230;
   // The range is the last stretch of the lap, a straight one
-  const line = path.getPointAtLength(length), from = path.getPointAtLength(+box.dataset.range! * length).x, to = line.x;
-  const set = (el: Element, values: Record<string, number>) => { for (const [k, v] of Object.entries(values)) el.setAttribute(k, String(v)); };
-  set(box.querySelector(".course-range")!, { x1: from, x2: to, y1: line.y, y2: line.y });
-  set(box.querySelector(".course-finish")!, { x1: to, x2: to, y1: line.y - 8, y2: line.y + 8 });
-  const sign = box.querySelector<HTMLElement>(".course__range")!, middle = (from + to) / 2 * sx;
-  sign.style.left = `${middle}px`;
-  sign.style.top = `${line.y * sy + 9}px`;
-  // The big climb
-  const hill = Array.from({ length: 9 }, (_, i) => path.getPointAtLength((+box.dataset.from! + (+box.dataset.to! - +box.dataset.from!) * i / 8) * length)), peak = box.querySelector<HTMLElement>(".course__climb")!;
-  box.querySelector(".course-climb")!.setAttribute("points", hill.map((p) => `${p.x},${p.y}`).join(" "));
-  peak.style.left = `${hill[4].x * sx}px`;
-  peak.style.top = `${hill[4].y * sy + 7}px`;
-  const taken = [{ x: middle, y: sign.offsetTop + 8, w: 20, h: 8 }];
-  for (const el of box.querySelectorAll<HTMLElement>(".course__lap")) taken.push({ x: el.offsetLeft + el.offsetWidth / 2, y: el.offsetTop + el.offsetHeight / 2, w: el.offsetWidth / 2, h: el.offsetHeight / 2 });
+  const line = lap(1), from = lap(+box.dataset.range!).x, to = line.x;
+  const signOf = () => box.querySelector<HTMLElement>(".course__range")!, middle = (from + to) / 2 * sx, as = [W, H, lapLine!.d, box.dataset.range, box.dataset.from, box.dataset.to].join();
+  if (drawnFor !== box || drawnAs !== as) {
+    [drawnFor, drawnAs] = [box, as];
+    const set = (el: Element, values: Record<string, number>) => { for (const [k, v] of Object.entries(values)) el.setAttribute(k, String(v)); };
+    set(box.querySelector(".course-range")!, { x1: from, x2: to, y1: line.y, y2: line.y });
+    set(box.querySelector(".course-finish")!, { x1: to, x2: to, y1: line.y - 8, y2: line.y + 8 });
+    const sign = signOf();
+    sign.style.left = `${middle}px`;
+    sign.style.top = `${line.y * sy + 9}px`;
+    // The big climb
+    const hill = Array.from({ length: 9 }, (_, i) => lap(+box.dataset.from! + (+box.dataset.to! - +box.dataset.from!) * i / 8)), peak = box.querySelector<HTMLElement>(".course__climb")!;
+    box.querySelector(".course-climb")!.setAttribute("points", hill.map((p) => `${p.x},${p.y}`).join(" "));
+    peak.style.left = `${hill[4].x * sx}px`;
+    peak.style.top = `${hill[4].y * sy + 7}px`;
+  }
+  const taken = small ? [] : [{ x: middle, y: signOf().offsetTop + 8, w: 20, h: 8 }];
+  if (!small) for (const el of box.querySelectorAll<HTMLElement>(".course__lap")) taken.push({ x: el.offsetLeft + el.offsetWidth / 2, y: el.offsetTop + el.offsetHeight / 2, w: el.offsetWidth / 2, h: el.offsetHeight / 2 });
   const list = [...markers.values()].sort((a, b) => Number(b.own) - Number(a.own) || Number(a.minor) - Number(b.minor) || (a.id < b.id ? -1 : 1));
   for (const m of list) {
-    const p = path.getPointAtLength(m.x % 1 * length);
+    const p = lap(m.x % 1);
     m.px = p.x * sx;
     m.py = p.y * sy;
     if (m.side) { // a big field skis side by side
-      const q = path.getPointAtLength((m.x + 0.002) % 1 * length), dx = (q.x - p.x) * sx, dy = (q.y - p.y) * sy, d = Math.hypot(dx, dy) || 1;
+      const q = lap((m.x + 0.002) % 1), dx = (q.x - p.x) * sx, dy = (q.y - p.y) * sy, d = Math.hypot(dx, dy) || 1;
       m.px -= dy / d * apart * m.side;
       m.py += dx / d * apart * m.side;
     }
     m.el.style.transform = `translate(${m.px}px,${m.py}px)`;
     taken.push({ x: m.px, y: m.py, w: 12, h: 8 });
   }
+  if (small) return; // the names are not shown there
   // Read all sizes first: that is quick, while changing and reading by turns is not
-  const widths = new Map(list.map((m) => [m, m.label ? m.tag.offsetWidth / 2 + 2 : 0])), W = box.offsetWidth, H = box.offsetHeight, h = 10;
+  const widths = new Map(list.map((m) => [m, m.label ? m.tag.offsetWidth / 2 + 2 : 0])), h = 10;
   for (const m of list) {
     if (!m.label) { m.tag.style.visibility = "hidden"; continue; }
     const w = widths.get(m)!, at = (i: number) => ({ x: clamp(m.px + SPOTS[i][0], w, W - w), y: clamp(m.py + SPOTS[i][1], h, H - h), w, h });
@@ -109,7 +128,8 @@ function mapStep(time: number): void {
     m.x = Math.min(m.goal, m.x + m.speed * dt);
     moving = true;
   }
-  drawMap();
+  // On the small one nothing moves by more than a pixel in that time
+  if (!moving || time - drawnAt > 60 || (byId("course_map")?.offsetHeight ?? 0) >= 100) { drawMap(); drawnAt = time; }
   mapFrame = moving ? requestAnimationFrame(mapStep) : 0;
 }
 export function updateMap(path: string, flags: MapFlag[]): void {
@@ -134,10 +154,10 @@ export function updateMap(path: string, flags: MapFlag[]): void {
     }
     const { x } = m;
     Object.assign(m, f, { x });
-    m.el.className = cls("map-marker", f.own && "is-own", f.small && "is-small", f.foe && "is-foe");
-    m.el.dataset.do = "view_athlete";
-    m.el.dataset.name = f.who;
-    m.tag.textContent = f.label;
+    const looks = cls("map-marker", f.own && "is-own", f.small && "is-small", f.foe && "is-foe");
+    if (m.el.className !== looks) m.el.className = looks;
+    if (m.el.dataset.name !== f.who) Object.assign(m.el.dataset, { do: "view_athlete", name: f.who });
+    if (m.tag.textContent !== f.label) m.tag.textContent = f.label;
     let goal = Math.floor(x) + f.x;
     if (goal < x - 0.3) goal++; // on to the next lap
     if (goal < x || goal - x > 0.4) m.x = goal; // jumped in time

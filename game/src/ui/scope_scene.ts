@@ -9,7 +9,6 @@ import { cls, html } from "./html.ts";
 import { DOTS, flag, spareRounds, sparesLeft, windFlag } from "./parts.ts";
 import { crowded } from "./race_state.ts";
 import type { About } from "./range_scene.ts";
-import { settings } from "./settings.ts";
 import { loop, play } from "./sound.ts";
 import { hint, hintSeen, openStage, type Stage } from "./stage.ts";
 
@@ -17,16 +16,14 @@ const BEFORE = 3.5; // seconds before the first shot
 const SHOW_RESULT = 1.9, SAID = 1.1;
 
 /** `alone`: the athlete goes their own way, like all the others. */
-export function atTheScope(given: ShotPlan, about: About, alone: boolean, done: (shots: OwnShots) => void): void {
-  // Nobody clicks for those who aim into the wind
-  const calls = settings.sights === "move", plan = calls || alone ? given : { ...given, ...given.alone };
+export function atTheScope(plan: ShotPlan, about: About, alone: boolean, done: (shots: OwnShots) => void): void {
   const { event, prone } = plan, w = watchThem(plan, alone), murmur = loop(620, !crowded() ? 0 : about.home ? 0.07 : 0.035);
   let finished = 0, target = 0, slide = 0, since = 9, said = { text: "", left: 0 }, clock = event.tStart + Math.max(0, w.next - BEFORE), heard = clock;
   w.next = Math.min(w.next, BEFORE);
   hintSeen("scope");
   const hits = () => w.shots.x.map((x, i) => isHit({ x, y: w.shots.y[i] })), nextTarget = () => aimedAt([...hits(), false])[w.shots.x.length];
   function call(by: number): void {
-    if (finished || !calls) return;
+    if (finished) return;
     const inTime = callClick(w, by);
     play("bolt", 0.4);
     if (!inTime) said = { text: "Too late", left: SAID };
@@ -135,8 +132,8 @@ export function atTheScope(given: ShotPlan, about: About, alone: boolean, done: 
     const { clicks, late } = w, called = clicks + late, fired = all.length, missed = 5 - all.filter(Boolean).length, off = finished > 0;
     s.hud(html`<div class="stage__who">${flag(about.nation, 20)}<b>${event.fullName}</b><span>${prone ? "Prone" : "Standing"} \u00b7 Mat ${about.mat}</span></div><div class="stage__clock">${formatHMS(clock)}</div>
       <div class="stage__shots">${[0, 1, 2, 3, 4].map((i) => { const own = at.flatMap((t, k) => t === i ? [all[k]] : []); return html`<span class="${own.includes(true) ? DOTS.hit : own.length ? DOTS.miss : DOTS.pending}"></span>`; })}${plan.spares > 0 && spareRounds(sparesLeft(fired))}</div>
-      ${calls && html`<div class="scope__call" style="left:${round(px)}px;top:${round(py + r * 1.5 + 18)}px"><button type="button" data-scope="left" aria-label="One click left" ${off && html`disabled`}>\u25c0</button><b class="${cls(said.left > 0 && "is-late")}">${said.left > 0 ? said.text : called ? `${Math.abs(called)} ${called < 0 ? "left" : "right"}` : "No clicks"}</b><button type="button" data-scope="right" aria-label="One click right" ${off && html`disabled`}>\u25b6</button></div>`}
+      <div class="scope__call" style="left:${round(px)}px;top:${round(py + r * 1.5 + 18)}px"><button type="button" data-scope="left" aria-label="One click left" ${off && html`disabled`}>\u25c0</button><b class="${cls(said.left > 0 && "is-late")}">${said.left > 0 ? said.text : called ? `${Math.abs(called)} ${called < 0 ? "left" : "right"}` : "No clicks"}</b><button type="button" data-scope="right" aria-label="One click right" ${off && html`disabled`}>\u25b6</button></div>
       <div class="stage__flag">${windFlag(plan.wind, true)}</div>
-      ${!fired && calls && hint("scope", "When the shots land on one side, push them to the other")}${off ? html`<div class="stage__result" style="left:${round(cx)}px;top:${round(cy + R * 0.52)}px"><b>${missed === 0 ? "Clean" : `${5 - missed} / 5`}</b><span>${sum(w.shots.times).toFixed(1)} s</span></div>` : html`<button type="button" class="stage__leave" data-scope="leave">Step away</button>`}`);
+      ${!fired && hint("scope", "When the shots land on one side, push them to the other")}${off ? html`<div class="stage__result" style="left:${round(cx)}px;top:${round(cy + R * 0.52)}px"><b>${missed === 0 ? "Clean" : `${5 - missed} / 5`}</b><span>${sum(w.shots.times).toFixed(1)} s</span></div>` : html`<button type="button" class="stage__leave" data-scope="leave">Step away</button>`}`);
   }
 }

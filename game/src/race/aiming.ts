@@ -18,9 +18,9 @@ export interface LevelRules {
   beat: number;
 }
 export const LEVELS: Record<Level, LevelRules> = {
-  beginner: { label: "Beginner", sway: 0.9, speed: 0.7, wind: 0.4, beat: 0.24 },
-  amateur: { label: "Amateur", sway: 0.8, speed: 0.85, wind: 0.7, beat: 0.18 },
-  advanced: { label: "Advanced", sway: 0.87, speed: 1, wind: 1, beat: 0.13 },
+  beginner: { label: "Beginner", sway: 0.84, speed: 0.7, wind: 0.4, beat: 0.24 },
+  amateur: { label: "Amateur", sway: 0.75, speed: 0.85, wind: 0.7, beat: 0.18 },
+  advanced: { label: "Advanced", sway: 0.81, speed: 1, wind: 1, beat: 0.13 },
   professional: { label: "Professional", sway: 1.19, speed: 1.15, wind: 1, beat: 0.09 },
 };
 export const LEVEL_KEYS = Object.keys(LEVELS) as Level[];
@@ -34,6 +34,7 @@ const AFTER_SHOT = 1.5; // extra sway right after a shot
 const RESTLESS = 1.3, CALM = 0.88, CALM_STRAIN = 0.16, CALM_SEC = 3.2;
 // After a shot, and on the mat, a fast shooter has the sight quiet again long before a slow one
 const SETTLE_SEC = 1.15, USUAL_SPEED = 70, SPEED_STEP = 45;
+const RUSH = 0.9, RUSH_SEC = 2; // whoever shoots again sooner than this has a sight that jumps about
 const LONG_HOLD = 0.05; // extra sway for every second of waiting too long...
 const LONG_AFTER = 9; // ...after this many
 
@@ -66,7 +67,7 @@ export function takeRifle(plan: ShotPlan, rules: LevelRules, random = Math.rando
 /** Where the sight has wandered to, on top of where the player holds it. `t`: seconds on the mat, `since`: since the last shot. */
 export function swayAt({ size, rules, pulse, settle, phase: p, plan }: Rifle, t: number, since: number): Point {
   const calm = Math.min(RESTLESS, CALM + CALM_STRAIN * Math.max(0, plan.strain));
-  const grow = size * (calm + (RESTLESS - calm) * Math.exp(-since / (CALM_SEC * settle)) + AFTER_SHOT * Math.exp(-since / (SETTLE_SEC * settle)) + LONG_HOLD * clamp(since - LONG_AFTER, 0, 10)), w = 2 * Math.PI * rules.speed;
+  const grow = size * (calm + (RESTLESS - calm) * Math.exp(-since / (CALM_SEC * settle)) + AFTER_SHOT * Math.exp(-since / (SETTLE_SEC * settle)) + RUSH * clamp(1 - since / RUSH_SEC, 0, 1) + LONG_HOLD * clamp(since - LONG_AFTER, 0, 10)), w = 2 * Math.PI * rules.speed;
   // Slow drift, breathing up and down, and a nudge with every heartbeat
   const beat = (t * pulse / 60) % 1, nudge = Math.exp(-beat / 0.09) * (1 - Math.exp(-beat / 0.02));
   const wide = plan.prone ? 1 : 1.3;
@@ -77,13 +78,9 @@ export function swayAt({ size, rules, pulse, settle, phase: p, plan }: Rifle, t:
 }
 /** How far from the point of aim the bullets land in this wind: the sights and the wind together. */
 export const offAt = (plan: ShotPlan, rules: Pick<LevelRules, "wind">, wind: number): Point => ({ x: rules.wind * (plan.offX + plan.drift * (wind - plan.wind)), y: rules.wind * plan.offY });
-const GUST = 2; // how much more a gust does to those who leave their sights alone, and can see it coming
-const LOOKED_AFTER = 0.5; // what is left of a rifle that isn't zeroed well, when the athlete sees to it
-/** For those who aim into the wind: the sights are set for the usual wind, and the gusts are up to them. */
-export function setForWind(plan: ShotPlan, usual: number): ShotPlan {
-  const drift = GUST * plan.drift;
-  return { ...plan, offX: LOOKED_AFTER * (plan.offX - plan.drift * (plan.wind - plan.zeroed)) + drift * (plan.wind - usual), offY: LOOKED_AFTER * plan.offY, zeroed: usual, drift };
-}
+const GUST = 1.5; // how much more a gust does to players, who can see it coming
+/** On the mat the sights stay as they are, and every gust away from the `usual` wind of the last while pushes harder. */
+export const inGusts = (plan: ShotPlan, usual: number): ShotPlan => ({ ...plan, offX: plan.offX + (GUST - 1) * plan.drift * (plan.wind - usual), drift: GUST * plan.drift });
 /** Where shot number `shot` lands when the sight points at `aim`, in the wind there is at that moment. */
 export function bullet({ plan, rules }: Rifle, shot: number, aim: Point, wind = plan.wind): Point {
   const far = Math.min(GROUP_MAX, GROUP * Math.sqrt(-2 * Math.log(1 - plan.luck[shot]))), turn = plan.angle[shot], off = offAt(plan, rules, wind);

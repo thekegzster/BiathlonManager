@@ -89,7 +89,7 @@ if (g.y == 0.0) { float a = noise(p.xz * 0.21) + 0.5 * noise(p.xz * 0.6), b = no
 else if (snowy > 0.0) { float w = smoothstep(4.0, 3.2, abs(g.x)); k *= 1.0 - 0.05 * clamp(1.0 - away / 16.0, 0.0, 1.0) * (0.5 + 0.5 * sin(g.x * 130.0)); k *= 0.975 + 0.05 * noise(vec2(g.x * 1.6, g.y * 0.35));
   float v = mark(g, 1.05, 0.1) + mark(g, -1.05, 0.6) + mark(g, 0.9, 0.37) + mark(g, -0.9, 0.83); k *= 1.0 - 0.055 * w * min(v, 1.0) * smoothstep(95.0, 12.0, away); }
 else k *= 0.96 + 0.07 * noise(p.xz * 9.0) * near;
-vec3 r = lit(k, m, p); if (snowy > 0.0) { vec2 u = p.xz * 46.0; float t = dice(floor(u)), w = pow(0.5 + 0.5 * sin(t * 9000.0 + dot(p - eye, vec3(2.3, 0.0, 1.7))), 10.0); r += direct * near * smoothstep(2.0, 7.0, away) * step(0.9945, t) * smoothstep(0.5, 0.15, length(fract(u) - 0.5)) * (0.15 + 2.6 * w) * open(p, m); }
+vec3 r = lit(k, m, p); if (snowy > 0.0) { vec2 u = p.xz * 46.0; float t = dice(floor(u)), w = pow(0.5 + 0.5 * sin(t * 9000.0 + dot(p - eye, vec3(2.3, 0.0, 1.7))), 10.0); if (t > 0.9945 && near > 0.0) r += direct * near * smoothstep(2.0, 7.0, away) * smoothstep(0.5, 0.15, length(fract(u) - 0.5)) * (0.15 + 2.6 * w) * open(p, m); }
 o = done(misty(r, p)); }`];
 const TREES = [`${HEAD}layout(location=0) in vec3 pos; layout(location=1) in vec3 nor; layout(location=2) in float white; layout(location=4) in vec4 at; layout(location=5) in float seed; uniform mat4 view; uniform vec3 dark, light; out vec3 p, n, c; out float f, y;
 void main(){ float a = seed * 6.28, s = sin(a), k = cos(a), w = at.w * (0.8 + 0.4 * fract(seed * 7.0)); mat3 turn = mat3(k, 0.0, s, 0.0, 1.0, 0.0, -s, 0.0, k); p = at.xyz + turn * (pos * vec3(w, at.w, w)); n = turn * nor; y = pos.y;
