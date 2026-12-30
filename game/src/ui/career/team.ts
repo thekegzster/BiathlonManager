@@ -13,7 +13,7 @@ import { round, sortBy } from "../../core/util.ts";
 import { career, on } from "../app.ts";
 import { draggable } from "../drag.ts";
 import { cls, type Html, html } from "../html.ts";
-import { energyColor, formArrow, moodFace, overallBadge, ratingBadge, setbackChip, tabs, unknownBadge, withInitials } from "../parts.ts";
+import { energyColor, faceOf, fitName, formArrow, moodFace, overallBadge, ratingBadge, setbackChip, tabs, unknownBadge } from "../parts.ts";
 import { peekDot } from "../peek.ts";
 import { save } from "../saves.ts";
 import { seasonPlan } from "./blocks.ts";
@@ -22,11 +22,11 @@ import { change, coachStrip, jobSwitch, numberOf } from "./shared.ts";
 
 // ---- Squads ------------------------------------------------------------------
 
-/** A long name comes with a short one for narrow cards; the CSS shows one of them. */
-const cardName = (name: string) => name.length <= 11 || !name.includes(" ") ? name : html`<span class="name-full">${name}</span><span class="name-short">${withInitials(name)}</span>`;
+/** In full: the first names small, the surname below them. */
+const cardName = (name: string) => { const at = name.lastIndexOf(" "); return html`${at > 0 && html`<span>${name.slice(0, at)}</span>`}<b>${name.slice(at + 1)}</b>`; };
 /** Someone ill or injured has that across the card. */
 const card = (st: Career, a: Current) => html`<div class="rank-list-item" data-key="${a.fullName}" data-name="${a.fullName}"><div class="mt-card" data-name="${a.fullName}" tabindex="0" role="button" aria-label="${a.fullName}" data-do="athlete">
-  <div class="mt-card__top">${overallBadge(st, a.fullName, a.overall_rating)}<div class="mt-card__name">${cardName(a.fullName)}</div>${peekDot(a.fullName)}${moodFace(a.mood)}</div>
+  <div class="mt-card__top"><span class="mt-card__photo">${faceOf(a, "mt-card__face")}</span><div class="mt-card__name">${cardName(a.fullName)}</div><div class="mt-card__side">${overallBadge(st, a.fullName, a.overall_rating)}<span>${peekDot(a.fullName)}${moodFace(a.mood)}</span></div></div>
   ${a.setback && html`<div class="mt-ill mt-ill--${a.setback.level}"><span>${a.setback.name}</span><span>${numberOf(a.setback.weeks, "week")}</span></div>`}</div></div>`;
 export function myTeam(st: Career): Html {
   const team = new Map(ownTeam(st).map((a) => [a.fullName, a]));
@@ -55,7 +55,7 @@ draggable({
 // ---- Training ----------------------------------------------------------------
 
 let shown: Gender = "M";
-const SHORT: Record<Plan, string> = { ski: "Hard ski", range: "Range", sharp: "Sharpen", rest: "Rest", steady: "Mixed" };
+const SHORT: Record<Plan, string> = { ski: "Hard ski", range: "Range", sharp: "Sharpen", rest: "Rest" };
 /** Everyone does one of these this week; the choice looks the same whoever made it, and next to it is why. */
 function planCells(st: Career, a: Current): Html {
   const plan = getPlan(st, a.fullName), own = a.fullName in st.plans && !a.out, team = teamBlock(st), coached = runsJob(st, "training") && plan === "rest";
@@ -67,7 +67,7 @@ export function training(st: Career): Html {
   const projected = projectedEnergy(st), team = sortBy(ownTeam(st).filter((a) => a.gender === shown), (a) => -knownRating(st, a));
   const row = (a: Current) => {
     const after = round(projected[a.fullName] ?? a.energy), known = !isUnseen(st, a.fullName);
-    return html`<div class="${cls("tr-row", a.out && "is-out")}"><div class="tr-name">${moodFace(a.mood)}<span class="tr-open" role="button" tabindex="0" data-do="athlete" data-name="${a.fullName}">${a.fullName}</span>${peekDot(a.fullName)}${setbackChip(a.setback)}${rebuildOf(st, a.fullName) && html`<span class="tr-rebuild">Rebuilding</span>`}</div><div class="tr-num tr-num--dim">${a.age ?? "\u2013"}</div><div class="tr-num">${overallBadge(st, a.fullName, a.overall_rating)}</div>
+    return html`<div class="${cls("tr-row", a.out && "is-out")}"><div class="tr-name">${moodFace(a.mood)}<span class="tr-open" role="button" tabindex="0" data-do="athlete" data-name="${a.fullName}">${fitName(a.fullName)}</span>${peekDot(a.fullName)}${setbackChip(a.setback)}${rebuildOf(st, a.fullName) && html`<span class="tr-rebuild">Rebuilding</span>`}</div><div class="tr-num tr-num--dim">${a.age ?? "\u2013"}</div><div class="tr-num">${overallBadge(st, a.fullName, a.overall_rating)}</div>
       ${[[a.ski_rating, a.ski_form], [shootingRating(a), (a.prone_form + a.stand_form) / 2]].map(([value, form]) => html`<div class="tr-num tr-skill">${known ? ratingBadge(value) : unknownBadge()}${formArrow(form)}</div>`)}
       ${[a.prone_rating, a.stand_rating, a.shoot_speed_rating].map((x) => html`<div class="tr-num tr-part">${known ? round(x) : "?"}</div>`)}
       <div class="tr-energy"><span class="tr-energy__now" style="color:${energyColor(a.energy)}">${round(a.energy)}</span><span class="tr-energy__after" style="color:${energyColor(after)}">\u2192 ${after}</span></div>${planCells(st, a)}</div>`;

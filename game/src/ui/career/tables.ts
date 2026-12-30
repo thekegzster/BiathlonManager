@@ -5,7 +5,8 @@ import { ownSpots } from "../../career/squads.ts";
 import { juniorStandings, nationsCup, seasonMedals } from "../../career/standings.ts";
 import type { Career, History, RacedLine, Series } from "../../career/types.ts";
 import { KEEP_PLACE, PROMOTION_PLACE } from "../../career/world.ts";
-import type { Gender } from "../../core/types.ts";
+import type { Gender, RaceType } from "../../core/types.ts";
+import { placeFor } from "../tableau.ts";
 import { ordinal, sortBy, unique } from "../../core/util.ts";
 import { isTeamRace, raceTitle } from "../../race/formats.ts";
 import type { Result } from "../../race/results.ts";
@@ -95,7 +96,7 @@ export function results(st: Career): Html {
         return html`<div class="race-list__event">${flag(v?.country, 14)}${v?.name}</div>${own.map((r) => html`<button type="button" class="${cls("race-list__race", r === shown && "is-selected")}" data-do="results_race" data-value="${r.key}"><span>${raceTitle(r.race_type, r.gender)}</span>${flag(h.results[r.key][0].nation, 12)}</button>
           ${ownPlaces(h.results[r.key], st.nation)}`)}`;
       })}</div>
-    <div class="race-results__main" data-key="${shown?.key}">${shown && html`${resultsTitle(shown.race_type, shown.gender, shown.venue_id)}${podium(h.results[shown.key], st.nation)}${resultsTable(h.results[shown.key], st.nation, isTeamRace(shown.race_type) ? undefined : "athlete")}`}</div></div>`;
+    <div class="race-results__main" data-key="${shown?.key}">${shown && html`${resultsTitle(shown.race_type, shown.gender, shown.venue_id)}${podium(h.results[shown.key], st.nation, placeFor(shown.venue_id, shown.race_type as RaceType, shown.gender, shown.key, st.nation, false), shown.gender)}${resultsTable(h.results[shown.key], st.nation, isTeamRace(shown.race_type) ? undefined : "athlete")}`}</div></div>`;
 }
 on({
   results_season(_, el) { Object.assign(view, { season: (el as HTMLSelectElement).value, race: null }); },

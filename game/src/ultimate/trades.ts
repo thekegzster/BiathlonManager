@@ -35,6 +35,7 @@ export function broken(st: Ultimate, d: Deal): string | null {
   if (!d.theirs.length && !d.mine.length) return "Nothing to trade";
   if (d.mine.some((n) => st.cards[n]?.club !== st.me) || d.theirs.some((n) => st.cards[n]?.club !== d.club)) return "Somebody has left in the meantime";
   if ([...d.mine, ...d.theirs].some((n) => st.cards[n].loan)) return "Nobody can trade an athlete on loan";
+  if (d.mine.some((n) => n === st.lab?.name)) return "Somebody in The Lab can't be traded";
   if (d.coins > Math.max(0, st.coins)) return "You don't have the coins";
   if (-d.coins > club.coins) return `They only have ${round(club.coins)} coins`;
   for (const g of ["M", "W"] as const) {

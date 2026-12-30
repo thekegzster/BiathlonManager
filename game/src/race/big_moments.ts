@@ -23,7 +23,7 @@ export interface BigMoment {
 }
 const ENOUGH = 0.6; // what is worth stopping for
 export const MOST = 4;
-const LEAD = { shoot: 12, climb: 9, sprint: 7 }; // seconds to take it in
+const LEAD = { shoot: 6, climb: 9, sprint: 7 }; // seconds to take it in; before a shooting they are seen coming in as well
 const AFTER = 4;
 const SEEN = 10; // against the clock a place means something once so many have come by
 const WORTH: [number, number][] = [[1, 1], [3, 0.92], [6, 0.78], [10, 0.62], [20, 0.45], [30, 0.35], [40, 0.28], [Infinity, 0.15]];

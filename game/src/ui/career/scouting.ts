@@ -1,12 +1,16 @@
 // The Scouting tab: a map of the country, what the scouts saw, and the shortlist.
 import { askSkier } from "../../career/recruits.ts";
+import { TRAITS, knownTraits, storyOf } from "../../career/traits.ts";
+import { visitRace } from "../../career/visit.ts";
+import { canVisit, keenLevel, OTHERS, PROMISE, sayAtHome, talkOf, visitHome } from "../../career/wooing.ts";
 import { holdTryout, NATIONAL_FINAL, raceSeen, regionMap, scoutTrips, scoutTryouts, type SeenResult, seenResults, TRYOUT_KM, watchRace } from "../../career/scouting.ts";
-import type { Career, LocalRace, Scouting, Tryout } from "../../career/types.ts";
+import type { Career, LocalRace, Person, Scouting, Tryout } from "../../career/types.ts";
 import type { Gender } from "../../core/types.ts";
-import { clamp, count, round, sortBy, toggle } from "../../core/util.ts";
+import { clamp, count, range, round, sortBy, toggle } from "../../core/util.ts";
 import { on } from "../app.ts";
 import { cls, type Html, html } from "../html.ts";
-import { potentialBadge } from "../parts.ts";
+import { potentialBadge, traitChips } from "../parts.ts";
+import { watchVisit } from "./visit.ts";
 import { change, coachStrip, pips, press, section } from "./shared.ts";
 
 const view = { career: null as Career | null, region: null as string | null, prospect: null as string | null, race: 0 };
@@ -34,6 +38,13 @@ on({
     view.race = 0;
     watchRace(st, region);
   }),
+  scout_visit: change((st, region) => {
+    view.race = 0;
+    const visit = visitRace(st, region);
+    if (visit) watchVisit(st, visit);
+  }),
+  scout_home: change((st, name) => visitHome(st, name)),
+  scout_say: change((st, id, { name }) => sayAtHome(st, name, +id)),
   scout_star: change((st, name) => { if (st.scouting.prospects.some((p) => p.fullName === name)) st.scouting.starred = toggle(st.scouting.starred, name); }),
   scout_tryout: change((st, name) => holdTryout(st, name)),
   skier_ask: change((st) => askSkier(st)),
@@ -63,20 +74,43 @@ export function starButton(s: Scouting, name: string): Html {
 
 // ---- Local races -------------------------------------------------------------
 
+/** Ten shots as they were counted: five lying, five standing. */
+const shotDots = (p: number, st: number): Html => html`<span class="local__shots" role="img" aria-label="${p} missed prone, ${st} standing">${[p, st].map((m) => html`<span>${range(5).map((i) => html`<i class="${cls(i >= 5 - m && "is-miss")}"></i>`)}</span>`)}</span>`;
 /** Results of one local race for one gender. */
-function raceSheet(s: Scouting, race: LocalRace, g: Gender): Html | false {
-  const rows = race.results.filter((r) => r.gender === g), around = new Set(s.prospects.map((p) => p.fullName));
-  return rows.length > 0 && html`<div class="sheet__row sheet__row--head"><span></span><span></span><span>${g === "M" ? "Men" : "Women"}</span><span>Time</span><span>Ski</span><span>Misses</span><span>Range</span></div>
-    ${rows.map((r) => html`<div class="sheet__row"><span class="sheet__place">${r.rank}</span>${around.has(r.fullName) ? starButton(s, r.fullName) : html`<span></span>`}
-      ${around.has(r.fullName) ? press("scout_prospect", r.fullName, "sheet__name", [r.fullName, html`<span>${r.age}</span>`]) : html`<span class="sheet__name is-gone">${r.fullName}</span>`}
-      <span>${r.rank === 1 ? clock(r.time, false) : clock(r.behind)}</span><span class="${r.ski_behind === 0 && "is-best"}">${r.ski_behind === 0 ? clock(r.ski, false) : clock(r.ski_behind)}</span><span>${r.misses_p}+${r.misses_s}</span><span>${clock(r.range, false)}</span></div>`)}`;
+function raceSheet(st: Career, race: LocalRace, g: Gender): Html | false {
+  const s = st.scouting, rows = race.results.filter((r) => r.gender === g), around = new Set(s.prospects.map((p) => p.fullName)), quickest = Math.min(...rows.map((r) => r.range));
+  return rows.length > 0 && html`<section class="local"><div class="local__head"><h3>${g === "M" ? "Men" : "Women"}</h3><span></span><span>Shooting</span><span>Ski</span><span>Range</span><span>Time</span></div>
+    ${rows.map((r) => { const here = around.has(r.fullName), seen = race.noticed?.filter((n) => n.name === r.fullName).map((n) => n.trait) ?? []; return html`<div class="${cls("local__row", r.rank <= 3 && `is-${r.rank}`, s.starred.includes(r.fullName) && "is-starred")}"><b class="local__place">${r.rank}</b>${here ? starButton(s, r.fullName) : html`<span></span>`}
+      <div class="local__who">${here ? press("scout_prospect", r.fullName, "local__name", r.fullName) : html`<span class="local__name is-gone">${r.fullName}</span>`}<div><span>${r.age}</span>${seen.length > 0 && traitChips(seen)}</div></div>${shotDots(r.misses_p, r.misses_s)}
+      <span class="${cls("local__part", r.ski_behind === 0 && "is-best")}">${r.ski_behind === 0 ? "Best" : clock(r.ski_behind)}</span><span class="${cls("local__part", r.range === quickest && "is-best")}">${clock(r.range, false)}</span><span class="local__time">${r.rank === 1 ? clock(r.time, false) : clock(r.behind)}</span></div>`; })}</section>`;
+}
+/** A place to go, with what there is to see on the way. */
+const raceCard = (region: string, wind: string): Html => html`<div class="go-race"><svg viewBox="0 0 300 46" aria-hidden="true"><path class="go-race__hill" d="M0 40 C40 40 62 36 88 21 S132 8 154 13 S186 34 214 34 H300 V46 H0 Z"/><path d="M0 40 C40 40 62 36 88 21 S132 8 154 13 S186 34 214 34 H300"/>${range(5).map((i) => html`<circle cx="${196 + 8 * i}" cy="25" r="2.5"/>`)}<path d="M266 34 V17 H284 V34"/></svg>
+  <div><b>Local race</b><span>${wind}</span></div>${press("scout_visit", region, "bm-btn bm-btn--primary", "Go there")}${press("scout_go", region, "scout-link", "Only get the results")}</div>`;
+/** How much they want to come; nothing about those nobody has seen. */
+export function keenChip(st: Career, name: string): Html | false {
+  const k = st.scouting.keen[name];
+  if (!k || !(name in st.looks)) return false;
+  if (k.answer === "no") return html`<span class="keen is-bad">${OTHERS[k.other!].gone}</span>`;
+  const [word, , tone] = keenLevel(k);
+  return html`<span class="keen is-${tone}">${word}</span>`;
+}
+/** What the scouts have found out, and what the player can do about it. */
+function about(st: Career, a: Person): Html {
+  const s = st.scouting, name = a.fullName, k = s.keen[name], traits = knownTraits(st, a), talk = k && talkOf(k), other = k?.other;
+  return html`<div class="person">${s.notes[name]?.story && html`<p class="person__story">${storyOf(name)}</p>`}${traits.length > 0 && html`<div class="person__traits">${traits.map((t) => html`<div>${traitChips([t])}<span>${TRAITS[t].does}</span></div>`)}</div>`}
+    ${name in st.looks && html`<div class="person__keen">${keenChip(st, name)}${other && k.answer !== "no" && html`<span class="person__other">${OTHERS[other].label}</span>`}${k?.promised && html`<span class="person__other">World Cup by week 8 promised</span>`}
+      ${!st.offseason?.team && press("scout_home", name, "scout-home", s.trips < 1 ? "No trips left" : "Visit at home", canVisit(st, name) ? html`` : html`disabled`)}</div>`}
+    ${talk && html`<div class="home-talk" data-key="${k!.talk!.worry}"><p>\u201c${talk.text}\u201d</p>${k!.talk!.reply ? html`<p class="home-talk__reply">\u201c${k!.talk!.reply}\u201d</p>`
+      : html`<div class="home-talk__answers">${[...talk.answers, ...talk.promise ? [{ id: -1, label: PROMISE }] : []].map((x) => html`<button type="button" class="${cls("home-talk__answer", x.id === -1 && "is-promise")}" data-do="scout_say" data-value="${x.id}" data-name="${name}">${x.label}</button>`)}</div>`}</div>`}</div>`;
 }
 function regionPanel(st: Career, region: string): Html {
   const s = st.scouting, races = s.races.filter((r) => r.region === region).reverse(), here = region in s.events && !raceSeen(s, region), race = races[Math.min(view.race, races.length - 1)];
-  return html`<div class="scout-panel__top"><h2>${region}</h2>${here ? html`<span class="scout-wind">${s.events[region]}</span>${press("scout_go", region, "scout-go", s.trips < 1 ? "No trips left this week" : "Watch this race", s.trips < 1 ? html`disabled` : html``)}`
+  return html`<div class="scout-panel__top"><h2>${region}</h2>${here ? html`<span class="scout-wind">${s.trips < 1 ? "No trips left this week" : ""}</span>`
       : !raceSeen(s, region) && html`<span class="scout-wind">No race this week</span>`}</div>
+    ${here && s.trips > 0 && raceCard(region, s.events[region])}
     ${races.length > 1 && html`<div class="scout-weeks">${races.map((r, i) => press("scout_race", i, cls("scout-week", r === race && "is-on"), `${r.season === s.season ? "" : `${r.season} `}${weekName(r.week)}`))}</div>`}
-    ${race && html`<div class="sheet"><div class="sheet__title">${race.season !== s.season && `${race.season}, `}${weekName(race.week)}, ${race.wind.toLowerCase()}</div>${raceSheet(s, race, "M")}${raceSheet(s, race, "W")}</div>`}`;
+    ${race && html`<div class="local__title">${race.season !== s.season && `${race.season}, `}${weekName(race.week)}<span>${race.wind}</span></div><div class="locals">${raceSheet(st, race, "W")}${raceSheet(st, race, "M")}</div>`}`;
 }
 
 // ---- Prospects ---------------------------------------------------------------
@@ -92,11 +126,11 @@ const tests = (s: Scouting, name: string) => [...s.tests[name] ?? []].reverse().
 export function prospectPanel(st: Career, name: string, page = true): Html {
   const s = st.scouting, a = s.prospects.find((p) => p.fullName === name)!, results = seenResults(s).filter((r) => r.fullName === name);
   return html`${page && html`<div class="scout-panel__top">${press("scout_back", "", "scout-back", "\u2190", html`aria-label="Back"`)}<h2>${name}<span class="scout-age">${a.age}</span></h2>${starButton(s, name)}</div>`}
-    <div class="scout-potential"><span>Potential</span>${potentialBadge(st, a)}</div>
+    <div class="scout-potential"><span>Potential</span>${potentialBadge(st, a)}</div>${about(st, a)}
     <div class="scout-panel__sub">${page && press("scout_region", a.region, "scout-link", a.region)}${press("scout_tryout", name, "scout-go", s.tryouts < 1 ? "No tryouts left" : "Invite to a tryout", s.tryouts < 1 ? html`disabled` : html``)}</div>${tests(s, name)}
-    ${results.length > 0 && html`<div class="sheet sheet--own"><div class="sheet__row sheet__row--head"><span></span><span>Race</span><span>Behind</span><span>Ski</span><span>Misses</span><span>Range</span></div>
-      ${results.map((r) => html`<div class="sheet__row"><span class="sheet__place">${r.rank}<small>/${r.starters}</small></span><span>${r.race === NATIONAL_FINAL ? r.race : weekName(r.week)}${r.season !== st.season && `, ${r.season}`}</span><span>${r.rank === 1 ? "\u2013" : clock(r.behind)}</span>
-        <span>${r.ski_behind === 0 ? "Best" : clock(r.ski_behind)}</span><span>${r.misses_p}+${r.misses_s}</span><span>${clock(r.range, false)}</span></div>`)}</div>`}`;
+    ${results.length > 0 && html`<div class="local local--own"><div class="local__head"><span></span><span>Race</span><span>Shooting</span><span>Ski</span><span>Range</span><span>Behind</span></div>
+      ${results.map((r) => html`<div class="${cls("local__row", r.rank <= 3 && `is-${r.rank}`)}"><b class="local__place">${r.rank}<small>/${r.starters}</small></b><span>${r.race === NATIONAL_FINAL ? r.race : weekName(r.week)}${r.season !== st.season && `, ${r.season}`}</span>${shotDots(r.misses_p, r.misses_s)}
+        <span class="${cls("local__part", r.ski_behind === 0 && "is-best")}">${r.ski_behind === 0 ? "Best" : clock(r.ski_behind)}</span><span class="local__part">${clock(r.range, false)}</span><span class="local__time">${r.rank === 1 ? "\u2013" : clock(r.behind)}</span></div>`)}</div>`}`;
 }
 /** A cross-country skier who wonders about biathlon. */
 function skier(st: Career): Html | false {
@@ -109,6 +143,6 @@ function skier(st: Career): Html | false {
 }
 function shortlist(st: Career): Html | false {
   const s = st.scouting, results = seenResults(s), rows = sortBy(s.starred.flatMap((n) => s.prospects.find((p) => p.fullName === n) ?? []), (p) => p.gender);
-  return s.starred.length > 0 && section("Shortlist", rows.map((p) => html`<div class="scout-short">${starButton(s, p.fullName)}${press("scout_prospect", p.fullName, "sheet__name", [p.fullName, html`<span>${p.age}</span>`])}
-    <span class="scout-short__region">${p.region}</span>${placesSeen(results, p.fullName)}${potentialBadge(st, p)}</div>`));
+  return s.starred.length > 0 && section("Shortlist", rows.map((p) => html`<div class="scout-short">${starButton(s, p.fullName)}<div class="scout-short__who">${press("scout_prospect", p.fullName, "sheet__name", [p.fullName, html`<span>${p.age}</span>`])}
+    <span class="scout-short__more">${keenChip(st, p.fullName)}${traitChips(knownTraits(st, p))}</span></div>${placesSeen(results, p.fullName)}${potentialBadge(st, p)}</div>`));
 }

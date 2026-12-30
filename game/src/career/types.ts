@@ -7,7 +7,7 @@ import type { Result, SoloResult } from "../race/results.ts";
 export type Skill = "ski" | "prone" | "stand";
 export type Skills = Record<Skill, number>;
 /** What a week of training is for. */
-export type Plan = "ski" | "range" | "sharp" | "steady" | "rest";
+export type Plan = "ski" | "range" | "sharp" | "rest";
 export type Squad = "wc" | "ibu" | "junior" | "practice";
 export type Squads = Record<Squad, string[]>;
 export type Series = "World Cup" | "IBU Cup" | "Championships" | "Junior Cup" | "Summer";
@@ -22,10 +22,13 @@ export type Levels = Record<Department, number>;
  * An athlete in a career. `potential`: about the best overall rating they can reach. `late`: years
  * they are behind because they came to the sport late. `guess`: how wrong scouts are about them.
  */
+export type TraitId = "calm" | "shaky" | "climber" | "flat" | "weather" | "fighter" | "tireless" | "homesick" | "learner" | "lazy";
 export interface Person extends Athlete {
   potential: number;
   late: number;
   guess: number;
+  /** Only those a scout could find. */
+  traits?: TraitId[];
 }
 export interface Prospect extends Person {
   region: string;
@@ -348,6 +351,19 @@ export interface LocalRace {
   region: string;
   wind: string;
   results: LocalResult[];
+  /** What the scout saw in them. */
+  noticed?: { name: string; trait: TraitId }[];
+}
+/** How much a prospect would like to join, from 0 to 100, and what they could do instead. */
+export interface Keen {
+  value: number;
+  other: "ski" | "school" | "abroad" | null;
+  visited?: { season: number; week: number };
+  /** Worries they have talked about, and the one on the table now. */
+  heard?: string[];
+  talk?: { worry: string; order: number[]; reply?: string };
+  promised?: boolean;
+  answer?: "yes" | "no";
 }
 export interface Tryout {
   season: number;
@@ -377,6 +393,9 @@ export interface Scouting {
   tips: string[];
   skier: Skier | null;
   skier_season: number | null;
+  /** What the scouts know about prospects besides their results. */
+  notes: Record<string, { traits: TraitId[]; story?: boolean }>;
+  keen: Record<string, Keen>;
 }
 
 export interface Leaving {

@@ -7,16 +7,27 @@ import type { PackKind, Ultimate } from "../../ultimate/types.ts";
 import { count, unique } from "../../core/util.ts";
 import { notify, on, render, ultimate } from "../app.ts";
 import { cls, type Html, html } from "../html.ts";
-import { button, flag, ratingBadge } from "../parts.ts";
+import { because, button, flag, ratingBadge } from "../parts.ts";
 import { play } from "../sound.ts";
+import { athletePicture } from "../trackside/portrait.ts";
 import { athleteCard, contracts } from "./card.ts";
 import { change, money, openTab } from "./shared.ts";
 
 /** Foil with the five targets on it: the better the pack, the more are hit. */
 const HITS: Record<PackKind, number> = { starter: 0, standard: 1, rare: 3, ultimate: 5 };
 const teeth = (y: number, up: number) => Array.from({ length: 21 }, (_, i) => `${i * 10},${y + (i % 2 ? up : 0)}`);
-export const packArt = (kind: PackKind): Html => html`<svg class="pack-art pack-art--${kind}" viewBox="0 0 200 280" aria-hidden="true"><polygon class="pack-art__foil" points="${teeth(0, 8).join(" ")} ${teeth(272, 8).reverse().join(" ")}"/><path class="pack-art__seal" d="M0 26 H200 M0 254 H200"/><path class="pack-art__slope" d="M0 200 L70 128 L104 158 L150 104 L200 150 V254 H0 Z"/>
-  ${[0, 1, 2, 3, 4].map((i) => html`<circle class="${cls("pack-art__target", i < HITS[kind] && "is-hit")}" cx="${36 + 32 * i}" cy="64" r="11"/>`)}<text x="100" y="232" text-anchor="middle">${PACKS[kind].label.replace(" Pack", "").toUpperCase()}</text></svg>`;
+/** Who is on the front. */
+const FRONT: Record<PackKind, [nation: string, woman: boolean]> = { starter: ["NOR", true], standard: ["SWE", false], rare: ["FRA", true], ultimate: ["ITA", false] };
+const SEAM = 34;
+/** The strip at the top and the rest are apart, so that it can be torn off. */
+export const packArt = (kind: PackKind): Html => {
+  const [nation, woman] = FRONT[kind], picture = athletePicture(`On the ${kind} pack`, nation, woman);
+  return html`<svg class="pack-art pack-art--${kind}" viewBox="0 0 200 280" aria-hidden="true"><defs><linearGradient id="foil_${kind}" x1="0" y1="0" x2="1" y2="0.35"><stop offset="0" class="pack-art__a"/><stop offset="0.3" class="pack-art__b"/><stop offset="0.52" class="pack-art__a"/><stop offset="0.74" class="pack-art__b"/><stop offset="1" class="pack-art__c"/></linearGradient><clipPath id="front_${kind}"><rect x="0" y="${SEAM}" width="200" height="186"/></clipPath></defs>
+  <g class="pack-art__body"><polygon points="0,${SEAM} 200,${SEAM} ${teeth(272, 8).reverse().join(" ")}" fill="url(#foil_${kind})"/><g clip-path="url(#front_${kind})"><path class="pack-art__rays" d="${Array.from({ length: 12 }, (_, i) => { const at = (k: number) => { const a = Math.PI * (k / 12); return `${100 - 260 * Math.cos(a)} ${190 - 260 * Math.sin(a)}`; }; return `M100 190 L${at(i + 0.1)} L${at(i + 0.55)} Z`; }).join(" ")}"/>
+    <path class="pack-art__slope" d="M0 176 L46 112 L74 140 L122 78 L164 130 L200 100 V226 H0 Z"/>${picture && html`<image href="${picture}" x="6" y="58" width="184" height="172"/>`}</g>
+    <path class="pack-art__band" d="M0 212 L200 200 V246 L0 252 Z"/><text x="100" y="236" text-anchor="middle" transform="rotate(-2.600 100 236)">${PACKS[kind].label.replace(" Pack", "").toUpperCase()}</text><path class="pack-art__seal" d="M0 262 H200"/></g>
+  <g class="pack-art__top"><polygon points="${teeth(0, 8).join(" ")} 200,${SEAM + 0.5} 0,${SEAM + 0.5}" fill="url(#foil_${kind})"/>${[0, 1, 2, 3, 4].map((i) => html`<circle class="${cls("pack-art__target", i < HITS[kind] && "is-hit")}" cx="${60 + 20 * i}" cy="20" r="6.500"/>`)}</g></svg>`;
+};
 
 let torn = false, key = "", busy = false;
 const turned = new Set<string>();
@@ -29,11 +40,11 @@ function forget(st: Ultimate): void {
 }
 function opening(st: Ultimate): Html {
   const { kind, cards, left } = st.open!;
-  if (!torn) return html`<div class="pack-stage"><button type="button" class="${cls("pack-tear", busy && "is-tearing")}" data-do="pack_tear" aria-label="Open the ${PACKS[kind].label}">${packArt(kind)}</button><div class="pack-stage__title">${PACKS[kind].label}</div></div>`;
+  if (!torn) return html`<div class="pack-stage"><button type="button" class="${cls("pack-tear", busy && "is-tearing")}" data-do="pack_tear" aria-label="Open the ${PACKS[kind].label}"><i class="pack-tear__light"></i>${packArt(kind)}</button><div class="pack-stage__title">${PACKS[kind].label}</div></div>`;
   const all = cards.every((n) => turned.has(n));
   return html`<div class="pack-stage is-open"><div class="pack-row">${cards.map((n) => {
       const open = turned.has(n), here = left.includes(n), rating = overall(st, n), g = baseOf(st, n).gender, gone = !here && html`<div class="pack-card__done">${st.cards[n].club === st.me ? "Signed" : "Sold"}</div>`, why = here ? cantSign(st, n, 3) : null;
-      return html`<div class="${cls("pack-card", !here && "is-done")}" data-key="${n}"><button type="button" class="${cls("flip", `flip--${tierOf(rating)}`, open && "is-turned")}" data-do="${open ? "ult_card" : "pack_turn"}" data-name="${n}" aria-label="${open ? n : "Turn the card"}"><span class="flip__back">${flag(st.me, 74)}</span><span class="flip__front">${open && athleteCard(st, n)}</span></button>
+      return html`<div class="${cls("pack-card", !here && "is-done", open && tierOf(rating) >= 2 && `is-great is-great--${tierOf(rating)}`)}" data-key="${n}"><button type="button" class="${cls("flip", `flip--${tierOf(rating)}`, open && "is-turned")}" data-do="${open ? "ult_card" : "pack_turn"}" data-name="${n}" aria-label="${open ? n : "Turn the card"}"><span class="flip__back"><i></i>${flag(st.me, 82)}</span><span class="flip__front">${open && athleteCard(st, n)}</span></button>
         <div class="pack-card__below">${open && html`<div class="pack-card__name">${n}</div>${gone || html`${why ? html`<div class="pack-card__why">${why}</div>` : contracts(n, wageFor(rating), "pack_sign")}${button(html`Sell ${money(quickSale(st, n))}`, "pack_sell", "bm-btn--sm bm-btn--ghost", html`data-name="${n}"`)}`}
           ${open && here && html`<div class="pack-card__sex">${g === "M" ? "Men" : "Women"} ${squadOf(st, st.me, g).length} / ${SQUAD.most}</div>`}`}</div></div>`;
     })}</div>${!left.length ? button(st.packs.includes("starter") ? "Next pack \u2192" : "Done", "pack_done", "bm-btn--primary bm-btn--lg") : !all && button("Turn all", "pack_all")}</div>`;
@@ -47,7 +58,7 @@ export function packs(st: Ultimate): Html {
   return html`${st.packs.length > 0 && html`<h2 class="ult-title">Yours to open</h2><div class="pack-shelf">${unique(st.packs).map((k) => html`<button type="button" class="pack-item is-own" data-key="own ${k}" data-do="pack_open" data-kind="${k}">${packArt(k)}<span class="pack-item__name">${PACKS[k].label}</span><span class="pack-item__about">${count(st.packs, (x) => x === k)} waiting</span></button>`)}</div>`}
     ${!st.packs.includes("starter") && html`<h2 class="ult-title">Shop</h2><div class="pack-shelf">${(["standard", "rare", "ultimate"] as const).map((k) => {
       const p = PACKS[k];
-      return html`<button type="button" class="pack-item" data-key="${k}" data-do="pack_buy" data-kind="${k}" ${st.coins < p.price && html`disabled`}>${packArt(k)}<span class="pack-item__name">${p.label}</span><span class="pack-item__about">${p.cards} athletes. ${p.about}</span><span class="pack-item__price">${money(p.price)}</span></button>`;
+      return because(st.coins < p.price && `You need ${p.price - st.coins} more coins`, html`<button type="button" class="pack-item" data-key="${k}" data-do="pack_buy" data-kind="${k}" ${st.coins < p.price && html`disabled`}>${packArt(k)}<span class="pack-item__name">${p.label}</span><span class="pack-item__about">${p.cards} athletes. ${p.about}</span><span class="pack-item__price">${money(p.price)}</span></button>`);
     })}</div>`}${wages}`;
 }
 
@@ -63,7 +74,7 @@ on({
     if (busy) return;
     busy = true;
     play("slip");
-    setTimeout(() => { torn = true; render(); }, 480);
+    setTimeout(() => { torn = true; render(); }, 900);
   },
   pack_turn({ name }) { show([name]); },
   pack_all() { show(ultimate().open!.cards.filter((n) => !turned.has(n))); },

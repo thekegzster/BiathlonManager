@@ -1,6 +1,8 @@
 // Small pieces that many screens use.
 import type { Career, Person, Setback } from "../career/types.ts";
 import { isUnseen, potentialRange, unseenRange } from "../career/potential.ts";
+import { TRAITS } from "../career/traits.ts";
+import type { TraitId } from "../career/types.ts";
 import { experienceOf } from "../career/experience.ts";
 import { TIRED_BELOW } from "../career/training.ts";
 import { moodWord } from "../career/mood.ts";
@@ -14,6 +16,7 @@ import { windLevel } from "../race/wind.ts";
 import { countryName } from "../core/data.ts";
 import { cls, type Html, html } from "./html.ts";
 import { flagColors, flagFile } from "./theme.ts";
+import { athletePicture } from "./trackside/portrait.ts";
 
 export const flag = (nation: string | null | undefined, height = 16): Html | null =>
   nation ? html`<img src="${flagFile(nation)}" height="${height}" title="${realNation(nation)}" alt="${realNation(nation)}" class="flag">` : null;
@@ -29,18 +32,37 @@ export function headshot(name: string): string | null {
   return portraits.has(file) ? `Headshots/${file}` : null;
 }
 /** Somebody without a photo: a hat and a jacket in the colours of their country. */
-export function bust(nation: string, g: Gender, style: string): Html {
+function bust(nation: string, g: Gender, style: string): Html {
   const [a, b = "#ffffff"] = flagColors(nation);
   return html`<svg class="${style}" viewBox="0 0 100 90" aria-hidden="true"><path d="M8 90 Q10 66 34 61 L50 68 L66 61 Q90 66 92 90 Z" fill="${a}"/><path d="M34 61 L50 68 L66 61 L64 55 H36 Z" fill="${b}"/>
     ${g === "W" && html`<path d="M33 34 Q30 56 34 62 L40 58 V36 Z M67 34 Q70 56 66 62 L60 58 V36 Z" fill="#5a4030"/>`}<path d="M35 32 Q35 58 50 60 Q65 58 65 32 Z" fill="#d9b18f"/><path d="M32 33 Q31 10 50 9 Q69 10 68 33 Q50 27 32 33 Z" fill="${a}"/><path d="M31.500 34 Q50 27 68.500 34 L68.500 27.500 Q50 20.500 31.500 27.500 Z" fill="${b}"/></svg>`;
 }
+/** Somebody as they look beside the track; the plain figure where that can't be drawn. */
+export function person(a: { fullName: string; nation: string; gender: Gender }, style: string): Html {
+  const url = athletePicture(a.fullName, a.nation, a.gender === "W");
+  return url ? html`<img class="${style} is-drawn" src="${url}" alt="">` : bust(a.nation, a.gender, style);
+}
+/** Their photo, or a drawn picture. */
+export const faceOf = (a: { fullName: string; nation: string; gender: Gender }, style: string): Html => { const photo = headshot(a.fullName); return photo ? html`<img class="${style}" src="${photo}" alt="" loading="lazy">` : person(a, style); };
 export const button = (label: string | Html, action: string, style = "", more = html``): Html => html`<button type="button" class="${cls("bm-btn", style)}" data-do="${action}" ${more}>${label}</button>`;
+
+/** A button that can't be used now says why under the pointer; `reason` empty: it can. */
+export const because = (reason: string | null | false, content: Html): Html => reason ? html`<span class="why" tabindex="0" data-why="${reason}">${content}</span>` : content;
+// Near the edge of the page the reason moves over, so that all of it can be read
+for (const what of ["pointerover", "focusin"]) globalThis.document?.addEventListener(what, (e) => {
+  const el = (e.target as Element).closest?.<HTMLElement>(".why");
+  if (!el) return;
+  const { left, width } = el.getBoundingClientRect(), room = (el.closest(".career-content__body") ?? document.documentElement).getBoundingClientRect(), half = 122, middle = left + width / 2;
+  el.style.setProperty("--over", `${Math.max(0, room.left + 8 + half - middle) - Math.max(0, middle + half - room.right + 8)}px`);
+});
 
 /** "J. Dale-Skjevdal", or "I. L. Tandrevold" when that is still long */
 export function withInitials(name: string, most = 14): string {
   const parts = name.split(" "), start = (x: string) => `${x[0]}.`, short = [start(parts[0]), ...parts.slice(1)].join(" ");
   return short.length > most ? [...parts.slice(0, -1).map(start), parts.at(-1)].join(" ") : short;
 }
+/** The whole name where there is room for it. */
+export const fitName = (name: string, most = 18): string => name.length > most ? withInitials(name, most) : name;
 
 // ---- Ratings -----------------------------------------------------------------
 
@@ -100,6 +122,9 @@ export function moodFace(mood: number): Html {
     <path d="M6.4 ${n(12.8 - bend / 3)} Q10 ${n(12.8 + bend)} 13.6 ${n(12.8 - bend / 3)}"/></svg>`;
 }
 
+/** What stands out about somebody, as far as anyone has noticed. */
+export const traitChips = (traits: TraitId[]): Html => html`<span class="traits">${traits.map((t) => html`<span class="${cls("trait", TRAITS[t].good ? "is-good" : "is-bad")}" title="${TRAITS[t].does}">${TRAITS[t].label}</span>`)}</span>`;
+
 // ---- Shooting and weather ----------------------------------------------------
 
 /** The 45 mm that count lying down, as a share of the 115 mm that count standing up. */
@@ -114,15 +139,6 @@ export const missesText = (n: number): string => n === 1 ? "1 miss" : `${n} miss
 export function windFlag(w: number, side = false): Html {
   const word = windLevel(w), long = (w < 0 ? -1 : 1) * (8 + 20 * Math.abs(w)), drop = 8 + 12 * (1 - Math.abs(w)) ** 2;
   return html`<span class="wind wind--${word.toLowerCase()}"><svg viewBox="0 0 64 26"><line x1="32" x2="32" y1="2" y2="25"/><path d="M32 3 L${(32 + long).toFixed(1)} ${drop.toFixed(1)} L32 13 Z"/></svg>${word}${side && word !== "Calm" && (w > 0 ? " right" : " left")}</span>`;
-}
-
-const SCALE = 1.25; // the wind at either end
-/** Wind from left to right, a tick for every click of the sights: what it is now, the range it had in the last minute, and what the sights are set for. */
-export function windScale(now: number, sights: number, lately?: { low: number; high: number }): Html {
-  const at = (w: number) => `${round(50 + 50 * clamp(w / SCALE, -1, 1), 1)}%`, word = windLevel(now);
-  return html`<div class="wind-scale" role="img" aria-label="Wind ${word}${word === "Calm" ? "" : now > 0 ? " to the right" : " to the left"}, sights ${Math.abs(Math.round((now - sights) / 0.25))} clicks off">
-    <div class="wind-scale__bar">${range(11).map((i) => html`<i style="left:${10 * i}%"></i>`)}${lately && html`<span class="wind-scale__lately" style="left:${at(lately.low)};right:${round(100 - parseFloat(at(lately.high)), 1)}%"></span>`}<b style="left:${at(now)}"></b><u style="left:${at(sights)}"></u></div>
-    <div class="wind-scale__words"><span class="is-wind">Wind</span><span class="is-sights">Sights</span></div></div>`;
 }
 
 const flake = html`<svg viewBox="0 0 20 20"><path d="M10 1 V19 M2.2 5.5 L17.8 14.5 M17.8 5.5 L2.2 14.5 M7.5 2.5 L10 5 L12.5 2.5 M7.5 17.5 L10 15 L12.5 17.5"/></svg>`;
@@ -175,10 +191,10 @@ export const medalClass = (rank: number): string => ["", "gold", "silver", "bron
  * One target with the bullets that were aimed at it; those far off are drawn at the edge. Lying down only the small ring
  * counts, standing up all of the black. `near`: close to the part that counts, to see a group of shots.
  */
-export function target(hit: boolean | null, x: number[], y: number[], hits: boolean[], prone: boolean, style = "", penalty = false, shift = "", near = false): Html {
-  const scale = prone ? PRONE_RING : 1, close = near && prone, half = close ? 0.66 : 1.6, edge = close ? 0.56 : 1.42;
-  return html`<svg class="target ${style}" viewBox="${-half} ${-half} ${2 * half} ${2 * half}"><circle class="${cls("target__disc", hit === true && "is-hit", hit === false && "is-miss", penalty && "is-penalty")}" r="1"/><circle class="${cls("target__ring", prone && "is-live")}" r="${round(PRONE_RING, 3)}"/><g class="target__shots" transform="${shift}">${x.map((_, i) => {
+export function target(hit: boolean | null, x: number[], y: number[], hits: boolean[], prone: boolean, style = "", penalty = false): Html {
+  const scale = prone ? PRONE_RING : 1, half = 1.6, edge = 1.42;
+  return html`<svg class="target ${style}" viewBox="${-half} ${-half} ${2 * half} ${2 * half}"><circle class="${cls("target__disc", hit === true && "is-hit", hit === false && "is-miss", penalty && "is-penalty")}" r="1"/><circle class="${cls("target__ring", prone && "is-live")}" r="${round(PRONE_RING, 3)}"/><g class="target__shots">${x.map((_, i) => {
     const far = Math.max(1, scale * Math.hypot(x[i], y[i]) / edge);
-    return html`<circle class="bullet ${hits[i] ? "is-hit" : "is-miss"}" r="${close ? 0.075 : prone ? 0.13 : 0.17}" cx="${round(scale * x[i] / far, 3)}" cy="${round(-scale * y[i] / far, 3)}"/>`;
+    return html`<circle class="bullet ${hits[i] ? "is-hit" : "is-miss"}" r="${prone ? 0.13 : 0.17}" cx="${round(scale * x[i] / far, 3)}" cy="${round(-scale * y[i] / far, 3)}"/>`;
   })}</g></svg>`;
 }

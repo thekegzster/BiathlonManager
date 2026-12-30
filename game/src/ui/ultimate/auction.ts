@@ -6,7 +6,7 @@ import { answer, bid, cantTake, lotsForMe, nextBid, pass, runOn, signFor, stepOf
 import type { Ultimate } from "../../ultimate/types.ts";
 import { afterRender, app, notify, on, render, ultimate } from "../app.ts";
 import { cls, type Html, html } from "../html.ts";
-import { button, flag, ratingBadge } from "../parts.ts";
+import { because, button, flag, ratingBadge } from "../parts.ts";
 import { save } from "../saves.ts";
 import { play } from "../sound.ts";
 import { athleteCard, contracts } from "./card.ts";
@@ -35,7 +35,7 @@ function bidding(st: Ultimate): Html {
   const middle = won ? html`<div class="auction__state is-won">Yours for ${money(sold!.price)}</div><p>For how long?</p>${contracts(l.name, wageFor(rating), "auction_sign")}`
     : l.sold ? html`<div class="auction__state">${sold ? html`${flag(sold.to, 30)} ${clubOf(st, sold.to).name} ${sold.to === from ? "keep" : "get"} ${surname(l.name)} for ${money(sold.price)}` : "Nobody bid"}</div>${button("Next \u2192", "auction_next", "bm-btn--primary bm-btn--lg")}`
     : html`<div class="auction__price"><span>${l.leader ? leads ? "Your bid" : clubOf(st, l.leader).name : "Starts at"}</span><b data-key="${l.price}">${money(l.price)}</b></div>
-      <div class="auction__go">${leads ? html`<span class="auction__wait">${still.length > 1 ? "Anybody else?" : "Going, going\u2026"}</span>` : html`${button("Drop out", "auction_pass", "bm-btn--ghost bm-btn--lg")}${button(html`Bid ${money(next)}`, "auction_bid", "bm-btn--primary bm-btn--lg", html`data-price="${next}" ${why && html`disabled`}`)}${!why && !cantTake(st, l.name, jump) && button(html`Bid ${money(jump)}`, "auction_bid", "bm-btn--lg", html`data-price="${jump}"`)}`}</div>${why && html`<p class="trade__why">${why}</p>`}`;
+      <div class="auction__go">${leads ? html`<span class="auction__wait">${still.length > 1 ? "Anybody else?" : "Going, going\u2026"}</span>` : html`${button("Drop out", "auction_pass", "bm-btn--ghost bm-btn--lg")}${because(why, button(html`Bid ${money(next)}`, "auction_bid", "bm-btn--primary bm-btn--lg", html`data-price="${next}" ${why && html`disabled`}`))}${!why && !cantTake(st, l.name, jump) && button(html`Bid ${money(jump)}`, "auction_bid", "bm-btn--lg", html`data-price="${jump}"`)}`}</div>${why && html`<p class="trade__why">${why}</p>`}`;
   return html`<div class="auction__head"><div><h2>${m.round === 1 ? "First round" : "Second round"}</h2><p>${queue.length ? `${plural(queue.length, "more athlete")} on your list` : "The last one on your list"}</p></div>${sums(st)}</div>
     <div class="auction__stage"><button type="button" class="ult-spot" data-do="ult_card" data-name="${l.name}" aria-label="${l.name}">${athleteCard(st, l.name, "is-large")}</button>
       <div class="auction__middle"><div class="auction__name">${l.name}</div><div class="auction__from">${flag(a.nation, 14)}${a.age != null && html`<span>Age ${a.age}</span>`}<span>Wage ${wageDeal(wageFor(rating), 2)}</span>${from && html`<span class="ult-row">${flag(from, 18)} ${clubOf(st, from).name}</span>`}</div>

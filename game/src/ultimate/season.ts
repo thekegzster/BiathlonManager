@@ -11,11 +11,12 @@ import { type Race, runRace, type SeedLine } from "../race/simulate.ts";
 import { buildRelayStartlist, setRelayTeam } from "../race/startlists.ts";
 import { applyVenue, venue } from "../race/venues.ts";
 import { tiredness } from "../career/training.ts";
-import { baseOf, bestFirst, canUpgrade, chemistryOf, clubOf, juniorRating, makeJunior, mine, newCard, overall, priceOf, racerOf, SKILLS, squadOf, upgradeCard, wageFor, wageLimit, wagesOf } from "./cards.ts";
+import { baseOf, bestFirst, canUpgrade, chemistryOf, clubOf, everybody, juniorRating, makeJunior, mine, newCard, overall, priceOf, racerOf, SKILLS, squadOf, upgradeCard, wageFor, wageLimit, wagesOf } from "./cards.ts";
 import { CLUBS_PER_LEAGUE, LEAGUES, MOVES, RIVAL_CLUBS, SQUAD, WEEKENDS } from "./clubs.ts";
 import { alive, bookRace, cupOf, duelOf, duelPrize, fieldOf, goingOn, GROUP_NAMES, groupOf, inKnockout, moveOn, PAY, placesOf, powerOf, racesOn, reached, runOf, type Slot, stageOf } from "./cup.ts";
 import { checkMilestones, drawGoals, drawTasks, goalNow, ranking, taskDone } from "./goals.ts";
 import { isClean, legsOf } from "./legs.ts";
+import { workInLab } from "./lab.ts";
 import { borrowed, drawLoans, sendBack } from "./loans.ts";
 import { sheetFor } from "./sheets.ts";
 import { finishMarket, openMarket } from "./market.ts";
@@ -173,7 +174,7 @@ export function finishWeekend(st: Ultimate): void {
   // The best of the weekend race on in-form cards
   const next = st.season * 10 + st.weekend + 1, hot = (["wc", "ibu"] as League[]).flatMap((l) => GENDERS.flatMap((g) => sortBy(Object.keys(st.weekSolo).filter((n) => baseOf(st, n).gender === g && clubOf(st, st.cards[n].club!)?.league === l), (n) => -st.weekSolo[n]).slice(0, 2)));
   for (const n of hot) st.cards[n].hot = next;
-  st.report = { weekend: st.weekend, ...own, wages, goals, headline: headlineOf(st), quote: racing && !inKnockout(st.weekend) && chance(0.7) ? { club: st.rival, text: pickOne(TAUNTS[beaten ? "behind" : "ahead"]) } : null, hot };
+  st.report = { weekend: st.weekend, ...own, wages, goals, headline: headlineOf(st), lab: workInLab(st), quote: racing && !inKnockout(st.weekend) && chance(0.7) ? { club: st.rival, text: pickOne(TAUNTS[beaten ? "behind" : "ahead"]) } : null, hot };
   for (const c of Object.values(st.cards)) c.energy = Math.min(100, c.energy + ENERGY.weekend);
   // Other clubs use what their athletes have earned
   for (const [, c] of Object.entries(st.cards)) if (c.club && c.club !== st.me) while (canUpgrade(c)) { upgradeCard(c, pickOne(SKILLS)); if (chance(0.5)) c.xp = 0; }
@@ -195,7 +196,7 @@ export function finishWeekend(st: Ultimate): void {
 function money(st: Ultimate): void {
   if (st.coins >= 0) { st.debt = false; return; }
   if (!st.debt) { st.debt = true; say(st, "The bank called. Get out of debt by next weekend, or somebody has to go.", st.me); return; }
-  const able = squadOf(st, st.me).filter((n) => !st.cards[n].loan && squadOf(st, st.me, baseOf(st, n).gender).length > SQUAD.least), [name] = sortBy(able, (n) => -st.cards[n].wage);
+  const able = everybody(st, st.me).filter((n) => n === st.lab?.name || !st.cards[n].loan && squadOf(st, st.me, baseOf(st, n).gender).length > SQUAD.least), [name] = sortBy(able, (n) => -st.cards[n].wage);
   if (!name) return;
   const price = round(DEBT_SALE * priceOf(overall(st, name)));
   st.coins += price;
@@ -204,6 +205,7 @@ function money(st: Ultimate): void {
 }
 export function release(st: Ultimate, name: string): void {
   Object.assign(st.cards[name], { club: null, until: 0, wage: 0 });
+  if (st.lab?.name === name) delete st.lab;
   st.offers = st.offers.filter((o) => !o.mine.includes(name) && !o.theirs.includes(name));
 }
 

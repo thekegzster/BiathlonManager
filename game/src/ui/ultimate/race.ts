@@ -1,6 +1,8 @@
 // Before a race of the Ultimate league: who starts. Then it is raced or simulated.
+import { clubView } from "../place_view.ts";
 import { courseTraits } from "../course.ts";
-import type { Gender } from "../../core/types.ts";
+import type { Gender, RaceType } from "../../core/types.ts";
+import { placeFor } from "../tableau.ts";
 import { round, toggle, unique } from "../../core/util.ts";
 import { raceTitle } from "../../race/formats.ts";
 import { computeResults, type Result } from "../../race/results.ts";
@@ -82,10 +84,10 @@ function tellChange(st: Ultimate): void {
 }
 addScreen("ult_team", () => {
   const st = ultimate(), { slot, done } = race!, { venue: v, title, host } = about(st), legs = legsFor(slot);
-  if (done) return html`<div class="mode-shell">${resultsScreen({ race_type: slot.type, gender: slot.gender, venue_id: v.venue_id, nation: st.me }, done.results, done.events, html`<button type="button" class="bm-btn bm-btn--primary" data-do="ult_seen">Continue \u2192</button>`)}</div>`;
-  const top = (action: string, label: string) => html`<button type="button" class="btn bm-topbtn" data-do="${action}">${label}</button>`;
+  if (done) return html`<div class="mode-shell">${resultsScreen({ race_type: slot.type, gender: slot.gender, venue_id: v.venue_id, nation: st.me, place: placeFor(v.venue_id, slot.type as RaceType, slot.gender, v.venue_id, v.country, host?.code === st.me) }, done.results, done.events, html`<button type="button" class="bm-btn bm-btn--primary" data-do="ult_seen">Continue \u2192</button>`)}</div>`;
+  const view = clubView(v.venue_id, slot.type, slot.gender, v.country), top = (action: string, label: string) => html`<button type="button" class="btn bm-topbtn" data-do="${action}">${label}</button>`;
   return html`<div class="mode-shell"><div class="mode-topbar"><div class="mode-topbar__left">${top("ult_home", "\u2190 Back")}</div><div class="mode-topbar__center"><div class="bm-topbar__title">${v.name}  \u2014  ${title}</div></div><div class="mode-topbar__right">${top("ult_simulate", "Simulate")}${top("ult_moments", "Big Moments")}${top("ult_full", "Full Race \u2192")}</div></div>
-    <div style="flex:1; overflow:hidden; padding:16px; display:flex; flex-direction:column;"><div class="bm-teamselect"><div class="bm-teamselect__raceinfo"><div class="bm-teamselect__raceinfo-flag">${flag(host?.code ?? v.country, 34)}</div><div class="bm-teamselect__raceinfo-text"><div class="bm-teamselect__raceinfo-venue">${v.name}</div><div class="bm-teamselect__raceinfo-meta">${host && (host.code === st.me ? "Your own fans are here" : `Home of ${host.name}`)}</div>${courseTraits(v.venue_id)}</div></div>
+    <div style="flex:1; overflow:hidden; padding:16px; display:flex; flex-direction:column;"><div class="bm-teamselect"><div class="${cls("bm-teamselect__raceinfo", view && "has-view")}">${view}<div class="bm-teamselect__raceinfo-flag">${flag(host?.code ?? v.country, 34)}</div><div class="bm-teamselect__raceinfo-text"><div class="bm-teamselect__raceinfo-venue">${v.name}</div><div class="bm-teamselect__raceinfo-meta">${host && (host.code === st.me ? "Your own fans are here" : `Home of ${host.name}`)}</div>${courseTraits(v.venue_id)}</div></div>
       ${facing(st)}<div class="bm-teamselect__top"><div class="bm-teamselect__hint">${moving ? "Now the one to swap with" : "In running order"}</div><div class="bm-teamselect__count">${legs.map(([g, n]) => `${pickedOf(st, g).length} / ${n}`).join("  +  ")}</div></div>
       ${legs.length > 1 ? html`<div class="bm-teamselect__split">${legs.map(([g]) => html`<div class="bm-teamselect__split-col"><div class="bm-teamselect__split-label">${g === "W" ? "Women" : "Men"}</div>${list(st, g)}</div>`)}</div>` : html`<div class="bm-teamselect__table">${list(st, legs[0][0])}</div>`}</div></div></div>`;
 });

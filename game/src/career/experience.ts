@@ -4,6 +4,8 @@ import { experienced, lessons, realLessons, type Stakes } from "../race/nerves.t
 import { venue } from "../race/venues.ts";
 import { CHAMPS, JUNIOR } from "./calendar.ts";
 import { racesOf, soloOf, teamsOf } from "./standings.ts";
+import { traitNerves } from "./traits.ts";
+import { clamp } from "../core/util.ts";
 import type { Career, RaceInfo } from "./types.ts";
 
 const STARTS: Record<string, string> = { "World Cup": "wc_starts", "IBU Cup": "ibu_starts", [CHAMPS]: "champs_starts", [JUNIOR]: "junior_starts" };
@@ -25,6 +27,12 @@ export function experienceOf(st: Career): (name: string) => number {
   if (known?.key !== key) known = { key, learnt: learntSoFar(st) };
   const { learnt } = known;
   return (name) => experienced(realLessons(name) + (learnt.get(name) ?? 0));
+}
+
+/** The same for a race: some have a cool head from the start, and some never get one. */
+export function steadyIn(st: Career): (name: string) => number {
+  const experience = experienceOf(st), people = new Map(st.world.athletes.filter((a) => a.traits).map((a) => [a.fullName, a]));
+  return (name) => clamp(experience(name) + traitNerves(people.get(name)), 0, 1);
 }
 
 /** How much is at stake: most at the championships, and in front of the own crowd. */

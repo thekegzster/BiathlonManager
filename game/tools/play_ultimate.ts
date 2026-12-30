@@ -8,6 +8,7 @@ import { DEADLINE, SQUAD, WEEKENDS } from "../src/ultimate/clubs.ts";
 import { buyPack, cantSign, openStored, PACKS, sellCard, signCard, tryout } from "../src/ultimate/packs.ts";
 import { finishWeekend, firstWeekend, newUltimate, release, starters, startSeason } from "../src/ultimate/season.ts";
 import { placesOf } from "../src/ultimate/cup.ts";
+import { enterLab } from "../src/ultimate/lab.ts";
 import { answer, bid, cantTake, lotsForMe, lotsNow, nextBid, pass, runOn, signFor } from "../src/ultimate/market.ts";
 import { borrow, cantBorrow, lendable } from "../src/ultimate/loans.ts";
 import { acceptOffer, fairness, propose } from "../src/ultimate/trades.ts";
@@ -43,6 +44,8 @@ function swap(st: Ultimate): void {
 function manage(): void {
   while (st.packs.length) { openStored(st, st.packs[0]); deal(); }
   for (const n of squadOf(st, st.me)) while (canUpgrade(st.cards[n])) upgradeCard(st.cards[n], st.cards[n].up.prone > st.cards[n].up.stand ? "stand" : "prone");
+  // A reserve works in The Lab
+  if (!st.lab) for (const n of GENDERS.flatMap((g) => bestFirst(st, squadOf(st, st.me, g)).slice(4))) if (!enterLab(st, n)) break;
   const [help] = lendable(st).filter((n) => !cantBorrow(st, n));
   if (help) { borrow(st, help); console.log("loan", help, round(overall(st, help)), "team", round(power(st.me))); }
   const reserve = 1.5 * wagesOf(st, st.me), kinds = way === "saver" ? ["ultimate", "rare"] as const : ["rare", "standard"] as const;
@@ -83,6 +86,7 @@ for (let s = 1; s <= Number(seasons); s++) {
   console.log("upgrades each (and overall):", grew("own", (c) => c === st.me), grew("ibu", leagueIs("ibu")), grew("wc", leagueIs("wc")), "tired", tired);
   const p = st.past.at(-1)!, wages = wagesOf(st, st.me), team = bestFirst(st, squadOf(st, st.me));
   console.log(`S${s} ${p.league} place ${p.place} ${p.cup!.run} seeded ${st.cups![p.league]!.seeds.indexOf(st.me) + 1} races ${st.races.filter((r) => r.results.some((x) => x.nation === st.me)).length} ${p.moved ?? ""} team ${round(from, 1)}->${round(power(st.me), 1)} wages ${wages} coins ${round(st.coins)} tasks ${tasks} goals ${st.goals.filter((g) => g.done).length}/4 best ${team.slice(0, 3).map((n) => round(overall(st, n))).join("/")} ups ${round(sum(team.map((n) => upgradesOf(st.cards[n]))))} trades ${st.count.trades} ms ${st.milestones.length} ${JSON.stringify(st.book)} champ ${p.champions.wc} | other ${st.clubs.filter((c) => c.league !== p.league).map((c) => round(power(c.code))).sort((a, b) => b - a).join(" ")} | league ${[...placesOf(st, p.league).keys()].map((c) => c + round(power(c))).join(" ")} ${round((performance.now() - began) / 1000)}s`);
+  if (st.lab) console.log("lab", st.lab.name, st.lab.skill, "upgrades", upgradesOf(st.cards[st.lab.name]) - (ups.get(st.lab.name) ?? 0));
   console.log(auction());
   manage();
   startSeason(st);

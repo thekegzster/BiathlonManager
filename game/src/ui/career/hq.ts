@@ -24,7 +24,7 @@ import { raceLabel, raceTitle } from "../../race/formats.ts";
 import { venue } from "../../race/venues.ts";
 import { on } from "../app.ts";
 import { cls, type Html, html } from "../html.ts";
-import { bust, energyColor, flag, headshot, medalClass, moodFace, withInitials } from "../parts.ts";
+import { person, energyColor, flag, headshot, medalClass, moodFace, withInitials } from "../parts.ts";
 import { nameWithPeek, peekDot } from "../peek.ts";
 import { duel } from "../rivals.ts";
 import { blockNow } from "./blocks.ts";
@@ -36,6 +36,7 @@ import { preseason } from "./preseason.ts";
 import { REBUILD_WEEKS } from "../../career/rebuild.ts";
 import { rebuildOf } from "./rebuild.ts";
 import { rivalNations } from "./rival_teams.ts";
+import { stopView } from "../place_view.ts";
 import { summer } from "./summer.ts";
 import { change, goalLine, medalDot, medalTableView, numberOf, picture, press, section } from "./shared.ts";
 
@@ -60,7 +61,8 @@ function week(st: Career): Html {
   if (canSkip(st) && !before && !(!next && last)) main = html`<div class="hq-go-row">${main}${press("skip_ahead", "", "hq-skip", ["Skip ahead", html`<span aria-hidden="true">\u00bb</span>`])}</div>`;
   // The event of the next race comes first
   const series = unique([...next ? [next.series] : [], ...SERIES.filter((s) => now.some((r) => r.series === s))]);
-  return html`<header class="${cls("hq-week", series.includes(CHAMPS) && "is-champs")}">${series.map((s, i) => event(st, sortBy(now.filter((r) => r.series === s), (r) => r.race_no), i === 0 ? main : null, coming))}</header>`;
+  const [first] = sortBy(now.filter((r) => r.series === series[0]), (r) => next && raceKey(raceInfo(r)) === raceKey(next) ? 0 : 1, (r) => r.race_no), view = first && stopView(st, raceInfo(first));
+  return html`<header class="${cls("hq-week", series.includes(CHAMPS) && "is-champs", view && "has-view")}">${view}${series.map((s, i) => event(st, sortBy(now.filter((r) => r.series === s), (r) => r.race_no), i === 0 ? main : null, coming))}</header>`;
 }
 function event(st: Career, races: CalendarRace[], main: Html | null, coming: boolean): Html {
   const [info] = races, title = (eventName(info, st.season) ?? `${info.series} ${info.round}`) + (coming && !inPreseason(st) ? ", next week" : "");
@@ -138,7 +140,7 @@ function squad(st: Career): Html {
   const row = (name: string, place: number | undefined, first: boolean) => {
     const a = team.get(name)!, photo = headshot(name), races = raced.get(name) ?? [], energy = round(a.energy), [main, more] = news(st, a, gone.includes(name)), best = first && sortBy(races, (r) => r.rank)[0];
     return athlete(name, cls("hq-man", first && "is-first"), [
-      html`<span class="hq-man__face">${photo ? html`<img src="${photo}" alt="" loading="lazy">` : bust(a.nation, a.gender, "hq-man__bust")}</span>`,
+      html`<span class="hq-man__face">${photo ? html`<img src="${photo}" alt="" loading="lazy">` : person(a, "hq-man__bust")}</span>`,
       html`<span class="hq-man__who"><span class="hq-man__name"><b>${name}</b>${peekDot(name)}</span><span class="hq-man__line"><span class="hq-man__news">${main ? html`<em class="is-${main[0]}">${main[1]}</em>` : html`<em>Ready</em>`}${more && html`<em class="is-${more[0]}">${more[1]}</em>`}${place && html`<span>${ordinal(place)} overall</span>`}</span>${races.length > 0 && html`<span class="hq-man__races">${races.slice(-LATEST).map((r) => html`<span class="${cls("hq-man__place", r.rank <= 3 && `is-${medalClass(r.rank)}`)}" title="${r.text}">${r.rank}</span>`)}</span>`}</span>
         ${best && html`<span class="hq-man__best">Best ${ordinal(best.rank)}<span>${best.race}</span></span>`}</span>`,
       html`<span class="hq-man__energy" style="--full:${energy}%;--tone:${energyColor(energy)}" role="img" aria-label="Energy ${energy}"><b>${energy}</b></span>`]);

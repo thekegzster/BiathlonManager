@@ -10,7 +10,7 @@ import { groupBy, range, sortBy } from "../../core/util.ts";
 import { raceLabel, raceTitle } from "../../race/formats.ts";
 import { app, career, on } from "../app.ts";
 import { cls, type Html, html } from "../html.ts";
-import { flag, headshot, medalClass, moodFace } from "../parts.ts";
+import { flag, headshot, medalClass, moodFace, person } from "../parts.ts";
 import { save } from "../saves.ts";
 
 export type Tab = "HQ" | "My Team" | "Training" | "Scouting" | "Staff" | "Calendar" | "Standings" | "Results" | "Biathletes" | "Career";
@@ -70,6 +70,8 @@ export function pips(left: number, all: number, label: string, note?: string): H
 export function picture(goal: { face?: string; flag?: string }): Html {
   const photo = goal.face && headshot(goal.face);
   if (photo) return html`<img class="goal__picture" src="${photo}" alt="">`;
+  const who = goal.face && app.career?.world.athletes.find((a) => a.fullName === goal.face);
+  if (who) return person(who, "goal__picture");
   if (goal.face) return html`<span class="goal__picture goal__initial" aria-hidden="true">${goal.face[0]}</span>`;
   return html`<span class="goal__picture">${flag(goal.flag, 18)}</span>`;
 }

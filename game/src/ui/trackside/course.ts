@@ -1,7 +1,7 @@
 // The course as a place in the woods: the loop from the map, its hills, the range and the trees.
 // All in metres; y is up. Nothing in here knows how it is drawn.
-import { clamp } from "../../core/util.ts";
-import { CLIMB_ON_MAP } from "../../race/climb.ts";
+import { clamp, mean } from "../../core/util.ts";
+import { CLIMB_ON_MAP, climbShape, CREST, steepAt } from "../../race/climb.ts";
 import { MATS, RANGE_AT } from "../../race/live.ts";
 import { LAP_PARTS } from "../../race/simulate.ts";
 import { coursePath } from "../../race/venues.ts";
@@ -53,6 +53,9 @@ export const ROAD = 4; // metres from the middle to the edge
 export const CELL = 6;
 const STEP = 4, CLEAR = 8.5; // no tree this close to the track
 export const TARGETS = 50;
+export const MAT_HIGH = 0.08;
+/** On top of a mat, or on the way up there: the snow around the mats and in the loop is higher, too. */
+export const onMat = (spot: Spot, k = 1): Spot => ({ ...spot, p: [spot.p[0], spot.p[1] + MAT_HIGH * k, spot.p[2]] });
 
 /** The drawing of the lap as points at equal distances. */
 function outline(path: string, n: number): [number, number][] {
@@ -80,13 +83,18 @@ function outline(path: string, n: number): [number, number][] {
 const smooth = (from: number, to: number, x: number) => { const t = clamp((x - from) / (to - from), 0, 1); return t * t * (3 - 2 * t); };
 const hump = (x: number, from: number, to: number, soft = 0.012) => smooth(from - soft, from + soft, x) * (1 - smooth(to - soft, to + soft, x));
 
+/** How long the part of the hill is that is skied by hand, up to the crest. */
+const CLIMB_SPEED = 4.9;
+export const hillMetres = (t: Terrain): number => t.climb.seconds * CLIMB_SPEED;
 /** Metres above the range all along the lap. */
-function heights(t: Terrain, n: number, seed: number): number[] {
+function heights(t: Terrain, n: number, seed: number, venue: string): number[] {
   const part = RANGE_AT / LAP_PARTS, foot = (t.climb.part - 1 + t.climb.from) * part, top = foot + CLIMB_ON_MAP * part, long = n * STEP;
-  const steep = [0.075, 0.105, 0.135][t.hills + 1], roll = [0.022, 0.038, 0.05][t.hills + 1], flat = (x: number) => 1 - smooth(RANGE_AT - 0.03, RANGE_AT - 0.01, x) - (1 - smooth(0.015, 0.045, x));
+  const steep = [0.075, 0.105, 0.135][t.hills + 1], roll = [0.022, 0.038, 0.05][t.hills + 1], shape = climbShape(venue), hill = hillMetres(t), usual = mean(shape), flat = (x: number) => 1 - smooth(RANGE_AT - 0.03, RANGE_AT - 0.01, x) - (1 - smooth(0.015, 0.045, x));
   const up = Array.from({ length: n }, (_, i) => {
     const x = i / n, big = hump(x, foot, top), last = hump(x, 0.8, 0.875);
-    return flat(x) * (steep * big + (1 - big) * (0.06 * t.approach * last + (1 - last) * roll * (Math.sin(2 * Math.PI * (4.3 * x + scatter(seed))) + 0.6 * Math.sin(2 * Math.PI * (9.1 * x + scatter(seed + 1))))));
+    // Its walls and its flats, as they are when it is skied by hand
+    const share = CREST - (top - x) * long / hill, k = share > 0 && x < top ? 0.35 + 0.65 * steepAt(shape, share) / usual : 0.85;
+    return flat(x) * (steep * k * big + (1 - big) * (0.06 * t.approach * last + (1 - last) * roll * (Math.sin(2 * Math.PI * (4.3 * x + scatter(seed))) + 0.6 * Math.sin(2 * Math.PI * (9.1 * x + scatter(seed + 1))))));
   });
   // What went up comes down again, wherever it isn't the climb, the range or the way there
   const rest = up.map((_, i) => { const x = i / n; return flat(x) * (1 - hump(x, foot, top)) * (1 - hump(x, 0.8, 0.875)); }), over = up.reduce((a, b) => a + b, 0) / rest.reduce((a, b) => a + b, 0);
@@ -142,7 +150,7 @@ export function courseOf(venue: string, km: number): Course {
   return c;
 }
 function build(venue: string, km: number): Course {
-  const terrain = terrainOf(venue), seed = [...venue].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 9973, 7), n = Math.round(1000 * km / STEP), long = n * STEP, line = outline(coursePath(venue), n), h = heights(terrain, n, seed);
+  const terrain = terrainOf(venue), seed = [...venue].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 9973, 7), n = Math.round(1000 * km / STEP), long = n * STEP, line = outline(coursePath(venue), n), h = heights(terrain, n, seed, venue);
   const at = (s: number, side = 0): Spot => {
     const x = ((s % long) + long) % long / STEP, i = Math.floor(x), t = x - i, P = (k: number) => line[(k + n) % n], H = (k: number) => h[(k + n) % n];
     // A curve through the points, so that nobody turns in jerks
@@ -164,11 +172,12 @@ function build(venue: string, km: number): Course {
     const dx = x - there.p[0], dz = z - there.p[2], along = dx * there.fx + dz * there.fz, out = (-dx * there.fz + dz * there.fx) * side;
     return Math.max(Math.abs(along) - (straight / 2 + 12), -28 - out, out - (TARGETS + 20)) < more;
   };
+  const [cx, cz, cy] = [0, 1, 2].map((k) => Float64Array.from(coarse, (p) => p[k])), many = coarse.length;
   const near = (x: number, z: number) => {
     let sum = 0, weight = 0, best = Infinity;
-    for (const [px, pz, y] of coarse) {
-      const d = (x - px) ** 2 + (z - pz) ** 2, w = 1 / (d + 20) ** 3;
-      sum += w * y;
+    for (let i = 0; i < many; i++) {
+      const dx = x - cx[i], dz = z - cz[i], d = dx * dx + dz * dz, e = d + 20, w = 1 / (e * e * e);
+      sum += w * cy[i];
       weight += w;
       if (d < best) best = d;
     }

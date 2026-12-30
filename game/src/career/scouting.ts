@@ -20,6 +20,8 @@ import { growAge, growthDrawn, growthLeft, growthShare, lookAt, TRYOUT_LOOKS } f
 import { skierWaits, updateSkier } from "./recruits.ts";
 import { GENDERS, isJunior, ownTeam, realSize } from "./squads.ts";
 import { getDev, HIT_PER_POINT, OVR_WEIGHTS, SKILLS, SPEED_PER_POINT } from "./training.ts";
+import { drawTraits } from "./traits.ts";
+import { coolDown, setKeen, triedOut } from "./wooing.ts";
 import type { Career, Coach, LocalRace, LocalResult, Person, Prospect, Scouting, Skills } from "./types.ts";
 
 export interface Region {
@@ -48,6 +50,8 @@ export const NATIONAL_FINAL = "National Final";
 export const TRYOUT_KM = 3;
 const SCOUT_TRIPS = [1, 1, 2, 2, 3]; // a week, by level of the scouting department
 const SCOUT_TRYOUTS = [3, 4, 5, 7, 9]; // a season
+const TRYOUT_SHOWS = 0.75; // chance to see a trait there
+const SLOWEST = { M: 19, W: 16.5 }; // km/h; a few of the real athletes they are made from only ever had one terrible race
 const RACE_KM = { M: 7.5, W: 6 };
 const IMPOSSIBLE_SEC = 25; // nobody shoots ten times that fast
 const DAY_FORM = { local: 0.013, final: 0.028 }; // how much their skiing differs from race to race; nerves at the final
@@ -61,7 +65,7 @@ export const scoutTrips = (st: Career): number => tripsFor(st.staff.juniors);
 export const scoutTryouts = (st: Career): number => tryoutsFor(st.staff.juniors);
 
 export const newScouting = (): Scouting => (
-  { prospects: [], season: null, week: null, events: {}, trips: 0, tryouts: 0, races: [], tests: {}, starred: [], tips: [], skier: null, skier_season: null }
+  { prospects: [], season: null, week: null, events: {}, trips: 0, tryouts: 0, races: [], tests: {}, starred: [], tips: [], skier: null, skier_season: null, notes: {}, keen: {} }
 );
 
 /**
@@ -156,6 +160,18 @@ export function fillRegions(st: Career, share = AGE_SHARE): void {
   });
   const everyone = [...st.world.athletes, ...real, ...now].map((a) => a.fullName), team = [...st.world.athletes.filter((a) => a.nation === st.nation), ...now].map((a) => a.fullName);
   st.scouting.prospects = [...now, ...nameProspects(fresh, new Set(everyone), team)];
+  meetProspects(st);
+}
+
+/** Traits, and what they think of the team, for everyone new; the others are forgotten. */
+export function meetProspects(st: Career): void {
+  const s = st.scouting, here = new Set(s.prospects.map((p) => p.fullName)), only = <T>(from: Record<string, T>) => Object.fromEntries(Object.entries(from).filter(([n]) => here.has(n)));
+  s.prospects = s.prospects.map((p) => ({ ...p, traits: p.traits ?? drawTraits(), skiSpeedKPH: Math.max(SLOWEST[p.gender], p.skiSpeedKPH) }));
+  s.notes = only(s.notes ?? {});
+  s.keen = only(s.keen ?? {});
+  // Everybody gets a new year to think it over
+  for (const k of Object.values(s.keen)) if (k.answer || k.promised) { delete k.answer; delete k.promised; }
+  setKeen(st, s.prospects);
 }
 
 /** Rating points prospects gain, more for the young and for those with much left. */
@@ -176,7 +192,10 @@ export function ensureScouting(st: Career): void {
     s.tryouts = scoutTryouts(st);
     s.races = s.races.filter((r) => r.season >= st.season - 1);
   }
-  if (st.week > 0) s.prospects = growProspects(s.prospects, 0.18);
+  if (st.week > 0) {
+    s.prospects = growProspects(s.prospects, 0.18);
+    coolDown(st);
+  }
   s.season = st.season;
   s.week = st.week;
   s.trips = scoutTrips(st);
@@ -204,7 +223,7 @@ export function scoutingWaits(st: Career): boolean {
 /** Seconds of shooting. Some athletes come without times of their own. */
 const rangeSec = (p: Athlete): number => sum((["prone", "stand"] as const).flatMap((stance) => range(5).map((k) => p[`${stance}_shots_sd`][k] > 0 ? p[`${stance}_shots`][k] : k ? FALLBACK_SHOT_SEC : FIRST_SHOT_SEC)));
 /** Places and gaps, for each gender. */
-function ranked(lines: Omit<LocalResult, "rank" | "starters" | "behind" | "ski_behind">[]): LocalResult[] {
+export function ranked(lines: Omit<LocalResult, "rank" | "starters" | "behind" | "ski_behind">[]): LocalResult[] {
   return GENDERS.flatMap((g) => {
     const own = sortBy(lines.filter((l) => l.gender === g), (l) => l.time), fastest = Math.min(...own.map((l) => l.ski));
     return own.map((l, i) => ({ ...l, rank: i + 1, starters: own.length, behind: l.time - own[0].time, ski_behind: l.ski - fastest }));
@@ -227,7 +246,7 @@ function localRace(prospects: Prospect[], wind: string, form = DAY_FORM.local): 
 }
 
 /** Who starts in a region this week, by chance. Those who raced when a scout was there last are more likely to sit this one out, and those on the shortlist to start. */
-function raceStarters(st: Career, region: string): Prospect[] {
+export function raceStarters(st: Career, region: string): Prospect[] {
   const s = st.scouting, seen = new Set(s.races.findLast((r) => r.region === region)?.results.map((r) => r.fullName));
   return GENDERS.flatMap((g) => {
     const here = s.prospects.filter((p) => p.region === region && p.gender === g);
@@ -290,4 +309,9 @@ export function holdTryout(st: Career, name: string): void {
   s.tryouts--;
   (s.tests[name] ??= []).push({ season: st.season, result: sortBy(result, (r) => r.ski) });
   lookAt(st, [name], TRYOUT_LOOKS);
+  if (skier) return;
+  triedOut(st, name);
+  // A day with somebody shows more than ten races
+  const known = s.notes[name] ??= { traits: [] };
+  known.traits = unique([...known.traits, ...(a.traits ?? []).filter(() => chance(TRYOUT_SHOWS))]);
 }

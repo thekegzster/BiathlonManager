@@ -6,6 +6,7 @@ import { sortBy, top, unique } from "../../core/util.ts";
 import { addScreen, app, dialog, go, notify, on, render } from "../app.ts";
 import { type Html, html } from "../html.ts";
 import { button, flag, flagPicks } from "../parts.ts";
+import { followWeek } from "./calendar.ts";
 import { upgrade } from "../../career/upgrade.ts";
 import { cleanName, deleteSave, listSaves, readSave, type Save, save } from "../saves.ts";
 import { squadCard } from "../setup.ts";
@@ -103,6 +104,7 @@ function begin(name: string): void {
 /** Opening a career starts at HQ, or where the off-season was left. */
 function enter(): void {
   const st = app.career!;
+  followWeek(st);
   openTab("HQ");
   go(st.offseason?.team || st.job.talks ? "season" : "career");
 }

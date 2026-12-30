@@ -58,7 +58,7 @@ export function calendar(st: Career): Html {
       ${races.map((r) => {
         const key = raceKey(raceInfo(r)), results = st.history.results[key], name = html`<span class="cal-race__name">${raceName(r)}</span>`;
         return results ? press("open_race", key, "cal-race is-run", html`${name}${finisher(results[0])}${finisher(results.find((x) => x.nation === st.nation), true)}`)
-          : html`<div class="cal-race">${name}${r.race_no === next && press("calendar_race", at.series, "bm-btn bm-btn--race", "Race")}${r.race_no !== next && canJump(st, r, team) && press("jump_race", key, "cal-jump", html`Skip to<span aria-hidden="true">\u00bb</span>`, html`aria-label="Skip to ${raceName(r)}"`)}</div>`;
+          : html`<div class="cal-race is-ahead">${name}${r.race_no === next && press("calendar_race", at.series, "bm-btn bm-btn--race", "Race")}${r.race_no !== next && canJump(st, r, team) && press("jump_race", key, "cal-jump", html`Skip to<span aria-hidden="true">\u00bb</span>`, html`aria-label="Skip to ${raceName(r)}"`)}</div>`;
       })}</div></div>`;
 }
 const pick = (n: number) => { view.round[view.series] = n; };

@@ -2,9 +2,10 @@
 // coaching calls, how fast the clock runs, the standings that matter and the live feed.
 import { PACK_REACH, REACH, SPRINT_SEC } from "./aiming.ts";
 import { climbTime, hasClimb } from "./climb.ts";
-import { clamp, count, formatMS, groupBy, interpolate, median, ordinal, round, sortBy, sum, surname, unique } from "../core/util.ts";
+import { count, formatMS, groupBy, interpolate, ordinal, round, sortBy, sum, surname, unique } from "../core/util.ts";
 import type { Starter } from "../core/types.ts";
 import { FOLLOW } from "./follow.ts";
+import { FORMATS } from "./formats.ts";
 import { lappedAt, lappedBy } from "./lapping.ts";
 import { spares } from "./results.ts";
 import { LAP_PARTS, type Move, type Race, type RaceEvent, RANGE_EXIT_SEC } from "./simulate.ts";
@@ -20,6 +21,13 @@ const latest = (events: RaceEvent[], key: (e: RaceEvent) => string): RaceEvent[]
   for (const e of events) if ((out.get(key(e))?.checkpointIndex ?? 0) < e.checkpointIndex) out.set(key(e), e);
   return [...out.values()];
 };
+/** Several parts of the screen ask the same of the same moment: it is worked out once. */
+function once<T>(f: (events: Events, t: number) => T): (events: Events, t: number) => T {
+  let of: Events | null = null, at = NaN, was: T;
+  return (events, t) => { if (of !== events || at !== t) [of, at, was] = [events, t, f(events, t)]; return was; };
+}
+/** Who has passed which checkpoint. */
+const passedBy = once((events, t) => { const done = events.filter((e) => e.tEnd <= t && !e.lapped); return { done, at: groupBy(done, (e) => e.checkpointIndex) }; });
 const highest = (xs: number[], none = 0) => xs.reduce((a, b) => Math.max(a, b), none);
 const lowest = (xs: number[], none = Infinity) => xs.reduce((a, b) => Math.min(a, b), none);
 
@@ -44,9 +52,9 @@ export interface Place {
 
 /** Place and gap of each athlete at the last checkpoint they passed by time `t`. */
 export function latestPlaces(events: Events, names: string[], t: number): Place[] {
-  const done = events.filter((e) => e.tEnd <= t && !e.lapped), wanted = new Set(names);
+  const { done, at } = passedBy(events, t), wanted = new Set(names);
   return latest(done.filter((e) => wanted.has(e.fullName)), (e) => e.fullName).map((mine) => {
-    const times = done.filter((e) => e.checkpointIndex === mine.checkpointIndex).map((e) => e.raceTime);
+    const times = at.get(mine.checkpointIndex)!.map((e) => e.raceTime);
     return { id: mine.id, fullName: mine.fullName, place: count(times, (x) => x < mine.raceTime) + 1, gap: mine.raceTime - lowest(times) };
   });
 }
@@ -55,7 +63,7 @@ export function latestPlaces(events: Events, names: string[], t: number): Place[
  * The order out on the course at time `t` when the first across the line wins: place and gap
  * (in time) to the leader for everyone who has started.
  */
-export function livePlaces(events: Events, t: number): Place[] {
+export const livePlaces = once((events, t): Place[] => {
   const gone = lappedBy(events, t);
   const now = latest(events.filter((e) => e.tStart < t && e.startOffset < t - 20), (e) => e.id) // the first metres say nothing
     .filter((e) => !(e.tEnd <= t && (e.lapped || gone.has(e.id)))) // out of the race, and not going on
@@ -66,7 +74,7 @@ export function livePlaces(events: Events, t: number): Place[] {
   return order.map(({ e, dist }, i) => (
     { id: e.id, fullName: e.fullName, place: i + 1, gap: Math.max(0, Math.min(t, e.tEnd) - interpolate(at, times, dist)) } // when the leader was there
   ));
-}
+});
 
 /** Seconds until the leader catches this one, at the pace the leader has had so far. */
 export function lapMargin(events: Events, places: Place[], who: string, t: number): number {
@@ -144,7 +152,7 @@ export function leaderboardAt(events: Events, k: number, t: number): BoardLine[]
 export const CALL_LEAD = 25; // seconds before the range that its call is made
 const CALL_WAIT = 3; // seconds after the range before the next one, to look at the targets
 /** Athletes this close together (seconds) are handled in one stop. */
-const CALL_GROUP = { sprint: SPRINT_SEC, climb: 0, shoot: 20, pace: 15, moment: 5, strain: 3, chase: 3, caught: 3 };
+const CALL_GROUP = { pole: 0, sprint: SPRINT_SEC, climb: 0, shoot: 20, pace: 15, moment: 5, strain: 3, chase: 3, caught: 3 };
 
 /**
  * The player decides how each athlete skis every lap and shoots every stage, what to do with
@@ -177,10 +185,18 @@ export function coachCalls({ events, engine }: Race, nation: string): Call[] {
     ...mine.filter((e) => !isShoot(e) && e.part === 1)
       .map((e) => call(e, "pace", e.tStart + (e.lap > 1 ? CALL_WAIT : 0), e.lap === laps ? "The last lap" : `Lap ${e.lap} of ${e.laps}`)),
     ...halfLapCalls(events, nation),
+    ...mine.filter((e) => e.mishap?.kind === "pole" && !e.lapped).map((e) => call(e, "pole", e.mishap!.t, "Broken pole", `${toGo(events, e, engine)}, a stop takes about ${round(poleWait(engine, e))} s`)),
     ...strainCalls(mine, moves),
     ...caughtCalls(events, nation, moves),
   ];
 }
+
+/** From where it broke to the range, or to the end of the race. */
+function toGo(events: Events, e: RaceEvent, { draws }: Race["engine"]): string {
+  const km = FORMATS[draws[0]!.raceType].skiKm[e.gender], x = 1 - (e.part - 1 + (e.mishap!.t - e.tStart) / (e.segmentSeconds - e.mishap!.seconds)) / LAP_PARTS, shoots = events.some((o) => o.fullName === e.fullName && o.startOffset === e.startOffset && o.lap === e.lap && isShoot(o));
+  return `${(km * x).toFixed(1)} km to the ${shoots ? "range" : "line"}`;
+}
+const poleWait = ({ troubles }: Race["engine"], e: RaceEvent): number => troubles!.find((x) => x.kind === "pole" && x.name === e.fullName && x.lap === e.lap && x.turn === (e.leg ?? 1) - 1)!.seconds;
 
 /**
  * The player's athletes come to the line with somebody close enough to catch, or to be caught by,
@@ -389,7 +405,7 @@ export function aimedAt(hits: boolean[]): number[] {
 // ---- Clock -------------------------------------------------------------------
 
 /** How fast the clock runs while something goes on; the first one that does counts. */
-const AUTO_SPEED = { shooting: 1, approach: 4, finish: 4, leaders: 5, line: 5, last_lap: 10, trickle: 20, course: 14, away: 40, over: 60 };
+const AUTO_SPEED = { shooting: 1, trouble: 1, loop: 2, approach: 4, finish: 4, leaders: 5, line: 5, last_lap: 10, trickle: 20, course: 14, away: 40, over: 60 };
 export interface Span {
   what: keyof typeof AUTO_SPEED;
   from: number;
@@ -414,7 +430,7 @@ export function leadersShooting(shoots: Shoot[], nation: string, firstWins: bool
  * How fast the clock runs by itself at `t`, and until when. With the finish line on screen
  * (`watch`) it slows down for those who matter there.
  */
-export function autoSpeed(events: Events, shoots: Shoot[], nation: string, leaders: Span[], t: number, watch?: FinishRun[]): { speed: number; until: number } {
+export function autoSpeed(events: Events, shoots: Shoot[], nation: string, leaders: Span[], t: number, watch?: FinishRun[], loops = false): { speed: number; until: number } {
   const mine = events.filter((e) => e.nation === nation), laps = highest(mine.map((e) => e.lap)), end = highest(mine.map((e) => e.tEnd));
   if (!watch && (!mine.length || t >= end + 4)) return { speed: AUTO_SPEED.over, until: Infinity };
   const spans: Span[] = [...leaders];
@@ -424,11 +440,14 @@ export function autoSpeed(events: Events, shoots: Shoot[], nation: string, leade
     const first = s.tStart + s.shotTimes![0]; // the first shot
     add("shooting", first - 4, s.shootEnd + 2);
     add("approach", s.tStart - 10, first - 4);
+    // The last round of the penalty loop, until they are out of it: others may come past
+    if (loops && s.misses && !s.lapped) add("loop", s.tEnd - (s.tEnd - s.shootEnd) / s.misses, s.tEnd + 7);
   }
   for (const e of mine) {
     if (e.isFinish || e.lapped) add("finish", e.tEnd - 12, e.tEnd + 4);
     if (!isShoot(e) && e.lap === laps) add("last_lap", e.tStart, e.tEnd);
     add("course", e.tStart, e.tEnd);
+    if (e.mishap && !isShoot(e)) add("trouble", e.mishap.t - 3, e.mishap.t + e.mishap.seconds + 3);
   }
   for (const r of watch ?? []) add(r.key ? "line" : "trickle", r.fin - 14, r.fin + 3);
   const now = new Set(spans.filter((s) => s.from <= t && s.to > t).map((s) => s.what));
@@ -450,15 +469,15 @@ export interface Position {
 }
 
 /** Everyone on the course at time `t`. */
-export function coursePositions(events: Events, t: number): Position[] {
-  return events.filter((e) => e.tStart <= t && e.tEnd > t).map((e) => {
+export const coursePositions = once((events, t): Position[] =>
+  events.filter((e) => e.tStart <= t && e.tEnd > t).map((e) => {
     const part = (t - e.tStart) / e.segmentSeconds, from = (e.part - 1) / LAP_PARTS * RANGE_AT;
     // The last part of a lap ends at the range, or on the last lap at the line beyond it
     const to = e.isFinish ? 1 : e.part / LAP_PARTS * RANGE_AT;
     const x = isShoot(e) ? RANGE_AT + (0.2 + 0.6 * part) * (1 - RANGE_AT) : from + part * (to - from);
     return { fullName: e.fullName, nation: e.nation, id: e.id, lap: e.lap, laps: e.laps, x };
-  });
-}
+  })
+);
 
 /**
  * The rivals to follow. Where the first across the line wins: the top ten at the latest
@@ -471,7 +490,7 @@ export function rivalsToFollow(events: Events, nation: string, favourites: strin
     const out = unique(events.filter((e) => e.tStart <= t && e.tEnd > t && e.nation !== nation && !favourites.includes(e.fullName)).map((e) => e.fullName));
     return [...favourites, ...sortBy(latestPlaces(events, out, t).filter((p) => p.place <= 5), (p) => p.place, (p) => p.gap).slice(0, n).map((p) => p.fullName)];
   }
-  const passed = [...groupBy(events.filter((e) => e.tEnd <= t && !e.lapped), (e) => e.checkpointIndex)].filter(([, here]) => here.length >= n);
+  const passed = [...passedBy(events, t).at].filter(([, here]) => here.length >= n);
   if (!passed.length) return favourites;
   const [, here] = passed.reduce((a, b) => b[0] > a[0] ? b : a);
   return sortBy(here, (e) => e.raceTime).slice(0, n).filter((e) => e.nation !== nation).map((e) => e.id);
@@ -482,15 +501,14 @@ export function rivalsToFollow(events: Events, nation: string, favourites: strin
 /** Someone who comes to the line, in relays also to hand over. */
 export interface FinishRun {
   id: string;
-  who: string;
   name: string;
   nation: string;
-  own: boolean;
+  /** Which line: the finish or a changeover. */
+  stop: number;
   /** When they cross it. */
   fin: number;
-  /** How fast they are compared with the others. */
-  speed: number;
-  lane: number;
+  /** Their time there. */
+  time: number;
   place: number;
   /** Whether the clock should slow down for them. */
   key: boolean;
@@ -498,18 +516,9 @@ export interface FinishRun {
 
 export function finishRuns(events: Events, nation: string, firstWins: boolean, alone: ReadonlySet<string>): FinishRun[] {
   const runs = sortBy(events.filter((e) => e.isFinish), (e) => e.tEnd), relay = isRelay(events);
-  const usual = median(runs.map((e) => e.segmentSeconds)), names = shortNames(runs.map((e) => e.fullName)), used = [-Infinity, -Infinity, -Infinity];
   return runs.map((e, i) => {
     const place = count(runs.slice(0, i), (r) => r.checkpointIndex === e.checkpointIndex && r.raceTime < e.raceTime) + 1;
-    // Those who arrive together take different lanes: the middle one if it is free, otherwise
-    // the one that was used longest ago
-    const lane = used[1] < e.tEnd - 4 ? 1 : used.indexOf(Math.min(...used));
-    used[lane] = e.tEnd;
-    const own = e.nation === nation;
-    return {
-      id: `${e.fullName} ${e.checkpointIndex}`, who: e.fullName, name: relay ? e.nation : names.get(e.fullName)!, nation: e.nation, own, fin: e.tEnd,
-      speed: clamp(usual / e.segmentSeconds, 0.85, 1.15), lane: lane + 1, place, key: (own && !alone.has(e.fullName)) || (firstWins && place <= (relay ? 4 : 10)),
-    };
+    return { id: `${e.fullName} ${e.checkpointIndex}`, name: e.fullName, nation: e.nation, stop: e.checkpointIndex, fin: e.tEnd, time: e.raceTime, place, key: (e.nation === nation && !alone.has(e.fullName)) || (firstWins && place <= (relay ? 4 : 10)) };
   });
 }
 
@@ -602,6 +611,15 @@ export function raceStory(all: Events, nation: string, favourites: string[], fir
         : `Halfway round the last lap ${at}`;
       out.push({ t: e.tEnd, id: e.id, nation: e.nation, name: e.fullName, text, own, tone: home && place <= 3 ? "gold" : shot && misses === 0 ? "good" : shot && misses >= 2 ? "bad" : "" });
     });
+  }
+  // What goes wrong, for the player's athletes and for those everybody has an eye on
+  const at = groupBy(events, (e) => e.checkpointIndex);
+  for (const e of events) {
+    if (!e.mishap) continue;
+    const { kind, t, other, down } = e.mishap, own = e.nation === nation, then = at.get(e.checkpointIndex - 1)?.filter((o) => o.tEnd <= t) ?? [], me = then.find((o) => o.id === e.id);
+    if (!own && !favourites.includes(e.id) && !(firstWins && kind !== "round" && me && count(then, (o) => o.raceTime < me.raceTime) < 10)) continue;
+    const text = kind === "fall" ? "Falls on the way down" : kind === "pole" ? "Breaks a pole" : kind === "round" ? "Drops a round" : down ? `Falls after a tangle with ${surname(other)}` : `Held up by ${surname(other)}`;
+    out.push({ t, id: e.id, nation: e.nation, name: e.fullName, text, tone: "bad", own });
   }
   for (const [id, t] of lappedAt(all)) {
     const from = all.find((e) => e.id === id)!.nation;

@@ -4,8 +4,7 @@
 import type { Gender } from "../core/types.ts";
 import { chance, normal, shuffle } from "../core/rng.ts";
 import { best, count, hash, mean, range, round, sortBy, top, unique, without } from "../core/util.ts";
-import type { Engine } from "../race/simulate.ts";
-import { CLICK } from "../race/simulate.ts";
+import { type Engine, zeroClicks } from "../race/simulate.ts";
 import { groupSize, hasStartGroups, weatherCost } from "../race/weather.ts";
 import { champsName, champsOn, juniorWeek, raceWeather, seasonWeeks, weeksToChamps } from "./calendar.ts";
 import { projectedEnergy } from "./career_race.ts";
@@ -18,6 +17,7 @@ import { holdTryout, raceSeen, regionMap, watchRace } from "./scouting.ts";
 import { ATTENTION, atLevel, isPupil, PUPILS, pupilsOf, skillLevel } from "./staff.ts";
 import { arrangeSquads, GENDERS, IBU_READY, isJunior, ownPlaces, ownTeam, squadNames, squadOf } from "./squads.ts";
 import { draftBlock, planBlock, teamBlock } from "./blocks.ts";
+import { canVisit, sendScout } from "./wooing.ts";
 import { TIRED_BELOW } from "./training.ts";
 import type { Career, Coach, CoachJob, Current, Duty, Moment, RaceInfo, RebuildPart, Squads } from "./types.ts";
 
@@ -152,11 +152,8 @@ export function coachGroups(st: Career, info: RaceInfo, picks: { fullName: strin
 }
 
 /** Clicks that bring an athlete's shots to the middle, about, and the wind they are set for. `later`: the wind expected at the first shooting. */
-export function coachClicks(st: Career, engine: Engine, name: string, later: number): { clickX: number; clickY: number; turn: number } {
-  const draw = engine.draws.find((d) => d?.athletes.some((a) => a.fullName === name))!, i = draw.athletes.findIndex((a) => a.fullName === name);
-  const click = (sight: number[][]) => round(-sight[i][0] / CLICK + normal(0, by(CLICKS_OFF, jobCoach(st, "sights")!)));
-  return { clickX: click(draw.sightX), clickY: click(draw.sightY), turn: by(TRUSTS_SKY, jobCoach(st, "sights")!) * (later - engine.zero) };
-}
+export const coachClicks = (st: Career, engine: Engine, name: string, later: number): { clickX: number; clickY: number; turn: number } =>
+  ({ ...zeroClicks(engine, name, by(CLICKS_OFF, jobCoach(st, "sights")!)), turn: by(TRUSTS_SKY, jobCoach(st, "sights")!) * (later - engine.zero) });
 
 // ---- Scouting ----------------------------------------------------------------
 
@@ -173,6 +170,9 @@ export function scoutWeek(st: Career): void {
   // In the preseason the player may still hire another scout
   if (s.season === null || st.offseason) return;
   const coach = jobCoach(st, "scouting")!, weight = new Map(regionMap(st.nation).map((r) => [r.region, r.weight]));
+  // Somebody has to talk to those everyone wants
+  const wanted = best(s.prospects.filter((p) => s.starred.includes(p.fullName) && s.keen[p.fullName].value < 55 && canVisit(st, p.fullName)), (p) => mean(impression(st, p)));
+  if (wanted && (s.trips > 1 || (st.week > 3 && st.week % 2 === 0))) sendScout(st, wanted.fullName);
   while (s.trips > 0) {
     const open = Object.keys(s.events).filter((r) => !raceSeen(s, r));
     if (!open.length) break;

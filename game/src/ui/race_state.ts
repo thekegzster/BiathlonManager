@@ -1,5 +1,5 @@
 // The race being set up or run, shared by the screens of the quick race and of a career.
-import { experienceOf, stakesOf } from "../career/experience.ts";
+import { stakesOf, steadyIn } from "../career/experience.ts";
 import { terrainOf } from "../race/terrain.ts";
 import { raceField } from "../career/training.ts";
 import { currentAthletes } from "../career/training.ts";
@@ -37,6 +37,8 @@ export interface LeagueRace {
 export const PACE_WORDS = { Save: "Recover", Steady: "Hold", Push: "Attack" };
 export type Pace = keyof typeof PACE_WORDS;
 
+/** To the right and up. `at`: for which shooting. */
+export interface Clicks { at: string; x: number; y: number }
 export interface RaceNow {
   /** The place in the calendar of a career race. */
   career: RaceInfo | null;
@@ -67,9 +69,12 @@ export interface RaceNow {
   climbed: Set<string>;
   /** What the coach said to those who want to go after their rival. */
   wishes: Map<string, Wish>;
-  clicks: Map<string, { x: number; y: number }>;
-  /** How far the sights are being turned against the wind. */
-  turns: Map<string, number>;
+  /** By athlete: the clicks for the shooting that comes next. */
+  clicks: Map<string, Clicks>;
+  /** Whose sights are open on their card. */
+  sights: string;
+  /** Whose rifle the player zeroed, and where the shots are on the paper. */
+  zeroed: Map<string, { x: number; y: number }[]>;
   /** Whom the player watches through the scope when they shoot on their own. */
   scope: Set<string>;
   /** The player's athletes who do everything themselves. */
@@ -94,7 +99,7 @@ export interface RaceNow {
 }
 const empty = (): RaceNow => ({
   career: null, league: null, race_type: "IN", gender: "M", venue_id: "OST", nation: "", roster: [], seed: null, picks: null, race: null, tab: "Setup", view: "race",
-  time: 0, running: false, speed: "auto", pace: 1, answered: new Set(), calls: [], taken: new Map(), byHand: [], climbed: new Set(), wishes: new Map(), clicks: new Map(), turns: new Map(), auto: new Set(), scope: new Set(), given: new Map(), standing: new Map(), moments: null, follow: "", viewer: "",
+  time: 0, running: false, speed: "auto", pace: 1, answered: new Set(), calls: [], taken: new Map(), byHand: [], climbed: new Set(), wishes: new Map(), clicks: new Map(), sights: "", zeroed: new Map(), auto: new Set(), scope: new Set(), given: new Map(), standing: new Map(), moments: null, follow: "", viewer: "",
   drawer: false, drawerTab: "startlist", over: null, checkpoint: "live", focus: { k: 1, name: "" }, focusSince: -Infinity,
 });
 export let now: RaceNow = empty();
@@ -108,7 +113,13 @@ export const hostCountry = (): string => now.league?.host ?? venue(now.venue_id)
 export const isQuick = (): boolean => !now.career && !now.league;
 /** Nobody watches a team scrimmage. */
 export const crowded = (): boolean => !!venue(now.venue_id)?.country;
-export const newRace = (from: Partial<RaceNow>): void => { now = { ...empty(), ...from }; };
+export const newRace = (from: Partial<RaceNow>): void => {
+  now = { ...empty(), ...from };
+  anotherDay();
+};
+/** What the day of a race outside a career looks like: another one every time. */
+export let luck = Math.random();
+const anotherDay = (): void => { luck = Math.random(); };
 
 /** A race is on screen, running or stopped. */
 export const racing = (): boolean => !!now.race && now.tab === "Race" && now.view === "race" && ["quick", "career_race", "ult_race"].includes(app.screen);
@@ -195,7 +206,7 @@ export function startRace(): void {
   const field = now.career ? raceField(career(), now.career).map((a) => ({ ...a, nation: as.get(a.fullName) ?? a.nation })) : now.league?.field ?? athletes;
   loadRace(runRace(applyVenue(field, now.venue_id), now.race_type as RaceType, now.roster, {
     seed: now.seed, coached: now.nation, weather: inSummer() ? withoutSnow(drawWeather()) : now.career ? raceWeather(career(), now.career) : null, course: terrainOf(now.venue_id),
-    ...now.career && { stakes: stakesOf(now.career), experience: experienceOf(career()) },
+    ...now.career && { stakes: stakesOf(now.career), experience: steadyIn(career()) },
   }));
   now.tab = "Race";
 }

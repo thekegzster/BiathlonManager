@@ -1,4 +1,5 @@
 // Before a race: pick the athletes, choose when they start, then race it live or simulate it.
+import { racePlace, stopView } from "../place_view.ts";
 import { courseTraits } from "../course.ts";
 import { ensureWeather, eventTitle, raceWeather } from "../../career/calendar.ts";
 import { autoPicks, careerPools, careerStartlist, type Pools, recordRace, simulateCareerRace } from "../../career/career_race.ts";
@@ -14,7 +15,7 @@ import { venue } from "../../race/venues.ts";
 import { hasStartGroups, RACE_PARTS, settleGroups, START_GROUPS, type Weather } from "../../race/weather.ts";
 import { addScreen, career, go, notify, on } from "../app.ts";
 import { cls, type Html, html } from "../html.ts";
-import { experienceOfAthlete, energyColor, flag, formArrow, mainSkills, overallBadge, setbackChip, snowSign, windFlag } from "../parts.ts";
+import { experienceOfAthlete, energyColor, fitName, flag, formArrow, mainSkills, overallBadge, setbackChip, snowSign, windFlag } from "../parts.ts";
 import { peekDot } from "../peek.ts";
 import { playMoments } from "../race.ts";
 import { newRace } from "../race_state.ts";
@@ -60,14 +61,14 @@ function groups(st: Career): Map<string, number> {
 addScreen("team_select", () => {
   const st = career(), { info, done } = now!;
   if (done) {
-    return html`<div class="mode-shell">${resultsScreen({ ...info, nation: st.nation }, done.results, done.race.events, html`<button type="button" class="bm-btn bm-btn--primary" data-do="to_hq">Continue \u2192</button>`)}</div>`;
+    return html`<div class="mode-shell">${resultsScreen({ ...info, nation: st.nation, place: racePlace(st, info) }, done.results, done.race.events, html`<button type="button" class="bm-btn bm-btn--primary" data-do="to_hq">Continue \u2192</button>`)}</div>`;
   }
-  const v = venue(info.venue_id)!, all = pools(), title = raceTitle(info.race_type, info.gender), weather = raceWeather(st, info), top = (action: string, label: string) => html`<button type="button" class="btn bm-topbtn" data-do="${action}">${label}</button>`;
+  const v = venue(info.venue_id)!, all = pools(), title = raceTitle(info.race_type, info.gender), weather = raceWeather(st, info), view = stopView(st, info), top = (action: string, label: string) => html`<button type="button" class="btn bm-topbtn" data-do="${action}">${label}</button>`;
   const total = all.length === 1 ? `${now!.picks[all[0].g].length} / ${all[0].cap} selected` : `${all.map((p) => `${now!.picks[p.g].length}${p.g}`).join(" + ")} selected (need ${all.map((p) => `${p.cap}${p.g}`).join(" + ")})`;
   return html`<div class="mode-shell"><div class="mode-topbar"><div class="mode-topbar__left">${top("team_back", "\u2190 Back")}</div><div class="mode-topbar__center"><div class="bm-topbar__title">${v.name}  \u2014  ${title}</div></div>
       <div class="mode-topbar__right">${top("team_simulate", "Simulate")}${top("team_moments", "Big Moments")}${top("team_race", "Full Race \u2192")}</div></div>
     <div style="flex:1; overflow:hidden; padding:16px; display:flex; flex-direction:column;"><div class="bm-teamselect">
-      <div class="bm-teamselect__raceinfo"><div class="bm-teamselect__raceinfo-flag">${flag(v.country, 28)}</div><div class="bm-teamselect__raceinfo-text"><div class="bm-teamselect__raceinfo-venue">${v.name}</div><div class="bm-teamselect__raceinfo-meta">${eventTitle(info, st.season)}  \u2022  ${title}</div>${courseTraits(v.venue_id)}</div></div>
+      <div class="${cls("bm-teamselect__raceinfo", view && "has-view")}">${view}<div class="bm-teamselect__raceinfo-flag">${flag(v.country, 28)}</div><div class="bm-teamselect__raceinfo-text"><div class="bm-teamselect__raceinfo-venue">${v.name}</div><div class="bm-teamselect__raceinfo-meta">${eventTitle(info, st.season)}  \u2022  ${title}</div>${courseTraits(v.venue_id)}</div></div>
       ${weather && html`<div>${hasStartGroups(info.race_type) ? html`${jobSwitch(st, "groups", true)}${forecast(weather, groups(st))}` : forecast(weather, null)}</div>`}
       <div class="bm-teamselect__top"><div class="bm-teamselect__hint">${hint(info, all[0].cap)}</div><div class="bm-teamselect__count">${total}</div></div>
       ${all.length > 1 ? html`<div class="bm-teamselect__split">${all.map((p) => html`<div class="bm-teamselect__split-col"><div class="bm-teamselect__split-label">${p.g === "W" ? "\u2640 Women" : "\u2642 Men"}</div>${list(st, p.g, p.athletes)}</div>`)}</div>`
@@ -88,7 +89,7 @@ function list(st: Career, g: Gender, athletes: Current[]): Html {
   const picks = now!.picks[g], relay = isTeamRace(now!.info.race_type) && now!.info.race_type !== "SMX";
   return html`<div class="dataTables_wrapper"><table class="dataTable"><tbody>${athletes.map((a) => {
     const at = picks.indexOf(a.fullName);
-    return html`<tr class="${at >= 0 && "selected"}" data-key="${a.fullName}" data-do="team_pick" data-gender="${g}" data-name="${a.fullName}"><td class="bm-teamselect-col"><div class="bm-athpick bm-athpick--row"><div class="bm-athpick__left"><div class="bm-athpick__name">${relay && at >= 0 && html`<span class="pill pill-bib">${at + 1}</span> `}${a.fullName}${formArrow(a.form)}${setbackChip(a.setback)}${peekDot(a.fullName)}</div></div>
+    return html`<tr class="${at >= 0 && "selected"}" data-key="${a.fullName}" data-do="team_pick" data-gender="${g}" data-name="${a.fullName}"><td class="bm-teamselect-col"><div class="bm-athpick bm-athpick--row"><div class="bm-athpick__left"><div class="bm-athpick__name">${relay && at >= 0 && html`<span class="pill pill-bib">${at + 1}</span> `}<span class="just-whole">${a.fullName}</span><span class="just-short">${fitName(a.fullName, 16)}</span>${formArrow(a.form)}${setbackChip(a.setback)}${peekDot(a.fullName)}</div></div>
       <div class="bm-athpick__right">${counts && html`<span class="skill-chip experience">${experienceOfAthlete(st, a.fullName)}</span>`}<span class="skill-chip">Energy <b style="color:${energyColor(a.energy)};">${round(a.energy)}</b></span>${!isUnseen(st, a.fullName) && mainSkills(a)}${overallBadge(st, a.fullName, a.overall_rating)}</div></div></td></tr>`;
   })}${!athletes.length && html`<tr><td>No eligible athletes</td></tr>`}</tbody></table></div>`;
 }
