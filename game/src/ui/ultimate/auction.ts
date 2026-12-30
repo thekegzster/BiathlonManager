@@ -1,8 +1,9 @@
 // The summer auction: marking who to bid for, then one lot after the other.
-import { count, sortBy, surname } from "../../core/util.ts";
+import { shortName } from "./names.ts";
+import { count, sortBy } from "../../core/util.ts";
 import { askOf, baseOf, clubOf, overall, squadOf, wageDeal, wageLimit, wagesOf } from "../../ultimate/cards.ts";
 import { SQUAD } from "../../ultimate/clubs.ts";
-import { answer, bid, cantTake, lotsForMe, nextBid, pass, runOn, signFor, stepOf, stillIn } from "../../ultimate/market.ts";
+import { answer, bid, cantKeep, cantTake, keepTeam, keepWages, lotsForMe, nextBid, pass, runOn, signFor, stayers, stepOf, stillIn } from "../../ultimate/market.ts";
 import { isLegend, yearsOf } from "../../ultimate/retired.ts";
 import type { Ultimate } from "../../ultimate/types.ts";
 import { afterRender, app, notify, on, render, ultimate } from "../app.ts";
@@ -25,6 +26,12 @@ function choosing(st: Ultimate): Html {
   return html`<div class="auction__head"><div><h2>${m.round === 1 ? "First round" : "Second round"}</h2><p>${m.round === 1 ? "They would like to race for you. Mark everybody you want to bid for." : "Still without a club, and open to joining you. They now start at half the price."}</p></div>${sums(st)}${button(marked ? `Start bidding for ${marked} \u2192` : m.round === 1 ? "Skip this round \u2192" : "End the auction \u2192", "auction_start", "bm-btn--primary bm-btn--lg")}</div>
     <div class="auction__lists">${(["M", "W"] as const).map((g) => html`<section><header><b>${g === "M" ? "Men" : "Women"}</b><span>Wage</span><span>Starts at</span></header>${all.filter((n) => baseOf(st, n).gender === g).map((n) => lot(st, n))}</section>`)}</div>`;
 }
+/** After the first season: the whole team, and who of them stays. */
+function staying(st: Ultimate): Html {
+  const keep = st.market!.keep!, all = stayers(st);
+  return html`<div class="auction__head"><div><h2>Who stays?</h2><p>Whoever you keep signs for season ${st.season + 1}, without a fee. The others go into the auction.</p></div><div class="ult-sums auction__sums"><div><b>${keepWages(st)}</b> / ${wageLimit(st)} in wages</div></div>${button(keep.length ? `Keep ${keep.length} \u2192` : "Keep nobody \u2192", "keep_done", "bm-btn--primary bm-btn--lg")}</div>
+    ${(["M", "W"] as const).map((g) => { const team = all.filter((n) => baseOf(st, n).gender === g); return team.length > 0 && html`<h2 class="ult-title">${g === "M" ? "Men" : "Women"}<span class="ult-title__more">${count(team, (n) => keep.includes(n))} of ${team.length} stay</span></h2><div class="ult-cards is-small">${team.map((n) => { const on = keep.includes(n); return html`<button type="button" class="${cls("ult-spot keep-spot", !on && "is-leaving")}" data-key="${n}" data-do="keep_pick" data-name="${n}" aria-pressed="${String(on)}" aria-label="${n}">${athleteCard(st, n)}<span class="keep-spot__say">${on ? "Stays" : "Leaves"}</span></button>`; })}</div>`; })}`;
+}
 /** Who went where: the player's own business, then the dearest. */
 function soldList(st: Ultimate, others = 9): Html | false {
   const m = st.market!, sold = m.sold.filter((x) => x.from === st.me || x.to === st.me).concat(sortBy(m.sold.filter((x) => x.from !== st.me && x.to !== st.me), (x) => -x.price).slice(0, others));
@@ -34,7 +41,7 @@ function bidding(st: Ultimate): Html {
   const m = st.market!, l = m.live!, a = baseOf(st, l.name), sold = l.sold ? m.sold.find((x) => x.name === l.name) : undefined, won = sold?.to === st.me, leads = l.leader === st.me, next = nextBid(st), jump = next + 2 * stepOf(next), why = sold || l.sold ? null : cantTake(st, l.name, next), still = l.sold ? [] : stillIn(st), queue = (m.queue ?? []).filter((n) => m.marked.includes(n));
   const from = sold?.from ?? m.lots[l.name]?.from ?? "";
   const middle = won ? html`<div class="auction__state is-won">Yours for ${money(sold!.price)}</div><p>For how long?</p>${contracts(l.name, askOf(st, l.name), "auction_sign")}`
-    : l.sold ? html`<div class="auction__state">${sold ? html`${flag(sold.to, 30)} ${clubOf(st, sold.to).name} ${sold.to === from ? "keep" : "get"} ${surname(l.name)} for ${money(sold.price)}` : "Nobody bid"}</div>${button("Next \u2192", "auction_next", "bm-btn--primary bm-btn--lg")}`
+    : l.sold ? html`<div class="auction__state">${sold ? html`${flag(sold.to, 30)} ${clubOf(st, sold.to).name} ${sold.to === from ? "keep" : "get"} ${shortName(st, l.name)} for ${money(sold.price)}` : "Nobody bid"}</div>${button("Next \u2192", "auction_next", "bm-btn--primary bm-btn--lg")}`
     : html`<div class="auction__price"><span>${l.leader ? leads ? "Your bid" : clubOf(st, l.leader).name : "Starts at"}</span><b data-key="${l.price}">${money(l.price)}</b></div>
       <div class="auction__go">${leads ? html`<span class="auction__wait">${still.length > 1 ? "Anybody else?" : "Going, going\u2026"}</span>` : html`${button("Drop out", "auction_pass", "bm-btn--ghost bm-btn--lg")}${because(why, button(html`Bid ${money(next)}`, "auction_bid", "bm-btn--primary bm-btn--lg", html`data-price="${next}" ${why && html`disabled`}`))}${!why && !cantTake(st, l.name, jump) && button(html`Bid ${money(jump)}`, "auction_bid", "bm-btn--lg", html`data-price="${jump}"`)}`}</div>${why && html`<p class="trade__why">${why}</p>`}`;
   return html`<div class="auction__head"><div><h2>${m.round === 1 ? "First round" : "Second round"}</h2><p>${queue.length ? `${plural(queue.length, "more athlete")} on your list` : "The last one on your list"}</p></div>${sums(st)}</div>
@@ -45,6 +52,7 @@ function bidding(st: Ultimate): Html {
 }
 export function auction(st: Ultimate): Html {
   const m = st.market!;
+  if (m.keep) return html`<div class="auction">${staying(st)}</div>`;
   if (m.live) return html`<div class="auction">${bidding(st)}</div>`;
   if (m.round < 3) return html`<div class="auction">${choosing(st)}${m.sold.length > 0 && html`<h2 class="ult-title">Sold in the first round</h2>${soldList(st)}`}</div>`;
   const short = (["M", "W"] as const).filter((g) => squadOf(st, st.me, g).length < SQUAD.least);
@@ -71,6 +79,13 @@ on({
     if (why) return notify(why.startsWith("You already") ? `${why}. Let somebody go in your squad first.` : why, "warning");
     m.marked = m.marked.includes(name) ? m.marked.filter((n) => n !== name) : [...m.marked, name];
   },
+  keep_pick({ name }) {
+    const st = ultimate(), m = st.market!, on = m.keep!.includes(name), why = on ? null : cantKeep(st, name);
+    if (why) return notify(why, "warning");
+    m.keep = on ? m.keep!.filter((n) => n !== name) : [...m.keep!, name];
+    play("round");
+  },
+  keep_done: change((st) => keepTeam(st)),
   auction_start: change((st) => runOn(st)),
   auction_bid({ price }) {
     if (bid(ultimate(), +price)) play("slip");

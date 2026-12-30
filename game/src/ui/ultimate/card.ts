@@ -1,6 +1,6 @@
 // The card of an athlete, and what opens when it is clicked.
 import { shootingRating } from "../../core/ratings.ts";
-import { ordinal, round, surname } from "../../core/util.ts";
+import { ordinal, round } from "../../core/util.ts";
 import { baseOf, buyout, canUpgrade, cardOf, chemistryOf, clubOf, CONTRACTS, isHot, nextUpgrade, SKILLS, squadOf, upgradeCard, UPGRADES, upgradesOf, wageDeal } from "../../ultimate/cards.ts";
 import { SQUAD, STYLES } from "../../ultimate/clubs.ts";
 import { ranking } from "../../ultimate/goals.ts";
@@ -15,22 +15,21 @@ import type { Skill, Ultimate } from "../../ultimate/types.ts";
 import { app, dialog, notify, on, ultimate } from "../app.ts";
 import { percentText } from "../athlete.ts";
 import { cls, type Html, html } from "../html.ts";
-import { because, button, energyColor, flag, headshot, person, withInitials } from "../parts.ts";
+import { because, button, energyColor, flag, hasBackground, headshot, person } from "../parts.ts";
 import { play } from "../sound.ts";
 import { labButton } from "./lab.ts";
+import { shortName } from "./names.ts";
 import { change, money, openTab, plural } from "./shared.ts";
 
 const PARTS = [["prone", "PRN"], ["stand", "STA"], ["speed", "SPD"]] as const;
 /** `more`: attributes for a click. */
 export function athleteCard(st: Ultimate, name: string, style = "", more: Html = html``): Html {
   const a = cardOf(st, name), base = baseOf(st, name), hot = isHot(st, name), parts = { prone: a.prone_rating, stand: a.stand_rating, speed: a.shoot_speed_rating }, { up } = st.cards[name];
-  // Two of a club with the same surname
-  const { club } = st.cards[name], twin = !!club && Object.keys(st.cards).some((n) => n !== name && st.cards[n].club === club && surname(n) === surname(name));
   const skill = (label: string, value: number, better: boolean) => html`<div class="${cls("ucard__skill", better && "is-up")}"><b>${round(value)}</b><span>${label}</span></div>`;
-  const photo = headshot(name), legend = isLegend(name), gone = !!pastOf(name);
+  const photo = headshot(name), legend = isLegend(name), gone = !!pastOf(name), label = shortName(st, name);
   return html`<div class="${cls("ucard", `ucard--${TIERS[tierOf(a.overall_rating)]}`, gone && (legend ? "is-legend" : "is-retired"), hot && "is-hot", style)}" ${more}><div class="ucard__top"><div class="ucard__rating">${round(a.overall_rating)}</div>${flag(base.nation, 16)}<svg class="ucard__peaks" viewBox="0 0 150 120" preserveAspectRatio="none" aria-hidden="true"><path d="M0 92 L34 48 L50 66 L88 18 L118 58 L132 44 L150 66 V120 H0 Z"/><path d="M88 18 L104 40 L92 36 L84 46 L76 33 Z M34 48 L43 58 L35 57 L28 62 L26 58 Z"/></svg>${hot && html`<span class="ucard__hot">In form</span>`}
-      ${gone && html`<span class="ucard__years">${legend && html`<b>Legend</b>`}${yearsOf(name)}</span>`}${photo ? html`<img class="ucard__bust is-photo" src="${photo}" alt="" loading="lazy">` : person(base, "ucard__bust")}</div>
-    <div class="ucard__plate"><div class="ucard__name">${twin ? withInitials(name) : surname(name)}</div><div class="ucard__skills">${skill("SKI", a.ski_rating, up.ski > 0)}${skill("SHOOT", shootingRating(a), PARTS.some(([s]) => up[s] > 0))}</div><div class="ucard__parts">${PARTS.map(([s, short]) => skill(short, parts[s], up[s] > 0))}</div></div></div>`;
+      ${gone && html`<span class="ucard__years">${legend && html`<b>Legend</b>`}${yearsOf(name)}</span>`}${photo ? html`<img class="${cls("ucard__bust is-photo", hasBackground(photo) && "is-scene")}" src="${photo}" alt="" loading="lazy">` : person(base, "ucard__bust")}</div>
+    <div class="ucard__plate"><div class="${cls("ucard__name", label.length > 17 ? "is-longer" : label.length > 12 && "is-long")}">${label}</div><div class="ucard__skills">${skill("SKI", a.ski_rating, up.ski > 0)}${skill("SHOOT", shootingRating(a), PARTS.some(([s]) => up[s] > 0))}</div><div class="ucard__parts">${PARTS.map(([s, short]) => skill(short, parts[s], up[s] > 0))}</div></div></div>`;
 }
 export const chemistryDots = (n: number): Html => html`<span class="chem" role="img" aria-label="Chemistry ${n} of 3" title="Chemistry ${n} / 3">${[0, 1, 2].map((i) => html`<i class="${cls(i < n && "is-on")}"></i>`)}</span>`;
 
@@ -46,7 +45,7 @@ function details(st: Ultimate, name: string): Html {
     ${up && html`<div class="ucard-page__part"><h3>Upgrade</h3><div class="ult-choices">${SKILLS.map((u) => html`<button type="button" class="ult-choice" data-do="ult_upgrade" data-name="${name}" data-what="${u}"><b>+${UPGRADES[u].by}</b>${UPGRADES[u].label}</button>`)}</div></div>`}
     ${c.loan && html`<div class="ucard-page__part">${button("Send back", "ult_send_back", "bm-btn--sm bm-btn--ghost", html`data-name="${name}"`)}</div>`}
     ${lendable(st).includes(name) && html`<div class="ucard-page__part">${because(cantBorrow(st, name), button(html`Borrow until the summer ${money(loanWage(st, name))}`, "ult_borrow", "bm-btn--primary", html`data-name="${name}" ${cantBorrow(st, name) && html`disabled`}`))}</div>`}
-    ${own && !c.loan && html`<div class="ucard-page__part">${firing !== name && html`${labButton(st, name)} `}${firing === name ? html`<span class="ucard-page__sure">${buyout(st, name) ? html`Pay ${money(buyout(st, name))} to let ${surname(name)} go?` : `Let ${surname(name)} go for free?`}</span> ${button("Yes", "ult_release", "bm-btn--sm bm-btn--danger", html`data-name="${name}"`)} ${button("No", "ult_keep", "bm-btn--sm")}` : because(few && `You need at least ${SQUAD.least} ${a.gender === "M" ? "men" : "women"}`, button("Release", "ult_fire", "bm-btn--sm bm-btn--ghost", html`data-name="${name}" ${few && html`disabled`}`))}</div>`}
+    ${own && !c.loan && html`<div class="ucard-page__part">${firing !== name && html`${labButton(st, name)} `}${firing === name ? html`<span class="ucard-page__sure">${buyout(st, name) ? html`Pay ${money(buyout(st, name))} to let ${shortName(st, name)} go?` : `Let ${shortName(st, name)} go for free?`}</span> ${button("Yes", "ult_release", "bm-btn--sm bm-btn--danger", html`data-name="${name}"`)} ${button("No", "ult_keep", "bm-btn--sm")}` : because(few && `You need at least ${SQUAD.least} ${a.gender === "M" ? "men" : "women"}`, button("Release", "ult_fire", "bm-btn--sm bm-btn--ghost", html`data-name="${name}" ${few && html`disabled`}`))}</div>`}
     ${club && !own && html`<div class="ucard-page__part"><p>${STYLES[club.style].label}</p>${tradesOpen(st) && button("Make an offer", "trade_for", "bm-btn--primary", html`data-name="${name}"`)}</div>`}</div></div>`;
 }
 /** One to three seasons, and what each costs. */

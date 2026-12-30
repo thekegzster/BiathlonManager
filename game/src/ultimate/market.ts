@@ -2,7 +2,7 @@
 // highest fee wins; the wage goes by how good they are. Lots come up one after the other, the best
 // first. The player only deals with those who want to join. Whoever nobody wants starts at a lower price in the second round.
 import { chance, normal, pickOne, uniform } from "../core/rng.ts";
-import { clamp, count, mean, round, sortBy } from "../core/util.ts";
+import { clamp, count, mean, round, sortBy, sum } from "../core/util.ts";
 import { askOf, baseOf, bestFirst, CONTRACTS, clubOf, leagueOf, overall, priceOf, squadOf, wageDeal, wageLimit, wagesOf } from "./cards.ts";
 import { CLUBS_PER_LEAGUE, MOVES, SQUAD } from "./clubs.ts";
 import { pull } from "./mix.ts";
@@ -40,9 +40,34 @@ export function openMarket(st: Ultimate): void {
   const back = Object.keys(st.cards).filter((n) => isLegend(n) && !st.cards[n].club && !(n in m.lots) && !st.open?.left.includes(n));
   if (back.length) { const name = pickOne(back); m.lots[name] = { from: "", start: tens(LEGEND_START * priceOf(overall(st, name))) }; }
   m.marked = Object.keys(m.lots).filter((n) => m.lots[n].from === st.me);
+  // The first team came without contracts to think about; it can stay without an auction
+  if (st.season === 1 && m.marked.length) {
+    m.keep = [];
+    for (const n of bestFirst(st, m.marked)) if (!cantKeep(st, n)) m.keep.push(n);
+  }
+}
+/** Everybody the player could keep, and what that would cost in wages. */
+export const stayers = (st: Ultimate): string[] => bestFirst(st, Object.keys(st.market!.lots).filter((n) => st.market!.lots[n].from === st.me));
+export const keepWages = (st: Ultimate): number => wagesOf(st, st.me) + sum(st.market!.keep!.map((n) => wageDeal(askOf(st, n), 1)));
+/** Why somebody can't stay; null when they can. */
+export function cantKeep(st: Ultimate, name: string): string | null {
+  const g = baseOf(st, name).gender, team = squadOf(st, st.me, g).length + count(st.market!.keep!, (n) => baseOf(st, n).gender === g);
+  if (team >= SQUAD.most) return `You already have ${SQUAD.most} ${g === "M" ? "men" : "women"}`;
+  return keepWages(st) + wageDeal(askOf(st, name), 1) > wageLimit(st) ? "Over your wage limit" : null;
+}
+/** They sign for the next season; the others are in the auction. */
+export function keepTeam(st: Ultimate): void {
+  const m = st.market!;
+  for (const n of m.keep ?? []) {
+    delete m.lots[n];
+    Object.assign(st.cards[n], { club: st.me, until: st.season + 1, wage: wageDeal(askOf(st, n), 1) });
+  }
+  m.keep = m.keen = undefined;
+  m.marked = m.marked.filter((n) => n in m.lots);
 }
 export const lotsNow = (st: Ultimate): string[] => bestFirst(st, Object.keys(st.market?.lots ?? {}));
 const KEEN = [0, 7, 5]; // men and women from other clubs who are interested, by round
+const MORE = 1; // of each after the first season
 /** Who would like to join: legends listen to everybody. Besides them, athletes about as good as the team, better ones after a good season, and those from the club's country. Everybody whose contract with the player ran out would stay. */
 function whoIsKeen(st: Ultimate): string[] {
   const m = st.market!, me = clubOf(st, st.me), names = Object.keys(m.lots), was = m.keen ?? [], run = 2 * clamp(reached(cupOf(st, me.league), st.me), 0, 3) + (m.leagues[st.me] === "wc" ? 2 : 0);
@@ -51,7 +76,7 @@ function whoIsKeen(st: Ultimate): string[] {
     const all = names.filter((n) => !greats.includes(n) && baseOf(st, n).gender === g), own = all.filter((n) => m.lots[n].from === st.me), team = bestFirst(st, [...squadOf(st, st.me, g), ...own]).slice(0, 4);
     const goal = (team.length ? mean(team.map((n) => overall(st, n))) : 60) + run;
     const pull = new Map(all.map((n) => { const off = overall(st, n) - goal; return [n, -Math.abs(off) / (off > 0 ? 6 : 8) + (baseOf(st, n).nation === me.country ? 1 : 0) + (was.includes(n) ? 9 : 0) + normal(0, 0.6)]; }));
-    return [...own, ...sortBy(all.filter((n) => !own.includes(n)), (n) => -pull.get(n)!).slice(0, KEEN[m.round])];
+    return [...own, ...sortBy(all.filter((n) => !own.includes(n)), (n) => -pull.get(n)!).slice(0, KEEN[m.round] + (st.season === 1 ? MORE : 0))];
   }));
 }
 /** The lots the player can bid for, the best first. */
@@ -109,6 +134,7 @@ function settle(st: Ultimate, name: string, limits: Record<string, number>, from
 /** Runs through the lots until one comes up the player has marked. Ends the round after the last. */
 export function runOn(st: Ultimate): void {
   const m = st.market!;
+  if (m.keep) keepTeam(st);
   m.live = undefined;
   m.queue ??= lotsNow(st);
   while (m.queue.length) {

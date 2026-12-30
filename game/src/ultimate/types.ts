@@ -125,6 +125,8 @@ export interface Market {
   /** Who would like to join the player: only they can be bid for. */
   keen?: string[];
   marked: string[];
+  /** After the first season, before the auction: who of the player's own stays for another one. */
+  keep?: string[];
   /** Names still to come in the round that is running. */
   queue: string[] | null;
   live?: { name: string; price: number; leader: string | null; limits: Record<string, number>; sold?: boolean };

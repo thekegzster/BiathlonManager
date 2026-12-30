@@ -1,10 +1,10 @@
 // Packs: who is inside, and signing them. Only athletes without a club can be in one.
-import { chance, pickOne, random, shuffle, uniform } from "../core/rng.ts";
+import { pickOne, random, shuffle, uniform } from "../core/rng.ts";
 import type { Gender } from "../core/types.ts";
-import { level, round } from "../core/util.ts";
+import { level, round, sortBy } from "../core/util.ts";
 import { askOf, baseOf, juniorRating, makeJunior, mine, newCard, overall, quickSale, squadOf, wageDeal, wageLimit, wagesOf } from "./cards.ts";
 import { SQUAD } from "./clubs.ts";
-import { isLegend } from "./retired.ts";
+import { isLegend, pastOf } from "./retired.ts";
 import type { PackKind, Ultimate } from "./types.ts";
 
 export const TIERS = ["gray", "bronze", "silver", "gold", "plat"] as const;
@@ -18,17 +18,21 @@ export const PACKS: Record<PackKind, { label: string; price: number; cards: numb
 };
 export const freeAgents = (st: Ultimate): string[] => Object.keys(st.cards).filter((n) => !st.cards[n].club && !st.market?.lots[n]);
 
-const LOCAL_JUNIOR = 0.05;
 const AT_HOME = 2; // athletes from the club's own country turn up this much more often
 const RARE = 0.3; // a legend among the best cards
-/** Somebody free of a tier; the next lower one if there is nobody. New juniors fill the lowest. */
+const PAST = 0.75; // and those who have stopped, a bit less often than the others
+/** Free athletes who really race, or did. */
+export function freeReal(st: Ultimate): string[] {
+  const made = new Set(st.made.map((a) => a.fullName));
+  return freeAgents(st).filter((n) => !made.has(n));
+}
+/** Somebody free of a tier; the next lower one if there is nobody. Only when all are taken is somebody made up. */
 function draw(st: Ultimate, tier: number, g: Gender, not: string[]): string {
-  const { country } = mine(st);
-  if (tier === 0 && chance(LOCAL_JUNIOR)) return makeJunior(st, g, Math.min(59, juniorRating()), country);
+  const { country } = mine(st), free = freeReal(st).filter((n) => !not.includes(n) && baseOf(st, n).gender === g);
   for (let t = tier; t >= 0; t--) {
-    const here = freeAgents(st).filter((n) => !not.includes(n) && baseOf(st, n).gender === g && tierOf(overall(st, n)) === t);
+    const here = free.filter((n) => tierOf(overall(st, n)) === t);
     // The best of a tier are the rarest
-    if (here.length > (t === 0 ? 5 : 0)) return pickOne(here, here.map((n) => (baseOf(st, n).nation === country ? AT_HOME : 1) * (isLegend(n) ? RARE : 1) * 0.87 ** (overall(st, n) % 10)));
+    if (here.length) return pickOne(here, here.map((n) => (baseOf(st, n).nation === country ? AT_HOME : 1) * (isLegend(n) ? RARE : pastOf(n) ? PAST : 1) * 0.87 ** (overall(st, n) % 10)));
   }
   return makeJunior(st, g, Math.min(59, juniorRating()));
 }
@@ -89,6 +93,10 @@ export function signCard(st: Ultimate, name: string, seasons: number): boolean {
   take(st, name);
   return true;
 }
+/** The first team needs no deals: everybody from a starter pack joins for a season. */
+export function signStarters(st: Ultimate): void {
+  for (const n of [...st.open?.left ?? []]) if (!signCard(st, n, 1)) sellCard(st, n);
+}
 /** Sells the rights; they stay without a club. */
 export function sellCard(st: Ultimate, name: string): number {
   if (!st.open?.left.includes(name)) return 0;
@@ -103,9 +111,10 @@ export const TRYOUT = 120;
 /** For a team without enough athletes: somebody from around here who wants to race. */
 export function tryout(st: Ultimate, g: Gender): string | null {
   if (st.coins < TRYOUT && squadOf(st, st.me, g).length >= SQUAD.least) return null;
-  const name = makeJunior(st, g, uniform(40, 50));
+  const { country } = mine(st), weak = sortBy(freeReal(st).filter((n) => baseOf(st, n).gender === g && !pastOf(n)), (n) => overall(st, n) - (baseOf(st, n).nation === country ? 6 : 0)).slice(0, 8);
+  const name = weak.length ? pickOne(weak) : makeJunior(st, g, uniform(40, 50));
   st.coins -= TRYOUT;
   st.book.packs = (st.book.packs ?? 0) - TRYOUT;
-  st.cards[name] = newCard(st.me, st.weekend > 6 ? st.season + 1 : st.season, contractEnd(st, 1), askOf(st, name));
+  st.cards[name] = { ...newCard(st.me, st.weekend > 6 ? st.season + 1 : st.season, contractEnd(st, 1), askOf(st, name)), up: st.cards[name].up, ups: st.cards[name].ups };
   return name;
 }

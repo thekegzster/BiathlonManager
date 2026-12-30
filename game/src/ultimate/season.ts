@@ -12,7 +12,7 @@ import { type Race, runRace, type SeedLine } from "../race/simulate.ts";
 import { buildRelayStartlist, setRelayTeam } from "../race/startlists.ts";
 import { applyVenue, venue } from "../race/venues.ts";
 import { tiredness } from "../career/training.ts";
-import { baseOf, bestFirst, canUpgrade, chemistryOf, clubOf, everybody, juniorRating, makeJunior, mine, newCard, overall, priceOf, racerOf, SKILLS, squadOf, upgradeCard, wageFor, wageLimit, wagesOf } from "./cards.ts";
+import { baseOf, bestFirst, canUpgrade, chemistryOf, clubOf, everybody, makeJunior, mine, newCard, overall, priceOf, racerOf, SKILLS, squadOf, upgradeCard, wageFor, wageLimit, wagesOf } from "./cards.ts";
 import { CLUBS_PER_LEAGUE, LEAGUES, MOVES, RIVAL_CLUBS, SQUAD, WEEKENDS } from "./clubs.ts";
 import { alive, bookRace, cupOf, duelOf, duelPrize, fieldOf, goingOn, GROUP_NAMES, groupOf, inKnockout, moveOn, PAY, placesOf, powerOf, racesOn, reached, runOf, type Slot, stageOf } from "./cup.ts";
 import { checkMilestones, drawGoals, drawTasks, goalNow, ranking, taskDone } from "./goals.ts";
@@ -21,10 +21,10 @@ import { workInLab } from "./lab.ts";
 import { borrowed, drawLoans, sendBack } from "./loans.ts";
 import { sheetFor } from "./sheets.ts";
 import { finishMarket, openMarket } from "./market.ts";
-import { evenOut, pull, wantsOwn } from "./mix.ts";
+import { evenOut, pull, realOnly, wantsOwn } from "./mix.ts";
 import { freeAgents } from "./packs.ts";
 import { clubTrades, makeOffers } from "./trades.ts";
-import { isLegend, retired } from "./retired.ts";
+import { isLegend, pastOf, retired } from "./retired.ts";
 import type { Club, League, Line, Look, News, Ultimate } from "./types.ts";
 
 const GENDERS: Gender[] = ["M", "W"];
@@ -218,6 +218,8 @@ const POWER: Record<League, [number, number]> = { wc: [86.5, 73], ibu: [71, 55] 
 /** How the six of a gender are spread around that; in the World Cup the reserves are good too. */
 const DEPTH: Record<League, number[]> = { wc: [8, 4, 1, -1, -5, -7], ibu: [6, 3, 0, -2, -5, -8] };
 const TOO_WEAK = 5; // so far below their place in the team, World Cup clubs look for somebody better
+const PAST = 0.22; // rating points clubs would rather have somebody who still races
+const TOO_FAR = 14; // from what a club looks for; only then is somebody made up
 /** Rival clubs fill their squads, the strongest first. */
 function fillSquads(st: Ultimate, target: Map<string, number>, first: boolean): void {
   const known = new Map<string, number>(), rated = (n: string) => known.get(n) ?? known.set(n, overall(st, n)).get(n)!; // nobody gets better meanwhile
@@ -236,9 +238,9 @@ function fillSquads(st: Ultimate, target: Map<string, number>, first: boolean): 
     later.set(c.code, later.get(c.code)! - wageFor(rating));
     const spare = wageLimit(st, c.code) - wagesOf(st, c.code) - later.get(c.code)!, stars = count(squadOf(st, c.code), (n) => rated(n) >= 85 && st.cards[n].since === st.season);
     const pool = freeAgents(st).filter((n) => !held.has(n) && !isLegend(n) && baseOf(st, n).gender === g && wageFor(rated(n)) <= Math.max(60, spare) && (first || stars < 1 || rated(n) < 85));
-    const team = squadOf(st, c.code, g), own = wantsOwn(st, c, g, team), suit = (n: string) => baseOf(st, n).nation === c.country ? own ? 6 : -6 : 3 * pull(st, c, n, team);
-    const fit = (n: string) => Math.abs(rated(n) - rating) - suit(n) - (c.style === "young" && (baseOf(st, n).age ?? 27) < 24 ? 2 : 0);
-    const [name] = sortBy(pool, fit), chosen = name && (!own || rating > 70 || baseOf(st, name).nation === c.country) && Math.abs(rated(name) - rating) < 9 ? name : makeJunior(st, g, Math.min(rating, 66), own ? c.country : undefined);
+    const team = squadOf(st, c.code, g), own = wantsOwn(st, c, g, team), suit = (n: string) => baseOf(st, n).nation === c.country ? own ? 8 : -6 : 3 * pull(st, c, n, team), stopped = (n: string) => pastOf(n) ? PAST : 0;
+    const fit = (n: string) => Math.abs(rated(n) - rating) - suit(n) + stopped(n) - (c.style === "young" && (baseOf(st, n).age ?? 27) < 24 ? 2 : 0);
+    const [name] = sortBy(pool, fit), chosen = name && Math.abs(rated(name) - rating) < TOO_FAR ? name : makeJunior(st, g, Math.min(rating, 66), own ? c.country : undefined);
     st.cards[chosen] = { ...st.cards[chosen], club: c.code, since: st.season, until: st.season + Math.floor(uniform(0, 3)), wage: wageFor(rated(chosen)) };
   }
 }
@@ -273,8 +275,8 @@ function chooseRival(st: Ultimate): string {
 }
 
 export const START_COINS = 300;
-/** 2: relays only, with groups and a knockout, and smaller squads. 3: World Cup clubs with good reserves. 5: athletes who have retired. 6: rivals from more than one country. */
-export const VERSION = 6;
+/** 2: relays only, with groups and a knockout, and smaller squads. 3: World Cup clubs with good reserves. 5: athletes who have retired. 6: rivals from more than one country. 7: hardly anybody made up. */
+export const VERSION = 7;
 export function newUltimate(save: string, player: string, look: Look & { home: string }): Ultimate {
   const st: Ultimate = {
     kind: "ultimate", version: VERSION, meta: { save_name: save, player_name: player, last_saved_at: "" }, me: look.code, season: 1, weekend: 1, slot: 0, venues: [],
@@ -283,7 +285,6 @@ export function newUltimate(save: string, player: string, look: Look & { home: s
     made: [], cards: Object.fromEntries([...real, ...retired].map((a) => [a.fullName, newCard(null, 1, 0, 0)])), coins: START_COINS, debt: false, packs: ["starter", "starter", "starter"], open: null, table: {}, solo: {}, week: {}, weekSolo: {}, races: [], elsewhere: [],
     goals: [], tasks: [], milestones: [], rival: "", offers: [], asked: {}, dealt: [], news: [], report: null, past: [], totals: {}, count: { packs: 0, trades: 0, signed: 0, next: 1 }, book: {},
   };
-  for (const g of GENDERS) for (let i = 0; i < 12; i++) makeJunior(st, g, juniorRating());
   fillSquads(st, targets(st), true);
   st.venues = drawVenues(st);
   return st;
@@ -324,11 +325,10 @@ export function startSeason(st: Ultimate): void {
   st.market = undefined;
   say(st, `${up.map((c) => c.name).join(" and ")} move up to the World Cup. ${down.map((c) => c.name).join(" and ")} go down.`);
   st.season++;
-  // A few new juniors every year; those nobody wanted leave the sport
-  const idle = sortBy(freeAgents(st).filter((n) => st.made.some((a) => a.fullName === n)), (n) => -overall(st, n)).slice(8);
+  // Made-up athletes nobody wanted leave the sport
+  const made = new Set(st.made.map((a) => a.fullName)), idle = freeAgents(st).filter((n) => made.has(n));
   for (const n of idle) { delete st.cards[n]; }
   st.made = st.made.filter((a) => st.cards[a.fullName]);
-  for (const g of GENDERS) for (let i = 0; i < 5; i++) makeJunior(st, g, juniorRating());
   // Everybody aims for about what they were, and the new ones in the World Cup for a bit more
   const goal = goals(st);
   clearOut(st, goal);
@@ -358,6 +358,7 @@ export function renewSave(st: Ultimate): boolean {
   if (st.version >= VERSION) return false;
   const again = bringUp(st, st.version);
   st.version = VERSION;
+  realOnly(st);
   evenOut(st);
   return again;
 }

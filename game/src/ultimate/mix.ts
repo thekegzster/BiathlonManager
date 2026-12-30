@@ -1,11 +1,11 @@
 // Who suits a club by where they come from: a core from its own country, and the rest from anywhere.
 import { chance, pickOne, shuffle } from "../core/rng.ts";
-import { count, hash } from "../core/util.ts";
+import { count, hash, sortBy } from "../core/util.ts";
 import type { Gender } from "../core/types.ts";
 import { baseOf, clubOf, overall, squadOf, wageLimit, wagesOf } from "./cards.ts";
 import { SQUAD } from "./clubs.ts";
-import { freeAgents } from "./packs.ts";
-import { isLegend } from "./retired.ts";
+import { freeReal } from "./packs.ts";
+import { isLegend, pastOf } from "./retired.ts";
 import type { Club, Ultimate } from "./types.ts";
 
 /** How many of the six men or women a club would like to have from its own country. */
@@ -36,6 +36,19 @@ export function suits(st: Ultimate, a: string, x: string, b: string, y: string):
   const g = baseOf(st, x).gender;
   return gain(st, clubOf(st, a), squadOf(st, a, g), x, y) + gain(st, clubOf(st, b), squadOf(st, b, g), y, x) >= 0;
 }
+/** Rivals from before there were enough real athletes: those for the ones who were made up. */
+export function realOnly(st: Ultimate): void {
+  const lent = new Set([...st.offers.flatMap((o) => o.theirs), ...(st.sheet ? [...st.sheet.team, ...st.sheet.real] : [])]);
+  for (const { fullName, gender } of st.made) {
+    const card = st.cards[fullName];
+    if (!card?.club || card.club === st.me || card.loan || lent.has(fullName)) continue;
+    const { country } = clubOf(st, card.club), rating = overall(st, fullName), { club, since, until, wage } = card;
+    const [best] = sortBy(freeReal(st).filter((n) => baseOf(st, n).gender === gender && !isLegend(n)), (n) => Math.abs(overall(st, n) - rating) - (baseOf(st, n).nation === country ? 4 : 0) + (pastOf(n) ? 3 : 0));
+    if (!best || Math.abs(overall(st, best) - rating) > 14) continue;
+    Object.assign(st.cards[best], { club, since, until, wage });
+    Object.assign(card, { club: null, until: 0, wage: 0 });
+  }
+}
 const CLOSE = 3; // rating points
 /** For teams from before clubs had a core: rivals swap athletes of the same strength with each other, or with those without a club, until they come close to it. */
 export function evenOut(st: Ultimate): void {
@@ -43,7 +56,7 @@ export function evenOut(st: Ultimate): void {
   const able = (n: string) => !st.cards[n].loan && !isLegend(n) && !busy.has(n), rivals = st.clubs.filter((c) => c.code !== st.me), wages = new Map(rivals.map((c) => [c.code, wagesOf(st, c.code)]));
   const room = (c: Club, out: string, into: string) => wages.get(c.code)! - st.cards[out].wage + st.cards[into].wage <= wageLimit(st, c.code);
   for (const g of ["M", "W"] as const) {
-    const teams = new Map(rivals.map((c) => [c.code, squadOf(st, c.code, g)])), pool = freeAgents(st).filter((n) => able(n) && baseOf(st, n).gender === g), rating = new Map([...pool, ...[...teams.values()].flat()].map((n) => [n, overall(st, n)]));
+    const teams = new Map(rivals.map((c) => [c.code, squadOf(st, c.code, g)])), pool = freeReal(st).filter((n) => able(n) && baseOf(st, n).gender === g), rating = new Map([...pool, ...[...teams.values()].flat()].map((n) => [n, overall(st, n)]));
     const swapIn = (c: Club, out: string, into: string) => { const team = teams.get(c.code)!; team[team.indexOf(out)] = into; wages.set(c.code, wages.get(c.code)! + st.cards[into].wage - st.cards[out].wage); };
     for (let turn = 0; turn < 3; turn++) for (const a of shuffle(rivals)) for (const x of shuffle(teams.get(a.code)!.filter(able))) {
       const team = teams.get(a.code)!, near = (n: string) => Math.abs(rating.get(n)! - rating.get(x)!) < CLOSE;

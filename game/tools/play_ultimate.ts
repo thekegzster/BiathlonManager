@@ -5,7 +5,7 @@ import type { Gender } from "../src/core/types.ts";
 import { count, mean, round, sum } from "../src/core/util.ts";
 import { baseOf, bestFirst, buyout, canUpgrade, mine, overall, priceOf, squadOf, upgradeCard, upgradesOf, wagesOf } from "../src/ultimate/cards.ts";
 import { DEADLINE, SQUAD, WEEKENDS } from "../src/ultimate/clubs.ts";
-import { buyPack, cantSign, openStored, PACKS, sellCard, signCard, tryout } from "../src/ultimate/packs.ts";
+import { buyPack, cantSign, openStored, PACKS, sellCard, signCard, signStarters, tryout } from "../src/ultimate/packs.ts";
 import { finishWeekend, firstWeekend, newUltimate, release, starters, startSeason } from "../src/ultimate/season.ts";
 import { placesOf } from "../src/ultimate/cup.ts";
 import { enterLab } from "../src/ultimate/lab.ts";
@@ -54,7 +54,7 @@ function manage(): void {
   if (st.weekend <= DEADLINE) swap(st);
   for (const g of GENDERS) while (squadOf(st, st.me, g).length < SQUAD.least) tryout(st, g);
 }
-while (st.packs.length) { openStored(st, "starter"); for (const n of [...st.open!.left]) if (!cantSign(st, n, 2)) signCard(st, n, 2); else sellCard(st, n); st.open = null; }
+while (st.packs.length) { openStored(st, "starter"); signStarters(st); st.open = null; }
 firstWeekend(st);
 console.log("start", round(power(st.me)), "of", st.clubs.filter((c) => c.league === "ibu").map((c) => round(power(c.code))).join(" "), "| wc", st.clubs.filter((c) => c.league === "wc").map((c) => round(power(c.code))).join(" "), "wages", wagesOf(st, st.me));
 /** Bids for everybody who would race for the club, up to a price that makes sense. */

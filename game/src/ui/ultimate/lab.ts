@@ -1,5 +1,6 @@
 // The Lab on screen: a treadmill for one athlete, and a monitor with what they work on.
-import { round, surname } from "../../core/util.ts";
+import { shortName } from "./names.ts";
+import { round } from "../../core/util.ts";
 import { bestFirst, SKILLS, squadOf, UPGRADES } from "../../ultimate/cards.ts";
 import { cantEnter, cantLeave, enterLab, leaveLab, skillsOf, weakest, weekendsLeft } from "../../ultimate/lab.ts";
 import type { Skill, Ultimate } from "../../ultimate/types.ts";
@@ -42,14 +43,14 @@ export function lab(st: Ultimate): Html {
 export function labButton(st: Ultimate, name: string): Html {
   if (st.lab?.name === name) return button("In The Lab", "ult_open_tab", "bm-btn--sm", html`data-tab="The Lab"`);
   const why = cantEnter(st, name);
-  return because(why, button(st.lab ? html`Swap with ${surname(st.lab.name)} in The Lab` : "Send to The Lab", "lab_in", "bm-btn--sm", html`data-name="${name}" ${why && html`disabled`}`));
+  return because(why, button(st.lab ? html`Swap with ${shortName(st, st.lab.name)} in The Lab` : "Send to The Lab", "lab_in", "bm-btn--sm", html`data-name="${name}" ${why && html`disabled`}`));
 }
 /** The Lab under the squad, for whoever is in it. */
 export const inTheLab = (st: Ultimate): Html | false => !!st.lab && html`<div class="ult-squad__head"><h2>The Lab</h2></div><div class="ult-cards"><button type="button" class="ult-spot" data-key="${st.lab.name}" data-do="ult_open_tab" data-tab="The Lab" aria-label="${st.lab.name} in The Lab">${athleteCard(st, st.lab.name)}<span class="ult-spot__line">${UPGRADES[st.lab.skill].label}</span></button></div>`;
 /** What the weekend brought, for the report. */
 export const labReport = (st: Ultimate): Html | false => {
   const r = st.report?.lab, left = r && weekendsLeft(st, r.name);
-  return !!r && html`<div class="lab-report"><span>The Lab</span><b>${surname(r.name)}</b>${r.ups ? html`<b class="is-next">+${r.ups * UPGRADES[r.skill].by} ${UPGRADES[r.skill].label.toLowerCase()}</b>` : left ? html`<span>${plural(left, "weekend")} to go</span>` : false}</div>`;
+  return !!r && html`<div class="lab-report"><span>The Lab</span><b>${shortName(st, r.name)}</b>${r.ups ? html`<b class="is-next">+${r.ups * UPGRADES[r.skill].by} ${UPGRADES[r.skill].label.toLowerCase()}</b>` : left ? html`<span>${plural(left, "weekend")} to go</span>` : false}</div>`;
 };
 on({
   lab_in: change((st, { name }) => {
