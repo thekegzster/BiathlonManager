@@ -66,8 +66,8 @@ export const wagesOf = (st: Ultimate, club: string): number => sum(everybody(st,
 // ---- Chemistry ---------------------------------------------------------------
 
 const REGIONS = [
-  ["NOR", "SWE", "FIN", "DEN", "GRL"], ["EST", "LAT", "LTU"], ["GER", "AUT", "SUI", "NED", "BEL"], ["FRA", "ITA", "ESP", "AND", "MAR"], ["CZE", "SVK", "POL"], ["SLO", "CRO", "SRB", "BIH", "MKD", "BUL", "ROU", "GRE", "MDA"],
-  ["UKR", "KAZ", "UZB", "MGL"], ["RUS", "BLR", "ARM"], ["USA", "CAN", "MEX", "GBR", "AUS"], ["KOR", "JPN", "CHN", "THA"], ["ARG", "CHI", "BRA"],
+  ["NOR", "SWE", "FIN", "DEN", "GRL"], ["EST", "LAT", "LTU"], ["GER", "AUT", "SUI", "NED", "BEL"], ["FRA", "ITA", "ESP", "AND", "MAR"], ["CZE", "SVK", "POL", "HUN"], ["SLO", "CRO", "SRB", "BIH", "MKD", "BUL", "ROU", "GRE", "MDA", "TUR", "ARM"],
+  ["UKR", "KAZ", "UZB", "MGL"], ["USA", "CAN", "MEX", "GBR", "AUS"], ["KOR", "JPN", "CHN", "THA"], ["ARG", "CHI", "BRA"],
 ];
 const regionOf = (nation: string) => REGIONS.findIndex((r) => r.includes(nation));
 /** How well somebody would fit in with these teammates, 0-3: countrymen, neighbours, and time together. */
