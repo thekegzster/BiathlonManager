@@ -3,6 +3,7 @@ import { type Level, LEVEL_KEYS, LEVELS } from "../race/aiming.ts";
 import { app, dialog, on, render } from "./app.ts";
 import { cls, type Html, html } from "./html.ts";
 import { type Drill, practise } from "./practice.ts";
+import "./credits.ts";
 import { recordAt } from "./record.ts";
 import { play, setVolume } from "./sound.ts";
 
@@ -39,7 +40,8 @@ const record = () => { const text = recordAt(settings.level); return !!text && h
 const body = () => html`<div class="settings">${choice("Difficulty", "level", LEVEL_KEYS.map((l) => [l, LEVELS[l].label]))}${record()}${practice()}${choice("Shooting", "shoot", SHOOTER)}${choice("Big climb", "climb", WHO)}${choice("Final sprint", "sprint", WHO)}${choice("Flower ceremony", "flowers", [[true, "Show"], [false, "Skip"]])}
   ${choice("Sound", "sound", LOUD)}${choice("Music", "music", LOUD)}
   <div class="setting"><span class="setting__label">Full screen</span><div class="setting__options"><button type="button" class="${cls("setting__option", !!document.fullscreenElement && "is-picked")}" data-do="full_screen">${document.fullscreenElement ? "On" : "Off"}</button></div></div>
-  ${app.screen === "career" && html`<div class="setting"><span class="setting__label">Tutorial</span><div class="setting__options"><button type="button" class="setting__option" data-do="tour_start">Show again</button></div></div>`}</div>`;
+  ${app.screen === "career" && html`<div class="setting"><span class="setting__label">Tutorial</span><div class="setting__options"><button type="button" class="setting__option" data-do="tour_start">Show again</button></div></div>`}
+  <div class="setting"><span class="setting__label">Photos</span><div class="setting__options"><button type="button" class="setting__option" data-do="photo_credits">Credits</button></div></div></div>`;
 export const settingsButton = (): Html => html`<button type="button" class="settings-button" data-do="settings" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2.4"/><circle cx="8" cy="17" r="2.4"/></svg></button>`;
 
 on({

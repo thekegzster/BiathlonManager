@@ -1,9 +1,10 @@
 // The frame of the career: the sidebar with its tabs, and going from week to week.
 import { champsName, nextPendingRace, pendingRaces, raceInfo, raceKey, seasonWeeks, seriesTitle, weeksToChamps } from "../../career/calendar.ts";
 import { canEnter, nextOwnRace, simulateWeek } from "../../career/career_race.ts";
-import { canSkip, jobCoach } from "../../career/coach_jobs.ts";
+import { canSkip, jobCoach, runsJob } from "../../career/coach_jobs.ts";
 import { comebackStatus } from "../../career/comebacks.ts";
 import { mustName } from "../../career/champs_team.ts";
+import { draftPlan, planReady } from "../../career/season_plan.ts";
 import { goalsStatus } from "../../career/goals.ts";
 import { givenObjectives } from "../../career/objectives.ts";
 import { scoutingWaits } from "../../career/scouting.ts";
@@ -21,6 +22,7 @@ import { afterRace } from "../race.ts";
 import { save } from "../saves.ts";
 import { biathletes } from "./biathletes.ts";
 import { calendar, drawGlobe, followWeek } from "./calendar.ts";
+import { askPlan } from "./blocks.ts";
 import { canJump } from "./jump.ts";
 import { hq } from "./hq.ts";
 import { scouting } from "./scouting.ts";
@@ -151,34 +153,53 @@ const then = (work: (st: Career) => Promise<void>) => (): void => {
     render();
   });
 };
+const advance = then(async (st) => {
+  if (inSummer(st)) return openTab("HQ");
+  if (inPreseason(st)) {
+    if (st.offseason!.coach_offer) {
+      openTab("Staff");
+      return notify("Your coach is waiting for an answer.", "warning");
+    }
+    // Open jobs can stay open, but not by accident
+    const open = openJobs(st), key = `${st.meta.save_name} ${st.season} ${open}`;
+    if (open.length && warned !== key) {
+      warned = key;
+      openTab("Staff");
+      return notify(`Nobody yet: ${open.map((j) => DEPARTMENTS[j]).join(", ")}`, "warning", 6);
+    }
+    if (!st.season_plan.set) {
+      if (runsJob(st, "training")) draftPlan(st);
+      openTab("Training");
+      if (planReady(st)) app.modal = askPlan(st);
+      else notify("Pick two focus weekends and a down week first.", "warning", 6);
+      return;
+    }
+    startSeason(st);
+    cheer(st, true);
+  }
+  // Races still to run this week come first; the rest goes on without the player's athletes
+  const own = nextOwnRace(st);
+  if (own) return await startRace(st, own);
+  await runRaces(st);
+  if (seasonOver(st)) return go("season");
+  if (nameFirst(st)) return;
+  await moveOn(st, stopsAdvance);
+});
 on({
   career_tab({ tab }) { openTab(tab as Tab); },
   career_save() { save(true); },
-  advance: then(async (st) => {
-    if (inSummer(st)) return openTab("HQ");
+  advance,
+  plan_ask() { app.modal = askPlan(career()); },
+  plan_confirm() {
+    const st = career();
+    app.modal = null;
+    if (!planReady(st)) return;
+    st.season_plan.set = true;
     if (inPreseason(st)) {
-      if (st.offseason!.coach_offer) {
-        openTab("Staff");
-        return notify("Your coach is waiting for an answer.", "warning");
-      }
-      // Open jobs can stay open, but not by accident
-      const open = openJobs(st), key = `${st.meta.save_name} ${st.season} ${open}`;
-      if (open.length && warned !== key) {
-        warned = key;
-        openTab("Staff");
-        return notify(`Nobody yet: ${open.map((j) => DEPARTMENTS[j]).join(", ")}`, "warning", 6);
-      }
-      startSeason(st);
-      cheer(st, true);
-    }
-    // Races still to run this week come first; the rest goes on without the player's athletes
-    const own = nextOwnRace(st);
-    if (own) return await startRace(st, own);
-    await runRaces(st);
-    if (seasonOver(st)) return go("season");
-    if (nameFirst(st)) return;
-    await moveOn(st, stopsAdvance);
-  }),
+      openTab("HQ");
+      advance();
+    } else save();
+  },
   // With the coaches in charge: race and train until something needs the player
   skip_ahead: then(async (st) => {
     if (inPreseason(st) || !canSkip(st)) return;

@@ -1,7 +1,8 @@
 // Buying and opening packs.
-import { baseOf, bestFirst, overall, quickSale, squadOf, wageFor, wageLimit, wagesOf } from "../../ultimate/cards.ts";
+import { shootingRating } from "../../core/ratings.ts";
+import { askOf, baseOf, bestFirst, cardOf, clubOf, mine, overall, quickSale, squadOf, wageLimit, wagesOf } from "../../ultimate/cards.ts";
 import { SQUAD } from "../../ultimate/clubs.ts";
-import { buyPack, cantSign, openStored, PACKS, sellCard, signCard, tierOf } from "../../ultimate/packs.ts";
+import { buyPack, cantSign, openStored, PACKS, sellCard, signCard, signStarters, tierOf } from "../../ultimate/packs.ts";
 import { firstWeekend } from "../../ultimate/season.ts";
 import type { PackKind, Ultimate } from "../../ultimate/types.ts";
 import { count, unique } from "../../core/util.ts";
@@ -11,7 +12,7 @@ import { because, button, flag, ratingBadge } from "../parts.ts";
 import { play } from "../sound.ts";
 import { athletePicture } from "../trackside/portrait.ts";
 import { athleteCard, contracts } from "./card.ts";
-import { change, money, openTab } from "./shared.ts";
+import { change, money, nav, openTab } from "./shared.ts";
 
 /** Foil with the five targets on it: the better the pack, the more are hit. */
 const HITS: Record<PackKind, number> = { starter: 0, standard: 1, rare: 3, ultimate: 5 };
@@ -41,20 +42,28 @@ function forget(st: Ultimate): void {
 function opening(st: Ultimate): Html {
   const { kind, cards, left } = st.open!;
   if (!torn) return html`<div class="pack-stage"><button type="button" class="${cls("pack-tear", busy && "is-tearing")}" data-do="pack_tear" aria-label="Open the ${PACKS[kind].label}"><i class="pack-tear__light"></i>${packArt(kind)}</button><div class="pack-stage__title">${PACKS[kind].label}</div></div>`;
-  const all = cards.every((n) => turned.has(n));
+  const all = cards.every((n) => turned.has(n)), first = kind === "starter";
   return html`<div class="pack-stage is-open"><div class="pack-row">${cards.map((n) => {
       const open = turned.has(n), here = left.includes(n), rating = overall(st, n), g = baseOf(st, n).gender, gone = !here && html`<div class="pack-card__done">${st.cards[n].club === st.me ? "Signed" : "Sold"}</div>`, why = here ? cantSign(st, n, 3) : null;
       return html`<div class="${cls("pack-card", !here && "is-done", open && tierOf(rating) >= 2 && `is-great is-great--${tierOf(rating)}`)}" data-key="${n}"><button type="button" class="${cls("flip", `flip--${tierOf(rating)}`, open && "is-turned")}" data-do="${open ? "ult_card" : "pack_turn"}" data-name="${n}" aria-label="${open ? n : "Turn the card"}"><span class="flip__back"><i></i>${flag(st.me, 82)}</span><span class="flip__front">${open && athleteCard(st, n)}</span></button>
-        <div class="pack-card__below">${open && html`<div class="pack-card__name">${n}</div>${gone || html`${why ? html`<div class="pack-card__why">${why}</div>` : contracts(n, wageFor(rating), "pack_sign")}${button(html`Sell ${money(quickSale(st, n))}`, "pack_sell", "bm-btn--sm bm-btn--ghost", html`data-name="${n}"`)}`}
-          ${open && here && html`<div class="pack-card__sex">${g === "M" ? "Men" : "Women"} ${squadOf(st, st.me, g).length} / ${SQUAD.most}</div>`}`}</div></div>`;
-    })}</div>${!left.length ? button(st.packs.includes("starter") ? "Next pack \u2192" : "Done", "pack_done", "bm-btn--primary bm-btn--lg") : !all && button("Turn all", "pack_all")}</div>`;
+        <div class="pack-card__below">${open && html`<div class="pack-card__name">${n}</div>${gone || first && html`<div class="pack-card__done">Joins your team</div>` || html`${why ? html`<div class="pack-card__why">${why}</div>` : contracts(n, askOf(st, n), "pack_sign")}${button(html`Sell ${money(quickSale(st, n))}`, "pack_sell", "bm-btn--sm bm-btn--ghost", html`data-name="${n}"`)}`}
+          ${open && here && !first && html`<div class="pack-card__sex">${g === "M" ? "Men" : "Women"} ${squadOf(st, st.me, g).length} / ${SQUAD.most}</div>`}`}</div></div>`;
+    })}</div>${!left.length || (first && all) ? button(st.packs.includes("starter") ? "Next pack \u2192" : "Done", "pack_done", "bm-btn--primary bm-btn--lg") : !all && button("Turn all", "pack_all")}</div>`;
+}
+/** Everybody from the starter packs together for the first time. */
+function meet(st: Ultimate): Html {
+  const all = squadOf(st, st.me), top = (value: (n: string) => number) => all.reduce((a, b) => value(b) > value(a) ? b : a), rival = clubOf(st, st.rival);
+  const skier = top((n) => cardOf(st, n).ski_rating), shooter = top((n) => shootingRating(cardOf(st, n))), row = (g: "M" | "W") => html`<div class="meet__row">${bestFirst(st, squadOf(st, st.me, g)).map((n) => html`<button type="button" class="ult-spot" data-key="${n}" data-do="ult_card" data-name="${n}" aria-label="${n}">${athleteCard(st, n)}${n === skier || n === shooter ? html`<span class="meet__best">${n !== shooter ? "Best skier" : n !== skier ? "Best shooter" : "Best at both"}</span>` : false}</button>`)}</div>`;
+  return html`<div class="pack-stage meet"><div class="meet__head">${flag(st.me, 64)}<h2>${mine(st).name}</h2></div>${row("M")}${row("W")}
+    <div class="meet__foot"><div class="ult-rival">${flag(rival.code, 46)}<div><b>${rival.name}</b><span>Your first rival</span></div></div>${button("To the first race \u2192", "meet_done", "bm-btn--primary bm-btn--lg")}</div></div>`;
 }
 const team = (st: Ultimate) => html`<div class="ult-compare">${(["M", "W"] as const).map((g) => html`<div><h3>${g === "M" ? "Your men" : "Your women"}</h3>${bestFirst(st, squadOf(st, st.me, g)).map((n) => html`<button type="button" class="ult-row" data-key="${n}" data-do="ult_card" data-name="${n}">${ratingBadge(overall(st, n))}${flag(baseOf(st, n).nation, 12)}<span class="ult-row__name">${n}</span>${money(st.cards[n].wage)}</button>`)}</div>`)}</div>`;
 
 export function packs(st: Ultimate): Html {
   forget(st);
+  if (nav.meet) return meet(st);
   const wages = html`<div class="ult-sums"><div><b>${wagesOf(st, st.me)}</b> / ${wageLimit(st)} in wages every weekend</div></div>`;
-  if (st.open) return html`${opening(st)}${wages}${squadOf(st, st.me).length > 0 && team(st)}`;
+  if (st.open) return html`${opening(st)}${st.open.kind !== "starter" && wages}${squadOf(st, st.me).length > 0 && team(st)}`;
   return html`${st.packs.length > 0 && html`<h2 class="ult-title">Yours to open</h2><div class="pack-shelf">${unique(st.packs).map((k) => html`<button type="button" class="pack-item is-own" data-key="own ${k}" data-do="pack_open" data-kind="${k}">${packArt(k)}<span class="pack-item__name">${PACKS[k].label}</span><span class="pack-item__about">${count(st.packs, (x) => x === k)} waiting</span></button>`)}</div>`}
     ${!st.packs.includes("starter") && html`<h2 class="ult-title">Shop</h2><div class="pack-shelf">${(["standard", "rare", "ultimate"] as const).map((k) => {
       const p = PACKS[k];
@@ -85,12 +94,15 @@ on({
     play("round");
   }),
   pack_sell: change((st, { name }) => { sellCard(st, name); }),
+  meet_done() { openTab("Club"); },
   pack_done: change((st) => {
+    if (st.open?.kind === "starter") signStarters(st);
     st.open = null;
     if (st.packs.includes("starter")) return openStored(st, "starter");
     if (!st.rival) {
       firstWeekend(st);
-      openTab("Club");
+      nav.meet = true;
+      play("cheer", 0.6);
     }
   }),
 });

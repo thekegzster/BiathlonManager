@@ -435,6 +435,22 @@ export class Painter {
       gl.drawArraysInstanced(gl.TRIANGLES, 0, f.count, f.amount);
     });
   }
+  /** Somebody who isn't really there: they shine through. */
+  ghost(who: Figures, poles: Many, seen: number): void {
+    const gl = this.#gl, draw = () => { this.figures(); this.shapes(poles, true); };
+    this.people(who);
+    // First only how far away they are, so that nobody sees the arm behind the body
+    gl.colorMask(false, false, false, false);
+    draw();
+    gl.colorMask(true, true, true, true);
+    gl.enable(gl.BLEND);
+    gl.blendColor(0, 0, 0, seen);
+    gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA);
+    gl.depthFunc(gl.LEQUAL);
+    draw();
+    gl.depthFunc(gl.LESS);
+    gl.disable(gl.BLEND);
+  }
   /** `flat`: round seen from the front, like a sheet of metal. */
   shapes(many: Many, round: boolean | "flat"): void {
     if (!many.amount) return;

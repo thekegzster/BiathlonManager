@@ -1,6 +1,7 @@
 // Skiers in the scenes that are played by hand, the camera behind the player's athlete, and the
 // names over the others.
 import { clamp } from "../core/util.ts";
+import { type Html, html } from "./html.ts";
 import type { Stage } from "./stage.ts";
 import { flagFile } from "./theme.ts";
 import type { Course, Spot, Vec } from "./trackside/course.ts";
@@ -14,12 +15,14 @@ export interface Racer {
   nation: string;
   number?: number;
   woman?: boolean;
+  /** Nobody who is really there, only the pace to beat. */
+  ghost?: boolean;
 }
 type Way = Partial<Pick<Actor, "up" | "effort" | "spent" | "lunge" | "going" | "lean" | "tuck">>;
 /** `turn`: how many strokes they have done; every one is half a turn. */
 export function racer(r: Racer, spot: Spot, turn: number, speed: number, more: Way = {}): Actor {
   const { up = 0 } = more;
-  return { name: r.who, nation: r.nation, number: r.number, woman: r.woman, spot, stroke: Math.PI * turn, speed, beat: cadence(speed, up, 0, 0.5), ...more };
+  return { name: r.who, nation: r.nation, number: r.number, woman: r.woman, ghost: r.ghost, spot, stroke: Math.PI * turn, speed, beat: cadence(speed, up, 0, 0.5), ...more };
 }
 /** Strokes a second when nobody sets the beat. */
 export const strokesOf = (speed: number, up: number): number => cadence(speed, up, 0, 0.5) / Math.PI;
@@ -43,21 +46,23 @@ function flagOf(nation: string): HTMLImageElement {
 export function nameTag({ draw: c, width: w, height: h }: Stage, see: NonNullable<ReturnType<typeof act>>, { p: [x, y, z] }: Spot, r: Racer): void {
   const top = see([x, y + 2.05, z]);
   if (!top || top.away > 75 || top.x < 0.02 || top.x > 0.98 || top.y < 0.03) return;
-  const size = clamp(150 / top.away, 11, 17), image = flagOf(r.nation), flag = size * 1.35;
+  const size = clamp(150 / top.away, 11, 17), image = r.nation ? flagOf(r.nation) : null, flag = image ? size * 1.35 : -6;
   c.font = `700 ${size}px Inter, "Segoe UI", sans-serif`;
   c.textAlign = "left";
   c.textBaseline = "middle";
   const wide = flag + 6 + c.measureText(r.name).width + 16, left = top.x * w - wide / 2, mid = top.y * h - size;
   c.globalAlpha = clamp((75 - top.away) / 15, 0, 1);
-  c.fillStyle = "rgba(14,18,26,0.78)";
+  c.fillStyle = r.ghost ? "rgba(24,92,176,0.88)" : "rgba(14,18,26,0.78)";
   c.beginPath();
   c.roundRect(left, mid - size * 0.85, wide, size * 1.7, 4);
   c.fill();
-  if (image.complete && image.naturalWidth) c.drawImage(image, left + 8, mid - flag / 3, flag, flag * 2 / 3);
+  if (image?.complete && image.naturalWidth) c.drawImage(image, left + 8, mid - flag / 3, flag, flag * 2 / 3);
   c.fillStyle = "#fff";
   c.fillText(r.name, left + 14 + flag, mid + 0.5);
   c.globalAlpha = 1;
 }
+/** How far the pace is ahead, over the others. */
+export const ghostGap = (label: string, by: number): Html | false => Math.abs(by) < 90 && html`<div class="sprint-rival is-ghost" data-key="ghost"><span>${label}</span><b>${by > 0 ? "+" : "\u2212"}${Math.abs(by).toFixed(1)}</b></div>`;
 /** Where there is no picture of the place. */
 export function plain({ draw: c, width: w, height: h }: Stage): void {
   const g = c.createLinearGradient(0, 0, 0, h);

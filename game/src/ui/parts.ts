@@ -28,9 +28,11 @@ declare global {
 let portraits: Set<string> | null = null;
 export function headshot(name: string): string | null {
   portraits ??= new Set(globalThis.HEADSHOTS ?? []);
-  const file = `${name.toLowerCase().replaceAll(" ", "_")}.png`;
-  return portraits.has(file) ? `Headshots/${file}` : null;
+  // Cut out, or taken somewhere on the course
+  const file = [".png", ".jpg"].map((end) => name.toLowerCase().replaceAll(" ", "_") + end).find((f) => portraits!.has(f));
+  return file ? `Headshots/${file}` : null;
 }
+export const hasBackground = (photo: string): boolean => photo.endsWith(".jpg");
 /** Somebody without a photo: a hat and a jacket in the colours of their country. */
 function bust(nation: string, g: Gender, style: string): Html {
   const [a, b = "#ffffff"] = flagColors(nation);

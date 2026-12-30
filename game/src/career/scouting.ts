@@ -6,7 +6,7 @@
 import type { Gender } from "../core/types.ts";
 import { athletes as real } from "../core/data.ts";
 import { binomial, chance, exponential, normal, pickOne, pickSome, shuffle, uniform } from "../core/rng.ts";
-import { quicker, SPEED_OVERALL } from "../core/ratings.ts";
+import { overallAfter, OVR_WEIGHTS, quicker } from "../core/ratings.ts";
 import { clamp, count, groupBy, interpolate, mapValues, mean, range, round, sortBy, sum, sumBy, unique } from "../core/util.ts";
 import regionsJson from "../../data/regions.json" with { type: "json" };
 import type { Athlete } from "../core/types.ts";
@@ -19,7 +19,7 @@ import { juniorName } from "./names.ts";
 import { growAge, growthDrawn, growthLeft, growthShare, lookAt, TRYOUT_LOOKS } from "./potential.ts";
 import { skierWaits, updateSkier } from "./recruits.ts";
 import { GENDERS, isJunior, ownTeam, realSize } from "./squads.ts";
-import { getDev, HIT_PER_POINT, OVR_WEIGHTS, SKILLS, SPEED_PER_POINT } from "./training.ts";
+import { getDev, HIT_PER_POINT, SKILLS, SPEED_PER_POINT } from "./training.ts";
 import { drawTraits } from "./traits.ts";
 import { coolDown, setKeen, triedOut } from "./wooing.ts";
 import type { Career, Coach, LocalRace, LocalResult, Person, Prospect, Scouting, Skills } from "./types.ts";
@@ -87,11 +87,12 @@ export function changeScout(st: Career, scout: Coach | undefined, gone = false):
 /** Changes ratings and the speed and hit rates behind them, by rating points. `quick`: shooting speed. */
 export function shiftRatings<T extends Person>(a: T, points: Skills, quick = 0): T {
   const limit = (x: number) => clamp(x, 1, 99), faster = limit(a.shoot_speed_rating + quick) - a.shoot_speed_rating, by = mapValues(points, (p, s) => limit(a[`${s}_rating`] + p) - a[`${s}_rating`]);
+  const now = { ski_rating: a.ski_rating + by.ski, prone_rating: a.prone_rating + by.prone, stand_rating: a.stand_rating + by.stand, shoot_speed_rating: a.shoot_speed_rating + faster };
   return {
-    ...a, ski_rating: a.ski_rating + by.ski, prone_rating: a.prone_rating + by.prone, stand_rating: a.stand_rating + by.stand,
+    ...a, ...now,
     shoot_accuracy_rating: limit(a.shoot_accuracy_rating + (by.prone + by.stand) / 2),
-    overall_rating: limit(a.overall_rating + sum(SKILLS.map((s) => OVR_WEIGHTS[s] * by[s])) + SPEED_OVERALL * faster),
-    shoot_speed_rating: a.shoot_speed_rating + faster, prone_shots: quicker(a.prone_shots, faster), stand_shots: quicker(a.stand_shots, faster),
+    overall_rating: limit(overallAfter(a, now)),
+    prone_shots: quicker(a.prone_shots, faster), stand_shots: quicker(a.stand_shots, faster),
     skiSpeedKPH: a.skiSpeedKPH * (1 + by.ski * SPEED_PER_POINT),
     prone: clamp(a.prone + by.prone * HIT_PER_POINT, 0.2, 0.99), stand: clamp(a.stand + by.stand * HIT_PER_POINT, 0.2, 0.99),
   };

@@ -1,6 +1,6 @@
 // What is stored about an Ultimate Team. The athletes themselves come from the data; only those
 // who were made up are stored whole.
-import type { Athlete } from "../core/types.ts";
+import type { Gender, Athlete } from "../core/types.ts";
 import type { Result } from "../race/results.ts";
 
 export type League = "wc" | "ibu";
@@ -125,6 +125,8 @@ export interface Market {
   /** Who would like to join the player: only they can be bid for. */
   keen?: string[];
   marked: string[];
+  /** After the first season, before the auction: who of the player's own stays for another one. */
+  keep?: string[];
   /** Names still to come in the round that is running. */
   queue: string[] | null;
   live?: { name: string; price: number; leader: string | null; limits: Record<string, number>; sold?: boolean };
@@ -181,6 +183,9 @@ export interface Ultimate {
   packs: PackKind[];
   /** A pack on the table: cards that still have to be signed or sold. */
   open: { kind: PackKind; cards: string[]; left: string[] } | null;
+  /** A tryout: three athletes, of whom the player takes whoever they like. `at`: the weekend; `seen`: who was at the last ones. */
+  trial?: { gender: Gender; names: string[]; at: number };
+  seen?: string[];
   /** A starter pack had a bronze in it. */
   bronze?: boolean;
   table: Record<string, number>;

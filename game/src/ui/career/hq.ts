@@ -3,7 +3,7 @@ import { courseTraits } from "../course.ts";
 import { DEPARTMENTS } from "../../career/budget.ts";
 import { CHAMPS, champsName, champsOn, eventName, JUNIOR, raceInfo, raceKey, seasonWeeks, SERIES, weeksToChamps } from "../../career/calendar.ts";
 import { nextOwnRace } from "../../career/career_race.ts";
-import { canSkip, runsJob } from "../../career/coach_jobs.ts";
+import { canSkip } from "../../career/coach_jobs.ts";
 import { comebackStatus } from "../../career/comebacks.ts";
 import { eventGoals, goalsStatus, goalStatus } from "../../career/goals.ts";
 import { isHost } from "../../career/hosting.ts";
@@ -57,7 +57,7 @@ function week(st: Career): Html {
   const coming = !now.length, next = nextOwnRace(st), before = inPreseason(st);
   if (coming) now = races.filter((r) => r.week === st.week + 1);
   let main = next ? press("own_race", next.series, "hq-go", [`Start ${raceTitle(next.race_type, next.gender)}`, arrow])
-    : press("advance", "", "hq-go", [before ? "Start season" : last ? "End of season" : runsJob(st, "training") ? "Continue" : `Go to week ${st.week + 1}`, arrow]);
+    : press("advance", "", "hq-go", [before ? "Start season" : last ? "End of season" : "Continue", arrow]);
   if (canSkip(st) && !before && !(!next && last)) main = html`<div class="hq-go-row">${main}${press("skip_ahead", "", "hq-skip", ["Skip ahead", html`<span aria-hidden="true">\u00bb</span>`])}</div>`;
   // The event of the next race comes first
   const series = unique([...next ? [next.series] : [], ...SERIES.filter((s) => now.some((r) => r.series === s))]);
@@ -67,7 +67,7 @@ function week(st: Career): Html {
 function event(st: Career, races: CalendarRace[], main: Html | null, coming: boolean): Html {
   const [info] = races, title = (eventName(info, st.season) ?? `${info.series} ${info.round}`) + (coming && !inPreseason(st) ? ", next week" : "");
   return html`<div class="${cls("hq-event", !main && "hq-event--second")}"><div class="hq-event__place"><div class="hq-event__venue">${info.venue}</div>
-      <div class="hq-event__name"><span>${flag(info.country, main ? 15 : 12)}${title}</span>${main && countdown(st, info.series)}${main && !coming && info.series !== CHAMPS && st.peaks[st.nation] === info.round && html`<span class="hq-event__peak">Peak</span>`}${main && !inPreseason(st) && blockNow(st)}${main && isHost(st, info) && html`<span class="hq-event__peak is-home">Your World Cup</span>`}</div>${main && courseTraits(info.venue_id)}
+      <div class="hq-event__name"><span>${flag(info.country, main ? 15 : 12)}${title}</span>${main && countdown(st, info.series)}${main && !coming && info.series !== CHAMPS && st.season_plan.peaks.includes(info.week) && html`<span class="hq-event__peak">Focus weekend</span>`}${main && !inPreseason(st) && blockNow(st)}${main && isHost(st, info) && html`<span class="hq-event__peak is-home">Your World Cup</span>`}</div>${main && courseTraits(info.venue_id)}
       ${main}${eventGoals(st, info.series, info.round).map((g) => goalLine(g))}</div>${programme(st, races, coming)}</div>`;
 }
 /** The way to the championships, or the medals won there so far. */

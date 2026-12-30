@@ -40,7 +40,7 @@ on({
   }),
   ult_next_season() {
     if (ultimate().market!.round > 2) return begin();
-    app.modal = dialog("Start the season?", html`<p>The auction goes on without you. Athletes whose contracts ran out will leave.</p>`, html`${button("Not yet", "modal_close", "bm-btn--ghost")}${button("Start", "ult_begin", "bm-btn--primary")}`);
+    app.modal = dialog("Start the season?", html`<p>${ultimate().market!.keep ? `The auction goes on without you. The ${ultimate().market!.keep!.length} athletes you keep stay for another season.` : "The auction goes on without you. Athletes whose contracts ran out will leave."}</p>`, html`${button("Not yet", "modal_close", "bm-btn--ghost")}${button("Start", "ult_begin", "bm-btn--primary")}`);
   },
   ult_begin() { begin(); },
 });

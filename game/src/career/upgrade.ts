@@ -1,12 +1,14 @@
 // Careers saved by an older version get what has been added since.
 import { meetProspects, mendRaces } from "./scouting.ts";
 import { newcomerAge } from "../core/data.ts";
+import { lopsided } from "../core/ratings.ts";
 import { pickOne } from "../core/rng.ts";
 import { budgetLeft, COACH_JOBS, levelPrice, SPONSOR_PAY } from "./budget.ts";
 import { makeSponsors } from "./goals.ts";
 import { lookAt, withPotential } from "./potential.ts";
 import { ensureRoots } from "./recruits.ts";
 import { chooseRivals } from "./rival_teams.ts";
+import { newPlan } from "./season_plan.ts";
 import { SAVE_VERSION } from "./season.ts";
 import { BRANDS } from "./sponsors.ts";
 import { ensureStaff, fillMarket, newCoach, openMarket } from "./staff.ts";
@@ -62,13 +64,34 @@ function rivalNations(st: Career): void {
   if (!st.rival_teams && !st.offseason?.team && !st.job.talks) chooseRivals(st);
 }
 
+/** The team once peaked at one venue, and the training was planned week by week. What is still open can be picked. */
+function seasonPlan(st: Career): void {
+  if (st.season_plan) return;
+  const old = st as { blocks?: unknown }, peak = st.calendar.races.find((r) => r.series === "World Cup" && r.round === st.peaks[st.nation]);
+  st.season_plan = { ...newPlan(), peaks: peak ? [peak.week] : [] };
+  delete old.blocks;
+  delete st.peaks[st.nation];
+  for (const [n, plan] of Object.entries(st.plans)) if (plan !== "rest") delete st.plans[n];
+}
+
+/** A weak side once counted no more than any other. What they can still gain stays the same. */
+function fairOverall(st: Career): void {
+  if (st.fair_overall) return;
+  const guest = st.offseason?.team?.guest?.athlete;
+  for (const a of [...st.world.athletes, ...st.scouting?.prospects ?? [], ...guest ? [guest] : []]) {
+    const by = Math.min(lopsided(a), a.overall_rating - 1);
+    a.overall_rating -= by;
+    a.potential -= by;
+  }
+  st.fair_overall = true;
+}
+
 export function upgrade(st: Career): Career {
+  fairOverall(st);
   st.rivals ??= {};
   st.inbox ??= [];
-  // Training was once chosen anew for every athlete and week
-  if (!st.blocks) Object.assign(st, { blocks: {}, plans: {} });
-  // There was a mix of everything once
-  for (const plans of [st.blocks, st.plans] as Record<string, string>[]) for (const [k, plan] of Object.entries(plans)) if (plan === "steady") delete plans[k];
+  st.plans ??= {};
+  seasonPlan(st);
   // One athlete at a time could be rebuilt
   const old = st as { rebuild?: Rebuild | null };
   if (old.rebuild) st.rebuilds = [old.rebuild];

@@ -8,6 +8,17 @@ export type Skill = "ski" | "prone" | "stand";
 export type Skills = Record<Skill, number>;
 /** What a week of training is for. */
 export type Plan = "ski" | "range" | "sharp" | "rest";
+/** What an athlete works on all season. */
+export type Focus = "ski" | "both" | "shoot";
+export interface SeasonPlan {
+  /** Weeks of the races the team wants to be at its best for, besides the championships. */
+  peaks: number[];
+  /** The down week. */
+  easy: number | null;
+  focus: Record<string, Focus>;
+  /** Confirmed by the player; it can't be changed any more. */
+  set: boolean;
+}
 export type Squad = "wc" | "ibu" | "junior" | "practice";
 export type Squads = Record<Squad, string[]>;
 export type Series = "World Cup" | "IBU Cup" | "Championships" | "Junior Cup" | "Summer";
@@ -581,12 +592,11 @@ export interface Career {
   week: number;
   squads: Record<Gender, Squads>;
   devs: Record<string, Dev>;
-  /** What the whole team trains, by week. */
-  blocks: Record<string, Plan>;
+  season_plan: SeasonPlan;
   /** Two at most; and by athlete, the season of the last one. */
   rebuilds?: Rebuild[];
   rebuilt?: Record<string, number>;
-  /** Athletes who do something else than the team. */
+  /** Athletes who were given this week off. */
   plans: Record<string, Plan>;
   world: { athletes: Person[]; nations: Nation[] };
   calendar: Calendar;
@@ -615,11 +625,13 @@ export interface Career {
   looks: Record<string, number>;
   /** Missing in careers from when the potential of the own team was known from the start. */
   slow_looks?: boolean;
+  /** Missing in careers from when a weak side didn't count more in the overall rating; see lopsided(). */
+  fair_overall?: boolean;
   /** Athletes who joined as juniors, with the races they have started since. */
   unseen: Record<string, number>;
   /** Second nationality, by athlete. */
   roots: Record<string, string>;
-  /** Round of the venue where a nation wants to be at its best. */
+  /** Round of the venue where another nation wants to be at its best. */
   peaks: Record<string, number>;
   /** By athlete of the player. */
   rivals: Record<string, Rival>;

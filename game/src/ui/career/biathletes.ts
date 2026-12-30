@@ -7,8 +7,8 @@ import { objectivesStatus } from "../../career/objectives.ts";
 import { isUnseen } from "../../career/potential.ts";
 import { GENDERS, squadKeyOf, SQUADS } from "../../career/squads.ts";
 import { pastGlobes, racesOf } from "../../career/standings.ts";
-import { currentAthletes, getPlan, TIRED_BELOW } from "../../career/training.ts";
-import { PLANS } from "../../career/blocks.ts";
+import { FOCUS, focusOf } from "../../career/season_plan.ts";
+import { currentAthletes, TIRED_BELOW } from "../../career/training.ts";
 import type { Career, Current, SeasonLine } from "../../career/types.ts";
 import type { SoloResult } from "../../race/results.ts";
 import { shootingFrom } from "../../core/ratings.ts";
@@ -85,7 +85,7 @@ function profile(st: Career, a: Current): Html {
       <button type="button" class="bm-ath-header__flag" aria-label="Teams of ${a.nation}" data-do="country_open" data-nation="${a.nation}">${flag(a.nation, 30)}</button>
       <div class="bm-ath-header__info"><div class="bm-ath-header__name">${name}</div><div class="bm-ath-header__sub"><span class="bm-ath-header__nat">${a.nation}</span>${flag(st.roots[name], 14)}${a.age !== null && html`<span>Age ${a.age}</span>`}
         <span class="${cls("bm-ath-header__level", own && `bm-ath-header__level--${squad === "wc" || squad === "ibu" ? squad : "none"}`)}">${squad ? SQUADS[squad] : own && "\u2014"}</span>${setbackChip(a.setback)}${pastGlobes(st, name).map((x) => html`<span class="globe-chip">${x}</span>`)}</div></div>
-      <div class="bm-ath-header__status">${own && html`<div class="bm-ath-status">${status("Training", PLANS[getPlan(st, name)].label)}${status("Energy", energy, `bm-ath-status__val--${energy >= TIRED_BELOW ? "good" : energy >= TIRED_BELOW / 2 ? "warn" : "bad"}`)}${status("Mood", moodFace(a.mood))}${status("Experience", experienceOfAthlete(st, name))}</div>
+      <div class="bm-ath-header__status">${own && html`<div class="bm-ath-status">${status("Focus", FOCUS[focusOf(st, name)])}${status("Energy", energy, `bm-ath-status__val--${energy >= TIRED_BELOW ? "good" : energy >= TIRED_BELOW / 2 ? "warn" : "bad"}`)}${status("Mood", moodFace(a.mood))}${status("Experience", experienceOfAthlete(st, name))}</div>
         <div class="bm-ath-header__potential"><span>Potential</span>${potentialBadge(st, a)}</div>`}<div class="bm-ath-header__ovr">${overallBadge(st, name, a.overall_rating)}</div></div></div>
     ${own && a.mood < UNHAPPY && unhappy(st, name)}${goals.length > 0 && html`<div class="ath-objectives"><div class="bm-ath-season__title">Objectives</div>${goals.map((o) => objectiveLine(o))}</div>`}
     <div class="bm-ath-body"><div class="bm-ath-attrs"><div class="bm-ath-attrs__title">Ratings</div>${skillRatings(a, true, !isUnseen(st, name))}${own && !!a.traits?.length && traitChips(a.traits)}${own && rebuildLine(st, name)}

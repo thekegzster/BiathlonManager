@@ -3,7 +3,7 @@
 const root = new URL("../", import.meta.url), www = new URL("../../www/", import.meta.url);
 const home = (Deno.env.get("USERPROFILE") ?? Deno.env.get("HOME")!).replaceAll("\\", "/"), saves = Deno.env.get("BIATHLON_SAVES") ?? `${home}/BiathlonManager/game_saves`;
 const port = Number(Deno.args.find((a) => /^\d+$/.test(a)) ?? 8017), address = `http://localhost:${port}/`;
-const TYPES: Record<string, string> = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8", json: "application/json", png: "image/png", svg: "image/svg+xml", woff2: "font/woff2" };
+const TYPES: Record<string, string> = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8", json: "application/json", png: "image/png", jpg: "image/jpeg", svg: "image/svg+xml", woff2: "font/woff2" };
 Deno.mkdirSync(saves, { recursive: true });
 
 async function file(url: URL): Promise<Response | null> {

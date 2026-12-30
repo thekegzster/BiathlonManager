@@ -2,6 +2,7 @@
 // they really are, and a camera that cuts between them. The race itself knows nothing about it.
 import { clamp, hash, sortBy, surname } from "../../core/util.ts";
 import { aimedAt, checkpointName, firedBy, leaderboardAt, MATS, type Place, type Shoot, targetStates } from "../../race/live.ts";
+import { PACE_NAME } from "../../race/pace.ts";
 import type { RaceEvent } from "../../race/simulate.ts";
 import type { TurningPoint } from "../../race/turning_point.ts";
 import type { RaceType } from "../../core/types.ts";
@@ -51,6 +52,8 @@ export interface Scene {
   crowded: boolean;
   home: string;
   own: boolean;
+  /** Somebody who isn't really there, to chase: as `label` calls them. */
+  ghost?: { id: string; of: string; events: readonly RaceEvent[]; label: string } | null;
   /** The camera stays at one place instead of going along with somebody. */
   post?: "range" | "finish" | null;
 }
@@ -72,8 +75,8 @@ let canvas: HTMLCanvasElement | null = null, held: HTMLCanvasElement | null = nu
 let scene: Scene | null = null, world: World | null = null, worldKey = "", look: Look, people: Walker[] = [], peopleOf: readonly RaceEvent[] | null = null, crowd: Fan[] = [];
 let women = new Set<string>(), clock = 0, rate = 0, last = 0, frame = 0, seconds = 0, air = 0, told = 0, shown = 0, fade = 0, fadeSec = 1;
 let focus = "", since = 0, shot: Shot = "behind", cut = 0, post = 0, count = 0, eye: Vec = [0, 0, 0], aim: Vec = [0, 0, 0], jump = true, stroke = new Map<string, number>(), zoomed = 45, began = 0;
-const flags = new Map<string, HTMLImageElement>(), sticks = new Shapes(), smooth = new Shapes(), figures = new Figures(), discs = new Shapes(), blocks = new Shapes(), banners = new Signs(), specks = new Specks();
-let many: ReturnType<Painter["many"]>, fine: ReturnType<Painter["many"]>, round: ReturnType<Painter["many"]>, cubes: ReturnType<Painter["many"]>, cloths: ReturnType<Painter["many"]>;
+const flags = new Map<string, HTMLImageElement>(), sticks = new Shapes(), smooth = new Shapes(), figures = new Figures(), discs = new Shapes(), blocks = new Shapes(), banners = new Signs(), specks = new Specks(), airy = new Figures(), poles = new Shapes();
+let many: ReturnType<Painter["many"]>, fine: ReturnType<Painter["many"]>, round: ReturnType<Painter["many"]>, cubes: ReturnType<Painter["many"]>, cloths: ReturnType<Painter["many"]>, thin: ReturnType<Painter["many"]>;
 
 /** The browser can draw it. */
 export function tracksideWorks(): boolean {
@@ -88,7 +91,7 @@ export function tracksideWorks(): boolean {
   cost.className = "watch__loop";
   try {
     paint = Painter.on(canvas);
-    if (paint) [many, fine, round, cubes, cloths] = [paint.many("stick"), paint.many("fine"), paint.many("disc"), paint.many("box"), paint.many("sign")];
+    if (paint) [many, fine, round, cubes, cloths, thin] = [paint.many("stick"), paint.many("fine"), paint.many("disc"), paint.many("box"), paint.many("sign"), paint.many("fine")];
   } catch (e) { console.error(e); paint = null; }
   broken = !paint;
   for (const what of ["pointermove", "pointerdown"] as const) canvas.addEventListener(what, underPointer);
@@ -137,6 +140,22 @@ function filmed({ kind, at, views }: Film): Shot {
   if (kind === "shot") return clock < at - 0.75 || clock > at + 1.25 ? "face" : "plate";
   if (kind === "sprint") return clock < at - 2.1 ? "beside" : "line";
   return clock < at + 0.2 ? "front" : "beside";
+}
+/** Whoever is chased but isn't there. */
+let chased: { id: string; events: readonly RaceEvent[]; walker: Walker } | null = null, seenAt = 0;
+const PALE: Color = [0.16, 0.56, 1], PALER: Color = [0.75, 0.9, 1];
+/** How they look: all of one colour. `seen`: from 0 to 1. */
+const GHOST = { suit: PALE, trim: PALER, bib: null, number: 0, close: true }, SEEN = 0.5;
+/** Seconds the one who is chased is ahead of the one in the picture, on the track. */
+export function chasedBy(): number | null {
+  const w = scene?.ghost && !film && Math.abs(scene.time - clock) < 8 && people.find((p) => p.name === scene!.ghost!.of), g = chased?.walker;
+  if (!w || !g || !world || clock < w.start + 3) return null;
+  if (clock >= g.end) return Math.min(clock, w.end) - g.end;
+  const [me, them] = [w, g].map((x) => whereIs(x, clock, world!.course, 0)?.s);
+  if (them === undefined) return null;
+  // Home before them: what is left of their way
+  if (clock >= w.end || me === undefined) return w.end - g.end;
+  return them >= me ? sinceThere(g, me, clock, world.course) : -(sinceThere(w, them, clock, world.course) ?? 0);
 }
 /** Who is on the picture now. */
 export const inPicture = (): string => focus;
@@ -247,6 +266,13 @@ export function updateTrackside(box: HTMLElement, next: Scene, flying = false): 
     people = walkers(next.events, next.shoots, world!.course, next.type, next.together && next.type !== "PU");
     peopleOf = next.events;
     women = new Set(next.events.filter((e) => e.gender === "W").map((e) => e.fullName));
+  }
+  if (next.ghost?.events !== chased?.events) {
+    const { events, id, of } = next.ghost ?? {}, mat = next.shoots.find((s) => s.fullName === of);
+    const [walker] = events ? walkers(events, events.filter((e) => e.checkpointType === "SHOOT").map((e) => ({ ...e, shootEnd: e.tEnd, mat: ((next.shoots.find((s) => s.fullName === of && s.checkpointIndex === e.checkpointIndex) ?? mat)?.mat ?? 1) % MATS + 1, short: "" })), world!.course, next.type, false) : [];
+    if (chased?.id !== id) { seenAt = seconds; if (id && of === focus) cut = 0; }
+    const lane = people.find((p) => p.name === of)?.lane ?? 0;
+    chased = walker && events ? { id: id!, events, walker: { ...walker, lane: lane + (lane > 0 ? -1.7 : 1.7) } } : null;
   }
   if (!scene || next.time !== scene.time || next.running !== scene.running) told = performance.now();
   scene = next;
@@ -360,13 +386,16 @@ function whom(out: Now[]): string {
 }
 /** Their pole has just broken. */
 const snapped = ({ walker: { onePole } }: Now) => !!onePole && clock > onePole[0] - 0.8 && clock < onePole[0] + 3;
+const IN_REACH = 90; // metres
 function next(f: Now, course: Course): Shot {
   const [one, two] = PLACE(f) ?? [];
   if (one) return shot === one ? two : one;
   const s = f.s % course.long, home = course.long - s, up = s > course.climb.from - 20 && s < course.climb.to;
   if (f.piece?.kind === "halt" || snapped(f)) return "front";
   if (f.walker.end - clock < 16 && home < 140) return "front";
-  const order: Shot[] = up ? ["front", "beside", "behind", "low", "sky"] : ["behind", "front", "beside", "post", "sky", "low"];
+  // Whoever they chase should be in the picture as well
+  const by = f.walker.name === scene!.ghost?.of ? chasedBy() : null, far = by === null ? Infinity : by * f.speed;
+  const order: Shot[] = far > 1 && far < IN_REACH ? ["behind", "sky"] : far < -1 && far > -IN_REACH ? ["front", "low"] : up ? ["front", "beside", "behind", "low", "sky"] : ["behind", "front", "beside", "post", "sky", "low"];
   count++;
   return order[count % order.length];
 }
@@ -528,8 +557,9 @@ function picture(dt: number): void {
     [zoomed, jump] = [c.zoom, false];
   }
   const away = (p: Vec) => Math.hypot(p[0] - eye[0], p[2] - eye[2]), sharpness = Math.tan(zoomed * Math.PI / 360);
-  sticks.count = smooth.count = discs.count = blocks.count = banners.count = 0;
+  sticks.count = smooth.count = discs.count = blocks.count = banners.count = poles.count = 0;
   figures.clear();
+  airy.clear();
   paint!.prints.next();
   const print = (value: number) => paint!.prints.cell(value);
   if (honours) {
@@ -552,6 +582,13 @@ function picture(dt: number): void {
     if (close && !s.summer && rate > 0 && o.piece?.fell && clock - o.piece.t0 < 0.8) for (let i = 0; i < 6; i++) if (bits.length < 700) bits.push({ p: [spot.p[0] + Math.random() - 0.5, spot.p[1] + 0.15, spot.p[2] + Math.random() - 0.5], v: [spot.fx * o.speed * 0.5 + 2 * (Math.random() - 0.5), 1 + 2 * Math.random(), spot.fz * o.speed * 0.5 + 2 * (Math.random() - 0.5)], age: 0, life: 0.6 + 0.6 * Math.random(), size: 0.2 + 0.25 * Math.random(), alpha: 0.5 });
     if (close && !s.summer && rate > 0) spray(a.id, touch, o, beat, pulse, how, dt * (film?.slow ?? 1));
   }
+  // On a mat that isn't free there is no room for them
+  const pale = chased && s.ghost && !film && !flight && !honours && !s.post ? whereIs(chased.walker, clock, course, 0) : null, there = pale && away(pale.spot.p) < 240 && !(pale.shot && out.some((o) => o.shot?.mat === pale.shot!.mat)) ? pale : null;
+  if (there && away(there.spot.p) > 2.6) {
+    const how = manner(there, dt), pulse = cadence(there.speed, how.up, how.free, 0.5), beat = (stroke.get(PACE_NAME) ?? 0) + dt * (there.speed > 0.5 ? pulse * Math.min(1.35, rate) : 0);
+    stroke.set(PACE_NAME, beat);
+    biathlete({ spot: there.spot, pose: there.pose, ...atMat(there), facing: course.side, stroke: beat, beat: pulse, speed: there.speed, ...how, touch: 0, back: 0, spent: 0, hand: 1, ...atHalt(there), going: there.speed > 0.8 ? 1 : 0, effort: clamp(0.35 + 5 * there.spot.grade, 0, 1), own: 0.5, face: 0.5, woman: women.has(s.ghost!.of), ...GHOST }, poles, airy, print);
+  }
   if (away(course.at(course.mats.from).p) < 420) {
     const taken = new Map(out.filter((o) => o.shot).map((o) => [o.shot!.mat, o.shot!]));
     black(course, (m) => taken.has(m) ? targetStates(taken.get(m)!, clock) : null, shot === "plate" ? discs : sticks);
@@ -564,6 +601,7 @@ function picture(dt: number): void {
   paintAll();
   if (flight) return;
   names(out, f, w, h, sharp, dt);
+  if (there) ghostName(there, w, h);
   penalty(f);
   passing(f);
 }
@@ -590,7 +628,7 @@ function black(course: Course, statesOf: (mat: number) => readonly string[] | nu
 // ---- Scenes that are played by hand --------------------------------------------
 
 /** Somebody in such a scene: what is left out is as usual. */
-export interface Actor extends Partial<Omit<Body, "spot" | "stroke" | "bib">> { name: string; nation: string; spot: Spot; stroke: number; bib?: string }
+export interface Actor extends Partial<Omit<Body, "spot" | "stroke" | "bib">> { ghost?: boolean; name: string; nation: string; spot: Spot; stroke: number; bib?: string }
 export interface Act {
   actors: Actor[];
   camera: Camera;
@@ -658,11 +696,14 @@ export function act(box: HTMLElement, place: StagePlace, dt: number, what: (cour
   rate = 1;
   [eye, aim, zoomed, aside, watched] = [c.eye, c.to, c.zoom, c.shift ?? 0, mid];
   eye[1] = Math.max(eye[1], course.ground(eye[0], eye[2]) + 0.5);
-  sticks.count = smooth.count = discs.count = blocks.count = banners.count = 0;
+  sticks.count = smooth.count = discs.count = blocks.count = banners.count = poles.count = 0;
   figures.clear();
+  airy.clear();
+  seenAt = -9;
   paint!.prints.next();
   for (const a of actors) {
     const [suit, trim] = suitOf(a.nation), number = a.number ?? 0, body: Body = { pose: "ski", ready: 1, kick: 0, bolt: 0, facing: course.side, beat: 4.5, speed: 6, up: 0, tuck: 0, free: 0, lean: 0, touch: 0, back: 0, spent: 0, hand: 1, going: 1, effort: 0.5, own: ownOf(a.name), suit, trim, face: hash(`${a.name} face`), woman: false, close: true, ...a, spot: a.pose && a.pose !== "ski" ? onMat(a.spot) : a.spot, number, bib: BIBS[a.bib ?? ""] ?? (number ? WHITE : null) };
+    if (a.ghost) { biathlete({ ...body, ...GHOST }, poles, airy, () => -1); continue; }
     const touch = biathlete(body, smooth, figures, (value) => paint!.prints.cell(value));
     if (!place.summer && body.pose === "ski" && dt) spray(a.name, touch, body, body.stroke, body.beat, body, dt);
   }
@@ -902,6 +943,7 @@ function paintAll(): void {
   g.shapes(fine, true);
   g.figures();
   if (blocks.count) g.shapes(cubes, false);
+  if (poles.count) { g.refill(thin, poles); g.ghost(airy, thin, SEEN * clamp((seconds - seenAt) / 0.8, 0.02, 1)); }
   g.fans(w.fans, inSight.filter((b) => fansAt(b) < 13), stand);
   g.fans(w.farFans, inSight.filter((b) => fansAt(b) >= 13), stand);
   g.signs(w.signs, air);
@@ -981,6 +1023,23 @@ function names(out: Now[], f: Now | null, w: number, h: number, sharp: number, d
     c.globalAlpha = 1;
   }
   for (const id of tags.keys()) if (!fresh.has(id)) tags.delete(id);
+}
+/** The one who is chased has a name in their own colour. */
+function ghostName({ spot: { p: [x, y, z] }, pose }: Now, w: number, h: number): void {
+  const top = project(paint!.view, [x, y + (pose === "prone" ? 0.9 : 2.05), z]);
+  if (!top || top.away > 190 || top.x < 0.02 || top.x > 0.98 || top.y < 0.02 || top.y > 1) return;
+  const c = over!.getContext("2d")!, text = scene!.ghost!.label, wide = 16 + c.measureText(text).width, left = clamp(top.x * w - wide / 2, 4, w - wide - 4);
+  let mid = Math.max(13, top.y * h - 13);
+  for (const t of [...tags.values()].sort((a, b) => b.y - a.y)) if (Math.abs(t.y - mid) < 21 && left < t.x + t.wide + 4 && t.x < left + wide + 4) mid = t.y - 21;
+  if (mid < 12) return;
+  c.globalAlpha = clamp((seconds - seenAt) / 0.8, 0, 1);
+  c.fillStyle = "rgba(24,92,176,0.88)";
+  c.beginPath();
+  c.roundRect(left, mid - 10, wide, 20, 4);
+  c.fill();
+  c.fillStyle = "#fff";
+  c.fillText(text, left + 8, mid + 0.5);
+  c.globalAlpha = 1;
 }
 /** What lies ahead of whoever is on the picture. */
 export function aheadOf(): { text: string; climb: number } | null {

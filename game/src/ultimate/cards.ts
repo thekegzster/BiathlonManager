@@ -2,18 +2,19 @@
 // and how well they fit into their club.
 import { athletes as real, nations } from "../core/data.ts";
 import { chance, normal, pickOne, uniform } from "../core/rng.ts";
-import { quicker, SPEED_OVERALL } from "../core/ratings.ts";
+import { overallAfter, quicker } from "../core/ratings.ts";
 import type { Athlete, Gender } from "../core/types.ts";
 import { clamp, count, mapValues, round, sortBy, sum, unique } from "../core/util.ts";
 import { hasNames, juniorName } from "../career/names.ts";
 import { shiftRatings } from "../career/scouting.ts";
 import { tiredness } from "../career/training.ts";
 import { SQUAD, WAGE_LIMIT, WEEKENDS } from "./clubs.ts";
+import { isLegend, retiredByName } from "./retired.ts";
 import type { Card, Club, League, Skill, Ultimate } from "./types.ts";
 
 export const SKILLS: Skill[] = ["ski", "prone", "stand", "speed"];
-/** What an upgrade adds to each rating. */
-export const UPGRADES: Record<Skill, { label: string; by: number }> = { ski: { label: "Skiing", by: 1 }, prone: { label: "Prone", by: 2 }, stand: { label: "Standing", by: 2 }, speed: { label: "Shooting speed", by: 5 } };
+/** What an upgrade adds to each rating: each saves about two seconds on a relay leg. */
+export const UPGRADES: Record<Skill, { label: string; by: number }> = { ski: { label: "Skiing", by: 1 }, prone: { label: "Prone", by: 4 }, stand: { label: "Standing", by: 4 }, speed: { label: "Shooting speed", by: 6 } };
 export const MOST_UPGRADES = 10;
 const HOT = 3; // rating points of an in-form card
 const CHEMISTRY = [0, 0.7, 1.4, 2.2]; // rating points in a race
@@ -28,7 +29,7 @@ export function baseOf(st: Ultimate, name: string): Athlete {
   if (found) return found;
   let made = known.get(st.made);
   if (made?.size !== st.made.length) known.set(st.made, made = { size: st.made.length, all: new Map(st.made.map((a) => [a.fullName, a])) });
-  return made.all.get(name)!;
+  return made.all.get(name) ?? retiredByName(name)!;
 }
 export const nowMark = (st: Ultimate): number => st.season * 10 + st.weekend;
 export const isHot = (st: Ultimate, name: string): boolean => st.cards[name].hot === nowMark(st);
@@ -36,7 +37,8 @@ export const isHot = (st: Ultimate, name: string): boolean => st.cards[name].hot
 /** `extra`: rating points on top, for a race. */
 function boosted(st: Ultimate, name: string, extra: number): Athlete {
   const { up } = st.cards[name], more = extra + (isHot(st, name) ? HOT : 0), a = shiftRatings(baseOf(st, name) as Parameters<typeof shiftRatings>[0], { ski: up.ski + more, prone: up.prone + more, stand: up.stand + more }) as Athlete;
-  return { ...a, shoot_speed_rating: Math.min(99, a.shoot_speed_rating + up.speed), overall_rating: Math.min(99, a.overall_rating + SPEED_OVERALL * up.speed), prone_shots: quicker(a.prone_shots, up.speed), stand_shots: quicker(a.stand_shots, up.speed) };
+  const shoot_speed_rating = a.shoot_speed_rating + up.speed;
+  return { ...a, shoot_speed_rating: Math.min(99, shoot_speed_rating), overall_rating: Math.min(99, overallAfter(a, { ...a, shoot_speed_rating })), prone_shots: quicker(a.prone_shots, up.speed), stand_shots: quicker(a.stand_shots, up.speed) };
 }
 /** The card as it reads now. */
 export const cardOf = (st: Ultimate, name: string): Athlete => boosted(st, name, 0);
@@ -64,7 +66,7 @@ export const wagesOf = (st: Ultimate, club: string): number => sum(everybody(st,
 // ---- Chemistry ---------------------------------------------------------------
 
 const REGIONS = [
-  ["NOR", "SWE", "FIN", "DEN", "GRL"], ["EST", "LAT", "LTU"], ["GER", "AUT", "SUI", "NED", "BEL"], ["FRA", "ITA", "ESP", "MAR"], ["CZE", "SVK", "POL"], ["SLO", "CRO", "SRB", "BIH", "MKD", "BUL", "ROU", "GRE", "MDA"],
+  ["NOR", "SWE", "FIN", "DEN", "GRL"], ["EST", "LAT", "LTU"], ["GER", "AUT", "SUI", "NED", "BEL"], ["FRA", "ITA", "ESP", "AND", "MAR"], ["CZE", "SVK", "POL", "HUN"], ["SLO", "CRO", "SRB", "BIH", "MKD", "BUL", "ROU", "GRE", "MDA", "TUR", "ARM"],
   ["UKR", "KAZ", "UZB", "MGL"], ["USA", "CAN", "MEX", "GBR", "AUS"], ["KOR", "JPN", "CHN", "THA"], ["ARG", "CHI", "BRA"],
 ];
 const regionOf = (nation: string) => REGIONS.findIndex((r) => r.includes(nation));
@@ -83,6 +85,9 @@ export function chemistryOf(st: Ultimate, club: string): Map<string, number> {
 
 /** What an athlete of this rating asks for a weekend. */
 export const wageFor = (rating: number): number => round((1.05 + 0.05 * clamp((rating - 60) / 30, 0, 1)) * 10 * 2 ** ((rating - 40) / 10));
+const LEGEND_WAGE = 1.3; // so that one card doesn't win everything
+/** What they ask for a weekend. */
+export const askOf = (st: Ultimate, name: string): number => round(wageFor(overall(st, name)) * (isLegend(name) ? LEGEND_WAGE : 1));
 /** What a longer contract does to the wage: being safe has its price. */
 export const CONTRACTS = [0.96, 1, 1.06];
 export const wageDeal = (ask: number, seasons: number): number => round(ask * CONTRACTS[seasons - 1]);
@@ -90,7 +95,7 @@ export const wageDeal = (ask: number, seasons: number): number => round(ask * CO
 export const priceOf = (rating: number): number => 300 * 1.116 ** (rating - 60);
 export function valueOf(st: Ultimate, name: string): number {
   const c = st.cards[name], left = c.until - st.season + (st.weekend > WEEKENDS ? 0 : 1); // seasons they still race
-  return priceOf(overall(st, name) - (isHot(st, name) ? HOT * 0.6 : 0)) * (left <= 0 ? 0.35 : left === 1 ? 0.75 : left === 2 ? 1 : 1.08) * clamp(1.25 - 0.25 * c.wage / wageFor(overall(st, name)), 0.7, 1.15);
+  return priceOf(overall(st, name) - (isHot(st, name) ? HOT * 0.6 : 0)) * (left <= 0 ? 0.35 : left === 1 ? 0.75 : left === 2 ? 1 : 1.08) * clamp(1.25 - 0.25 * c.wage / askOf(st, name), 0.7, 1.15);
 }
 /** Selling the rights to a new card nobody has a place for. */
 export const quickSale = (st: Ultimate, name: string): number => round(0.16 * priceOf(overall(st, name)));

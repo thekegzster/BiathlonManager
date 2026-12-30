@@ -9,9 +9,9 @@ import { rivalEdge } from "./rival_teams.ts";
 import { traitCost, traitGain, traitPoints } from "./traits.ts";
 import type { Athlete } from "../core/types.ts";
 import { chance, exponential, normal, pickOne, random, uniform } from "../core/rng.ts";
-import { quicker, SPEED_OVERALL } from "../core/ratings.ts";
-import { clamp, interpolate, mapValues, sum, unique } from "../core/util.ts";
-import { draftBlock, PLANS, restBelow, shapeAfter, teamBlock, WORK } from "./blocks.ts";
+import { overallAfter, quicker } from "../core/ratings.ts";
+import { clamp, interpolate, mapValues, unique } from "../core/util.ts";
+import { draftBlock, energyOf, restBelow, shapeAfter, teamBlock, workOf } from "./blocks.ts";
 import { teamLevels } from "./budget.ts";
 import { weeksToChamps } from "./calendar.ts";
 import { MOOD_START, moodPush } from "./mood.ts";
@@ -19,7 +19,7 @@ import { dayForm } from "./peaks.ts";
 import { countStarts, growAge, growthShare } from "./potential.ts";
 import { contenders, squadNames } from "./squads.ts";
 import { type Care, careOf, levelCare } from "./staff.ts";
-import type { Career, Current, Dev, Person, Plan, Setback, Skill, Skills } from "./types.ts";
+import type { Career, Current, Dev, Focus, Person, Plan, Setback, Skill, Skills } from "./types.ts";
 import type { RaceInfo } from "./types.ts";
 import { prepareSkis } from "./wax.ts";
 import type { Result } from "../race/results.ts";
@@ -33,10 +33,9 @@ const MAX_FORM = 6;
 // What one rating point is worth, measured from the athlete data
 export const SPEED_PER_POINT = 0.0025; // share of ski speed
 export const HIT_PER_POINT = 0.005; // hit probability
-export const OVR_WEIGHTS: Skills = { ski: 0.77, prone: 0.17, stand: 0.17 };
 
 // Chance per athlete per week, before tiredness
-const P_ILLNESS = 0.030, P_INJURY = 0.010;
+const P_ILLNESS = 0.027, P_INJURY = 0.010;
 // level, chance, cost, weeks from-to, names
 type Kind = [number, number, number, number, number, string[]];
 const ILLNESSES: Kind[] = [
@@ -55,11 +54,13 @@ const skills = (value: (s: Skill) => number): Skills => ({ ski: value("ski"), pr
 export const newDev = (): Dev => ({ base: skills(() => 0), form: skills(() => 0), energy: 100, setback: null });
 export const getDev = (st: Career, name: string): Dev => st.devs[name] ??= newDev();
 export const isOut = (d: Dev): boolean => d.setback?.level === 3;
-/** This week's plan: their own, or the team's. The ill and the empty rest, unless the player says otherwise. */
-export function getPlan(st: Career, name: string): Plan {
-  const d = getDev(st, name), block = teamBlock(st);
-  return isOut(d) ? "rest" : st.plans[name] ?? (d.setback || d.energy < restBelow(block) ? "rest" : block);
+/** They can't train: ill, injured or empty. */
+export function mustRest(st: Career, name: string): boolean {
+  const d = getDev(st, name);
+  return !!d.setback || d.energy < restBelow(teamBlock(st));
 }
+/** What they do this week: what the team does, or rest. */
+export const getPlan = (st: Career, name: string): Plan => st.plans[name] ?? (mustRest(st, name) ? "rest" : teamBlock(st));
 export function addEnergy(st: Career, name: string, by: number): void {
   const d = getDev(st, name);
   d.energy = clamp(d.energy + by, 0, 100);
@@ -70,10 +71,11 @@ export function currentAthletes(st: Career, athletes: readonly Person[]): Curren
   const peak = dayForm(st), top = (x: number) => Math.min(99, x);
   return athletes.map((a) => {
     const d = st.devs[a.fullName] ?? newDev(), { base, quick = 0 } = d, extra = peak(a.nation), form = skills((s) => d.form[s] + extra);
+    const now = { ski_rating: a.ski_rating + base.ski, prone_rating: a.prone_rating + base.prone, stand_rating: a.stand_rating + base.stand, shoot_speed_rating: a.shoot_speed_rating + quick };
     return {
-      ...a, ski_rating: top(a.ski_rating + base.ski), prone_rating: top(a.prone_rating + base.prone), stand_rating: top(a.stand_rating + base.stand),
+      ...a, ski_rating: top(now.ski_rating), prone_rating: top(now.prone_rating), stand_rating: top(now.stand_rating),
       shoot_accuracy_rating: top(a.shoot_accuracy_rating + (base.prone + base.stand) / 2),
-      overall_rating: top(a.overall_rating + sum(SKILLS.map((s) => OVR_WEIGHTS[s] * base[s])) + SPEED_OVERALL * quick), shoot_speed_rating: top(a.shoot_speed_rating + quick),
+      overall_rating: top(overallAfter(a, now)), shoot_speed_rating: top(now.shoot_speed_rating),
       ski_form: form.ski, prone_form: form.prone, stand_form: form.stand, form: (form.ski * 2 + form.prone + form.stand) / 4,
       energy: d.energy, setback: d.setback, mood: d.mood ?? MOOD_START, out: isOut(d),
     };
@@ -106,10 +108,10 @@ function rollSetback(energy: number, care: number): Setback | null {
   return { name: pickOne(names), level, cost, weeks: from + Math.floor(random() * (to - from + 1)) };
 }
 
-/** One week for one athlete. `care`: what their nation's staff does for them. */
-function developAthlete(d: Dev, plan: Plan, a: Person, care: Care): void {
+/** One week for one athlete. `care`: what their nation's staff does for them; `focus`: for those of the player. */
+function developAthlete(d: Dev, plan: Plan, a: Person, care: Care, focus?: Focus): void {
   const growing = growAge(a), share = growthShare(a, growing), ill = d.setback, tired = tiredness(d.energy);
-  const work = WORK[plan], shape = shapeAfter(plan, d.load ?? 0), weak: Skill = a.prone_rating < a.stand_rating ? "prone" : "stand";
+  const work = workOf(plan, focus), shape = shapeAfter(plan, d.load ?? 0, focus), energy = energyOf(plan, focus), weak: Skill = a.prone_rating < a.stand_rating ? "prone" : "stand";
   // Most sessions give a little, a few click; tired athletes gain less
   const session = (rating: number, skill: Skill) => ill ? 0 : traitGain(a) * exponential() * sessionGain(growing, rating, skill) * (1 - 0.7 * tired) * share * care.gain(skill, a);
   for (const skill of SKILLS) {
@@ -122,7 +124,7 @@ function developAthlete(d: Dev, plan: Plan, a: Person, care: Care): void {
   }
   if (work.speed) d.quick = (d.quick ?? 0) + work.speed * session(a.shoot_speed_rating, "stand");
   d.load = shape.load;
-  d.energy = clamp(d.energy + PLANS[plan].energy * (PLANS[plan].energy < 0 ? traitCost(a) : 1), 0, 100);
+  d.energy = clamp(d.energy + energy * (energy < 0 ? traitCost(a) : 1), 0, 100);
 
   if (ill) {
     // Training through it can make it drag on; rest sometimes clears it early
@@ -152,7 +154,7 @@ export function trainingWeek(st: Career): void {
   const mine = new Set(squadNames(st)), athletes = currentAthletes(st, st.world.athletes), plans = rivalPlans(st, athletes, weeksToChamps(st, st.week + 1)), ours = careOf(st);
   athletes.forEach((a, i) => {
     const own = mine.has(a.fullName);
-    developAthlete(getDev(st, a.fullName), own ? getPlan(st, a.fullName) : plans[i], a, own ? ours : levelCare(teamLevels(st, a.nation)));
+    developAthlete(getDev(st, a.fullName), own ? getPlan(st, a.fullName) : plans[i], a, own ? ours : levelCare(teamLevels(st, a.nation)), own ? st.season_plan.focus[a.fullName] ?? "both" : undefined);
   });
 }
 

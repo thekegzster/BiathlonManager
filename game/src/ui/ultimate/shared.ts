@@ -10,9 +10,11 @@ import { save } from "../saves.ts";
 import { play } from "../sound.ts";
 
 export type Tab = "Club" | "Squad" | "The Lab" | "Packs" | "Trades" | "Auction" | "League" | "History";
-export const nav = { tab: "Club" as Tab };
+/** `meet`: the new team is on the screen for the first time. */
+export const nav = { tab: "Club" as Tab, meet: false };
 export function openTab(tab: Tab): void {
   nav.tab = tab;
+  nav.meet = false;
   app.modal = null;
 }
 /** Goals that came true while something happened. */

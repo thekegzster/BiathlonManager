@@ -3,7 +3,7 @@
 // character. Without a coach a job is the player's.
 import type { Gender } from "../core/types.ts";
 import { chance, normal, shuffle } from "../core/rng.ts";
-import { best, count, hash, mean, range, round, sortBy, top, unique, without } from "../core/util.ts";
+import { best, count, mean, sortBy, top, unique, without } from "../core/util.ts";
 import { type Engine, zeroClicks } from "../race/simulate.ts";
 import { groupSize, hasStartGroups, weatherCost } from "../race/weather.ts";
 import { champsName, champsOn, juniorWeek, raceWeather, seasonWeeks, weeksToChamps } from "./calendar.ts";
@@ -16,7 +16,8 @@ import { canRebuild, rebuildOdds, rebuildWorth } from "./rebuild.ts";
 import { holdTryout, raceSeen, regionMap, watchRace } from "./scouting.ts";
 import { ATTENTION, atLevel, isPupil, PUPILS, pupilsOf, skillLevel } from "./staff.ts";
 import { arrangeSquads, GENDERS, IBU_READY, isJunior, ownPlaces, ownTeam, squadNames, squadOf } from "./squads.ts";
-import { draftBlock, planBlock, teamBlock } from "./blocks.ts";
+import { teamBlock } from "./blocks.ts";
+import { draftPlan, settlePlan } from "./season_plan.ts";
 import { canVisit, sendScout } from "./wooing.ts";
 import { TIRED_BELOW } from "./training.ts";
 import type { Career, Coach, CoachJob, Current, Duty, Moment, RaceInfo, RebuildPart, Squads } from "./types.ts";
@@ -30,7 +31,8 @@ export const DUTIES = Object.keys(COACH_DUTIES) as Duty[];
 // How far off they are, by level
 const SEES_ENERGY = [14, 8, 4, 1]; // judging how tired somebody is
 const SEES_SHAPE = [4, 2.5, 1.2, 0.4]; // comparing two athletes, in rating points
-const TIMES_WORK = [2.6, 1.7, 0.9, 0.3]; // the hard weeks before a big event, in weeks
+const PLANS_SEASON = [2.5, 1.6, 0.8, 0.2]; // choosing the weekends of the season plan, in form points
+const KNOWS_ATHLETES = [9, 6, 3, 1]; // what an athlete should work on, in rating points
 const TRAINS_ILL = [0.4, 0.2, 0.05, 0]; // chance to send someone ill to training
 const READS_SKY = [0.65, 0.8, 0.92, 1]; // chance to read the forecast well
 const CLICKS_OFF = [1.6, 1, 0.6, 0.25]; // sights, in clicks
@@ -52,7 +54,9 @@ export function setJob(st: Career, duty: Duty, on: boolean): void {
 /** At the start of a week. */
 export function runCoaches(st: Career): void {
   if (runsJob(st, "squads")) coachSquads(st);
-  if (runsJob(st, "training")) coachTraining(st);
+  if (!runsJob(st, "training")) return;
+  coachTraining(st);
+  settlePlan(st);
 }
 const champsNear = (st: Career) => [1, 2].includes(weeksToChamps(st));
 
@@ -60,9 +64,7 @@ const champsNear = (st: Career) => [1, 2].includes(weeksToChamps(st));
 
 function coachTraining(st: Career): void {
   const coach = jobCoach(st, "training")!, mine = new Set(squadNames(st)), team = ownTeam(st).filter((a) => mine.has(a.fullName)), first = new Set(squadOf(st, "wc"));
-  // The rest of the season, in blocks
-  const late = round((2 * hash(`${coach.name}|${st.season}`) - 1) * by(TIMES_WORK, coach));
-  for (const w of range(seasonWeeks(st) - st.week + 1, st.week)) planBlock(st, w, 1, draftBlock(st, st.nation, w, late));
+  draftPlan(st, { weekends: by(PLANS_SEASON, coach), athletes: by(KNOWS_ATHLETES, coach) });
   // Where everyone's energy would be after next week's races
   const after = projectedEnergy(st, () => "range"), usual = { strict: 42, careful: 62, friend: 57 }[coach.trait] ?? 52, hard = teamBlock(st) === "ski" ? 12 : 0;
   for (const a of team) {

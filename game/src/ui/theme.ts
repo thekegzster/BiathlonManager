@@ -5,7 +5,9 @@ import { realNation, round } from "../core/util.ts";
 import { crest } from "./crest.ts";
 
 const NATION_COLORS: Record<string, [string, string, string[]]> = {
+  AND: ["#1b2f9c", "#a1b4fb", ["#10069f", "#fedd00", "#d50032"]],
   ARG: ["#2b74ad", "#93ccf2", ["#74acdf", "#ffffff", "#74acdf"]],
+  ARM: ["#b3202c", "#ffc2ae", ["#d90012", "#0033a0", "#f2a800"]],
   AUS: ["#1b3a8c", "#9ab4fa", ["#012169", "#ffffff", "#e4002b"]],
   AUT: ["#c0202e", "#ffbab4", ["#ed2939", "#ffffff", "#ed2939"]],
   BEL: ["#a81f29", "#ffcf9e", ["#3a3a3a", "#fae042", "#ed2939"]],
@@ -27,6 +29,7 @@ const NATION_COLORS: Record<string, [string, string, string[]]> = {
   GER: ["#a61c28", "#ffd9a8", ["#3a3a3a", "#dd0000", "#ffce00"]],
   GRE: ["#1c5fa8", "#9bc7f5", ["#0d5eaf", "#ffffff", "#0d5eaf"]],
   GRL: ["#bb2038", "#ffbcc5", ["#ffffff", "#c8102e"]],
+  HUN: ["#9c2a3b", "#ffc0bd", ["#ce2939", "#ffffff", "#477050"]],
   ITA: ["#0d7a48", "#aadfc3", ["#008c45", "#ffffff", "#cd212a"]],
   JPN: ["#bb1a38", "#ffc3cc", ["#ffffff", "#bc002d", "#ffffff"]],
   KAZ: ["#0b7f96", "#96e0ec", ["#00afca", "#fec50c", "#00afca"]],
@@ -48,6 +51,7 @@ const NATION_COLORS: Record<string, [string, string, string[]]> = {
   SVK: ["#1a53a0", "#a3c4f6", ["#ffffff", "#0b4ea2", "#ee1c25"]],
   SWE: ["#14609e", "#94cdf5", ["#006aa7", "#fecc00", "#006aa7"]],
   THA: ["#2b3a83", "#b4bcf0", ["#a51931", "#ffffff", "#2d2a4a"]],
+  TUR: ["#b8101c", "#ffc1b9", ["#e30a17", "#ffffff"]],
   UKR: ["#1560b5", "#94c6ff", ["#0057b7", "#ffd700"]],
   USA: ["#26408f", "#a9bbf5", ["#b22234", "#ffffff", "#3c3b6e"]],
   UZB: ["#0b7a98", "#94dcef", ["#0099b5", "#ffffff", "#1eb53a"]],

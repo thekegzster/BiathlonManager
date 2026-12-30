@@ -6,6 +6,7 @@ import { getMood } from "../../career/mood.ts";
 import { inPreseason } from "../../career/season.ts";
 import { BRANDS, canChoose, chooseSponsor } from "../../career/sponsors.ts";
 import { GENDERS, ownTeam, teamLimit } from "../../career/squads.ts";
+import { runsJob, setJob } from "../../career/coach_jobs.ts";
 import { answerCoachOffer, ATTENTION, attention, bond, buyOut, coachTrait, hireCoach, JOB_SKILLS, letGo, openJobs, PUPILS, pupilsOf, setPupil, termPay } from "../../career/staff.ts";
 import type { Career, Coach, CoachJob, Current, PupilJob, Sponsor } from "../../career/types.ts";
 import { shootingRating } from "../../core/ratings.ts";
@@ -145,7 +146,7 @@ function waxCabin(st: Career): Html | false {
 on({
   budget_level: change((st, level) => { if (st.offseason) setSquadLevel(st, +level); }),
   sponsor_pick: change((st, brand) => { if (inPreseason(st)) chooseSponsor(st, brand); }),
-  staff_hire: change((st, name, { job, years }) => { if (inPreseason(st)) hireCoach(st, job as CoachJob, name, +years); }),
+  staff_hire: change((st, name, { job, years }) => { if (!inPreseason(st)) return; hireCoach(st, job as CoachJob, name, +years); if (runsJob(st, "training")) setJob(st, "training", true); }),
   staff_go({ job }) {
     const st = career(), c = st.staff[job as CoachJob];
     if (!c || !inPreseason(st)) return;

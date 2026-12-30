@@ -78,7 +78,7 @@ export function raceRivals(st: Career, results: Result[], info: RaceInfo, wishes
     delete getDev(st, name).marks;
     // Two rivalries that start on the same day don't start with the same words
     const said = (line: (r: string) => string) => st.team_life.news.some((n) => st.rivals[n.name] && n.text === line(surname(st.rivals[n.name].name)));
-    addNews(st, name, pickOne(NEW.filter((line) => !said(line)))(surname(worst[0])));
+    addNews(st, name, pickOne(NEW.some((line) => !said(line)) ? NEW.filter((line) => !said(line)) : NEW)(surname(worst[0])));
   }
 }
 
