@@ -7,6 +7,7 @@ import { ranking } from "../../ultimate/goals.ts";
 import { cantBorrow, lendable, loanWage } from "../../ultimate/loans.ts";
 import { TIERS, tierOf } from "../../ultimate/packs.ts";
 import { inMarket } from "../../ultimate/market.ts";
+import { isLegend, pastOf, yearsOf } from "../../ultimate/retired.ts";
 import { release } from "../../ultimate/season.ts";
 import { ultimateStats } from "../../ultimate/stats.ts";
 import { tradesOpen } from "../../ultimate/trades.ts";
@@ -14,7 +15,7 @@ import type { Skill, Ultimate } from "../../ultimate/types.ts";
 import { app, dialog, notify, on, ultimate } from "../app.ts";
 import { percentText } from "../athlete.ts";
 import { cls, type Html, html } from "../html.ts";
-import { because, button, energyColor, flag, person, withInitials } from "../parts.ts";
+import { because, button, energyColor, flag, headshot, person, withInitials } from "../parts.ts";
 import { play } from "../sound.ts";
 import { labButton } from "./lab.ts";
 import { change, money, openTab, plural } from "./shared.ts";
@@ -26,8 +27,9 @@ export function athleteCard(st: Ultimate, name: string, style = "", more: Html =
   // Two of a club with the same surname
   const { club } = st.cards[name], twin = !!club && Object.keys(st.cards).some((n) => n !== name && st.cards[n].club === club && surname(n) === surname(name));
   const skill = (label: string, value: number, better: boolean) => html`<div class="${cls("ucard__skill", better && "is-up")}"><b>${round(value)}</b><span>${label}</span></div>`;
-  return html`<div class="${cls("ucard", `ucard--${TIERS[tierOf(a.overall_rating)]}`, hot && "is-hot", style)}" ${more}><div class="ucard__top"><div class="ucard__rating">${round(a.overall_rating)}</div>${flag(base.nation, 16)}<svg class="ucard__peaks" viewBox="0 0 150 120" preserveAspectRatio="none" aria-hidden="true"><path d="M0 92 L34 48 L50 66 L88 18 L118 58 L132 44 L150 66 V120 H0 Z"/><path d="M88 18 L104 40 L92 36 L84 46 L76 33 Z M34 48 L43 58 L35 57 L28 62 L26 58 Z"/></svg>${hot && html`<span class="ucard__hot">In form</span>`}
-      ${person(base, "ucard__bust")}</div>
+  const photo = headshot(name), legend = isLegend(name), gone = !!pastOf(name);
+  return html`<div class="${cls("ucard", `ucard--${TIERS[tierOf(a.overall_rating)]}`, gone && (legend ? "is-legend" : "is-retired"), hot && "is-hot", style)}" ${more}><div class="ucard__top"><div class="ucard__rating">${round(a.overall_rating)}</div>${flag(base.nation, 16)}<svg class="ucard__peaks" viewBox="0 0 150 120" preserveAspectRatio="none" aria-hidden="true"><path d="M0 92 L34 48 L50 66 L88 18 L118 58 L132 44 L150 66 V120 H0 Z"/><path d="M88 18 L104 40 L92 36 L84 46 L76 33 Z M34 48 L43 58 L35 57 L28 62 L26 58 Z"/></svg>${hot && html`<span class="ucard__hot">In form</span>`}
+      ${gone && html`<span class="ucard__years">${legend && html`<b>Legend</b>`}${yearsOf(name)}</span>`}${photo ? html`<img class="ucard__bust is-photo" src="${photo}" alt="" loading="lazy">` : person(base, "ucard__bust")}</div>
     <div class="ucard__plate"><div class="ucard__name">${twin ? withInitials(name) : surname(name)}</div><div class="ucard__skills">${skill("SKI", a.ski_rating, up.ski > 0)}${skill("SHOOT", shootingRating(a), PARTS.some(([s]) => up[s] > 0))}</div><div class="ucard__parts">${PARTS.map(([s, short]) => skill(short, parts[s], up[s] > 0))}</div></div></div>`;
 }
 export const chemistryDots = (n: number): Html => html`<span class="chem" role="img" aria-label="Chemistry ${n} of 3" title="Chemistry ${n} / 3">${[0, 1, 2].map((i) => html`<i class="${cls(i < n && "is-on")}"></i>`)}</span>`;
@@ -37,7 +39,7 @@ function details(st: Ultimate, name: string): Html {
   const c = st.cards[name], a = baseOf(st, name), own = c.club === st.me, stats = ultimateStats(st, name), line = ranking(st, a.gender, c.club ? clubOf(st, c.club).league : undefined).find((l) => l.name === name), club = c.club ? clubOf(st, c.club) : null;
   const fact = (label: string, value: Html | string | number) => html`<div><span>${label}</span><b>${value}</b></div>`;
   const inLab = st.lab?.name === name, few = !inLab && squadOf(st, st.me, a.gender).length <= SQUAD.least, up = own && canUpgrade(c);
-  return html`<div class="ucard-page">${athleteCard(st, name, "is-large")}<div class="ucard-page__about"><div class="ucard-page__name">${name}</div><div class="ucard-page__from">${flag(a.nation, 14)} ${a.nation}${a.age != null && html`<span>Age ${a.age}</span>`}${club ? html`<span class="ucard-page__club">${flag(club.code, 18)} ${club.name}</span>` : html`<span>${inMarket(st, name) ? "Up for auction" : "Without a club"}</span>`}</div>
+  return html`<div class="ucard-page">${athleteCard(st, name, "is-large")}<div class="ucard-page__about"><div class="ucard-page__name">${name}</div><div class="ucard-page__from">${flag(a.nation, 14)} ${a.nation}${a.age != null ? html`<span>Age ${a.age}</span>` : pastOf(name) && html`<span>${isLegend(name) ? "Legend" : "Retired"}</span>`}${club ? html`<span class="ucard-page__club">${flag(club.code, 18)} ${club.name}</span>` : html`<span>${inMarket(st, name) ? "Up for auction" : "Without a club"}</span>`}</div>
     <div class="ucard-page__facts">${line && fact("This season", `${ordinal(line.place)}, ${line.points} pts`)}${line && fact("Fastest legs", line.wins)}${fact("Prone hits", percentText(stats.prone))}${fact("Standing hits", percentText(stats.stand))}
       ${club && fact("Wage", money(c.wage))}${club && fact("Contract", c.loan ? "On loan" : c.until <= st.season ? "Last season" : `Until season ${c.until}`)}${own && fact("Energy", html`<span style="color:${energyColor(c.energy)}">${round(c.energy)}</span>`)}${own && !inLab && fact("Chemistry", chemistryDots(chemistryOf(st, st.me).get(name)!))}
       ${club && fact("Upgrades", upgradesOf(c))}${c.loan && fact("Belongs to", clubOf(st, c.loan.from).name)}${own && !up && !c.loan && fact("Next upgrade", `${round(c.xp)} / ${nextUpgrade(c)}`)}</div>

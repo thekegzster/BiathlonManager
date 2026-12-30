@@ -1,8 +1,9 @@
 // The summer auction: marking who to bid for, then one lot after the other.
 import { count, sortBy, surname } from "../../core/util.ts";
-import { baseOf, clubOf, overall, squadOf, wageDeal, wageFor, wageLimit, wagesOf } from "../../ultimate/cards.ts";
+import { askOf, baseOf, clubOf, overall, squadOf, wageDeal, wageLimit, wagesOf } from "../../ultimate/cards.ts";
 import { SQUAD } from "../../ultimate/clubs.ts";
 import { answer, bid, cantTake, lotsForMe, nextBid, pass, runOn, signFor, stepOf, stillIn } from "../../ultimate/market.ts";
+import { isLegend, yearsOf } from "../../ultimate/retired.ts";
 import type { Ultimate } from "../../ultimate/types.ts";
 import { afterRender, app, notify, on, render, ultimate } from "../app.ts";
 import { cls, type Html, html } from "../html.ts";
@@ -17,7 +18,7 @@ const sums = (st: Ultimate): Html => html`<div class="ult-sums auction__sums"><d
 
 const lot = (st: Ultimate, n: string): Html => {
   const { from, start } = st.market!.lots[n], on = st.market!.marked.includes(n);
-  return html`<div class="${cls("ult-row", on && "is-chosen", from === st.me && "is-own")}" data-key="${n}"><button type="button" class="ult-row__main" aria-pressed="${String(on)}" data-do="auction_mark" data-name="${n}"><span class="auction__tick" aria-hidden="true"></span>${ratingBadge(overall(st, n))}${flag(baseOf(st, n).nation, 12)}<span class="ult-row__name">${n}</span>${flag(from, 18)}<span class="auction__wage">${wageFor(overall(st, n))}</span><span class="auction__start">${money(start)}</span></button><button type="button" class="ult-row__look" data-do="ult_card" data-name="${n}" aria-label="Look at ${n}">i</button></div>`;
+  return html`<div class="${cls("ult-row", on && "is-chosen", from === st.me && "is-own", isLegend(n) && "is-legend")}" data-key="${n}"><button type="button" class="ult-row__main" aria-pressed="${String(on)}" data-do="auction_mark" data-name="${n}"><span class="auction__tick" aria-hidden="true"></span>${ratingBadge(overall(st, n))}${flag(baseOf(st, n).nation, 12)}<span class="ult-row__name">${n}</span>${flag(from, 18)}<span class="auction__wage">${askOf(st, n)}</span><span class="auction__start">${money(start)}</span></button><button type="button" class="ult-row__look" data-do="ult_card" data-name="${n}" aria-label="Look at ${n}">i</button></div>`;
 };
 function choosing(st: Ultimate): Html {
   const m = st.market!, all = lotsForMe(st), marked = m.marked.length;
@@ -30,15 +31,15 @@ function soldList(st: Ultimate, others = 9): Html | false {
   return sold.length > 0 && html`<div class="auction__sold">${sold.map((x) => html`<div class="${cls(x.to === st.me && "is-mine")}" data-key="${x.name}">${ratingBadge(overall(st, x.name))}<span>${x.name}</span>${flag(x.from, 18)}<i>\u2192</i>${flag(x.to, 18)}${money(x.price)}</div>`)}</div>`;
 }
 function bidding(st: Ultimate): Html {
-  const m = st.market!, l = m.live!, a = baseOf(st, l.name), rating = overall(st, l.name), sold = l.sold ? m.sold.find((x) => x.name === l.name) : undefined, won = sold?.to === st.me, leads = l.leader === st.me, next = nextBid(st), jump = next + 2 * stepOf(next), why = sold || l.sold ? null : cantTake(st, l.name, next), still = l.sold ? [] : stillIn(st), queue = (m.queue ?? []).filter((n) => m.marked.includes(n));
+  const m = st.market!, l = m.live!, a = baseOf(st, l.name), sold = l.sold ? m.sold.find((x) => x.name === l.name) : undefined, won = sold?.to === st.me, leads = l.leader === st.me, next = nextBid(st), jump = next + 2 * stepOf(next), why = sold || l.sold ? null : cantTake(st, l.name, next), still = l.sold ? [] : stillIn(st), queue = (m.queue ?? []).filter((n) => m.marked.includes(n));
   const from = sold?.from ?? m.lots[l.name]?.from ?? "";
-  const middle = won ? html`<div class="auction__state is-won">Yours for ${money(sold!.price)}</div><p>For how long?</p>${contracts(l.name, wageFor(rating), "auction_sign")}`
+  const middle = won ? html`<div class="auction__state is-won">Yours for ${money(sold!.price)}</div><p>For how long?</p>${contracts(l.name, askOf(st, l.name), "auction_sign")}`
     : l.sold ? html`<div class="auction__state">${sold ? html`${flag(sold.to, 30)} ${clubOf(st, sold.to).name} ${sold.to === from ? "keep" : "get"} ${surname(l.name)} for ${money(sold.price)}` : "Nobody bid"}</div>${button("Next \u2192", "auction_next", "bm-btn--primary bm-btn--lg")}`
     : html`<div class="auction__price"><span>${l.leader ? leads ? "Your bid" : clubOf(st, l.leader).name : "Starts at"}</span><b data-key="${l.price}">${money(l.price)}</b></div>
       <div class="auction__go">${leads ? html`<span class="auction__wait">${still.length > 1 ? "Anybody else?" : "Going, going\u2026"}</span>` : html`${button("Drop out", "auction_pass", "bm-btn--ghost bm-btn--lg")}${because(why, button(html`Bid ${money(next)}`, "auction_bid", "bm-btn--primary bm-btn--lg", html`data-price="${next}" ${why && html`disabled`}`))}${!why && !cantTake(st, l.name, jump) && button(html`Bid ${money(jump)}`, "auction_bid", "bm-btn--lg", html`data-price="${jump}"`)}`}</div>${why && html`<p class="trade__why">${why}</p>`}`;
   return html`<div class="auction__head"><div><h2>${m.round === 1 ? "First round" : "Second round"}</h2><p>${queue.length ? `${plural(queue.length, "more athlete")} on your list` : "The last one on your list"}</p></div>${sums(st)}</div>
     <div class="auction__stage"><button type="button" class="ult-spot" data-do="ult_card" data-name="${l.name}" aria-label="${l.name}">${athleteCard(st, l.name, "is-large")}</button>
-      <div class="auction__middle"><div class="auction__name">${l.name}</div><div class="auction__from">${flag(a.nation, 14)}${a.age != null && html`<span>Age ${a.age}</span>`}<span>Wage ${wageDeal(wageFor(rating), 2)}</span>${from && html`<span class="ult-row">${flag(from, 18)} ${clubOf(st, from).name}</span>`}</div>
+      <div class="auction__middle"><div class="auction__name">${l.name}</div><div class="auction__from">${flag(a.nation, 14)}<span>${a.age != null ? `Age ${a.age}` : yearsOf(l.name)}</span><span>Wage ${wageDeal(askOf(st, l.name), 2)}</span>${from && html`<span class="ult-row">${flag(from, 18)} ${clubOf(st, from).name}</span>`}</div>
         <div class="auction__clubs" aria-label="Clubs still bidding">${Object.keys(l.limits).map((c) => html`<span class="${cls(l.sold ? c !== sold?.to && "is-out" : !still.includes(c) && "is-out", c === l.leader && !l.sold && "is-leading")}" title="${clubOf(st, c).name}">${flag(c, 38)}</span>`)}<span class="${cls("is-me", l.sold && !won && "is-out", leads && !l.sold && "is-leading")}">${flag(st.me, 38)}</span></div>${middle}</div>
       <div class="auction__queue">${queue.length > 0 && html`<h3>Coming up</h3>${queue.slice(0, 8).map((n) => html`<div>${ratingBadge(overall(st, n))}<span>${n}</span></div>`)}`}</div></div>`;
 }

@@ -23,6 +23,7 @@ import { sheetFor } from "./sheets.ts";
 import { finishMarket, openMarket } from "./market.ts";
 import { freeAgents } from "./packs.ts";
 import { clubTrades, makeOffers } from "./trades.ts";
+import { isLegend, retired } from "./retired.ts";
 import type { Club, League, Line, Look, News, Ultimate } from "./types.ts";
 
 const GENDERS: Gender[] = ["M", "W"];
@@ -232,7 +233,7 @@ function fillSquads(st: Ultimate, target: Map<string, number>, first: boolean): 
   for (const { c, g, rating } of sortBy(wants, (w) => -w.rating)) {
     later.set(c.code, later.get(c.code)! - wageFor(rating));
     const spare = wageLimit(st, c.code) - wagesOf(st, c.code) - later.get(c.code)!, stars = count(squadOf(st, c.code), (n) => overall(st, n) >= 85 && st.cards[n].since === st.season);
-    const pool = freeAgents(st).filter((n) => !held.has(n) && baseOf(st, n).gender === g && wageFor(overall(st, n)) <= Math.max(60, spare) && (first || stars < 1 || overall(st, n) < 85));
+    const pool = freeAgents(st).filter((n) => !held.has(n) && !isLegend(n) && baseOf(st, n).gender === g && wageFor(overall(st, n)) <= Math.max(60, spare) && (first || stars < 1 || overall(st, n) < 85));
     const fit = (n: string) => Math.abs(overall(st, n) - rating) - (baseOf(st, n).nation === c.country ? c.style === "loyal" ? 5 : 2.5 : 0) - (c.style === "young" && (baseOf(st, n).age ?? 27) < 24 ? 2 : 0);
     const [name] = sortBy(pool, fit), chosen = name && fit(name) < 9 ? name : makeJunior(st, g, Math.min(rating, 66));
     st.cards[chosen] = { ...st.cards[chosen], club: c.code, since: st.season, until: st.season + Math.floor(uniform(0, 3)), wage: wageFor(overall(st, chosen)) };
@@ -244,7 +245,7 @@ const targets = (st: Ultimate): Map<string, number> => new Map((["wc", "ibu"] as
 }));
 /** World Cup clubs part with those who are far too weak for the place they have, when there is somebody better without a club. */
 function clearOut(st: Ultimate, target: Map<string, number>): void {
-  const free = freeAgents(st).map((n) => ({ g: baseOf(st, n).gender, rating: overall(st, n) }));
+  const free = freeAgents(st).filter((n) => !isLegend(n)).map((n) => ({ g: baseOf(st, n).gender, rating: overall(st, n) }));
   for (const c of sortBy(st.clubs.filter((c) => c.league === "wc" && c.code !== st.me), (c) => -target.get(c.code)!)) for (const g of GENDERS) bestFirst(st, squadOf(st, c.code, g)).forEach((n, i) => {
     const want = target.get(c.code)! + DEPTH.wc[i], now = overall(st, n);
     if (now > want - TOO_WEAK) return;
@@ -269,17 +270,17 @@ function chooseRival(st: Ultimate): string {
 }
 
 export const START_COINS = 300;
-/** 2: relays only, with groups and a knockout, and smaller squads. 3: World Cup clubs with good reserves. */
-export const VERSION = 4;
+/** 2: relays only, with groups and a knockout, and smaller squads. 3: World Cup clubs with good reserves. 5: athletes who have retired. */
+export const VERSION = 5;
 export function newUltimate(save: string, player: string, look: Look & { home: string }): Ultimate {
   const st: Ultimate = {
     kind: "ultimate", version: VERSION, meta: { save_name: save, player_name: player, last_saved_at: "" }, me: look.code, season: 1, weekend: 1, slot: 0, venues: [],
     clubs: [...RIVAL_CLUBS.map(([name, code, a, b, symbol, home, country, style, boss], i): Club => ({ name, code, colors: [a, b], symbol, home, country, style, boss, league: i < CLUBS_PER_LEAGUE ? "wc" : "ibu", coins: i < CLUBS_PER_LEAGUE ? 3000 : 900 })),
       { ...look, country: venue(look.home)!.country, style: "steady", boss: player, league: "ibu", coins: 0 }],
-    made: [], cards: Object.fromEntries(real.map((a) => [a.fullName, newCard(null, 1, 0, 0)])), coins: START_COINS, debt: false, packs: ["starter", "starter", "starter"], open: null, table: {}, solo: {}, week: {}, weekSolo: {}, races: [], elsewhere: [],
+    made: [], cards: Object.fromEntries([...real, ...retired].map((a) => [a.fullName, newCard(null, 1, 0, 0)])), coins: START_COINS, debt: false, packs: ["starter", "starter", "starter"], open: null, table: {}, solo: {}, week: {}, weekSolo: {}, races: [], elsewhere: [],
     goals: [], tasks: [], milestones: [], rival: "", offers: [], asked: {}, dealt: [], news: [], report: null, past: [], totals: {}, count: { packs: 0, trades: 0, signed: 0, next: 1 }, book: {},
   };
-  for (const g of GENDERS) for (let i = 0; i < 45; i++) makeJunior(st, g, juniorRating());
+  for (const g of GENDERS) for (let i = 0; i < 12; i++) makeJunior(st, g, juniorRating());
   fillSquads(st, targets(st), true);
   st.venues = drawVenues(st);
   return st;
@@ -320,11 +321,11 @@ export function startSeason(st: Ultimate): void {
   st.market = undefined;
   say(st, `${up.map((c) => c.name).join(" and ")} move up to the World Cup. ${down.map((c) => c.name).join(" and ")} go down.`);
   st.season++;
-  // New juniors every year, as many as leave the sport
-  const idle = sortBy(freeAgents(st).filter((n) => st.made.some((a) => a.fullName === n)), (n) => overall(st, n)).slice(0, 24);
+  // A few new juniors every year; those nobody wanted leave the sport
+  const idle = sortBy(freeAgents(st).filter((n) => st.made.some((a) => a.fullName === n)), (n) => -overall(st, n)).slice(8);
   for (const n of idle) { delete st.cards[n]; }
   st.made = st.made.filter((a) => st.cards[a.fullName]);
-  for (const g of GENDERS) for (let i = 0; i < 14; i++) makeJunior(st, g, juniorRating());
+  for (const g of GENDERS) for (let i = 0; i < 5; i++) makeJunior(st, g, juniorRating());
   // Everybody aims for about what they were, and the new ones in the World Cup for a bit more
   const goal = goals(st);
   clearOut(st, goal);
@@ -354,8 +355,9 @@ export function renewSave(st: Ultimate): boolean {
   if (st.version >= VERSION) return false;
   const was = st.version;
   st.version = VERSION;
+  for (const { fullName } of retired) st.cards[fullName] ??= newCard(null, 1, 0, 0);
   // A weak side once counted no more than any other in the overall rating
-  for (const a of st.made) a.overall_rating = Math.max(1, a.overall_rating - lopsided(a));
+  if (was < 4) for (const a of st.made) a.overall_rating = Math.max(1, a.overall_rating - lopsided(a));
   if (was >= 3) return false;
   if (was >= 2) {
     if (st.rival && inSeason(st)) deepen(st);

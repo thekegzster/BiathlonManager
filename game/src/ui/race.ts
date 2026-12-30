@@ -19,6 +19,7 @@ import { lappedBy } from "../race/lapping.ts";
 import { legsWord } from "../race/legs.ts";
 import { computeResults, type Result, type SoloResult, spares, sprintTop60 } from "../race/results.ts";
 import { aimNow, athleteFeeling, LAP_PARTS, leaveAlone, nervesNow, type Order, orderAthlete, ownSights, PUSH_UP, type RaceEvent, shotPlan, STYLES, WIND_CLICK, zeroClicks } from "../race/simulate.ts";
+import { aheadAt, type Goal, type Pace as Chased, paceFor, usualGoal } from "../race/pace.ts";
 import { pursuitRoster } from "../race/startlists.ts";
 import { coursePath, venue } from "../race/venues.ts";
 import { snowAt, snowSlow, snowWord } from "../race/weather.ts";
@@ -48,7 +49,7 @@ import { zeroMat, zeroView } from "./zero_view.ts";
 import { play } from "./sound.ts";
 import { sprintYourself } from "./sprint_scene.ts";
 import { stageOpen } from "./stage.ts";
-import { aheadOf, filmClock, inPicture, type Scene, seenPlace, type StagePlace, tracksideWorks, updateTrackside } from "./trackside/view.ts";
+import { aheadOf, chasedBy, filmClock, inPicture, type Scene, seenPlace, type StagePlace, tracksideWorks, updateTrackside } from "./trackside/view.ts";
 import { arrival, flowers, replay } from "./replay.ts";
 import { dayHere, placeHere } from "./places.ts";
 import { type TurningPoint, turningPoint } from "../race/turning_point.ts";
@@ -216,7 +217,7 @@ function skipPast(): void {
 function upTheHill(name: string): void {
   const { time } = now;
   now.running = false;
-  climbYourself({ ...hillOf(now.race!, name, time, firstWins(), placeAt(time)), home: atHome() }, (climb) => {
+  climbYourself({ ...hillOf(now.race!, name, time, firstWins(), placeAt(time), chasing(name, time)), home: atHome() }, (climb) => {
     if (climb) {
       now.race = orderAthlete(now.race!, name, { climb }, time);
       now.time = time + climb.seconds;
@@ -229,7 +230,7 @@ function upTheHill(name: string): void {
 function toTheLine(name: string): void {
   const { time } = now, e = events().findLast((e) => e.fullName === name && e.isFinish)!;
   now.running = false;
-  sprintYourself({ ...finishOf(now.race!, name, time, firstWins(), isTeam()), place: placeAt(time), home: atHome() }, (gain) => {
+  sprintYourself({ ...finishOf(now.race!, name, time, firstWins(), isTeam(), chasing(name, time)), place: placeAt(time), home: atHome() }, (gain) => {
     if (gain) now.race = orderAthlete(now.race!, name, { gain }, time);
     now.time = e.tEnd - gain;
     for (const c of derived().calls) if (c.kind === "sprint" && c.at < now.time) now.answered.add(c.key);
@@ -857,12 +858,57 @@ function finishLine(): Html {
 }
 
 const foesHere = () => new Set(unique(events().filter((e) => e.nation === now.nation).map((e) => e.fullName)).map(rivalHere).filter(Boolean));
+// ---- The pace to chase ---------------------------------------------------------
+
+const rated = (name: string) => findAthlete(name)?.overall_rating ?? 60;
+/** Their rival, or whoever is about as good; best somebody who is out there already. */
+function chaseRival(name: string): string {
+  const known = rivalHere(name);
+  if (known) return known;
+  const own = rated(name), starts = startsOf(), from = starts.get(name) ?? 0;
+  return sortBy([...starts].filter(([n]) => n !== name && findAthlete(n)?.nation !== now.nation), ([n, at]) => Math.abs(rated(n) - own) + (at > from ? 4 : 0))[0]?.[0] ?? "";
+}
+const startsOf = () => new Map(events().map((e) => [e.fullName, e.startOffset]));
+const GOALS: [Goal, string][] = [["win", "Leader"], ["flowers", "Top 6"], ["points", "Top 40"], ["rival", "Rival"]];
+/** What they chase; until the player says something else, what is in reach. */
+function goalOf(name: string): Goal | null {
+  if (firstWins() || !mine().includes(name)) return null;
+  const chosen = now.chases.get(name);
+  if (chosen !== undefined) return chosen;
+  const all = [...startsOf().keys()];
+  return usualGoal(1 + all.filter((n) => rated(n) > rated(name)).length, all.length);
+}
+let paced: { key: string; race: unknown; pace: PaceNow | null } | null = null;
+type PaceNow = { pace: Chased; label: string };
+/** Whoever they ski against now. The same one as long as nothing has changed. */
+function chasing(name: string, time = now.time, goal = goalOf(name)): PaceNow | undefined {
+  if (!goal) return undefined;
+  const ev = events(), k = ev.filter((e) => e.fullName === name && e.tEnd <= time).length, home = goal === "flowers" || goal === "points" || goal === "win" ? Math.floor(time / 60) : 0, key = [name, goal, k, home].join();
+  if (paced?.key !== key || paced.race !== now.race) {
+    const { raceType } = now.race!.engine.draws[0]!, found = paceFor(ev, FORMATS[raceType], name, goal, time, goal === "rival" ? chaseRival(name) : "", rated);
+    paced = { key, race: now.race, pace: found && { pace: found, label: found.who ? surname(found.who) : goal === "win" ? "Winning pace" : `${GOALS.find(([g]) => g === goal)![1]} pace` } };
+  }
+  return paced.pace ?? undefined;
+}
+/** Whom the one in the picture chases, and how far away that is. */
+function chaseBar(name: string): Html | false {
+  const goal = goalOf(name);
+  if (firstWins() || beforeStart() || !mine().includes(name) || !statusAt(now.race!, now.time).some((s) => s.fullName === name && s.status === "On course")) return false;
+  const pace = chasing(name), own = events().filter((e) => e.fullName === name), by = pace ? chasedBy() ?? aheadAt(own, pace.pace, now.time) : null, field = startsOf().size;
+  return html`<div class="watch__chase"><span>Chase</span>${GOALS.filter(([g]) => g !== "points" || field >= 45).map(([g, label]) => html`<button type="button" class="${cls(g === goal && "is-on")}" aria-pressed="${String(g === goal)}" data-do="chase_pace" data-name="${name}" data-goal="${g}">${label}</button>`)}
+    ${pace && by !== null && html`<b class="${by > 0 ? "is-behind" : "is-ahead"}">${goal === "rival" || goal === "win" ? html`<em>${pace.label}</em>` : ""}${by > 0 ? "+" : "\u2212"}${Math.abs(by) < 60 ? Math.abs(by).toFixed(1) : formatMS(Math.abs(by))}</b>`}</div>`;
+}
+on({
+  /** A second click: nobody. */
+  chase_pace({ name, goal }) { now.chases.set(name, goalOf(name) === goal ? null : goal as Goal); },
+});
+
 /** The race from beside the track with the map in a corner; only the map where the browser can't draw the rest. */
 function watching(map: Html): Html {
   if (!tracksideWorks()) return map;
   if (zeroing()) return html`<div class="watch is-track is-zeroing">${zeroView(placeAt(0), coached().map((n) => findAthlete(n)!), now.race!.engine.bibs, () => turned)}</div>`;
   const who = coursePositions(events(), now.time).some((p) => p.fullName === now.follow) ? now.follow : inPicture(), a = findAthlete(who), more = who === inPicture() ? aheadOf() : null, way = settings.big ? "big" : "track", choose = (from: "big" | "track", label: string) => html`<button type="button" class="${cls("watch__way", way === from && "is-on")}" aria-pressed="${String(way === from)}" data-do="watch_from" data-from="${from}">${label}</button>`;
-  return html`<div class="watch is-track"><div class="watch__view" id="trackside" data-own></div>${map}<div class="watch__ways">${choose("big", "Big screen")}${choose("track", "Trackside")}</div>
+  return html`<div class="watch is-track"><div class="watch__view" id="trackside" data-own></div>${map}<div class="watch__ways">${choose("big", "Big screen")}${choose("track", "Trackside")}</div>${a && chaseBar(a.fullName)}
     ${a && html`<div class="watch__who"><button type="button" data-do="watch_next" data-by="-1" aria-label="The athlete before">\u2039</button>${flag(a.nation, 17)}<button type="button" class="watch__name" data-do="view_athlete" data-name="${a.fullName}"><span class="just-whole">${fitName(a.fullName)}</span><span class="just-short">${surname(a.fullName)}</span></button><button type="button" data-do="watch_next" data-by="1" aria-label="The next athlete">\u203a</button>${now.follow && html`<button type="button" class="watch__auto" data-do="watch_auto">Auto</button>`}
       ${more && html`<span>${more.text}</span>${Math.abs(more.climb) >= 3 && html`<i class="${more.climb > 0 ? "is-up" : "is-down"}">${more.climb > 0 ? "\u25b2" : "\u25bc"} ${Math.abs(more.climb)}%</i>`}`}</div>`}</div>`;
 }
@@ -879,10 +925,11 @@ const placeAt = (time: number): StagePlace => {
 const comingIn = (time: number) => { const [e] = arriving(); return e && time >= settledAt(e) - ARRIVE_SEC - 0.01 ? e.fullName : ""; };
 function sceneAt(time: number): Scene {
   const { engine } = now.race!, leaders = bibs(), d = derived();
+  const who = comingIn(time) || now.follow || inPicture(), pace = who ? chasing(who, time) : undefined;
   const colors = new Map(leaders ? [[leaders.yellow, "yellow"], [leaders.red, "red"]].flatMap(([n, c]) => n ? [[n, c!]] : []) as [string, string][] : []);
   return {
     events: events(), shoots: d.shoots, type: engine.draws[0]!.raceType, ...placeAt(time), time, pace: now.pace, running: now.running,
-    nation: now.nation, follow: comingIn(time) || now.follow, coming: !!comingIn(time), together: firstWins(), places: placesNow(unique(coursePositions(events(), time).map((p) => p.fullName))), bibs: colors, numbers: engine.bibs, known: new Set([...rivalsToFollow(events(), now.nation, d.favourites, firstWins(), time), ...foesHere()]),
+    nation: now.nation, follow: comingIn(time) || now.follow, coming: !!comingIn(time), together: firstWins(), places: placesNow(unique(coursePositions(events(), time).map((p) => p.fullName))), bibs: colors, numbers: engine.bibs, known: new Set([...rivalsToFollow(events(), now.nation, d.favourites, firstWins(), time), ...foesHere()]), ghost: pace ? { id: pace.pace.id, of: who, events: pace.pace.events, label: pace.label } : null,
   };
 }
 function mapFlags(rivals: string[]): void {

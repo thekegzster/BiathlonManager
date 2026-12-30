@@ -11,7 +11,7 @@ import type { Ultimate } from "./types.ts";
 
 const COVER = 1; // a club keeps its starters and one more
 const TOO_GOOD = 75, OFTEN = 0.34; // nobody lends out somebody this good, or who races this often
-const EACH = 3; // of each gender on the list
+const EACH = 3, LIST = 5; // of each gender, and altogether: one row on the screen
 const WAGE_SHARE = 1;
 
 /** How often somebody raced this season, and how often they could have. */
@@ -29,11 +29,11 @@ function spare(st: Ultimate, name: string): boolean {
 /** Who can be borrowed this season. */
 export function drawLoans(st: Ultimate): void {
   const all = Object.keys(st.cards).filter((n) => spare(st, n));
-  st.loans = (["M", "W"] as Gender[]).flatMap((g) => shuffle(all.filter((n) => baseOf(st, n).gender === g)).slice(0, EACH));
+  st.loans = shuffle<Gender>(["M", "W"]).flatMap((g) => shuffle(all.filter((n) => baseOf(st, n).gender === g)).slice(0, EACH)).slice(0, LIST);
 }
 /** World Cup clubs help a small club, never one they race against. One loan a season. */
 export const loansOpen = (st: Ultimate): boolean => mine(st).league === "ibu" && st.weekend <= WEEKENDS && tradesOpen(st) && st.loaned !== st.season;
-export const lendable = (st: Ultimate): string[] => loansOpen(st) ? sortBy((st.loans ?? []).filter((n) => spare(st, n)), (n) => -overall(st, n)) : [];
+export const lendable = (st: Ultimate): string[] => loansOpen(st) ? sortBy((st.loans ?? []).slice(0, LIST).filter((n) => spare(st, n)), (n) => -overall(st, n)) : [];
 export const loanWage = (st: Ultimate, name: string): number => round(WAGE_SHARE * st.cards[name].wage);
 export const borrowed = (st: Ultimate): string | undefined => squadOf(st, st.me).find((n) => st.cards[n].loan);
 /** Why it doesn't work; null when it does. */

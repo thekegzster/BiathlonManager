@@ -141,6 +141,8 @@ select.form-control option { background: var(--bg-panel); color: var(--text); }
 .climb-breath.is-red i { background: #c8402f; }
 .climb-breath.is-blown { border-color: #c8402f; opacity: 0.75; }
 .climb-rival { display: grid; grid-template-columns: 22px 1fr auto; column-gap: 8px; width: 210px; }
+.sprint-rival.is-ghost { min-width: 186px; background: rgba(24, 92, 176, 0.82); }
+.sprint-rival.is-ghost b { margin-left: auto; }
 .climb-rival.is-gone { opacity: 0.5; }
 .climb-news { left: 50%; top: 14%; transform: translateX(-50%); padding: 9px 24px; font-size: 24px; font-weight: 700; white-space: nowrap; background: rgba(8, 12, 18, 0.72); border-radius: 8px; animation: stage-in 0.15s; }
 
@@ -776,6 +778,9 @@ select.form-control option { background: var(--bg-panel); color: var(--text); }
 .ucard__top > .flag { position: relative; z-index: 2; display: block; height: 1.5em; margin-top: 0.4em; border-radius: 1px; }
 .ucard__bust { position: absolute; right: -0.4em; bottom: -0.1em; height: 9.6em; }
 .ucard__bust.is-drawn { right: -1.2em; bottom: 0; height: 11.6em; filter: drop-shadow(0 0.2em 0.5em rgba(0,0,0,0.35)); }
+.ucard__bust.is-photo { right: -2.7em; bottom: 0; height: 10.6em; filter: drop-shadow(0 0.2em 0.5em rgba(0,0,0,0.35)); }
+.ucard__years { position: relative; z-index: 2; display: block; margin-top: 0.55em; font-size: 0.95em; font-weight: 700; line-height: 1.25; white-space: nowrap; }
+.ucard__years b { display: block; font-size: 1.15em; font-weight: 800; }
 .ucard__plate { position: relative; padding: 0.7em 0.8em 0.8em; color: #eef2f7; background: var(--plate); border-top: 0.16em solid var(--rim); }
 .ucard__name { overflow: hidden; font-size: 1.45em; font-weight: 700; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
 .ucard__skills { display: grid; grid-template-columns: 1fr 1fr; margin-top: 0.4em; }
@@ -788,6 +793,26 @@ select.form-control option { background: var(--bg-panel); color: var(--text); }
 .ucard__skill b { font-size: 1.4em; font-weight: 700; font-variant-numeric: tabular-nums; }
 .ucard__skill span { font-size: 1em; font-weight: 600; color: rgba(255,255,255,0.55); }
 .ucard__skill.is-up b { color: #7fe0b0; }
+/* Whoever has stopped: an old card, on paper */
+.ucard.is-retired { --plate: #e6dcc4; }
+.is-retired .ucard__top { background: linear-gradient(180deg, rgba(230,220,196,0.62), rgba(230,220,196,0.3)); }
+.is-retired .ucard__top::before { display: none; }
+.is-retired.ucard::before { display: none; }
+.is-retired :is(.ucard__rating, .ucard__years) { color: #2a2115; }
+.is-retired .ucard__years { width: max-content; padding: 0.1em 0.5em; background: #e6dcc4; border-radius: 0.3em; }
+.is-retired .ucard__bust { filter: sepia(0.55) saturate(0.7); }
+.is-retired .ucard__plate { color: #2a2115; }
+.is-retired .ucard__skill span { color: rgba(42,33,21,0.68); }
+.is-retired .ucard__skill.is-up b { color: #17704a; }
+.is-retired .ucard__parts { border-color: rgba(42,33,21,0.22); }
+/* The greats: black and gold */
+.ucard.is-legend { --metal: #1d1a16; --light: #4a3c1f; --deep: #050505; --rim: #e2bd5b; --ink: #f6dc94; --plate: #0b0a08; }
+.is-legend .ucard__top::before { background: repeating-conic-gradient(from 3deg at 68% 58%, rgba(226,189,91,0.26) 0 5deg, transparent 5deg 15deg); }
+.is-legend .ucard__peaks path:last-child { opacity: 0.35; }
+.is-legend .ucard__plate { color: #f6dc94; }
+.is-legend .ucard__skill span { color: rgba(246,220,148,0.6); }
+.is-legend.ucard::after { opacity: 0.85; }
+.ult-row.is-legend .ult-row__name { font-weight: 700; color: #e9c86c; }
 .ucard.is-hot { box-shadow: 0 0 0 0.2em #ff7a3d, 0 0 1.8em rgba(255,122,61,0.55); animation: hot-card 2.6s ease-in-out infinite; }
 .ucard__hot { position: absolute; z-index: 2; top: 0.8em; right: 0.8em; padding: 0.15em 0.6em; font-size: 0.95em; font-weight: 700; color: #fff; background: #d8501c; border-radius: 0.4em; }
 @keyframes hot-card { 50% { box-shadow: 0 0 0 0.2em #ff9a5c, 0 0 2.8em rgba(255,122,61,0.8); } }
@@ -1415,6 +1440,15 @@ button.face-off__side:hover { border-color: var(--accent); }
 .watch__way:hover { color: #fff; }
 .watch__way.is-on { color: #fff; background: rgba(255, 255, 255, 0.16); }
 .watch__who { position: absolute; left: 10px; bottom: 10px; z-index: 4; display: flex; align-items: center; gap: 8px; max-width: calc(100% - 240px); padding: 5px 12px 5px 5px; font-size: 13px; color: #fff; white-space: nowrap; background: rgba(12, 16, 24, 0.72); border-radius: 6px; }
+.watch__chase { position: absolute; left: 10px; bottom: 50px; z-index: 4; display: flex; align-items: center; gap: 2px; padding: 3px 10px 3px 12px; font-size: 13px; color: #b6c2d2; white-space: nowrap; background: rgba(12, 16, 24, 0.72); border-radius: 6px; }
+.watch__chase > span { margin-right: 6px; }
+.watch__chase button { padding: 4px 9px; font: inherit; font-weight: 650; color: #b6c2d2; background: none; border: 0; border-radius: 4px; }
+.watch__chase button:hover { color: #fff; }
+.watch__chase button.is-on { color: #fff; background: #1f6fd0; }
+.watch__chase b { min-width: 50px; margin-left: 8px; text-align: right; font-variant-numeric: tabular-nums; color: #fff; }
+.watch__chase b.is-ahead { color: #7fdc9b; }
+.watch__chase em { margin-right: 7px; font-style: normal; font-weight: 500; color: #b6c2d2; }
+.watch:has(.watch__chase) :is(.watch__passed, .watch__loop) { bottom: 90px; }
 .watch__passed { position: absolute; left: 10px; bottom: 54px; z-index: 4; display: flex; align-items: center; gap: 12px; padding: 7px 16px 7px 13px; color: #fff; white-space: nowrap; background: rgba(12, 16, 24, 0.82); border-left: 3px solid #b6c2d2; border-radius: 6px; opacity: 0; transform: translateX(-14px); transition: opacity 0.35s, transform 0.35s; pointer-events: none; }
 .watch__loop { position: absolute; left: 10px; bottom: 54px; z-index: 4; min-width: 216px; padding: 5px 0; font-size: 13px; color: #fff; white-space: nowrap; background: rgba(12, 16, 24, 0.82); border-radius: 6px; opacity: 0; transform: translateX(-14px); transition: opacity 0.35s, transform 0.35s; pointer-events: none; }
 .watch__loop.is-on { opacity: 1; transform: none; }
@@ -1799,7 +1833,10 @@ button.local__name:hover, button.local__name:focus-visible { text-decoration: un
   .is-big .race-col:has(.zero-room) { overflow: hidden; }
   .is-big .race-col:has(.zero-room) .sky { display: none; }
   .is-big .watch__who { left: calc(var(--side) + 24px); bottom: 12px; max-width: calc(100% - 2 * var(--side) - 260px); }
+  .is-big .watch__chase { left: calc(var(--side) + 24px); bottom: 52px; }
   .is-big :is(.watch__passed, .watch__loop) { left: calc(var(--side) + 24px); bottom: 58px; }
+  .is-big .watch:has(.watch__chase) .watch__passed { bottom: 94px; }
+  .is-big .race-col:has(:is(#coach_call, #own_range) > *) .watch__chase { display: none; }
   .is-big .watch__loop { top: 98px; bottom: auto; } /* clear of the targets */
   .is-big .race-col:has(#coach_call > *) .watch__passed { top: 84px; bottom: auto; }
   .is-big .race-col:has(#coach_call > *):has(#own_range > *) :is(.watch__passed, .watch__loop) { display: none; }

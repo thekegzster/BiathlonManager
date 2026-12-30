@@ -5,11 +5,14 @@ import { realNation, round } from "../core/util.ts";
 import { crest } from "./crest.ts";
 
 const NATION_COLORS: Record<string, [string, string, string[]]> = {
+  AND: ["#1b2f9c", "#a1b4fb", ["#10069f", "#fedd00", "#d50032"]],
   ARG: ["#2b74ad", "#93ccf2", ["#74acdf", "#ffffff", "#74acdf"]],
+  ARM: ["#b3202c", "#ffc2ae", ["#d90012", "#0033a0", "#f2a800"]],
   AUS: ["#1b3a8c", "#9ab4fa", ["#012169", "#ffffff", "#e4002b"]],
   AUT: ["#c0202e", "#ffbab4", ["#ed2939", "#ffffff", "#ed2939"]],
   BEL: ["#a81f29", "#ffcf9e", ["#3a3a3a", "#fae042", "#ed2939"]],
   BIH: ["#1f3f9c", "#a1b9fb", ["#002f6c", "#fecb00"]],
+  BLR: ["#a92f3a", "#ffc0c0", ["#c8313e", "#4aa657"]],
   BRA: ["#0b7a3b", "#9cc3ff", ["#009739", "#fedd00", "#002776"]],
   BRT: ["#4a4f57", "#dfe5ec", ["#3a3a3a", "#ffffff"]],
   BUL: ["#0a7d5a", "#b5e3d2", ["#ffffff", "#00966e", "#d62612"]],
@@ -42,6 +45,7 @@ const NATION_COLORS: Record<string, [string, string, string[]]> = {
   NOR: ["#b01e33", "#adc6ff", ["#ba0c2f", "#ffffff", "#00205b"]],
   POL: ["#ba1d3a", "#ffc0cb", ["#ffffff", "#dc143c"]],
   ROU: ["#1d3f94", "#a6bbf5", ["#002b7f", "#fcd116", "#ce1126"]],
+  RUS: ["#1d4b9c", "#a4c2fb", ["#ffffff", "#0039a6", "#d52b1e"]],
   SLO: ["#1a5bb0", "#a0c9f8", ["#ffffff", "#005da4", "#ed1c24"]],
   SRB: ["#1d4583", "#a8c4ee", ["#c6363c", "#0c4076", "#ffffff"]],
   SUI: ["#ba1f24", "#ffbeb7", ["#d52b1e", "#ffffff", "#d52b1e"]],

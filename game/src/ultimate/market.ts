@@ -3,10 +3,11 @@
 // first. The player only deals with those who want to join. Whoever nobody wants starts at a lower price in the second round.
 import { chance, normal, pickOne, uniform } from "../core/rng.ts";
 import { clamp, count, mean, round, sortBy } from "../core/util.ts";
-import { baseOf, bestFirst, CONTRACTS, clubOf, leagueOf, overall, priceOf, squadOf, wageDeal, wageFor, wageLimit, wagesOf } from "./cards.ts";
+import { askOf, baseOf, bestFirst, CONTRACTS, clubOf, leagueOf, overall, priceOf, squadOf, wageDeal, wageLimit, wagesOf } from "./cards.ts";
 import { CLUBS_PER_LEAGUE, MOVES, SQUAD } from "./clubs.ts";
 import { cupOf, placesOf, reached } from "./cup.ts";
 import { release } from "./season.ts";
+import { isLegend } from "./retired.ts";
 import type { Gender } from "../core/types.ts";
 import type { League, Market, Ultimate } from "./types.ts";
 
@@ -18,6 +19,7 @@ const SAVED: Record<League, number> = { wc: 7000, ibu: 2400 };
 const RESERVE: Record<League, number> = { wc: 150, ibu: 45 }; // wages kept back for every place still open, so that stars don't eat up all of it
 const TOO_BIG = 82; // athletes this good don't go to the IBU Cup
 
+const LEGEND_START = 0.25;
 const tens = (x: number) => Math.max(10, 10 * round(x / 10));
 /** Everybody without a contract for next season, and the leagues as they will be. */
 export function openMarket(st: Ultimate): void {
@@ -33,19 +35,23 @@ export function openMarket(st: Ultimate): void {
     while (wagesOf(st, c.code) > wageLimit(st, c.code)) offer(bestFirst(st, squadOf(st, c.code))[0]);
     c.coins = Math.max(c.coins, 0.3 * c.coins + SAVED[m.leagues[c.code]] * uniform(0.7, 1.4));
   }
+  // One of the greats comes back every summer, for whoever pays the most
+  const back = Object.keys(st.cards).filter((n) => isLegend(n) && !st.cards[n].club && !(n in m.lots) && !st.open?.left.includes(n));
+  if (back.length) { const name = pickOne(back); m.lots[name] = { from: "", start: tens(LEGEND_START * priceOf(overall(st, name))) }; }
   m.marked = Object.keys(m.lots).filter((n) => m.lots[n].from === st.me);
 }
 export const lotsNow = (st: Ultimate): string[] => bestFirst(st, Object.keys(st.market?.lots ?? {}));
 const KEEN = [0, 7, 5]; // men and women from other clubs who are interested, by round
-/** Who would like to join: athletes about as good as the team, better ones after a good season, and those from the club's country. Everybody whose contract with the player ran out would stay. */
+/** Who would like to join: legends listen to everybody. Besides them, athletes about as good as the team, better ones after a good season, and those from the club's country. Everybody whose contract with the player ran out would stay. */
 function whoIsKeen(st: Ultimate): string[] {
   const m = st.market!, me = clubOf(st, st.me), names = Object.keys(m.lots), was = m.keen ?? [], run = 2 * clamp(reached(cupOf(st, me.league), st.me), 0, 3) + (m.leagues[st.me] === "wc" ? 2 : 0);
-  return (["M", "W"] as Gender[]).flatMap((g) => {
-    const all = names.filter((n) => baseOf(st, n).gender === g), own = all.filter((n) => m.lots[n].from === st.me), team = bestFirst(st, [...squadOf(st, st.me, g), ...own]).slice(0, 4);
+  const greats = names.filter((n) => isLegend(n) && m.lots[n].from !== st.me);
+  return greats.concat((["M", "W"] as Gender[]).flatMap((g) => {
+    const all = names.filter((n) => !greats.includes(n) && baseOf(st, n).gender === g), own = all.filter((n) => m.lots[n].from === st.me), team = bestFirst(st, [...squadOf(st, st.me, g), ...own]).slice(0, 4);
     const goal = (team.length ? mean(team.map((n) => overall(st, n))) : 60) + run;
     const pull = new Map(all.map((n) => { const off = overall(st, n) - goal; return [n, -Math.abs(off) / (off > 0 ? 6 : 8) + (baseOf(st, n).nation === me.country ? 1 : 0) + (was.includes(n) ? 9 : 0) + normal(0, 0.6)]; }));
     return [...own, ...sortBy(all.filter((n) => !own.includes(n)), (n) => -pull.get(n)!).slice(0, KEEN[m.round])];
-  });
+  }));
 }
 /** The lots the player can bid for, the best first. */
 export function lotsForMe(st: Ultimate): string[] {
@@ -62,14 +68,14 @@ export const nextBid = (st: Ultimate): number => { const l = st.market!.live!; r
 export function cantTake(st: Ultimate, name: string, coins = st.market!.lots[name]?.start ?? 0): string | null {
   const g = baseOf(st, name).gender;
   if (squadOf(st, st.me, g).length >= SQUAD.most) return `You already have ${SQUAD.most} ${g === "M" ? "men" : "women"}`;
-  if (wagesOf(st, st.me) + wageDeal(wageFor(overall(st, name)), 1) > wageLimit(st)) return "Over your wage limit";
+  if (wagesOf(st, st.me) + wageDeal(askOf(st, name), 1) > wageLimit(st)) return "Over your wage limit";
   if (coins > st.coins) return "Not enough coins";
   return null;
 }
 /** The most another club would pay. */
 function limitOf(st: Ultimate, code: string, name: string): number {
   const c = clubOf(st, code), a = baseOf(st, name), rating = overall(st, name), team = squadOf(st, code, a.gender), better = count(team, (n) => overall(st, n) >= rating), m = st.market!, league = m.leagues[code], open = 2 * SQUAD.most - squadOf(st, code).length - 1;
-  if (team.length >= SQUAD.most || (league === "ibu" && rating >= TOO_BIG) || wagesOf(st, code) + wageFor(rating) + open * RESERVE[league] > wageLimit(st, code)) return 0;
+  if (team.length >= SQUAD.most || (league === "ibu" && rating >= TOO_BIG) || wagesOf(st, code) + askOf(st, name) + open * RESERVE[league] > wageLimit(st, code)) return 0;
   let x = priceOf(rating) * EAGER[m.round] * uniform(0.75, 1.2) * (better < 2 ? 1.1 : better < 4 ? 1 : league === "wc" ? 0.9 : 0.65);
   if (c.style === "spender") x *= rating >= 80 ? 1.2 : 0.85;
   if (c.style === "young") x *= (a.age ?? 27) < 24 ? 1.3 : 0.95;
@@ -87,7 +93,7 @@ function award(st: Ultimate, name: string, to: string, price: number): void {
   m.sold.unshift({ name, from: m.lots[name].from, to, price, round: m.round });
   delete m.lots[name];
   m.marked = m.marked.filter((n) => n !== name);
-  Object.assign(st.cards[name], { club: to, since: m.sold[0].from === to ? st.cards[name].since : st.season + 1, until: st.season + seasons, wage: wageDeal(wageFor(overall(st, name)), seasons) });
+  Object.assign(st.cards[name], { club: to, since: m.sold[0].from === to ? st.cards[name].since : st.season + 1, until: st.season + seasons, wage: wageDeal(askOf(st, name), seasons) });
   if (to !== st.me) { clubOf(st, to).coins -= price; return; }
   st.coins -= price;
   st.book.auction = (st.book.auction ?? 0) - price;
@@ -155,7 +161,7 @@ export function pass(st: Ultimate): void {
 }
 /** For how long somebody who was just won signs. */
 export function signFor(st: Ultimate, name: string, seasons: number): boolean {
-  const c = st.cards[name], wage = wageDeal(wageFor(overall(st, name)), seasons);
+  const c = st.cards[name], wage = wageDeal(askOf(st, name), seasons);
   if (c.club !== st.me || !CONTRACTS[seasons - 1] || wagesOf(st, st.me) - c.wage + wage > wageLimit(st)) return false;
   Object.assign(c, { until: st.season + seasons, wage });
   return true;

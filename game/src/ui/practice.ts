@@ -8,6 +8,7 @@ import { climbTime, hasClimb } from "../race/climb.ts";
 import { FORMATS } from "../race/formats.ts";
 import { PLAIN_RACE } from "../race/nerves.ts";
 import { legsAt } from "../race/legs.ts";
+import { type Pace, PACE_NAME } from "../race/pace.ts";
 import { LAP_PARTS, orderAthlete, type Race, runRace, shotPlan, zeroClicks } from "../race/simulate.ts";
 import { terrainOf } from "../race/terrain.ts";
 import { isSummerVenue, venues } from "../race/venues.ts";
@@ -18,9 +19,11 @@ import { type Finish, sprintYourself } from "./sprint_scene.ts";
 import type { StagePlace } from "./trackside/view.ts";
 
 /** What the sprint needs to know about the end of a race. `time`: where the player takes over. */
-export function finishOf({ events, engine }: Race, name: string, time: number, wins: boolean, team: boolean): Omit<Finish, "place"> {
+export function finishOf({ events, engine }: Race, name: string, time: number, wins: boolean, team: boolean, chase?: { label: string; pace: Pace }): Omit<Finish, "place"> {
   const e = events.findLast((e) => e.fullName === name && e.isFinish)!, bibOf = (r: typeof e) => engine.bibs?.[r.fullName] ?? engine.bibs?.[r.nation];
+  const pale = chase?.pace.events.at(-1);
   return {
+    ...chase && pale && { pale: { who: PACE_NAME, name: chase.label, nation: "", woman: e.gender === "W", ghost: true, tEnd: pale.tEnd, raceTime: pale.raceTime } },
     who: e.fullName, name: e.fullName, nation: e.nation, number: bibOf(e), woman: e.gender === "W", tEnd: e.tEnd, raceTime: e.raceTime, seconds: e.tEnd - time, legs: legsAt(events, time).get(name)!, together: wins,
     speed: 1000 * FORMATS[engine.draws[0]!.raceType].skiKm[e.gender] / LAP_PARTS / e.segmentSeconds,
     // Against the clock only those who are home count

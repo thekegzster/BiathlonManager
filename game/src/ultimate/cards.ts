@@ -9,6 +9,7 @@ import { hasNames, juniorName } from "../career/names.ts";
 import { shiftRatings } from "../career/scouting.ts";
 import { tiredness } from "../career/training.ts";
 import { SQUAD, WAGE_LIMIT, WEEKENDS } from "./clubs.ts";
+import { isLegend, retiredByName } from "./retired.ts";
 import type { Card, Club, League, Skill, Ultimate } from "./types.ts";
 
 export const SKILLS: Skill[] = ["ski", "prone", "stand", "speed"];
@@ -28,7 +29,7 @@ export function baseOf(st: Ultimate, name: string): Athlete {
   if (found) return found;
   let made = known.get(st.made);
   if (made?.size !== st.made.length) known.set(st.made, made = { size: st.made.length, all: new Map(st.made.map((a) => [a.fullName, a])) });
-  return made.all.get(name)!;
+  return made.all.get(name) ?? retiredByName(name)!;
 }
 export const nowMark = (st: Ultimate): number => st.season * 10 + st.weekend;
 export const isHot = (st: Ultimate, name: string): boolean => st.cards[name].hot === nowMark(st);
@@ -65,8 +66,8 @@ export const wagesOf = (st: Ultimate, club: string): number => sum(everybody(st,
 // ---- Chemistry ---------------------------------------------------------------
 
 const REGIONS = [
-  ["NOR", "SWE", "FIN", "DEN", "GRL"], ["EST", "LAT", "LTU"], ["GER", "AUT", "SUI", "NED", "BEL"], ["FRA", "ITA", "ESP", "MAR"], ["CZE", "SVK", "POL"], ["SLO", "CRO", "SRB", "BIH", "MKD", "BUL", "ROU", "GRE", "MDA"],
-  ["UKR", "KAZ", "UZB", "MGL"], ["USA", "CAN", "MEX", "GBR", "AUS"], ["KOR", "JPN", "CHN", "THA"], ["ARG", "CHI", "BRA"],
+  ["NOR", "SWE", "FIN", "DEN", "GRL"], ["EST", "LAT", "LTU"], ["GER", "AUT", "SUI", "NED", "BEL"], ["FRA", "ITA", "ESP", "AND", "MAR"], ["CZE", "SVK", "POL"], ["SLO", "CRO", "SRB", "BIH", "MKD", "BUL", "ROU", "GRE", "MDA"],
+  ["UKR", "KAZ", "UZB", "MGL"], ["RUS", "BLR", "ARM"], ["USA", "CAN", "MEX", "GBR", "AUS"], ["KOR", "JPN", "CHN", "THA"], ["ARG", "CHI", "BRA"],
 ];
 const regionOf = (nation: string) => REGIONS.findIndex((r) => r.includes(nation));
 /** How well somebody would fit in with these teammates, 0-3: countrymen, neighbours, and time together. */
@@ -84,6 +85,9 @@ export function chemistryOf(st: Ultimate, club: string): Map<string, number> {
 
 /** What an athlete of this rating asks for a weekend. */
 export const wageFor = (rating: number): number => round((1.05 + 0.05 * clamp((rating - 60) / 30, 0, 1)) * 10 * 2 ** ((rating - 40) / 10));
+const LEGEND_WAGE = 1.3; // so that one card doesn't win everything
+/** What they ask for a weekend. */
+export const askOf = (st: Ultimate, name: string): number => round(wageFor(overall(st, name)) * (isLegend(name) ? LEGEND_WAGE : 1));
 /** What a longer contract does to the wage: being safe has its price. */
 export const CONTRACTS = [0.96, 1, 1.06];
 export const wageDeal = (ask: number, seasons: number): number => round(ask * CONTRACTS[seasons - 1]);
@@ -91,7 +95,7 @@ export const wageDeal = (ask: number, seasons: number): number => round(ask * CO
 export const priceOf = (rating: number): number => 300 * 1.116 ** (rating - 60);
 export function valueOf(st: Ultimate, name: string): number {
   const c = st.cards[name], left = c.until - st.season + (st.weekend > WEEKENDS ? 0 : 1); // seasons they still race
-  return priceOf(overall(st, name) - (isHot(st, name) ? HOT * 0.6 : 0)) * (left <= 0 ? 0.35 : left === 1 ? 0.75 : left === 2 ? 1 : 1.08) * clamp(1.25 - 0.25 * c.wage / wageFor(overall(st, name)), 0.7, 1.15);
+  return priceOf(overall(st, name) - (isHot(st, name) ? HOT * 0.6 : 0)) * (left <= 0 ? 0.35 : left === 1 ? 0.75 : left === 2 ? 1 : 1.08) * clamp(1.25 - 0.25 * c.wage / askOf(st, name), 0.7, 1.15);
 }
 /** Selling the rights to a new card nobody has a place for. */
 export const quickSale = (st: Ultimate, name: string): number => round(0.16 * priceOf(overall(st, name)));

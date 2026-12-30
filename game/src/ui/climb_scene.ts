@@ -5,12 +5,13 @@ import { clamp, mean, ordinal, sortBy, surname } from "../core/util.ts";
 import { type Climb, climbOn, climbResult, type ClimbResult, type ClimbRival, climbRival, climbTime, CREST, hasClimb, isBlown, isGoing, newClimb, rivalAhead, steepAt, steepNow, toLane, wornOut } from "../race/climb.ts";
 import { FORMATS } from "../race/formats.ts";
 import { legsAt } from "../race/legs.ts";
+import { type Pace, PACE_NAME } from "../race/pace.ts";
 import { aimNow, LAP_PARTS, type Race } from "../race/simulate.ts";
 import { cls, html, type Html } from "./html.ts";
 import { flag } from "./parts.ts";
 import { crowded } from "./race_state.ts";
 import { settings } from "./settings.ts";
-import { behind, nameTag, plain, racer, type Racer } from "./skier.ts";
+import { behind, ghostGap, nameTag, plain, racer, type Racer } from "./skier.ts";
 import { loop, play } from "./sound.ts";
 import { terrainOf } from "../race/terrain.ts";
 import { hint, hintSeen, openStage, scatter, type Stage } from "./stage.ts";
@@ -31,18 +32,22 @@ export interface Hill extends Racer {
   /** Metres a second. */
   speed: number;
   others: Other[];
+  /** Against the clock: the pace they chase. Nobody can sit behind it. */
+  pale?: Racer & { rival: ClimbRival };
   /** Against the clock: how far those who have been here are ahead. */
   clock: { name: string; nation: string; ahead: number }[];
   home?: boolean;
 }
 /** What the scene needs to know from a race. `time`: when the athlete is at the bottom. */
-export function hillOf(race: Race, name: string, time: number, wins: boolean, place: StagePlace): Hill {
+export function hillOf(race: Race, name: string, time: number, wins: boolean, place: StagePlace, chase?: { label: string; pace: Pace }): Hill {
   const { events, engine } = race, e = events.find((e) => e.fullName === name && e.tStart <= time && e.tEnd > time)!, { seconds } = climbTime(e, engine.course), left = legsAt(events, time), legs = left.get(name)!;
   const from = (time - e.tStart) / e.segmentSeconds, to = from + seconds / e.segmentSeconds, team = e.leg !== undefined, counts = (r: typeof e) => wins && r.checkpointIndex === e.checkpointIndex;
   const here = events.filter((r) => r !== e && hasClimb(r, engine.course) && !r.lapped)
     .map((r) => ({ r, bottom: time - (r.tStart + from * r.segmentSeconds), top: time + seconds - (r.tStart + to * r.segmentSeconds) })).filter(({ r, bottom }) => counts(r) || Math.abs(bottom) < 30);
   const usual = mean([legs, ...here.filter((x) => Math.abs(x.bottom) < 6).map((x) => left.get(x.r.fullName) ?? legs)]);
+  const pale = chase?.pace.events.find((r) => r.checkpointIndex === e.checkpointIndex);
   return {
+    ...chase && pale && { pale: { who: PACE_NAME, name: chase.label, nation: "", woman: e.gender === "W", ghost: true, rival: climbRival(time - (pale.tStart + from * pale.segmentSeconds), time + seconds - (pale.tStart + to * pale.segmentSeconds), 0, true, seconds) } },
     who: name, name, nation: e.nation, number: engine.bibs?.[name] ?? engine.bibs?.[e.nation], woman: e.gender === "W", place, seconds, legs, aim: aimNow(race, name, time) ?? 0, speed: 720 * FORMATS[engine.draws[0]!.raceType].skiKm[e.gender] / LAP_PARTS / e.segmentSeconds,
     others: here.map(({ r, bottom, top }) => ({ who: r.fullName, number: engine.bibs?.[r.fullName] ?? engine.bibs?.[r.nation], woman: r.gender === "W", name: team ? r.nation : surname(r.fullName), nation: r.nation, counts: counts(r), rival: climbRival(bottom, top, (left.get(r.fullName) ?? legs) - usual, r.nation === e.nation, seconds) })),
     clock: wins ? [] : events.filter((r) => r !== e && r.checkpointIndex === e.checkpointIndex && r.tEnd <= e.tEnd).map((r) => ({ name: surname(r.fullName), nation: r.nation, ahead: e.raceTime - r.raceTime })),
@@ -164,16 +169,17 @@ export function climbYourself(f: Hill, done: (climb: { result: ClimbResult; seco
     const { draw: g, width: w, height: h } = stage, share = c.done / c.all + (over ? 0.5 * over / c.all : 0), effort = effortNow(), tired = isBlown(c) ? 1 : clamp((c.heart - 0.75) / 0.25, 0, 1), at = foot + share * metres, speed = metres / c.all;
     const steep = (x: number) => clamp((steepAt(c.shape, x) - 0.05) / 0.3, 0, 1), up = steep(share), sway = 0.1 * tired * Math.sin(1.9 * stage.time), lane = c.x * LANE, across = c.lane - c.x;
     const there = f.others.map((o, i) => { const s = share + ahead(o) / c.all, worn = wornOut(o.rival); return { o, i, s, worn, z: (s - share) * metres, spot: course.at(foot + s * metres, o.rival.x * LANE + (worn > 0.6 ? 0.4 * (worn - 0.45) * Math.sin(1.7 * stage.time + i) : 0)) }; }).filter(({ z }) => z > -2.4 && z < 85);
+    const by = f.pale && rivalAhead(c, f.pale.rival), pale = by !== undefined && by * speed > -2.4 && by * speed < 85 ? { o: f.pale!, s: share + by / c.all, z: by * speed, spot: course.at(at + by * speed, 0.5 * LANE) } : null;
     g.clearRect(0, 0, w, h);
     const see = act(stage.back, f.place, dt, () => {
-      const me = course.at(at, lane + sway);
+      const me = course.at(at, lane + sway), strokes = turn + 0.4;
       return {
         camera: behind(course, at, lane, 0.6 * effort), mid: me.p, loud: 0.5 + 0.6 * steepNow(c),
-        actors: [racer(f, me, turn, speed, { up, effort, lean: 0.16 * across, spent: 0.4 * (isBlown(c) ? 1 : 0.5 * tired) }), ...there.map(({ o, i, s, worn, spot }) => racer(o, spot, 1.65 * step[i], speed, { up: steep(s), effort: isGoing(c, o.rival) ? 1 : 0.5, lean: 0.16 * (o.rival.lane - o.rival.x), spent: o.rival.dropped !== null ? 0.45 : 0.3 * clamp((worn - 0.6) / 0.4, 0, 1) }))],
+        actors: [racer(f, me, turn, speed, { up, effort, lean: 0.16 * across, spent: 0.4 * (isBlown(c) ? 1 : 0.5 * tired) }), ...there.map(({ o, i, s, worn, spot }) => racer(o, spot, 1.65 * step[i], speed, { up: steep(s), effort: isGoing(c, o.rival) ? 1 : 0.5, lean: 0.16 * (o.rival.lane - o.rival.x), spent: o.rival.dropped !== null ? 0.45 : 0.3 * clamp((worn - 0.6) / 0.4, 0, 1) })), ...pale ? [racer(pale.o, pale.spot, strokes, speed, { up: steep(pale.s) })] : []],
       };
     });
     if (!see) plain(stage);
-    else for (const { o, spot } of there.sort((a, b) => b.z - a.z)) nameTag(stage, see, spot, o);
+    else for (const { o, spot } of [...there, ...pale ? [pale] : []].sort((a, b) => b.z - a.z)) nameTag(stage, see, spot, o);
     // Out of breath, the world gets narrow, in time with the heart
     const throb = 1 - beat, dark = clamp(0.22 * effort + 0.75 * clamp((c.heart - 0.5) / 0.5, 0, 1) * (0.8 + 0.2 * throb) + (isBlown(c) ? 0.15 : 0), 0, 0.92) * (over ? 0.4 : 1);
     const edge = g.createRadialGradient(w / 2, h * 0.45, h * (0.34 - 0.12 * tired), w / 2, h * 0.45, w * (0.64 - 0.1 * tired));
@@ -197,7 +203,7 @@ export function climbYourself(f: Hill, done: (climb: { result: ClimbResult; seco
     // Those to watch, from the front to the back
     const near = sortBy(sortBy(f.others.map((o) => ({ o, by: ahead(o) })).filter((x) => Math.abs(x.by) < 6), (x) => Math.abs(x.by)).slice(0, 4), (x) => -x.by), blown = isBlown(c), breath = blown ? 0 : 1 - c.heart;
     stage.hud(html`<div class="stage__who">${flag(f.nation, 20)}<b>${f.name}</b><span>${Math.max(0, Math.round(long * CREST - c.done * f.speed))} m to the top</span></div>
-      <div class="sprint-gaps"><div class="sprint-place">${ordinal(place)}</div>${near.map(({ o, by }) => html`<div class="${cls("sprint-rival climb-rival", o.rival.dropped !== null && "is-gone")}" data-key="${o.who}">${flag(o.nation, 15)}<span>${o.name}</span><b>${by > 0 ? "+" : "\u2212"}${Math.abs(by).toFixed(1)}</b></div>`)}</div>
+      <div class="sprint-gaps"><div class="sprint-place">${ordinal(place)}</div>${f.pale && ghostGap(f.pale.name, rivalAhead(c, f.pale.rival))}${near.map(({ o, by }) => html`<div class="${cls("sprint-rival climb-rival", o.rival.dropped !== null && "is-gone")}" data-key="${o.who}">${flag(o.nation, 15)}<span>${o.name}</span><b>${by > 0 ? "+" : "\u2212"}${Math.abs(by).toFixed(1)}</b></div>`)}</div>
       ${cracked && !over && c.time - crackedAt < CRACK_SEC && html`<div class="climb-news" data-key="${cracked.who}">${cracked.name} is dropped</div>`}
       ${!over && html`<div class="climb-panel">${profile()}<div class="${cls("climb-breath", c.push && !blown && "is-down", !!c.behind && "is-towed", breath < 0.3 && "is-low", breath < 0.14 && "is-red", blown && "is-blown")}"><i style="width:${(100 * breath).toFixed(1)}%"></i><b>${blown ? "Blown" : c.blocked && c.push ? `Behind ${f.others.find((o) => o.rival === c.blocked)!.name}` : c.behind ? "In the slipstream" : c.push ? "Pushing" : "Hold to push"}</b></div></div>`}
       ${ready < 0 && hint("climb_lanes", "Hold space to push, let go to breathe. \u2190 \u2192 change lanes: rest behind somebody, go around to pass")}

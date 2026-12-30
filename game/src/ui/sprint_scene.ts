@@ -7,7 +7,7 @@ import { html, type Html, cls } from "./html.ts";
 import { flag } from "./parts.ts";
 import { crowded } from "./race_state.ts";
 import { settings } from "./settings.ts";
-import { behind, nameTag, plain, racer, type Racer, strokesOf } from "./skier.ts";
+import { behind, ghostGap, nameTag, plain, racer, type Racer, strokesOf } from "./skier.ts";
 import { loop, play } from "./sound.ts";
 import { hint, hintSeen, openStage, scatter, type Stage } from "./stage.ts";
 import { courseOf } from "./trackside/course.ts";
@@ -28,6 +28,8 @@ export interface Finish extends Racer {
   speed: number;
   place: StagePlace;
   rivals: Rival[];
+  /** Against the clock: the pace they chase. */
+  pale?: Rival;
   /** They ski next to each other; otherwise it is against the clock. */
   together: boolean;
   /** In their own country. */
@@ -117,7 +119,7 @@ export function sprintYourself(f: Finish, done: (gain: number) => void): void {
 
   function picture(stage: Stage, dt: number): void {
     const { draw: c, width: w, height: h } = stage, left = Math.max(0, s.left) * f.speed - (over ? f.speed * 1.6 * (1 - Math.exp(-over / 1.6)) : 0), speed = f.speed * (over ? Math.exp(-over / 1.6) : 1);
-    const there = f.together ? f.rivals.map((r, i) => ({ r, side: i % 2 ? 1.55 : -1.55, z: left - (r.tEnd - (f.tEnd - f.seconds) - s.time) * f.speed + (leads(r, 0) + r.raceTime) * f.speed })).filter(({ z }) => z > -2.4 && z < 110) : [];
+    const there = f.together || f.pale ? (f.together ? f.rivals : [f.pale!]).map((r, i) => ({ r, side: i % 2 ? 1.55 : -1.55, z: left - (r.tEnd - (f.tEnd - f.seconds) - s.time) * f.speed + (leads(r, 0) + r.raceTime) * f.speed })).filter(({ z }) => z > -2.4 && z < 110) : [];
     c.clearRect(0, 0, w, h);
     const see = act(stage.back, f.place, dt, (course) => {
       const at = course.long - left, me = course.at(at, 0);
@@ -136,7 +138,7 @@ export function sprintYourself(f: Finish, done: (gain: number) => void): void {
     const rival = (x: typeof gaps[number] | undefined, sign: string): Html | false => !!x && Math.abs(x.by) < 60 && html`<div class="sprint-rival">${flag(x.r.nation, 15)}<span>${x.r.name}</span><b>${sign}${Math.abs(x.by).toFixed(1)}</b></div>`;
     const key = (side: "left" | "right", sign: string) => html`<span class="${cls("sprint-key", next === side && ready >= 0 && "is-next")}">${sign}</span>`;
     stage.hud(html`<div class="stage__who">${flag(f.nation, 20)}<b>${f.name}</b><span>${Math.round(left)} m</span></div><div class="stage__clock">${formatTenths(Math.max(0, over ? me : f.raceTime - f.seconds + s.time))}</div>
-      <div class="sprint-gaps">${rival(front, "+")}<div class="sprint-place">${ordinal(place)}</div>${rival(back, "\u2212")}</div>
+      <div class="sprint-gaps">${f.pale && ghostGap(f.pale.name, leads(f.pale, me))}${rival(front, "+")}<div class="sprint-place">${ordinal(place)}</div>${rival(back, "\u2212")}</div>
       ${!over && html`<div class="sprint-beat">${key("left", "\u2190")}<div class="${cls("sprint-bar", s.last && s.since < 0.22 && `was-${s.last}`)}"><i class="is-fast" style="left:${share(z.fast)};right:calc(100% - ${share(z.steady)})"></i><i class="is-steady" style="left:${share(z.steady)};right:calc(100% - ${share(z.late)})"></i>
         <u style="left:${share(ready < 0 ? 0 : strokeAt(s))}"></u></div>${key("right", "\u2192")}<div class="${cls("sprint-power", s.power < 0.2 && "is-low")}"><span>Legs</span><div><i style="width:${(100 * s.power).toFixed(0)}%"></i></div></div>
         <div class="sprint-more"><button type="button" class="${cls("sprint-kick", (last || !s.kicked) && ready >= 0 && "is-ready", last && "is-lunge")}" tabindex="-1">${last ? "Lunge" : s.blown ? "Empty" : s.kicked ? "All in" : "Kick"}</button><span>${tucked && !s.kicked && `Behind ${tucked.name}`}</span></div></div>`}

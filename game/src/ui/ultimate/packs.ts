@@ -1,5 +1,5 @@
 // Buying and opening packs.
-import { baseOf, bestFirst, overall, quickSale, squadOf, wageFor, wageLimit, wagesOf } from "../../ultimate/cards.ts";
+import { askOf, baseOf, bestFirst, overall, quickSale, squadOf, wageLimit, wagesOf } from "../../ultimate/cards.ts";
 import { SQUAD } from "../../ultimate/clubs.ts";
 import { buyPack, cantSign, openStored, PACKS, sellCard, signCard, tierOf } from "../../ultimate/packs.ts";
 import { firstWeekend } from "../../ultimate/season.ts";
@@ -45,7 +45,7 @@ function opening(st: Ultimate): Html {
   return html`<div class="pack-stage is-open"><div class="pack-row">${cards.map((n) => {
       const open = turned.has(n), here = left.includes(n), rating = overall(st, n), g = baseOf(st, n).gender, gone = !here && html`<div class="pack-card__done">${st.cards[n].club === st.me ? "Signed" : "Sold"}</div>`, why = here ? cantSign(st, n, 3) : null;
       return html`<div class="${cls("pack-card", !here && "is-done", open && tierOf(rating) >= 2 && `is-great is-great--${tierOf(rating)}`)}" data-key="${n}"><button type="button" class="${cls("flip", `flip--${tierOf(rating)}`, open && "is-turned")}" data-do="${open ? "ult_card" : "pack_turn"}" data-name="${n}" aria-label="${open ? n : "Turn the card"}"><span class="flip__back"><i></i>${flag(st.me, 82)}</span><span class="flip__front">${open && athleteCard(st, n)}</span></button>
-        <div class="pack-card__below">${open && html`<div class="pack-card__name">${n}</div>${gone || html`${why ? html`<div class="pack-card__why">${why}</div>` : contracts(n, wageFor(rating), "pack_sign")}${button(html`Sell ${money(quickSale(st, n))}`, "pack_sell", "bm-btn--sm bm-btn--ghost", html`data-name="${n}"`)}`}
+        <div class="pack-card__below">${open && html`<div class="pack-card__name">${n}</div>${gone || html`${why ? html`<div class="pack-card__why">${why}</div>` : contracts(n, askOf(st, n), "pack_sign")}${button(html`Sell ${money(quickSale(st, n))}`, "pack_sell", "bm-btn--sm bm-btn--ghost", html`data-name="${n}"`)}`}
           ${open && here && html`<div class="pack-card__sex">${g === "M" ? "Men" : "Women"} ${squadOf(st, st.me, g).length} / ${SQUAD.most}</div>`}`}</div></div>`;
     })}</div>${!left.length ? button(st.packs.includes("starter") ? "Next pack \u2192" : "Done", "pack_done", "bm-btn--primary bm-btn--lg") : !all && button("Turn all", "pack_all")}</div>`;
 }
