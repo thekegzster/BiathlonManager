@@ -61,6 +61,8 @@ export function withInitials(name: string, most = 14): string {
   const parts = name.split(" "), start = (x: string) => `${x[0]}.`, short = [start(parts[0]), ...parts.slice(1)].join(" ");
   return short.length > most ? [...parts.slice(0, -1).map(start), parts.at(-1)].join(" ") : short;
 }
+/** The whole name where there is room for it. */
+export const fitName = (name: string, most = 18): string => name.length > most ? withInitials(name, most) : name;
 
 // ---- Ratings -----------------------------------------------------------------
 

@@ -21,7 +21,7 @@ import { duel } from "../rivals.ts";
 import { byHandLine } from "../record.ts";
 import { on } from "../app.ts";
 import { cls, type Html, html } from "../html.ts";
-import { experienceOfAthlete, faceOf, flag, medalClass, moodFace, nationButtons, overallBadge, potentialBadge, ratingBadge, searchBox, setbackChip, skillRatings, traitChips } from "../parts.ts";
+import { experienceOfAthlete, faceOf, fitName, flag, medalClass, moodFace, nationButtons, overallBadge, potentialBadge, ratingBadge, searchBox, setbackChip, skillRatings, traitChips } from "../parts.ts";
 import { rebuildLine } from "./rebuild.ts";
 import { medalDot, medalLines, nav, numberOf, objectiveLine, press, unhappy } from "./shared.ts";
 
@@ -64,7 +64,7 @@ function country(st: Career): Html {
     ${(["wc", "ibu"] as const).map((key) => GENDERS.map((g) => {
       const rows = teams.filter((a) => a.gender === g && a.squad === key);
       return html`<div class="country-squad"><h3>${SQUADS[key]}</h3>${!rows.length && html`<div class="country-squad__none">No team</div>`}${rows.map((a) => html`<button type="button" class="country-row" data-do="athlete" data-name="${a.fullName}">${overallBadge(st, a.fullName, a.overall_rating)}
-        <span class="country-row__name">${a.fullName}</span>${setbackChip(a.setback)}${a.age !== null && html`<span class="country-row__age">${a.age}</span>`}<span class="country-row__place" title="${SQUADS[key]} standings">${a.place !== null && ordinal(a.place)}</span></button>`)}</div>`;
+        <span class="country-row__name">${fitName(a.fullName, 21)}</span>${setbackChip(a.setback)}${a.age !== null && html`<span class="country-row__age">${a.age}</span>`}<span class="country-row__place" title="${SQUADS[key]} standings">${a.place !== null && ordinal(a.place)}</span></button>`)}</div>`;
     }))}</div>`;
 }
 

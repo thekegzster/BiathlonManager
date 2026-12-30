@@ -13,7 +13,7 @@ import { round, sortBy } from "../../core/util.ts";
 import { career, on } from "../app.ts";
 import { draggable } from "../drag.ts";
 import { cls, type Html, html } from "../html.ts";
-import { energyColor, faceOf, formArrow, moodFace, overallBadge, ratingBadge, setbackChip, tabs, unknownBadge } from "../parts.ts";
+import { energyColor, faceOf, fitName, formArrow, moodFace, overallBadge, ratingBadge, setbackChip, tabs, unknownBadge } from "../parts.ts";
 import { peekDot } from "../peek.ts";
 import { save } from "../saves.ts";
 import { seasonPlan } from "./blocks.ts";
@@ -67,7 +67,7 @@ export function training(st: Career): Html {
   const projected = projectedEnergy(st), team = sortBy(ownTeam(st).filter((a) => a.gender === shown), (a) => -knownRating(st, a));
   const row = (a: Current) => {
     const after = round(projected[a.fullName] ?? a.energy), known = !isUnseen(st, a.fullName);
-    return html`<div class="${cls("tr-row", a.out && "is-out")}"><div class="tr-name">${moodFace(a.mood)}<span class="tr-open" role="button" tabindex="0" data-do="athlete" data-name="${a.fullName}">${a.fullName}</span>${peekDot(a.fullName)}${setbackChip(a.setback)}${rebuildOf(st, a.fullName) && html`<span class="tr-rebuild">Rebuilding</span>`}</div><div class="tr-num tr-num--dim">${a.age ?? "\u2013"}</div><div class="tr-num">${overallBadge(st, a.fullName, a.overall_rating)}</div>
+    return html`<div class="${cls("tr-row", a.out && "is-out")}"><div class="tr-name">${moodFace(a.mood)}<span class="tr-open" role="button" tabindex="0" data-do="athlete" data-name="${a.fullName}">${fitName(a.fullName)}</span>${peekDot(a.fullName)}${setbackChip(a.setback)}${rebuildOf(st, a.fullName) && html`<span class="tr-rebuild">Rebuilding</span>`}</div><div class="tr-num tr-num--dim">${a.age ?? "\u2013"}</div><div class="tr-num">${overallBadge(st, a.fullName, a.overall_rating)}</div>
       ${[[a.ski_rating, a.ski_form], [shootingRating(a), (a.prone_form + a.stand_form) / 2]].map(([value, form]) => html`<div class="tr-num tr-skill">${known ? ratingBadge(value) : unknownBadge()}${formArrow(form)}</div>`)}
       ${[a.prone_rating, a.stand_rating, a.shoot_speed_rating].map((x) => html`<div class="tr-num tr-part">${known ? round(x) : "?"}</div>`)}
       <div class="tr-energy"><span class="tr-energy__now" style="color:${energyColor(a.energy)}">${round(a.energy)}</span><span class="tr-energy__after" style="color:${energyColor(after)}">\u2192 ${after}</span></div>${planCells(st, a)}</div>`;

@@ -71,7 +71,7 @@ export function trades(st: Ultimate): Html {
   return html`<div class="ult-headline">${windowNote(st)}</div>${st.offers.length > 0 && html`<h2 class="ult-title">Offers for you</h2><div class="ult-offers">${st.offers.map((o) => offerView(st, o))}</div>`}${loans(st)}
     ${([mine(st).league, mine(st).league === "wc" ? "ibu" : "wc"] as const).map((l) => html`<h2 class="ult-title">${LEAGUES[l]}</h2><div class="club-grid">${[...placesOf(st, l)].filter(([c]) => c !== st.me).map(([code, place]) => {
       const c = clubOf(st, code), stars = count(squadOf(st, code), (n) => overall(st, n) >= 80);
-      return html`<button type="button" class="${cls("club-tile", code === st.rival && "is-rival")}" data-key="${code}" data-do="trade_club" data-club="${code}" ${!tradesOpen(st) && html`disabled`}>${flag(code, 44)}<span><b>${c.name}</b><span>${STYLES[c.style].label}</span><span>${ordinal(place)} in the ${LEAGUES[l]}${stars > 0 && html`, ${stars} rated 80+`}</span></span></button>`;
+      return html`<button type="button" class="${cls("club-tile", code === st.rival && "is-rival")}" data-key="${code}" data-do="trade_club" data-club="${code}" ${!tradesOpen(st) && html`disabled`}>${flag(code, 44)}<span><b>${c.name}</b><span>${STYLES[c.style].label}</span><span>${ordinal(place)} in the ${LEAGUES[l]}${stars > 0 && html`<br>${stars} rated 80+`}</span></span></button>`;
     })}</div>`)}`;
 }
 function done(st: Ultimate): void {

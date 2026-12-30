@@ -5,7 +5,7 @@ import { FORMATS } from "../../race/formats.ts";
 import { type Shoot, RANGE_AT } from "../../race/live.ts";
 import { LAP_PARTS, RANGE_EXIT_SEC, type RaceEvent } from "../../race/simulate.ts";
 import type { RaceType } from "../../core/types.ts";
-import { type Course, roundLoop, type Spot } from "./course.ts";
+import { type Course, onMat, roundLoop, type Spot } from "./course.ts";
 
 /** Skiing from `s0` to `s1` (metres since their start), at a mat, doing penalty loops, or brought to a halt; `fell`: on the ground. */
 export interface Piece { fell?: boolean; t0: number; t1: number; kind: "ski" | "mat" | "loop" | "halt"; s0: number; s1: number; m0: number; m1: number; loops: number; shot?: Shoot; side: number }
@@ -53,7 +53,8 @@ export const SWAP = { ahead: 0.85, beside: 0.62, roll: 2.6, speed: 4.3 };
 const WAIT_SEC = 25, SLOTS = [-3, -1, 1, 3], QUEUE = 2.6, SWAP_AWAY = 13;
 const DOWN_SEC = 5.5; // on the mat before the first shot
 const DOWN_LEAST = 3.5, INTO_SPEED = 8; // those with a mat at the far end are quicker about it, and don't have to race there
-const LEAVE_SEC = 1.4; // up again after the last one
+const OFF_TRACK = 0.65; // how high the snow is there, next to a mat
+const LEAVE_SEC = 2.4; // up again after the last one
 const ALL_OUT = 0.013; // the speed order of somebody who clearly attacks
 const LEVEL_AT = 100; // metres past the penalty loop: from here on it no longer matters which mat they had
 
@@ -152,7 +153,7 @@ const AWAY = 7; // seconds they can still be seen after the finish
 export function whereIs(w: Walker, t: number, course: Course, before: number): Now | null {
   if (t < w.start - (w.from ? WAIT_SEC : before) || t > w.end + (w.to ? SWAP_AWAY : AWAY) || !w.pieces.length) return null;
   const { long, loop, mats } = course;
-  let s: number, side = w.lane, speed: number, pose: Now["pose"] = "ski", shot: Shoot | undefined;
+  let s: number, side = w.lane, rise = 0, speed: number, pose: Now["pose"] = "ski", shot: Shoot | undefined;
   if (t < w.start && w.from) {
     // In from the side, up in the queue, and off when the other one comes
     const left = w.start - t, x = clamp(1 - left / SWAP.roll, 0, 1), here = ease((WAIT_SEC - left) / 5), still = 1 - ease(x);
@@ -186,11 +187,11 @@ export function whereIs(w: Walker, t: number, course: Course, before: number): N
       speed = 0;
       shot = p.shot;
       pose = p.shot?.checkpointLabel.includes("prone") ? "prone" : "stand";
-      return { walker: w, spot: course.at(s, side), s, side, speed, pose, shot, piece: p, bend: 0 };
+      return { walker: w, spot: onMat(course.at(s, side)), s, side, speed, pose, shot, piece: p, bend: 0 };
     } else {
       const far = p.loops * loop.long, d = far * (t - p.t0) / (p.t1 - p.t0), out = w.lane * 0.55 * ease(Math.min(d, far - d) / 12), here = roundLoop(course, d, out), next = roundLoop(course, d + 0.4, out), long = Math.hypot(next[0] - here[0], next[2] - here[2]) || 1, x = d % loop.long, bent = Math.PI * loop.r, half = loop.straight / 2;
       const inBend = (x > half && x < half + bent) || (x > half + bent + loop.straight && x < loop.long - half);
-      return { walker: w, spot: { p: here, fx: (next[0] - here[0]) / long, fz: (next[2] - here[2]) / long, grade: 0 }, s: p.s0, side: loop.side, speed: far / (p.t1 - p.t0), pose, piece: p, bend: inBend ? Math.sign(loop.side) / loop.r : 0 };
+      return { walker: w, spot: onMat({ p: here, fx: (next[0] - here[0]) / long, fz: (next[2] - here[2]) / long, grade: 0 }, OFF_TRACK), s: p.s0, side: loop.side, speed: far / (p.t1 - p.t0), pose, piece: p, bend: inBend ? Math.sign(loop.side) / loop.r : 0 };
     }
     // Off the track to the mat and back, and to the penalty loop
     const i = p ? w.pieces.indexOf(p) : -1, out = i >= 0 ? w.pieces[i + 1] : undefined, from = i > 0 ? w.pieces[i - 1] : undefined, edge = (q?: Piece) => q?.kind === "mat" ? mats.side : q?.kind === "loop" ? loop.side : null;
@@ -201,6 +202,7 @@ export function whereIs(w: Walker, t: number, course: Course, before: number): N
       const behind = q!.kind === "mat" ? at - Math.sign(at) * 2.9 : at;
       side += (behind - side) * ease(1 - (d - 2) / 18);
       side += (at - side) * ease(1 - d / 3.4);
+      rise = Math.max(rise, OFF_TRACK * ease((Math.abs(side) - 3.2) / 0.7), q!.kind === "mat" ? ease((2.8 - d) / 0.9) : 0);
     };
     if (from?.kind === "halt") side += (verge(w) - side) * ease(1 - (t - from.t1 - 1) / 5);
     aside(out, out ? out.s0 - s : 0);
@@ -221,7 +223,7 @@ export function whereIs(w: Walker, t: number, course: Course, before: number): N
       if (past > 0) side += (Math.sign(loop.side) * 6.4 - side) * ease((past - 1.4) / 7);
     }
   }
-  const spot = course.at(s, side), then = course.at(s + 6);
+  const spot = onMat(course.at(s, side), rise), then = course.at(s + 6);
   return { walker: w, spot, s, side, speed, pose, shot, piece: w.pieces.find((p) => p.kind === "halt" && t >= p.t0 && t < p.t1), bend: clamp((spot.fx * then.fz - spot.fz * then.fx) / 6, -0.1, 0.1) };
 }
 

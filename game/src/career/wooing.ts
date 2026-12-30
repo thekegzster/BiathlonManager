@@ -24,7 +24,7 @@ const WORRIES: Record<string, Worry> = {
 };
 const GAIN: Record<Worth, [number, number]> = { good: [22, 30], fine: [10, 16], bad: [-6, 2] };
 export const PROMISE = "You'll race the World Cup by week 8", PROMISE_WEEK = 8;
-const PROMISE_GAIN = 34, TRYOUT_GAIN = 10, TALK_GAIN = 6;
+const PROMISE_GAIN = 34, TRYOUT_GAIN = 10, TALK_GAIN = 14;
 const WANTED = 0.3, HAS_OTHER = 0.8; // the best share of the juniors, and how many of them could do something else
 const COOLS = 1.2; // a week, for those with something else to do
 

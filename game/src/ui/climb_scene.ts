@@ -1,7 +1,8 @@
 // The player skis the big climb among those around them. The road goes up between people and trees;
-// holding space pushes, letting go eases off. climb.ts knows what that is worth.
+// holding space pushes, letting go eases off, and the arrows change the lane. climb.ts knows what that
+// is worth.
 import { clamp, mean, ordinal, sortBy, surname } from "../core/util.ts";
-import { type Climb, climbOn, climbResult, type ClimbResult, type ClimbRival, climbRival, climbTime, CREST, hasClimb, isBlown, isGoing, newClimb, rivalAhead, steepAt, steepNow, wornOut } from "../race/climb.ts";
+import { type Climb, climbOn, climbResult, type ClimbResult, type ClimbRival, climbRival, climbTime, CREST, hasClimb, isBlown, isGoing, newClimb, rivalAhead, steepAt, steepNow, toLane, wornOut } from "../race/climb.ts";
 import { FORMATS } from "../race/formats.ts";
 import { legsAt } from "../race/legs.ts";
 import { aimNow, LAP_PARTS, type Race } from "../race/simulate.ts";
@@ -51,15 +52,16 @@ export function hillOf(race: Race, name: string, time: number, wins: boolean, pl
 const READY = 1.6, SHOW_RESULT = 1.7;
 
 const CRACK_SEC = 1.8; // how long it says so
+const LANE = 2.05; // metres from one lane to the next
 
 /** `done`: what it changed, and the seconds it took; null if the athlete skied it alone. */
 export function climbYourself(f: Hill, done: (climb: { result: ClimbResult; seconds: number; dropped: string[] } | null) => void): void {
   const c: Climb = newClimb(f.place.venue, f.seconds, f.legs, f.aim, settings.level, f.others.map((o) => o.rival)), wind = loop(500, 0.06), crowd = loop(950, !crowded() ? 0 : f.home ? 0.09 : 0.055), long = f.seconds * f.speed;
   const step = f.others.map((_, i) => 3 * scatter(i));
-  let ready = -READY, over = 0, strokes = 0, turn = 0, stroke = 0, beat = 0, breath = 0, left = false, blown = false, lane = 0, cracked: Other | null = null, crackedAt = -9;
+  let ready = -READY, over = 0, strokes = 0, turn = 0, stroke = 0, beat = 0, breath = 0, left = false, blown = false, cracked: Other | null = null, crackedAt = -9;
   const known = new Set<Other>();
-  hintSeen("climb_edge");
-  const ahead = (o: Other): number => rivalAhead(c, o.rival), laneOf = (i: number) => i % 2 ? 1.5 : -1.5;
+  hintSeen("climb_lanes");
+  const ahead = (o: Other): number => rivalAhead(c, o.rival);
 
   function leave(): void {
     left = true;
@@ -78,6 +80,9 @@ export function climbYourself(f: Hill, done: (climb: { result: ClimbResult; seco
     c.push = on;
     if (on && !isBlown(c)) stroke = Math.max(stroke, 0.7);
   }
+  const SIDEWAYS: Record<string, number> = { arrowleft: -1, a: -1, arrowright: 1, d: 1 };
+  /** With the mouse, the lane is where it points. */
+  const point = (e: Event) => { if (!over && !(e.target as Element).closest("button")) { const x = (e as PointerEvent).clientX / innerWidth; toLane(c, x < 0.4 ? -1 : x > 0.6 ? 1 : 0); } };
   const stage = openStage("climb", (stage, dt) => {
     if (left) return;
     if (ready < 0) ready += dt;
@@ -102,9 +107,6 @@ export function climbYourself(f: Hill, done: (climb: { result: ClimbResult; seco
       // Whoever is right behind can be heard
       if (!over && by <= 0 && by > -1.4 && Math.floor(step[i] * 1.65) > before) play("glide", 0.55 * (1 + by / 1.6));
     });
-    // Out of the track to go past somebody, back into it behind them
-    const next = f.others.map((o, i) => ({ i, by: ahead(o), o })).filter((x) => x.by > 0 && x.by < 1.4).sort((a, b) => a.by - b.by)[0], to = !next || over ? 0 : c.effort > 0.55 || next.o.rival.dropped !== null || next.by < 0.45 ? 0 : laneOf(next.i);
-    lane += (to - lane) * (1 - Math.exp(-dt * 2.6));
     const effort = effortNow();
     // The harder they go, the quicker the strokes, the heart and the breath
     stroke += dt * (over ? 0.6 : isBlown(c) ? 0.55 : 0.85 + 0.95 * effort);
@@ -126,14 +128,24 @@ export function climbYourself(f: Hill, done: (climb: { result: ClimbResult; seco
     picture(stage, dt);
     if (over && (over += dt) > SHOW_RESULT) end();
   }, {
-    pointerdown(e) { if (!(e.target as Element).closest("button")) push(true); },
+    pointerdown(e) {
+      if ((e.target as Element).closest("button")) return;
+      point(e);
+      push(true);
+    },
+    pointermove: point,
     pointerup() { push(false); },
     pointercancel() { push(false); },
     pointerleave() { push(false); },
     contextmenu(e) { e.preventDefault(); },
     click(e) { if ((e.target as Element).closest("button") && !over) leave(); },
     keydown(e) {
-      if ((e as KeyboardEvent).key === "Escape" && !over) leave();
+      const { key, repeat } = e as KeyboardEvent, way = SIDEWAYS[key.toLowerCase()];
+      if (key === "Escape" && !over) leave();
+      else if (way) {
+        e.preventDefault();
+        if (!repeat && !over) toLane(c, c.want + way);
+      }
       else if (pushes(e)) {
         e.preventDefault();
         push(true);
@@ -150,14 +162,14 @@ export function climbYourself(f: Hill, done: (climb: { result: ClimbResult; seco
   const course = courseOf(f.place.venue, f.place.km), metres = hillMetres(terrainOf(f.place.venue)), foot = course.climb.to - CREST * metres;
   function picture(stage: Stage, dt: number): void {
     const { draw: g, width: w, height: h } = stage, share = c.done / c.all + (over ? 0.5 * over / c.all : 0), effort = effortNow(), tired = isBlown(c) ? 1 : clamp((c.heart - 0.75) / 0.25, 0, 1), at = foot + share * metres, speed = metres / c.all;
-    const steep = (x: number) => clamp((steepAt(c.shape, x) - 0.05) / 0.3, 0, 1), up = steep(share), sway = 0.1 * tired * Math.sin(1.9 * stage.time);
-    const there = f.others.map((o, i) => { const s = share + ahead(o) / c.all, worn = wornOut(o.rival); return { o, i, s, worn, z: (s - share) * metres, spot: course.at(foot + s * metres, laneOf(i) + (worn > 0.6 ? 0.55 * (worn - 0.45) * Math.sin(1.7 * stage.time + i) : 0)) }; }).filter(({ z }) => z > -2.4 && z < 85);
+    const steep = (x: number) => clamp((steepAt(c.shape, x) - 0.05) / 0.3, 0, 1), up = steep(share), sway = 0.1 * tired * Math.sin(1.9 * stage.time), lane = c.x * LANE, across = c.lane - c.x;
+    const there = f.others.map((o, i) => { const s = share + ahead(o) / c.all, worn = wornOut(o.rival); return { o, i, s, worn, z: (s - share) * metres, spot: course.at(foot + s * metres, o.rival.x * LANE + (worn > 0.6 ? 0.4 * (worn - 0.45) * Math.sin(1.7 * stage.time + i) : 0)) }; }).filter(({ z }) => z > -2.4 && z < 85);
     g.clearRect(0, 0, w, h);
     const see = act(stage.back, f.place, dt, () => {
       const me = course.at(at, lane + sway);
       return {
         camera: behind(course, at, lane, 0.6 * effort), mid: me.p, loud: 0.5 + 0.6 * steepNow(c),
-        actors: [racer(f, me, turn, speed, { up, effort, spent: 0.4 * (isBlown(c) ? 1 : 0.5 * tired) }), ...there.map(({ o, i, s, worn, spot }) => racer(o, spot, 1.65 * step[i], speed, { up: steep(s), effort: isGoing(c, o.rival) ? 1 : 0.5, spent: o.rival.dropped !== null ? 0.45 : 0.3 * clamp((worn - 0.6) / 0.4, 0, 1) }))],
+        actors: [racer(f, me, turn, speed, { up, effort, lean: 0.16 * across, spent: 0.4 * (isBlown(c) ? 1 : 0.5 * tired) }), ...there.map(({ o, i, s, worn, spot }) => racer(o, spot, 1.65 * step[i], speed, { up: steep(s), effort: isGoing(c, o.rival) ? 1 : 0.5, lean: 0.16 * (o.rival.lane - o.rival.x), spent: o.rival.dropped !== null ? 0.45 : 0.3 * clamp((worn - 0.6) / 0.4, 0, 1) }))],
       };
     });
     if (!see) plain(stage);
@@ -187,8 +199,8 @@ export function climbYourself(f: Hill, done: (climb: { result: ClimbResult; seco
     stage.hud(html`<div class="stage__who">${flag(f.nation, 20)}<b>${f.name}</b><span>${Math.max(0, Math.round(long * CREST - c.done * f.speed))} m to the top</span></div>
       <div class="sprint-gaps"><div class="sprint-place">${ordinal(place)}</div>${near.map(({ o, by }) => html`<div class="${cls("sprint-rival climb-rival", o.rival.dropped !== null && "is-gone")}" data-key="${o.who}">${flag(o.nation, 15)}<span>${o.name}</span><b>${by > 0 ? "+" : "\u2212"}${Math.abs(by).toFixed(1)}</b></div>`)}</div>
       ${cracked && !over && c.time - crackedAt < CRACK_SEC && html`<div class="climb-news" data-key="${cracked.who}">${cracked.name} is dropped</div>`}
-      ${!over && html`<div class="climb-panel">${profile()}<div class="${cls("climb-breath", c.push && !blown && "is-down", breath < 0.3 && "is-low", breath < 0.14 && "is-red", blown && "is-blown")}"><i style="width:${(100 * breath).toFixed(1)}%"></i><b>${blown ? "Blown" : c.behind && !c.push ? "In the slipstream" : c.push ? "Pushing" : "Hold to push"}</b></div></div>`}
-      ${ready < 0 && hint("climb_edge", "Hold space to push, let go to breathe. Run out of breath and they blow up")}
+      ${!over && html`<div class="climb-panel">${profile()}<div class="${cls("climb-breath", c.push && !blown && "is-down", !!c.behind && "is-towed", breath < 0.3 && "is-low", breath < 0.14 && "is-red", blown && "is-blown")}"><i style="width:${(100 * breath).toFixed(1)}%"></i><b>${blown ? "Blown" : c.blocked && c.push ? `Behind ${f.others.find((o) => o.rival === c.blocked)!.name}` : c.behind ? "In the slipstream" : c.push ? "Pushing" : "Hold to push"}</b></div></div>`}
+      ${ready < 0 && hint("climb_lanes", "Hold space to push, let go to breathe. \u2190 \u2192 change lanes: rest behind somebody, go around to pass")}
       ${over > 0 && html`<div class="stage__result"><b>${ordinal(place)}</b><span>over the top</span></div>`}
       ${!over && html`<button type="button" class="stage__leave">Let them ski</button>`}`);
   }

@@ -69,6 +69,7 @@ function atStake(m: BigMoment, e: RaceEvent, { place, front, back, group, others
   if (group.length >= 3) return `${last ? "Whoever hits everything here wins this" : "Whoever misses here is out of the group"}.`;
   if (place === 1) return back && -back.ahead < cost ? `${lost}. That would be the lead.` : !back || -back.ahead > 2 * cost ? "The lead is big. Stay calm and take your time." : `${lost}. We could afford one, but not two.`;
   if (place > 3 && others[2].ahead < cost) return `${lost}. Hit all five, and the podium is possible.`;
+  if (front && front.ahead < cost && front.nation === e.nation) return `${lost}. Hit all five, and you both stay up there.`;
   if (front && front.ahead < cost) return `${lost}. If ${name(front)} makes a mistake, we go past.`;
   return `${lost}. ${last ? "It's the last chance to move up." : `There ${e.checkpointLabel.includes("prone") ? "are more shots to come" : "is still time to move up"}.`}`;
 }

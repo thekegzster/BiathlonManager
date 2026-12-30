@@ -6,7 +6,7 @@ import { type Result, type SoloResult, spares, type TeamResult } from "../race/r
 import { venue } from "../race/venues.ts";
 import { app, on } from "./app.ts";
 import { cls, type Html, html } from "./html.ts";
-import { flag, headshot, medalClass, type Row, table } from "./parts.ts";
+import { fitName, flag, headshot, medalClass, table, type Row } from "./parts.ts";
 import { nameWithPeek } from "./peek.ts";
 import { findAthlete } from "./race_state.ts";
 import { tableau } from "./tableau.ts";
@@ -41,7 +41,7 @@ export function podium(results: Result[], nation: string, place?: StagePlace, ge
       <b class="podium__name">${isTeamResult(r) ? r.nation : nameWithPeek(r.fullName)}</b><span class="${cls("podium__sub", isTeamResult(r) && "is-team")}">${isTeamResult(r) ? unique(r.legs.map((l) => l.fullName)).map((n) => nameWithPeek(n, n.split(" ").at(-1))) : r.rank > 1 && r.gap}</span><span class="podium__step">${r.rank}</span></div>`;
   };
   if (view) {
-    const plate = (r: Result | undefined) => r ? html`<div class="${cls("podium-plate", `is-${medalClass(r.rank)}`, r.nation === nation && "is-own")}"><b class="podium-plate__rank">${r.rank}</b>${flag(r.nation, 20)}<div><b>${isTeamResult(r) ? r.nation : nameWithPeek(r.fullName)}</b>${isTeamResult(r) ? html`<span>${unique(r.legs.map((l) => l.fullName)).map((n) => n.split(" ").at(-1)).join(", ")}</span>` : html`<span>${r.rank > 1 ? r.gap : r.shooting}</span>`}</div></div>` : html`<div></div>`;
+    const plate = (r: Result | undefined) => r ? html`<div class="${cls("podium-plate", `is-${medalClass(r.rank)}`, r.nation === nation && "is-own")}"><b class="podium-plate__rank">${r.rank}</b>${flag(r.nation, 20)}<div><b>${isTeamResult(r) ? r.nation : nameWithPeek(r.fullName, fitName(r.fullName, 14))}</b>${isTeamResult(r) ? html`<span>${unique(r.legs.map((l) => l.fullName)).map((n) => n.split(" ").at(-1)).join(", ")}</span>` : html`<span>${r.rank > 1 ? r.gap : r.shooting}</span>`}</div></div>` : html`<div></div>`;
     return html`<div class="podium-live"><div class="podium-live__view">${view}</div><div class="podium-live__plates">${plate(second)}${plate(first)}${plate(third)}</div></div>`;
   }
   return html`<div class="podium">${step(second)}${step(first)}${step(third)}</div>`;
@@ -51,8 +51,8 @@ export function resultsTable(results: Result[], nation: string, pick?: string): 
   if (!results.length) return html``;
   const place = app.ultimate ? "Club" : "Country", bibs = results.some((r) => r.bib), columns = (...names: string[]) => names.filter((n) => bibs || n !== "Bib"); // older saves don't have them
   if (!isTeamResult(results[0])) {
-    return table(columns("Rank", "Bib", place, "Name", "Shooting", "Total Misses", "Gap"), (results as SoloResult[]).map((r): Row => ({
-      cells: [r.rank, ...bibs ? [r.bib ?? ""] : [], flag(r.nation), nameWithPeek(r.fullName), r.shooting, r.total_misses, r.gap], highlight: r.nation === nation, style: pick && "is-link", more: pick ? html`data-do="${pick}" data-name="${r.fullName}"` : undefined,
+    return table(columns("Rank", "Bib", place, "Name", "Shooting", "Misses", "Gap"), (results as SoloResult[]).map((r): Row => ({
+      cells: [r.rank, ...bibs ? [r.bib ?? ""] : [], flag(r.nation), nameWithPeek(r.fullName, fitName(r.fullName, 22)), r.shooting, r.total_misses, r.gap], highlight: r.nation === nation, style: pick && "is-link", more: pick ? html`data-do="${pick}" data-name="${r.fullName}"` : undefined,
     })), bibs ? "has-bibs" : "");
   }
   return html`<div class="dataTables_wrapper"><table class="${cls("display dataTable relay-results", bibs && "has-bibs")}"><thead><tr>${columns("Rank", "Bib", place, "Team", "PL+ER", "Gap").map((c) => html`<th>${c}</th>`)}</tr></thead><tbody>
@@ -78,7 +78,7 @@ function teamPanel(results: Result[], events: RaceEvent[], type: string, nation:
       <div class="bm-results-team-shoot">PL+ER: ${team.shooting}</div></div>`, html`<div class="bm-results-leg-table"><div class="bm-results-leg-head"><div>Leg</div><div>Athlete</div><div>Shooting</div><div>Time</div></div>
       ${legs.map(([leg, own]) => {
         const misses = sum(own.map((e) => e.misses ?? 0));
-        return html`<div class="bm-results-leg-row"><div class="bm-results-leg-num">L${leg}</div><div class="bm-results-leg-name">${nameWithPeek(own[0].fullName)}</div>
+        return html`<div class="bm-results-leg-row"><div class="bm-results-leg-num">L${leg}</div><div class="bm-results-leg-name">${nameWithPeek(own[0].fullName, fitName(own[0].fullName, 22))}</div>
           <div class="bm-results-leg-shoot">${misses}+${sum(own.map(spares))}</div><div class="bm-results-leg-time">${own.some((e) => e.isFinish) ? formatMS(sum(own.map((e) => e.segmentSeconds))) : "LAP"}</div></div>`;
       })}</div>`);
   }

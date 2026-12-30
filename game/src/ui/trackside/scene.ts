@@ -7,7 +7,7 @@ import { venue as venueOf } from "../../race/venues.ts";
 import { terrainOf } from "../../race/terrain.ts";
 import { moodOf, type Place, placeOf } from "../places.ts";
 import { scatter } from "../stage.ts";
-import { CELL, type Course, ROAD, TARGETS, type Vec, roundLoop } from "./course.ts";
+import { CELL, type Course, MAT_HIGH, ROAD, TARGETS, type Vec, roundLoop } from "./course.ts";
 import { type Color, type Glow, hex, type Light, mixed, type Painter, Shapes, Specks } from "./draw.ts";
 import { Rows } from "./figure.ts";
 import { mountains } from "./peaks.ts";
@@ -317,7 +317,7 @@ export function build(paint: Painter, course: Course, look: Look, colors: string
   const lift = (p: Vec, y: number): Vec => [p[0], p[1] + y, p[2]];
   for (let m = 1; m <= MATS; m++) {
     const s = mats.from + mats.step * (m - 0.5), half = 0.36 * mats.step;
-    boxes.add(lift(at(s, mats.side - side * 2.15).p, 0.05), lift(at(s, mats.side + side * 0.9).p, 0.05), half, 0.035, hex("#23405f"));
+    boxes.add(lift(at(s, mats.side - side * 2.15).p, MAT_HIGH - 0.03), lift(at(s, mats.side + side * 0.9).p, MAT_HIGH - 0.03), half, 0.03, hex("#23405f"));
     const t = targetAt(course, m, 2), a = targetAt(course, m, 0), b = targetAt(course, m, 4), wideMore = 0.24, out: Vec = [(b[0] - a[0]) * wideMore, 0, (b[2] - a[2]) * wideMore];
     boxes.add([a[0] - out[0], t[1], a[2] - out[2]], [b[0] + out[0], t[1], b[2] + out[2]], 0.05, 0.33, white);
     sticks.add(lift(a, -0.95), a, 0.03, 0.03, dark);

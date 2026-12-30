@@ -214,23 +214,79 @@ function bouquet(hand: Vec, r: Vec, ahead: Vec, seed: number, out: Shapes): void
 }
 /** Shooting, seen with z to the targets. The poles lie beside them. */
 function shooting(b: Body): Bones {
-  const back = -0.035 * b.kick, out = 0.09 * b.bolt, laid: Pick<Bones, "grips" | "tips"> = { grips: [[0.5, 0.05, -0.25], [0.56, 0.05, -0.3]], tips: [[0.55, 0.04, -1.6], [0.66, 0.04, -1.65]] };
+  const back = -0.035 * b.kick, out = 0.09 * b.bolt, laid: Pick<Bones, "grips" | "tips"> = { grips: [[0.6, 0.03, -0.25], [0.67, 0.03, -0.31]], tips: [[0.63, 0.02, -1.65], [0.76, 0.02, -1.7]] };
   if (b.pose === "prone") {
-    const hip: Vec = [-0.14, 0.15, -0.74], chest: Vec = [-0.03, 0.23, -0.36 + back], neck: Vec = [0.02, 0.33, -0.1 + back], feet: Pair = [[-0.55, 0.1, -1.5], [0.08, 0.1, -1.6]];
+    const hip: Vec = [-0.14, 0.15, -0.74], chest: Vec = [-0.03, 0.23, -0.36 + back], neck: Vec = [0.02, 0.33, -0.1 + back], feet: Pair = [[-0.72, 0.1, -1.4], [0.4, 0.1, -1.5]];
     return {
       ...laid, hip, chest, neck, head: [0.05, 0.435, 0.02 + back], look: [0, -0.1, 1], across: [1, 0, 0], waist: [1, 0, 0],
-      feet, skis: [unit([-0.75, 0, -0.65]), unit([0.7, 0, -0.7])], knees: [[-0.36, 0.1, -1.12], [0.02, 0.1, -1.18]],
+      feet, skis: [unit([-0.5, 0, -0.87]), unit([0.5, 0, -0.87])], knees: [[-0.43, 0.1, -1.08], [0.14, 0.1, -1.13]],
       hands: [[0.02, 0.3, 0.42 + back], [0.1 + out, 0.33 + 0.5 * out, 0.13 + back - 0.6 * out]], elbows: [[-0.1, 0.05, 0.22], [0.32, 0.06, 0.02]], butt: [0.09, 0.36, -0.06 + back], muzzle: [0.05, 0.4, 0.99 + back],
     };
   }
   // Side on, with the elbow on the hip, and the skis the way they came
   const hip: Vec = [0.02, 0.92, 0.03], chest: Vec = [-0.05, 1.2, 0.0], neck: Vec = [-0.09, 1.42, -0.03 + back];
   const bones: Bones = {
-    ...laid, hip, chest, neck, head: [-0.05, 1.555, 0.045 + back], look: [0.15, -0.05, 1], across: [0.25, 0, -1], waist: [0.25, 0, -1],
+    // Behind them, clear of the skis
+    grips: [[0.42, 0.03, -0.62], [0.5, 0.03, -0.7]], tips: [[-0.95, 0.02, -0.72], [-0.88, 0.02, -0.86]], hip, chest, neck, head: [-0.05, 1.555, 0.045 + back], look: [0.15, -0.05, 1], across: [0.25, 0, -1], waist: [0.25, 0, -1],
     feet: [[0.02, 0.09, 0.21], [0, 0.09, -0.19]], skis: [[1, 0, 0.04], [1, 0, -0.06]], knees: [[0.06, 0.5, 0.17], [0.05, 0.5, -0.15]],
     hands: [[0.04, 1.34, 0.32 + back], [0.06 + out, 1.4 + 0.5 * out, 0.04 + back - 0.6 * out]], elbows: [[0.0, 1.08, 0.17], [0.1, 1.36, -0.27]], butt: [0.03, 1.43, -0.15 + back], muzzle: [0.02, 1.47, 0.9 + back],
   };
   return b.facing > 0 ? mirrored(bones) : bones;
+}
+/** Turned from the line they look along: how a rifle hangs on a back, and where a hand is. */
+const beside = (from: Vec, right: Vec, [x, y, z]: Vec): Vec => [from[0] + right[0] * x - right[2] * z, from[1] + y, from[2] + right[2] * x + right[0] * z];
+/** One of the poses on the way to the mat. `ahead`: where the body points; without a rifle it is on the back. */
+function onTheWay(ahead: [number, number], hip: Vec, chest: Vec, neck: Vec, look: Vec, feet: Pair, skis: Pair, hands: Pair, rifle?: Pair): Bones {
+  const [ax, az] = unit([ahead[0], ahead[1], 0]), right: Vec = [az, 0, -ax], low = hip[1] < 0.6 ? -0.5 : 0;
+  const arm = (i: 0 | 1) => { const way = i ? 1 : -1; return bend(plus(plus(neck, right, 0.158 * way), [0, -0.052, 0]), hands[i], UPPER, FORE, beside([0, 0, 0], right, [0.7 * way, -0.6, -0.35])); };
+  const leg = (i: 0 | 1) => { const way = i ? 1 : -1; return bend(plus(hip, right, 0.078 * way), feet[i], THIGH, SHANK, beside([0, 0, 0], right, [0.12 * way, low, 1])); };
+  return {
+    hip, chest, neck, head: beside(plus(neck, [0, 0.135, 0]), right, [0, 0, 0.055]), look: unit(look), across: right, waist: right, feet, skis: [unit(skis[0]), unit(skis[1])], hands, elbows: [arm(0), arm(1)], knees: [leg(0), leg(1)],
+    grips: hands, tips: [[0, 0, 0], [0, 0, 0]], butt: rifle?.[0] ?? beside(hip, right, [0.15, -0.1, -0.175]), muzzle: rifle?.[1] ?? beside(neck, right, [0.045, 0.24, -0.15]),
+  };
+}
+/** When they are in each of the poses, and when the poles fall. */
+const STEPS = { prone: { at: [0, 0.2, 0.4, 0.58, 0.78, 1], drop: 0.34 }, stand: { at: [0, 0.27, 0.48, 0.67, 0.86, 1], drop: 0.3 } };
+/** Onto the mat: the poles go to the ground, the rifle comes off the back, and they get down on their knees and then on the elbows, or turn the shoulder to the target. */
+function steps(b: Body, last: Bones): Bones[] {
+  const f = -b.facing;
+  if (b.pose === "prone") return [
+    // Their skis step around until they point at the targets
+    onTheWay([0.7 * f, 0.7], [0, 0.88, -0.26], [0.05 * f, 1.16, -0.2], [0.1 * f, 1.38, -0.12], [0.3 * f, -0.35, 1], [[-0.12, 0.09, -0.3 + 0.12 * f], [0.12, 0.09, -0.3 - 0.12 * f]], [[0.7 * f - 0.07, 0, 0.7 + 0.07 * f], [0.7 * f + 0.07, 0, 0.7 - 0.07 * f]], [[-0.26, 0.92, 0.08], [0.32, 0.9, 0.08]]),
+    onTheWay([0, 1], [0, 0.66, -0.68], [0.01, 0.9, -0.5], [0.03, 1.08, -0.33], [0.1, -0.7, 1], [[-0.25, 0.09, -0.62], [0.25, 0.09, -0.62]], [[-0.25, 0, 0.97], [0.25, 0, 0.97]], [[-0.16, 0.62, 0.02], [0.33, 0.68, -0.3]]),
+    onTheWay([0, 1], [-0.04, 0.47, -0.86], [-0.02, 0.75, -0.74], [0, 0.97, -0.62], [0.05, -0.3, 1], [[-0.5, 0.12, -1.1], [0.42, 0.12, -1.1]], [[-0.6, 0, 0.8], [0.6, 0, 0.8]], [[0.05, 0.8, -0.24], [0.25, 0.74, -0.5]], [[0.26, 0.6, -0.66], [0.13, 1.3, 0.08]]),
+    onTheWay([0, 1], [-0.1, 0.36, -0.88], [-0.04, 0.38, -0.55], [0, 0.46, -0.26], [0, -0.15, 1], [[-0.65, 0.1, -1.24], [0.36, 0.1, -1.52]], [[-1, 0, -0.1], [1, 0, -0.1]], [[0.01, 0.22, 0.3], [0.16, 0.33, 0.0]], [[0.11, 0.42, -0.2], [0.07, 0.5, 0.84]]),
+    last,
+  ];
+  const feet: Pair = [[0.02, 0.09, 0.21], [0, 0.09, -0.19]], skis: Pair = [[1, 0, 0.04], [1, 0, -0.06]], all = [
+    onTheWay([1, 0], [-0.07, 0.83, 0], [0.06, 1.08, 0], [0.19, 1.27, 0], [1, -0.8, 0.1], feet, skis, [[0.48, 0.74, 0.2], [0.5, 0.7, -0.2]]),
+    onTheWay([1, 0.1], [0, 0.94, 0], [-0.01, 1.18, 0], [0.01, 1.41, 0], [1, -0.1, 0.5], feet, skis, [[0.3, 1.1, 0.16], [-0.06, 1.12, -0.34]]),
+    onTheWay([1, 0.2], [0.01, 0.95, 0.02], [-0.02, 1.2, 0], [-0.03, 1.42, -0.02], [0.6, -0.15, 1], feet, skis, [[0.36, 1.28, 0.06], [0.16, 1.12, -0.3]], [[0.04, 1.0, -0.36], [0.36, 1.86, 0.02]]),
+    onTheWay([1, 0.25], [0.02, 0.94, 0.03], [-0.05, 1.2, 0], [-0.08, 1.42, -0.02], [0.2, -0.05, 1], feet, skis, [[0.07, 1.4, 0.3], [0.1, 1.35, 0.02]], [[0.05, 1.34, -0.17], [0.1, 1.72, 0.78]]),
+  ];
+  return [...b.facing > 0 ? all.map(mirrored) : all, last];
+}
+/** On the way there, or up again: `from` is how they ski. */
+function mounting(b: Body, from: Bones): Bones {
+  const last = shooting(b), { at, drop } = STEPS[b.pose as "prone" | "stand"], poses = [from, ...steps(b, last).map((x) => placed(b, x, true))], k = b.ready, i = clamp(at.findIndex((x) => x > k) - 1, 0, at.length - 2), long = at[i + 1] - at[i], r = (k - at[i]) / long;
+  // Through every pose without a stop
+  const go = (get: (x: Bones) => Vec): Vec => {
+    const speed = (n: number): Vec => n < 1 || n > at.length - 2 ? [0, 0, 0] : minus(get(poses[n + 1]), get(poses[n - 1])).map((v) => 0.8 * v * long / (at[n + 1] - at[n - 1])) as Vec;
+    return swing(get(poses[i]), speed(i), get(poses[i + 1]), speed(i + 1), r);
+  };
+  const out = { ...from }, pair = (key: typeof PAIRS[number] | "skis"): Pair => [go((x) => x[key][0]), go((x) => x[key][1])];
+  for (const x of VECS) out[x] = go((p) => p[x]);
+  Object.assign(out, { look: unit(go((x) => x.look)), across: unit(go((x) => x.across)), waist: unit(go((x) => x.waist)), feet: pair("feet"), hands: pair("hands"), skis: pair("skis").map(unit) });
+  // One ski after the other
+  if (b.pose === "prone") for (const n of [0, 1] as const) { const [a, c] = n ? [0.15, 0.3] : [0.03, 0.18]; if (k > a && k < c) out.feet[n][1] += 0.07 * Math.sin(Math.PI * (k - a) / (c - a)); }
+  const joint = (key: "knees" | "elbows", n: 0 | 1, a: Vec, c: Vec, first: number, second: number) => { const hint = go((x) => key === "knees" ? minus(x.knees[n], mid(x.hip, x.feet[n])) : minus(x.elbows[n], mid(x.neck, x.hands[n]))); return mid(bend(a, c, first, second, unit(hint)), go((x) => x[key][n]), i === 0 ? 1 - ease(r) : i === at.length - 2 ? ease(r) : 0); };
+  out.knees = [0, 1].map((n) => joint("knees", n as 0 | 1, plus(out.hip, out.waist, n ? 0.078 : -0.078), out.feet[n], THIGH, SHANK)) as Pair;
+  out.elbows = [0, 1].map((n) => joint("elbows", n as 0 | 1, plus(plus(out.neck, out.across, n ? 0.158 : -0.158), [0, -0.052, 0]), out.hands[n], UPPER, FORE)) as Pair;
+  // The poles hang from the hands until they are let go
+  const fall = clamp((k - drop) / 0.1, 0, 1) ** 2, { grips, tips } = poses[poses.length - 1], turn = ease(k / drop);
+  out.grips = [0, 1].map((n) => mid(out.hands[n], grips[n], fall)) as Pair;
+  out.tips = [0, 1].map((n) => { const hangs = plus(out.hands[n], unit(minus(mid(from.tips[n], tips[n], 0.55 * turn), out.hands[n])), POLE); hangs[1] = Math.max(hangs[1], b.spot.p[1] + 0.03); return mid(hangs, tips[n], fall); }) as Pair;
+  return out;
 }
 /** The same the other way round: what the left hand did, the right one does. */
 function mirrored(b: Bones): Bones {
@@ -251,14 +307,6 @@ function placed(b: Body, bones: Bones, turned: boolean): Bones {
   for (const k of PAIRS) out[k] = [at(bones[k][0]), at(bones[k][1])];
   return Object.assign(out, { skis: [way(bones.skis[0]), way(bones.skis[1])], look: way(bones.look), across: way(bones.across), waist: way(bones.waist) });
 }
-function between(a: Bones, b: Bones, k: number): Bones {
-  const out = { ...a };
-  for (const x of VECS) out[x] = mid(a[x], b[x], k);
-  for (const x of PAIRS) out[x] = [mid(a[x][0], b[x][0], k), mid(a[x][1], b[x][1], k)];
-  const dir = (u: Vec, v: Vec): Vec => unit(plus(mid(u, v, k), u, 0.001));
-  return Object.assign(out, { skis: [dir(a.skis[0], b.skis[0]), dir(a.skis[1], b.skis[1])], look: dir(a.look, b.look), across: dir(a.across, b.across), waist: dir(a.waist, b.waist) });
-}
-
 const SKINS: Color[] = [[0.87, 0.67, 0.55], [0.91, 0.73, 0.62], [0.82, 0.6, 0.47], [0.89, 0.7, 0.57]], HAIRS: Color[] = [[0.29, 0.2, 0.13], [0.55, 0.4, 0.22], [0.17, 0.13, 0.11], [0.78, 0.63, 0.38], [0.42, 0.22, 0.12]];
 const LENSES: Color[] = [[0.09, 0.11, 0.17], [0.55, 0.23, 0.09], [0.1, 0.3, 0.48], [0.36, 0.14, 0.42]], STOCKS: Color[] = [[0.47, 0.31, 0.2], [0.14, 0.15, 0.17], [0.6, 0.42, 0.26], [0.78, 0.79, 0.81]];
 const pick = <T>(all: T[], x: number, turn: number): T => all[Math.floor(x * turn * 97) % all.length];
@@ -280,8 +328,7 @@ export interface Touch { feet: Pair; tips: Pair; head: Vec; look: Vec }
 
 /** Skis, poles, boots and the rifle go to `out`, the body to `figures`. `print`: where a number is on the sheet. */
 export function biathlete(b: Body, out: Shapes, figures: Figures, print: (value: number) => number): Touch {
-  let j = placed(b, b.flowers ? honoured(b) : skating(b), false);
-  if (b.pose !== "ski") j = b.ready >= 1 ? placed(b, shooting(b), true) : between(j, placed(b, shooting(b), true), ease(b.ready));
+  const skis = () => placed(b, skating(b), false), j = b.flowers ? placed(b, honoured(b), false) : b.pose === "ski" ? skis() : b.ready >= 1 ? placed(b, shooting(b), true) : b.ready <= 0 ? skis() : mounting(b, skis());
   const { suit, trim } = b, up: Vec = [0, 1, 0], { across: r, look } = j, legs = mixed(suit, DARK, 0.18), boots = pick(BOOTS, b.face, 3), slim = b.woman ? 0.93 : 1;
   const stick = (a: Vec, c: Vec, thick: number, color: Color, end = 1, high = thick) => out.add(a, c, thick, high, color, end);
   for (const i of [0, 1] as const) {

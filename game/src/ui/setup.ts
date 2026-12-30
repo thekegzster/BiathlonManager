@@ -11,7 +11,7 @@ import { addScreen, go, notify, on } from "./app.ts";
 import { courseTraits } from "./course.ts";
 import { draggable } from "./drag.ts";
 import { cls, type Html, html } from "./html.ts";
-import { person, button, flag, flagPicks, formArrow, headshot, mainSkills, ratingBadge, searchBox, setbackChip, withInitials } from "./parts.ts";
+import { button, fitName, flag, flagPicks, formArrow, headshot, mainSkills, person, ratingBadge, searchBox, setbackChip, withInitials } from "./parts.ts";
 import { peekDot } from "./peek.ts";
 import { playMoments } from "./race.ts";
 import { asCurrent, findAthlete, isQuick, loadRace, newRace, now, raceAthletes, startRace } from "./race_state.ts";
@@ -171,7 +171,8 @@ draggable({
 
 function myTeam(): Html {
   const relay = isTeamRace(now.race_type), start = new Map(now.roster.map((s) => [s.fullName, relay ? s.leg! : s.order])), fixed = !isQuick();
-  const squad = bestFirst(eligible().filter((a) => a.nation === now.nation && (!fixed || start.has(a.fullName)))), mixed = now.gender === "X", taken = squad.filter((a) => start.has(a.fullName));
+  // By bib once there are some; those who don't start come after them
+  const squad = sortBy(bestFirst(eligible().filter((a) => a.nation === now.nation && (!fixed || start.has(a.fullName)))), (a) => start.get(a.fullName) ?? Infinity), mixed = now.gender === "X", taken = squad.filter((a) => start.has(a.fullName));
   return html`<div class="pick-head"><h4>My Team</h4>${!fixed && html`<span>${taken.length} / ${Math.min(room(), squad.length)}</span>`}</div>
     ${places().map(([g, n]) => {
       const rows = squad.filter((a) => a.gender === g), full = count(rows, (a) => start.has(a.fullName)) >= n;
@@ -190,7 +191,7 @@ function shape(name: string): Html | false {
 /** A relay startlist: one card per team, three to a row like the start grid. */
 const relayCards = () => html`<div class="bm-startlist-cards relay-grid">${sortBy([...groupBy(now.roster, (s) => s.team_order!)], ([bib]) => bib).map(([bib, team]) => html`<div class="${cls("relay-card", team[0].nation === now.nation && "is-own")}" data-key="${team[0].nation}">
   <div class="relay-card__head"><span class="relay-card__bib">${bib}</span>${flag(team[0].nation, 40)}<span class="relay-card__nation">${team[0].nation}</span></div>
-  ${sortBy(team, (s) => s.leg).map((s) => html`<div class="relay-card__athlete" role="button" tabindex="0" data-do="open_biathlete" data-name="${s.fullName}"><span class="relay-card__leg">${s.leg}</span><span class="relay-card__name">${s.fullName}${shape(s.fullName)}</span>${ratingBadge(findAthlete(s.fullName)?.overall_rating)}</div>`)}</div>`)}</div>`;
+  ${sortBy(team, (s) => s.leg).map((s) => html`<div class="relay-card__athlete" role="button" tabindex="0" data-do="open_biathlete" data-name="${s.fullName}"><span class="relay-card__leg">${s.leg}</span><span class="relay-card__name">${fitName(s.fullName, shape(s.fullName) ? 16 : 20)}${shape(s.fullName)}</span>${ratingBadge(findAthlete(s.fullName)?.overall_rating)}</div>`)}</div>`)}</div>`;
 
 function startlistCards(): Html {
   if (!now.roster.length) return html`<div class="bm-empty">The startlist is empty.</div>`;

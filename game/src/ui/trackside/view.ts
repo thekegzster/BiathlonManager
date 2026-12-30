@@ -7,7 +7,7 @@ import type { TurningPoint } from "../../race/turning_point.ts";
 import type { RaceType } from "../../core/types.ts";
 import { PRONE_RING } from "../parts.ts";
 import { flagColors, flagFile } from "../theme.ts";
-import { type Course, courseOf, type Spot, type Vec } from "./course.ts";
+import { type Course, courseOf, onMat, type Spot, type Vec } from "./course.ts";
 import { type Camera, type Color, hex, Painter, project, Shapes, Specks } from "./draw.ts";
 import { Figures } from "./figure.ts";
 import { clearOf, driveAt, type Now, orderOnTrack, sinceThere, whereIs, type Walker, walkers } from "./paths.ts";
@@ -662,7 +662,7 @@ export function act(box: HTMLElement, place: StagePlace, dt: number, what: (cour
   figures.clear();
   paint!.prints.next();
   for (const a of actors) {
-    const [suit, trim] = suitOf(a.nation), number = a.number ?? 0, body: Body = { pose: "ski", ready: 1, kick: 0, bolt: 0, facing: course.side, beat: 4.5, speed: 6, up: 0, tuck: 0, free: 0, lean: 0, touch: 0, back: 0, spent: 0, hand: 1, going: 1, effort: 0.5, own: ownOf(a.name), suit, trim, face: hash(`${a.name} face`), woman: false, close: true, ...a, number, bib: BIBS[a.bib ?? ""] ?? (number ? WHITE : null) };
+    const [suit, trim] = suitOf(a.nation), number = a.number ?? 0, body: Body = { pose: "ski", ready: 1, kick: 0, bolt: 0, facing: course.side, beat: 4.5, speed: 6, up: 0, tuck: 0, free: 0, lean: 0, touch: 0, back: 0, spent: 0, hand: 1, going: 1, effort: 0.5, own: ownOf(a.name), suit, trim, face: hash(`${a.name} face`), woman: false, close: true, ...a, spot: a.pose && a.pose !== "ski" ? onMat(a.spot) : a.spot, number, bib: BIBS[a.bib ?? ""] ?? (number ? WHITE : null) };
     const touch = biathlete(body, smooth, figures, (value) => paint!.prints.cell(value));
     if (!place.summer && body.pose === "ski" && dt) spray(a.name, touch, body, body.stroke, body.beat, body, dt);
   }
@@ -796,8 +796,8 @@ export const ownOf = (id: string): number => hash(`${id} style`);
 /** Getting ready, the shots, and getting up again. */
 function atMat({ shot, pose, piece }: Now): Pick<Body, "ready" | "kick" | "bolt"> {
   if (pose === "ski" || !piece) return { ready: 0, kick: 0, bolt: 0 };
-  const ready = Math.min((clock - piece.t0) / 2.4, (piece.t1 - clock) / 1.2);
   let at = shot?.tStart ?? 0, ago = 99;
+  const takes = clamp(at + (shot?.shotTimes?.[0] ?? 9) - piece.t0 - 0.8, 2.6, 4.6), ready = Math.min((clock - piece.t0) / takes, (piece.t1 - clock) / 2.3);
   for (const x of shot?.shotTimes ?? []) { at += x; if (at <= clock) ago = clock - at; }
   return { ready: clamp(ready, 0, 1), kick: Math.max(0, 1 - ago / 0.22), bolt: ago < 0.85 ? Math.sin(Math.PI * clamp((ago - 0.12) / 0.7, 0, 1)) : 0 };
 }
