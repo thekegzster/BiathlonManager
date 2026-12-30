@@ -40,6 +40,10 @@ export interface Card {
   /** The weekend they have an in-form card for. */
   hot: number;
   energy: number;
+  /** The wage of a new contract, from the next season on. */
+  later?: number;
+  /** They turned a lower offer down this season; `over`: and don't want to talk any more. */
+  talk?: { season: number; over: boolean };
   /** Only here until the summer: their own club, and what they have there. */
   loan?: { from: string; wage: number; since: number };
 }
@@ -197,6 +201,10 @@ export interface Ultimate {
   /** Of the other league: the whole results of this weekend, the podiums of earlier ones. */
   elsewhere: Raced[];
   cups?: Partial<Record<League, Cup>>;
+  /** The all-star race of this season: who of the player's rests, and the podiums once it is run. */
+  stars?: { resting: string[]; podiums: Partial<Record<Gender, { name: string; club: string }[]>> };
+  /** Everybody who ever won it. */
+  starWins?: { season: number; league: League; gender: Gender; name: string; club: string }[];
   market?: Market;
   sheet?: Sheet;
   /** Who can be borrowed this season, and the last season somebody was. */

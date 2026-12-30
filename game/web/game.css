@@ -876,6 +876,19 @@ select.form-control option { background: var(--bg-panel); color: var(--text); }
 .ult-spot:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .ult-spot.is-bench .ucard { opacity: 0.72; }
 .ult-spot.is-bench:hover .ucard { opacity: 1; }
+.star-field h3 { margin: 0 0 6px; font-size: 13px; font-weight: 700; color: rgba(255,255,255,0.75); }
+.star-field > section + section { margin-top: 18px; }
+.star-field__one { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 0; text-align: left; background: none; border: 0; border-top: 1px solid rgba(255,255,255,0.14); }
+.star-field__name { flex: 1; }
+.star-field__one small { color: rgba(255,255,255,0.65); }
+.star-field__one em { width: 46px; font-style: normal; font-weight: 700; text-align: right; }
+.star-field__one.is-resting > :not(em) { opacity: 0.45; }
+.star-side { margin: 10px 0 4px; font-size: 13px; font-weight: 600; color: var(--text-muted); }
+.star-prize { display: flex; gap: 20px; }
+.star-field__none { margin: 0; color: rgba(255,255,255,0.65); }
+.talk-list .ult-row.is-over { opacity: 0.55; }
+.ucard-page__part .ult-quote { margin: 0 0 10px; }
+.ucard-page__part .ult-choices + .btn { margin: 10px 0 8px; }
 .tryout { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; }
 .tryout__one { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
 .tryout__one .btn { margin-top: auto; }

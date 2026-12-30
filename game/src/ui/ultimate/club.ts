@@ -1,10 +1,12 @@
 // The club's own page: the weekend, what there is to win, and who is after them.
 import { ordinal } from "../../core/util.ts";
-import { bestFirst, canUpgrade, clubOf, mine, overall, SKILLS, squadOf, UPGRADES } from "../../ultimate/cards.ts";
+import { baseOf, bestFirst, canUpgrade, clubOf, mine, overall, SKILLS, squadOf, UPGRADES } from "../../ultimate/cards.ts";
 import { LEAGUES, STYLES, WEEKENDS } from "../../ultimate/clubs.ts";
 import { cupOf, placesOf, stageOf } from "../../ultimate/cup.ts";
 import { goalNow } from "../../ultimate/goals.ts";
 import { lotsForMe } from "../../ultimate/market.ts";
+import { starsNext } from "../../ultimate/stars.ts";
+import { lastYear, talksOpen, talkState, wants } from "../../ultimate/talks.ts";
 import type { Goal, Ultimate } from "../../ultimate/types.ts";
 import { app, dialog } from "../app.ts";
 import { cls, type Html, html } from "../html.ts";
@@ -12,7 +14,8 @@ import { button, flag, ratingBadge } from "../parts.ts";
 import { athleteCard } from "./card.ts";
 import { groupBox, weekend, whatNext } from "./cup.ts";
 import { labReport } from "./lab.ts";
-import { flow, plural, reward, section } from "./shared.ts";
+import { allStars, starPodiums } from "./stars.ts";
+import { flow, money, plural, reward, section } from "./shared.ts";
 import { offerView } from "./trades.ts";
 
 const goalRow = (g: Goal, now = "") => html`<div class="${cls("ult-goal", g.done && "is-done", g.failed && "is-failed")}" data-key="${g.id}"><span class="ult-goal__text">${g.text}</span><span class="ult-goal__now">${now}</span>${reward(g)}</div>`;
@@ -31,15 +34,20 @@ export const upgradeChoices = (name: string): Html => html`<div class="ult-choic
 export function club(st: Ultimate): Html {
   const over = st.weekend > WEEKENDS, rival = clubOf(st, st.rival), up = squadOf(st, st.me).filter((n) => canUpgrade(st.cards[n])), quote = st.report?.quote, place = placesOf(st), cup = cupOf(st, mine(st).league), all = [...place], at = place.get(st.me)! - 1, from = Math.max(0, Math.min(at - 3, all.length - 7));
   const same = clubOf(st, st.rival).league === mine(st).league, stage = stageOf(st.weekend);
-  return html`<div class="hq ult-hq">${over ? summer(st) : weekend(st)}<div class="hq__below"><div class="ult-main">
+  return html`<div class="hq ult-hq">${over ? summer(st) : starsNext(st) ? allStars(st) : weekend(st)}<div class="hq__below"><div class="ult-main">
       ${st.debt && html`<div class="ult-debt">The club is in debt. If it stays that way, somebody will be sold.</div>`}
       ${up.length > 0 && upgrades(bestFirst(st, up), st)}
-      ${!over && st.tasks.length > 0 && section("This weekend", st.tasks.map((t) => goalRow(t)))}${section("This season", st.goals.map((g) => goalRow(g, over ? "" : goalNow(st, g).now)))}
+      ${contractTalks(st)}${!over && st.tasks.length > 0 && section("This weekend", st.tasks.map((t) => goalRow(t)))}${section("This season", st.goals.map((g) => goalRow(g, over ? "" : goalNow(st, g).now)))}
       ${st.offers.length > 0 && section("Offers for you", html`<div class="ult-offers">${st.offers.map((o) => offerView(st, o))}</div>`)}</div>
-    <div class="hq__side">${!cup || over ? section(over ? LEAGUES[mine(st).league] : "Seeding", html`${all.slice(from, from + 7).map(([code, n]) => html`<button type="button" class="${cls("hq-line", code === st.me && "is-mine")}" data-key="${code}" data-do="league_open" data-view="Cup"><span class="hq-line__place">${n}</span>${flag(code, 20)}<span class="hq-line__name">${clubOf(st, code).name}</span><span class="hq-line__right">${over ? "" : st.table[code] ?? 0}</span></button>`)}`)
+    <div class="hq__side">${starPodiums(st)}${!cup || over ? section(over ? LEAGUES[mine(st).league] : "Seeding", html`${all.slice(from, from + 7).map(([code, n]) => html`<button type="button" class="${cls("hq-line", code === st.me && "is-mine")}" data-key="${code}" data-do="league_open" data-view="Cup"><span class="hq-line__place">${n}</span>${flag(code, 20)}<span class="hq-line__name">${clubOf(st, code).name}</span><span class="hq-line__right">${over ? "" : st.table[code] ?? 0}</span></button>`)}`)
         : stage === 1 && html`<div class="hq-section cup-groups is-side">${cup.groups.flatMap((g, i) => g.includes(st.me) ? [] : [groupBox(st, cup, i)])}</div>`}
       ${section("Your rival", html`<div class="ult-rival">${flag(rival.code, 52)}<div><b>${rival.name}</b><span>${rival.boss}, ${STYLES[rival.style].label.toLowerCase()}</span>${same && html`<span>${ordinal(place.get(rival.code)!)} now, you are ${ordinal(place.get(st.me)!)}</span>`}</div></div>${quote && html`<p class="ult-quote">\u201c${quote.text}\u201d</p>`}`)}
       ${st.news.length > 0 && section("Around the league", st.news.slice(0, 5).map((n) => html`<div class="ult-news">${n.club && flag(n.club, 18)}<span>${n.text}</span></div>`))}</div></div></div>`;
+}
+/** Whose contract runs out, and what they want. */
+function contractTalks(st: Ultimate): Html | false {
+  const names = talksOpen(st) ? lastYear(st) : [];
+  return names.length > 0 && section("Last season of their contract", html`<div class="talk-list">${names.map((n) => { const over = talkState(st, n) === "over"; return html`<button type="button" class="${cls("ult-row", over && "is-over")}" data-key="${n}" data-do="ult_card" data-name="${n}">${ratingBadge(overall(st, n))}${flag(baseOf(st, n).nation, 12)}<span class="ult-row__name">${n}</span>${over ? html`<span>Waits for the auction</span>` : html`<span>Asks for</span>${money(wants(st, n))}`}</button>`; })}</div>`);
 }
 /** How the weekend went. */
 export function showReport(st: Ultimate): void {

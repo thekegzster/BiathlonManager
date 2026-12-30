@@ -10,6 +10,7 @@ import { cupOf, placesOf, reached } from "./cup.ts";
 import { release } from "./season.ts";
 import { isLegend } from "./retired.ts";
 import type { Gender } from "../core/types.ts";
+import { beginContracts } from "./talks.ts";
 import type { League, Market, Ultimate } from "./types.ts";
 
 const START = [0, 0.4, 0.2]; // share of the usual price the bidding starts at, by round
@@ -30,6 +31,7 @@ export function openMarket(st: Ultimate): void {
     m.lots[name] = { from: st.cards[name].club!, start: tens(START[1] * priceOf(overall(st, name))) };
     release(st, name);
   };
+  beginContracts(st);
   for (const [name, c] of Object.entries(st.cards)) if (c.club && c.until <= st.season) offer(name);
   // Who went down can't pay all of its stars any more
   for (const c of st.clubs) if (c.code !== st.me) {
