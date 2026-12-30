@@ -1,4 +1,4 @@
-// Starting, loading and deleting careers.
+// Starting and opening careers.
 import { newCareer } from "../../career/season.ts";
 import { athletes, countryName, nationSpots } from "../../core/data.ts";
 import { pickOne } from "../../core/rng.ts";
@@ -8,38 +8,19 @@ import { type Html, html } from "../html.ts";
 import { button, flag, flagPicks } from "../parts.ts";
 import { followWeek } from "./calendar.ts";
 import { upgrade } from "../../career/upgrade.ts";
-import { cleanName, deleteSave, listSaves, readSave, type Save, save } from "../saves.ts";
+import { cleanName, listSaves, readSave, save } from "../saves.ts";
 import { squadCard } from "../setup.ts";
 import { openTab } from "./shared.ts";
 import { startTour } from "./tour.ts";
 
-const form = { player: "", save: "", pick: "" };
-let saves: Save[] = [];
-const show = (title: string, body: Html, footer: Html, easy = false) => { app.modal = dialog(title, body, footer, "menu-modal", easy); };
-const when = (time: number) => new Date(time).toLocaleString("en-GB", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).replace(" at ", ", ");
-/** The list of saves, on the one that was picked. */
-export const savePicker = (label: string, action: string, saves: Save[], pick: string): Html => html`<div class="form-group"><label class="control-label">${label}</label><select class="form-control" data-change="${action}">${saves.map((s) => html`<option value="${s.name}" ${s.name === pick && html`selected`}>${s.name}  \u2014  ${when(s.changed)}</option>`)}</select></div>`;
+const form = { player: "", save: "" };
+const show = (title: string, body: Html, footer: Html) => { app.modal = dialog(title, body, footer, "menu-modal", false); };
 const ghost = (label: string, action: string, style = "bm-btn--ghost") => button(label, action, style);
-async function loadMenu(): Promise<void> {
-  saves = await listSaves();
-  form.pick = saves[0]?.name ?? "";
-  pickMenu();
-  render();
-}
-function pickMenu(): void {
-  if (!saves.length) show("Load Career", html`No saved careers yet.`, ghost("Close", "modal_close"), true);
-  else {
-    show("Load Career", savePicker("Career", "save_pick", saves, form.pick),
-      html`${ghost("Back", "home_career")}${ghost("Delete", "career_delete", "bm-btn--danger")}${ghost("Load", "career_open", "bm-btn--primary")}`);
-  }
-}
 const NATIONS = sortBy(unique(athletes.map((a) => a.nation)), countryName);
 const inWorldCup = (n: string) => nationSpots(n, "M") + nationSpots(n, "W") > 0;
 /** What a career is called when the player does not say. */
 const ownName = () => cleanName(`${form.player.trim() || "My"} ${countryName(app.nation!)}`);
 on({
-  career_load() { void loadMenu(); },
-  save_pick(_, el) { form.pick = (el as HTMLSelectElement).value; pickMenu(); },
   career_new() {
     app.modal = null;
     app.nation ??= pickOne(NATIONS.filter(inWorldCup));
@@ -64,29 +45,16 @@ on({
     render();
   },
   career_replace() { begin(cleanName(form.save)); },
-  async career_open() {
+  async career_open({ name }) {
     try {
-      app.career = upgrade(await readSave(form.pick));
+      app.career = upgrade(await readSave(name));
       app.modal = null;
       enter();
-      notify(`Loaded career: ${form.pick}`);
+      notify(`Loaded career: ${name}`);
     } catch (e) {
       notify(`Failed to load save: ${(e as Error).message}`, "error", 8);
     }
     render();
-  },
-  career_delete() {
-    show("Delete Career", html`<p>Delete <b>${form.pick}</b>? This cannot be undone.</p>`, html`${ghost("Cancel", "career_load")}${ghost("Delete", "career_delete_now", "bm-btn--danger")}`);
-  },
-  async career_delete_now() {
-    const name = form.pick;
-    try {
-      await deleteSave(name);
-      notify(`Deleted career: ${name}`);
-    } catch (e) {
-      notify(`Delete failed: ${(e as Error).message}`, "error", 8);
-    }
-    await loadMenu();
   },
 });
 function begin(name: string): void {

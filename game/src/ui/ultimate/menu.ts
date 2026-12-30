@@ -1,4 +1,4 @@
-// Starting, loading and deleting Ultimate Teams.
+// Starting and opening Ultimate Teams.
 import { nations } from "../../core/data.ts";
 import { venue } from "../../race/venues.ts";
 import { squadOf } from "../../ultimate/cards.ts";
@@ -8,9 +8,8 @@ import type { Ultimate } from "../../ultimate/types.ts";
 import { addScreen, app, dialog, go, notify, on, render } from "../app.ts";
 import { SYMBOL_PATHS } from "../crest.ts";
 import { cls, type Html, html, raw } from "../html.ts";
-import { savePicker } from "../career/menu.ts";
 import { button, flag } from "../parts.ts";
-import { cleanName, deleteUltimate, listUltimates, readUltimate, type Save, save } from "../saves.ts";
+import { cleanName, listUltimates, readUltimate, save } from "../saves.ts";
 import { useClubs } from "../theme.ts";
 import { venuePicker } from "../venue_picker.ts";
 import { forgetLeague } from "./league.ts";
@@ -19,8 +18,7 @@ import { forgetTrade } from "./trades.ts";
 
 const MINE = "UT1"; // the crest while it is being made
 const form = { player: "", name: "", code: "", own: false, colors: ["#1d3f8f", "#f2f2ea"] as [string, string], symbol: "peak", home: "MART" };
-let saves: Save[] = [], pick = "";
-const show = (title: string, body: Html, footer: Html, easy = false) => { app.modal = dialog(title, body, footer, "menu-modal", easy); };
+const show = (title: string, body: Html, footer: Html) => { app.modal = dialog(title, body, footer, "menu-modal", false); };
 const ghost = (label: string, action: string, style = "bm-btn--ghost") => button(label, action, style);
 
 function open(st: Ultimate): void {
@@ -36,32 +34,14 @@ function open(st: Ultimate): void {
   // From before there were groups and a knockout
   if (again) show("A new kind of season", html`<p>Season ${st.season} starts again: four seeding races, groups of four, then a knockout. Every race is a relay. Your athletes and coins stay.</p>${(["M", "W"] as const).some((g) => squadOf(st, st.me, g).length > SQUAD.most) && html`<p>Squads are now ${SQUAD.most} men and ${SQUAD.most} women. Letting the others go costs nothing.</p>`}`, ghost("Continue", "modal_close", "bm-btn--primary"));
 }
-async function loadMenu(): Promise<void> {
-  saves = await listUltimates();
-  pick = saves[0]?.name ?? "";
-  pickMenu();
-  render();
-}
-function pickMenu(): void {
-  if (!saves.length) show("Load Team", html`No saved teams yet.`, ghost("Close", "modal_close"), true);
-  else show("Load Team", savePicker("Team", "ult_save_pick", saves, pick),
-    html`${ghost("Back", "home_ultimate")}${ghost("Delete", "ult_delete", "bm-btn--danger")}${ghost("Load", "ult_open", "bm-btn--primary")}`);
-}
 const preview = () => {
   useClubs([{ code: MINE, colors: form.colors, symbol: form.symbol }]);
   delete document.documentElement.dataset.nation; // the colours of the page follow
 };
 on({
-  ult_load() { void loadMenu(); },
-  ult_save_pick(_, el) { pick = (el as HTMLSelectElement).value; pickMenu(); },
-  async ult_open() {
-    try { open(await readUltimate(pick)); } catch (e) { notify(`Failed to load save: ${(e as Error).message}`, "error", 8); }
+  async ult_open({ name }) {
+    try { open(await readUltimate(name)); } catch (e) { notify(`Failed to load save: ${(e as Error).message}`, "error", 8); }
     render();
-  },
-  ult_delete() { show("Delete Team", html`<p>Delete <b>${pick}</b>? This cannot be undone.</p>`, html`${ghost("Cancel", "ult_load")}${ghost("Delete", "ult_delete_now", "bm-btn--danger")}`); },
-  async ult_delete_now() {
-    try { await deleteUltimate(pick); notify(`Deleted team: ${pick}`); } catch (e) { notify(`Delete failed: ${(e as Error).message}`, "error", 8); }
-    await loadMenu();
   },
   ult_new() {
     app.modal = null;
