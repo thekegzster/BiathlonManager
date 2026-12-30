@@ -52,7 +52,7 @@ export function paceGap(events: Events, name: string, id: string, t: number): nu
   const start = Math.max(...mine.map((e) => e.startOffset)); // their latest turn
   mine = mine.filter((e) => e.startOffset === start && them.has(e.checkpointIndex)).slice(-LAP_PARTS);
   if (!mine.length) return 0;
-  return sum(mine.map((e) => e.segmentSeconds * (1 + e.effort!))) / sum(mine.map((e) => them.get(e.checkpointIndex)!)) - 1;
+  return sum(mine.map((e) => e.alone! * (1 + e.effort!))) / sum(mine.map((e) => them.get(e.checkpointIndex)!)) - 1;
 }
 
 /** Somebody to ski with, or their own race. Says who it is and what the athlete thinks, never what it costs. */

@@ -1,15 +1,27 @@
 import { addScreen, app, go, on } from "./app.ts";
 import { homeShow } from "./home_show.ts";
-import { html } from "./html.ts";
+import { cls, type Html, html } from "./html.ts";
 
+/** What a mode starts with. */
+const MODES: Record<"career" | "ultimate", { title: string; items: [label: string, action: string][] }> = {
+  career: { title: "Career Mode", items: [["New Career", "career_new"], ["Load Career", "career_load"]] }, ultimate: { title: "Ultimate Team", items: [["New Team", "ult_new"], ["Load Team", "ult_load"]] },
+};
+let menu: keyof typeof MODES | null = null;
+const item = (label: string, action: string, first = false): Html => html`<button type="button" class="${cls("home-menu__item", first && "is-primary")}" data-do="${action}">${label}</button>`;
 addScreen("home", () => html`<div class="home-screen"><div class="home-visual">${homeShow()}</div>
   <div class="home-panel"><h1 class="home-logo"><img src="BiathlonManagerLogoDark.png" alt="Biathlon Manager 2026"></h1>
-    <nav class="home-menu"><button type="button" class="home-menu__item is-primary" data-do="home_career">Career Mode</button>
-      <button type="button" class="home-menu__item" data-do="home_ultimate">Ultimate Team</button>
-      <button type="button" class="home-menu__item" data-do="home_quick">Quick Race</button>
-      <button type="button" class="home-menu__item" data-do="settings">Settings</button></nav></div></div>`);
+    ${menu ? html`<nav class="home-menu" data-key="${menu}" aria-label="${MODES[menu].title}"><h2 class="home-menu__title">${MODES[menu].title}</h2>${MODES[menu].items.map(([label, action], i) => item(label, action, i === 0))}<button type="button" class="home-menu__back" data-do="home">\u2190 Back</button></nav>`
+      : html`<nav class="home-menu" data-key="main">${item("Career Mode", "home_career", true)}${item("Ultimate Team", "home_ultimate")}${item("Quick Race", "home_quick")}${item("Settings", "settings")}</nav>`}</div></div>`);
+const open = (mode: keyof typeof MODES) => {
+  menu = mode;
+  app.modal = null;
+  go("home");
+};
 on({
+  home_career() { open("career"); },
+  home_ultimate() { open("ultimate"); },
   home() {
+    menu = null;
     app.career = null;
     app.ultimate = null;
     app.nation = null;

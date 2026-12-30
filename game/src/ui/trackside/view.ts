@@ -569,12 +569,12 @@ function picture(dt: number): void {
   figures.clear();
   airy.clear();
   paint!.prints.next();
-  const print = (value: number) => paint!.prints.cell(value);
+  const print = (value: number, nation: string) => paint!.prints.cell(value, nation);
   if (honours) {
     theStand(honours, course, blocks, sticks, banners, paint!.posters);
     for (const { name, nation, spot, flowers, seed } of placesOf(honours, course)) {
       const [suit, trim] = suitOf(nation), number = s.numbers?.[name] ?? s.numbers?.[nation] ?? 0;
-      biathlete({ spot, pose: "ski", ready: 0, kick: 0, bolt: 0, facing: 1, stroke: air + 6 * seed, beat: 1, speed: 0, up: 0, tuck: 0, free: 0, lean: 0, touch: 0, back: 0, spent: 0, hand: 1, going: 0, effort: 0, own: ownOf(name), suit, trim, bib: number ? WHITE : null, number, face: hash(`${name} face`), woman: honours.women.has(name), close: true, flowers }, smooth, figures, print);
+      biathlete({ spot, pose: "ski", ready: 0, kick: 0, bolt: 0, facing: 1, stroke: air + 6 * seed, beat: 1, speed: 0, up: 0, tuck: 0, free: 0, lean: 0, touch: 0, back: 0, spent: 0, hand: 1, going: 0, effort: 0, own: ownOf(name), suit, trim, bib: number ? WHITE : null, number, nation, face: hash(`${name} face`), woman: honours.women.has(name), close: true, flowers }, smooth, figures, print);
     }
   }
   for (const o of out) {
@@ -585,7 +585,7 @@ function picture(dt: number): void {
     stroke.set(a.id, beat);
     const [suit, trim] = suitOf(a.nation), number = s.numbers?.[a.name] ?? s.numbers?.[a.nation] ?? 0, close = away(spot.p) * sharpness < 13, moving = going.get(a.id) ?? 0, wanted = o.speed > 0.8 ? 1 : 0;
     going.set(a.id, moving + (wanted - moving) * Math.min(1, dt * 2.5 * Math.max(1, rate)));
-    const body: Body = { spot, pose: o.pose, ...atMat(o), facing: course.side, stroke: beat, beat: pulse, speed: o.speed, ...how, ...atSwap(o), ...atHalt(o), going: moving, effort: clamp(0.35 + 5 * spot.grade, 0, 1), own, suit, trim, bib: BIBS[s.bibs.get(a.name) ?? ""] ?? (number ? WHITE : null), number, face: hash(`${a.name} face`), woman: women.has(a.name), close };
+    const body: Body = { spot, pose: o.pose, ...atMat(o), facing: course.side, stroke: beat, beat: pulse, speed: o.speed, ...how, ...atSwap(o), ...atHalt(o), going: moving, effort: clamp(0.35 + 5 * spot.grade, 0, 1), own, suit, trim, bib: BIBS[s.bibs.get(a.name) ?? ""] ?? (number ? WHITE : null), number, nation: a.nation, face: hash(`${a.name} face`), woman: women.has(a.name), close };
     const touch = biathlete(body, close ? smooth : sticks, figures, print);
     if (close && !s.summer && rate > 0 && o.piece?.fell && clock - o.piece.t0 < 0.8) for (let i = 0; i < 6; i++) if (bits.length < 700) bits.push({ p: [spot.p[0] + Math.random() - 0.5, spot.p[1] + 0.15, spot.p[2] + Math.random() - 0.5], v: [spot.fx * o.speed * 0.5 + 2 * (Math.random() - 0.5), 1 + 2 * Math.random(), spot.fz * o.speed * 0.5 + 2 * (Math.random() - 0.5)], age: 0, life: 0.6 + 0.6 * Math.random(), size: 0.2 + 0.25 * Math.random(), alpha: 0.5 });
     if (close && !s.summer && rate > 0) spray(a.id, touch, o, beat, pulse, how, dt * (film?.slow ?? 1));
@@ -712,7 +712,7 @@ export function act(box: HTMLElement, place: StagePlace, dt: number, what: (cour
   for (const a of actors) {
     const [suit, trim] = suitOf(a.nation), number = a.number ?? 0, body: Body = { pose: "ski", ready: 1, kick: 0, bolt: 0, facing: course.side, beat: 4.5, speed: 6, up: 0, tuck: 0, free: 0, lean: 0, touch: 0, back: 0, spent: 0, hand: 1, going: 1, effort: 0.5, own: ownOf(a.name), suit, trim, face: hash(`${a.name} face`), woman: false, close: true, ...a, spot: a.pose && a.pose !== "ski" ? onMat(a.spot) : a.spot, number, bib: BIBS[a.bib ?? ""] ?? (number ? WHITE : null) };
     if (a.ghost) { biathlete({ ...body, ...GHOST }, poles, airy, () => -1); continue; }
-    const touch = biathlete(body, smooth, figures, (value) => paint!.prints.cell(value));
+    const touch = biathlete(body, smooth, figures, (value, nation) => paint!.prints.cell(value, nation));
     if (!place.summer && body.pose === "ski" && dt) spray(a.name, touch, body, body.stroke, body.beat, body, dt);
   }
   const away = (p: Vec) => Math.hypot(p[0] - eye[0], p[2] - eye[2]);
@@ -1004,11 +1004,10 @@ function names(out: Now[], f: Now | null, w: number, h: number, sharp: number, d
     const gap = f && o !== f && s.together && !montage && place !== undefined && mine != null && a.leg === f.walker.leg ? ahead ? sinceThere(a, f.s, clock, world!.course) : sinceThere(f.walker, o.s, clock, world!.course) : null, by = gap !== null && gap < 60 ? `${ahead ? "+" : "\u2212"}${gap.toFixed(1)}` : "";
     const pair = f && (a === f.walker.to || a === f.walker.from || (a === f.walker && swapping(a))), name = s.team && !pair ? a.nation : surname(a.name), text = `${(clock >= a.start && place) || ""} ${name}`.trim(), wide = 30 + c.measureText(text).width + (by ? 8 + c.measureText(by).width : 0), x = clamp(top.x * w - wide / 2, 4, w - wide - 4);
     let y = Math.max(13, top.y * h - 13), tries = 0;
-    while (taken.some((t) => Math.abs(t.y - y) < 21 && x < t.x + t.w + 4 && t.x < x + wide + 4) && tries++ < 5) y -= 21;
+    while (taken.some((t) => Math.abs(t.y - y) < 20 && x < t.x + t.w + 4 && t.x < x + wide + 4) && tries++ < 5) y -= 21;
     // Below what hangs in from the top; beside anything else there is no room
     for (let i = 0; i < 2; i++) { const c = covers.find((c) => x < c.x1 + 4 && x + wide > c.x0 - 4 && y + 11 > c.y0 && y - 11 < c.y1); if (c) y = c.y1 < h * 0.3 ? c.y1 + 14 : -1; }
     if (y < 12 || tries > 4) continue;
-    taken.push({ x, y, w: wide });
     let tag = tags.get(a.id);
     if (!tag || tag.cut !== began) tags.set(a.id, tag = { x, y, wide, name: a.name, seen: 0, cut: began });
     tag.wide = wide;
@@ -1016,6 +1015,10 @@ function names(out: Now[], f: Now | null, w: number, h: number, sharp: number, d
     const k = Math.min(1, dt * 9);
     tag.x += (x - tag.x) * Math.min(1, dt * 22);
     tag.y += (y - tag.y) * k;
+    // Never one over the other, not even on the way: the closer they come, the more it makes room
+    for (let i = 0; i < 4; i++) for (const t of taken) { const near = clamp((26 - Math.max(tag.x - t.x - t.w, t.x - tag.x - wide)) / 22, 0, 1), over = 22 * near - Math.abs(tag.y - t.y); if (over > 0) tag.y -= over; }
+    if (tag.y < 11) { tags.delete(a.id); fresh.delete(a.id); continue; }
+    taken.push({ x: tag.x, y: tag.y, w: wide });
     tag.seen = Math.min(1, tag.seen + dt * 3.5);
     c.globalAlpha = tag.seen;
     c.fillStyle = o === f ? "rgba(246,248,251,0.95)" : "rgba(14,18,26,0.78)";

@@ -369,10 +369,6 @@ export interface LocalRace {
 export interface Keen {
   value: number;
   other: "ski" | "school" | "abroad" | null;
-  visited?: { season: number; week: number };
-  /** Worries they have talked about, and the one on the table now. */
-  heard?: string[];
-  talk?: { worry: string; order: number[]; reply?: string };
   promised?: boolean;
   answer?: "yes" | "no";
 }
@@ -405,7 +401,7 @@ export interface Scouting {
   skier: Skier | null;
   skier_season: number | null;
   /** What the scouts know about prospects besides their results. */
-  notes: Record<string, { traits: TraitId[]; story?: boolean }>;
+  notes: Record<string, { traits: TraitId[]; story?: boolean; /** From 0 to 3, by where it was seen. */ marks?: { climb?: number; range?: number; finish?: number } }>;
   keen: Record<string, Keen>;
 }
 

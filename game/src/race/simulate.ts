@@ -9,7 +9,8 @@ import type { Athlete, Gender, RaceType, Starter, Stance } from "../core/types.t
 import { normal, pickOne, random, uniform } from "../core/rng.ts";
 import { clamp, count, groupBy, last, level, round, sortBy, sum } from "../core/util.ts";
 import { FORMATS, isMassStart, isTeamRace, type RaceFormat, relayLegs, SMX_TURNS } from "./formats.ts";
-import { followPlan, FOLLOW, STRAIN } from "./follow.ts";
+import { breathless, drainOf, followPlan, FOLLOW, STRAIN } from "./follow.ts";
+import { type Run, skiAlone, type Skier, skiTogether, type Way } from "./groups.ts";
 import { type ClimbResult, DROP_SEC } from "./climb.ts";
 import { pullLapped } from "./lapping.ts";
 import { GAMBLES, heavyLegs, legsAt, moveChance, punch } from "./legs.ts";
@@ -140,6 +141,8 @@ export interface Orders {
   shoot: number[][];
   clickX: number[][];
   clickY: number[][];
+  /** 1 where the player has fixed how fast it goes, whoever is around. */
+  given: number[][];
   /** How far the sights are set from the wind they zeroed in, and the seconds it took on the mat. */
   turn: number[][];
   fuss: number[][];
@@ -184,6 +187,9 @@ export interface Draw {
   sightX: number[][];
   sightY: number[][];
   luck: number[][];
+  /** By athlete and part of the lap: how it goes for them there, and whether they try something. */
+  day: number[][];
+  nerve: number[][];
 }
 
 /** An order that was given, for the live feed and for calls that follow from it. */
@@ -221,11 +227,21 @@ export interface Engine {
   /** Start times; not in relays. */
   offsets?: number[];
   moves?: Move[];
-  /** Climbs the player skied. */
+  /** Parts of a lap that were over or under way when an order was given: they stay as they were, whoever is around by now. */
+  kept?: Record<string, Kept>;
   /** Start numbers, by athlete or by nation in relays. */
   bibs?: Record<string, number>;
+  /** Climbs the player skied. */
   climbs?: { name: string; t: number; result: ClimbResult; dropped: string[] }[];
 }
+
+const ATTACK_DRAIN = 0.3; // away from a group the wind is hard enough on the legs
+interface Kept {
+  seconds: number;
+  cost: { drain: number; aim: number };
+  attacked: boolean;
+}
+const keptAs = (name: string, leg: number, part: number) => `${name}|${leg}|${part}`;
 
 /** An athlete between two checkpoints. */
 export interface RaceEvent extends Person {
@@ -252,6 +268,12 @@ export interface RaceEvent extends Person {
   legs: number;
   /** Out on the course: the speed order. */
   effort: number | null;
+  /** The seconds it would have taken without anybody around, and with nothing going wrong. */
+  alone: number | null;
+  /** What it cost them: legs and breath. */
+  cost: { drain: number; aim: number } | null;
+  /** Away from the others. */
+  attacked: boolean;
   /** The rest only at a shooting. `aim`: extra misses from the way they skied and from heavy legs. */
   aim: number | null;
   /** The part of `aim` that comes from the occasion; negative for a cool head. */
@@ -291,7 +313,7 @@ function autoOrders(legsUsed: number[], mine: boolean[], laps: number, shoots: n
   const order = (what: keyof Effect) => table(n, laps * LAP_PARTS, (i, at) => effectOf(pace[i][Math.floor(at / LAP_PARTS)], course)[what]);
   const none = () => table(n, shoots, () => 0);
   return {
-    speed: order("speed"), drain: order("drain"), aim: order("aim"),
+    speed: order("speed"), drain: order("drain"), aim: order("aim"), given: table(n, laps * LAP_PARTS, () => 0),
     shoot: table(n, shoots, (i) => mine[i] ? 0 : ownStyle()), clickX: none(), clickY: none(), turn: none(), fuss: none(),
   };
 }
@@ -338,7 +360,7 @@ export function drawField(all: Map<string, Athlete>, raceType: RaceType, names: 
     })),
     orders: autoOrders(legsUsed, mine, format.laps, format.shoots.length, course),
     sightX: sideways(), sightY: sights(),
-    luck: table(n, format.laps, random),
+    luck: table(n, format.laps, random), day: table(n, format.laps * LAP_PARTS, random), nerve: table(n, format.laps * LAP_PARTS, random),
   };
 }
 
@@ -361,9 +383,9 @@ function drawTurns(all: Map<string, Athlete>, raceType: RaceType, roster: Starte
     const byShoot = (rows: number[][]) => rows.map((r) => r.slice(shot, shot + 2));
     const o = draw.orders;
     return {
-      ...draw, laps, legsOver: TURN_LAPS, stages: draw.stages.slice(shot, shot + 2), lapSec: byLap(draw.lapSec), luck: byLap(draw.luck),
+      ...draw, laps, legsOver: TURN_LAPS, stages: draw.stages.slice(shot, shot + 2), lapSec: byLap(draw.lapSec), luck: byLap(draw.luck), day: byPart(draw.day), nerve: byPart(draw.nerve),
       sightX: byShoot(draw.sightX), sightY: byShoot(draw.sightY),
-      orders: { speed: byPart(o.speed), drain: byPart(o.drain), aim: byPart(o.aim), shoot: byShoot(o.shoot), clickX: byShoot(o.clickX), clickY: byShoot(o.clickY), turn: byShoot(o.turn), fuss: byShoot(o.fuss) },
+      orders: { speed: byPart(o.speed), drain: byPart(o.drain), aim: byPart(o.aim), given: byPart(o.given), shoot: byShoot(o.shoot), clickX: byShoot(o.clickX), clickY: byShoot(o.clickY), turn: byShoot(o.turn), fuss: byShoot(o.fuss) },
     };
   });
 }
@@ -371,8 +393,9 @@ function drawTurns(all: Map<string, Athlete>, raceType: RaceType, roster: Starte
 // ---- Working out a race ------------------------------------------------------
 
 const heavy = (legs: number) => Math.max(0, LEGS_LOW - legs) / LEGS_LOW;
-/** Extra misses from the way athlete `i` skied this lap. */
-const breathOf = (draw: Draw, i: number, lap: number) => sum(BREATH.map((w, part) => w * draw.orders.aim[i][LAP_PARTS * (lap - 1) + part]));
+/** Extra misses from the way they skied this lap; `events`: their own. */
+const breathOf = (events: readonly RaceEvent[], lap: number) => sum(events.map((e) => e.cost && e.lap === lap ? BREATH[e.part - 1] * e.cost.aim : 0));
+const turnOf = (events: readonly RaceEvent[], name: string, leg: number | undefined) => events.filter((e) => e.fullName === name && e.leg === leg);
 
 /** Extra misses per level of snow: flakes in front of the target and on the sights. The same for everybody. */
 const SNOW_MISSES = 0.07;
@@ -413,7 +436,7 @@ function buildField(draw: Draw, offsets: number[], engine: Engine, fresh?: numbe
       events.push({
         ...person, id: team ? person.nation : person.fullName, checkpointIndex: ++index, checkpointType: type, checkpointLabel: label,
         segmentSeconds: seconds, tStart, tEnd: clock, startOffset, raceTime: clock - (engine.firstWins ? 0 : startOffset), isFinish: false, lapped: false,
-        lap, laps: draw.laps, part, legsFrom: before, legs, effort: null, aim: null, nerves: null, misses: null, shotTimes: null, shotHits: null, shotX: null, shotY: null, ...more,
+        lap, laps: draw.laps, part, legsFrom: before, legs, effort: null, alone: null, cost: null, attacked: false, aim: null, nerves: null, misses: null, shotTimes: null, shotHits: null, shotX: null, shotY: null, ...more,
       });
     };
 
@@ -436,33 +459,48 @@ function buildField(draw: Draw, offsets: number[], engine: Engine, fresh?: numbe
         ...dropped && { mishap: { kind: dropped.kind, other: "", down: false, seconds: dropped.seconds, t: clock + sum(times.slice(0, dropped.shot)) + 1 } } };
     };
 
-    const ski = (lap: number) => {
-      let onePole = false;
-      shaken = 0;
-      for (let part = 1; part <= LAP_PARTS; part++) {
-        const at = LAP_PARTS * (lap - 1) + part - 1, before = legs, effort = orders.speed[i][at];
-        const x = trouble.find((x) => x.lap === lap && x.part === part && happens(x, effort)), choice = x?.kind === "pole" ? poleChoice(x) : undefined, without = onePole ? 1 : choice === "on" ? 1 - x!.at : 0;
-        onePole ||= choice === "on";
-        shaken += BREATH[part - 1] * ONE_POLE.aim * without;
-        legs = clamp(legs - draw.legsUsed[i] / (LAP_PARTS * draw.legsOver) * (1 + orders.drain[i][at] + ONE_POLE.drain * without), 0, 1);
-        const speed = (1 + effort) * (1 - ONE_POLE.speed * without) * (1 - heavyLegs((before + legs) / 2, part === engine.course?.climb.part)) * (1 - slow * snowAt(engine, clock)) * (engine.course?.soft ? 1 - SOFT_SLOW * Math.min(1.5, clock / 3600) : 1);
-        const usual = draw.lapSec[i][lap - 1] / LAP_PARTS / speed, lost = x && choice !== "on" ? x.seconds : 0, seconds = usual + lost;
-        const more: Partial<RaceEvent> = x ? { effort, mishap: { kind: x.kind, other: x.other, down: x.down, t: x.came ?? clock + x.at * usual, seconds: lost, choice } } : { effort };
-        if (part < LAP_PARTS) checkpoint("SPLIT", `${round(km * (lap - 1 + part / LAP_PARTS), 1)} km`, seconds, lap, part, before, more);
-        else checkpoint("LAP", `Lap ${lap}`, seconds, lap, part, before, more);
-      }
+    let onePole = false;
+    /** On the way into a part of the lap: what they are up to, and how fast they would be alone. */
+    const plan = (lap: number, part: number) => {
+      if (part === 1) [onePole, shaken] = [false, 0];
+      const at = LAP_PARTS * (lap - 1) + part - 1, before = legs, effort = orders.speed[i][at], kept = engine.kept?.[keptAs(person.fullName, turn, at)], given = !!orders.given[i][at];
+      const x = trouble.find((x) => x.lap === lap && x.part === part && happens(x, effort)), choice = x?.kind === "pole" ? poleChoice(x) : undefined, without = onePole ? 1 : choice === "on" ? 1 - x!.at : 0;
+      onePole ||= choice === "on";
+      shaken += BREATH[part - 1] * ONE_POLE.aim * without;
+      const share = draw.legsUsed[i] / (LAP_PARTS * draw.legsOver), after = (drain: number) => clamp(before - share * (1 + drain + ONE_POLE.drain * without), 0, 1);
+      const alone = (1 - ONE_POLE.speed * without) * (1 - heavyLegs((before + after(orders.drain[i][at])) / 2, part === engine.course?.climb.part)) * (1 - slow * snowAt(engine, clock)) * (engine.course?.soft ? 1 - SOFT_SLOW * Math.min(1.5, clock / 3600) : 1);
+      const usual = draw.lapSec[i][lap - 1] / LAP_PARTS / alone, pace = usual / (1 + effort), own = draw.mine[i] && !orders.alone?.[i][Math.min(lap, stages) - 1];
+      const way: Way = kept || given || without ? "given" : own && effort > 0.01 ? "attack" : own && effort < 0 ? "easy" : "group";
+      const go = ({ seconds: usual, sheltered, attacked }: Run) => {
+        // Alone it costs what the order says. With others it depends on how fast that is for them, and on who is in the wind
+        const speed = pace * (1 + effort) / usual - 1, with_ = way !== "given" && (sheltered || Math.abs(usual - pace) > 0.01), drain = with_ ? drainOf(speed, sheltered) : orders.drain[i][at];
+        const cost = kept ? kept.cost : with_ && !(attacked && own) ? { drain: drainOn(engine.course, drain), aim: aimOn(engine.course, breathless(speed, sheltered)) } : { drain: way === "attack" && engine.firstWins ? ATTACK_DRAIN * drain : drain, aim: orders.aim[i][at] };
+        legs = after(cost.drain);
+        const lost = x && choice !== "on" ? x.seconds : 0, more: Partial<RaceEvent> = { effort, alone: pace, cost, attacked, ...x && { mishap: { kind: x.kind, other: x.other, down: x.down, t: x.came ?? clock + x.at * usual, seconds: lost, choice } } };
+        if (part < LAP_PARTS) checkpoint("SPLIT", `${round(km * (lap - 1 + part / LAP_PARTS), 1)} km`, usual + lost, lap, part, before, more);
+        else checkpoint("LAP", `Lap ${lap}`, usual + lost, lap, part, before, more);
+      };
+      return { go, skier: { start: clock, pace: kept?.seconds ?? pace, usual, legs: before, way, careful: own, away: !!kept?.attacked, luck: draw.day[i][at], nerve: draw.nerve[i][at] } satisfies Skier };
     };
     const range = (lap: number, pressure: number) => {
-      const { seconds, ...shots } = shoot(lap - 1, breathOf(draw, i, lap) + shaken, pressure);
+      const { seconds, ...shots } = shoot(lap - 1, breathOf(events, lap) + shaken, pressure);
       checkpoint("SHOOT", `Shoot ${lap} (${format.shoots[lap - 1]})`, seconds, lap, LAP_PARTS, legs, shots);
     };
     const here = () => ({ at: clock, time: clock - (engine.firstWins ? 0 : startOffset), rating: better.get(team ? person.nation : person.fullName)! });
-    return { ski, range, here, events, big, occasion };
+    return { plan, range, here, events, big, occasion };
   });
+  /** A quarter of the lap at a time: how fast it goes depends on who is around. */
+  const ski = (lap: number) => {
+    for (let part = 1; part <= LAP_PARTS; part++) {
+      const plans = all.map((a) => a.plan(lap, part)), field = plans.map((p) => p.skier);
+      const runs = engine.firstWins ? skiTogether(field, { climb: part === engine.course?.climb.part, left: last ? draw.laps - lap : 2, home: last && lap === draw.laps && part === LAP_PARTS, first: lap === 1 && turn === 0 }) : skiAlone(field);
+      plans.forEach((p, i) => p.go(runs[i]));
+    }
+  };
 
   // One shooting after the other: what is at stake there depends on who came before
   for (let lap = 1; lap <= stages; lap++) {
-    for (const a of all) a.ski(lap);
+    ski(lap);
     // In a normal race it only shows at the very end what it is about; in a big one all the way, once they have settled in
     const final = last && lap === stages, here = all.map((a) => a.here());
     all.forEach((a, i) => {
@@ -470,8 +508,8 @@ function buildField(draw: Draw, offsets: number[], engine: Engine, fresh?: numbe
       a.range(lap, stake && a.occasion + weight * stake);
     });
   }
-  return all.flatMap(({ ski, events }) => {
-    for (let lap = stages + 1; lap <= draw.laps; lap++) ski(lap);
+  for (let lap = stages + 1; lap <= draw.laps; lap++) ski(lap);
+  return all.flatMap(({ events }) => {
     events[events.length - 1].isFinish = true;
     return events;
   });
@@ -588,13 +626,11 @@ export interface Order {
   climb?: { result: ClimbResult; seconds: number; dropped: string[] };
 }
 
-/** A rival who was dropped on the climb: slower in the part of the lap they are in. */
-function loseTime(engine: Engine, events: RaceEvent[], name: string, seconds: number, now: number): void {
-  const e = events.find((e) => e.fullName === name && e.checkpointType !== "SHOOT" && e.tStart <= now && e.tEnd > now), leg = (e?.leg ?? 1) - 1, draw = engine.draws[leg];
-  if (!e || !draw) return;
-  const i = draw.athletes.findIndex((a) => a.fullName === name), at = LAP_PARTS * (e.lap - 1) + e.part - 1;
-  const speed = draw.orders.speed.map((row, x) => x === i ? row.map((s, k) => k === at ? (1 + s) * e.segmentSeconds / (e.segmentSeconds + seconds) - 1 : s) : row);
-  engine.draws[leg] = { ...draw, orders: { ...draw.orders, speed } };
+/** Seconds of a part of the lap without what went wrong in it. */
+const usualOf = (e: RaceEvent) => e.segmentSeconds - (e.mishap?.seconds ?? 0);
+/** This part of the lap takes exactly so long, whoever is around; `cost`: what it takes out of them. */
+function keep(engine: Engine, e: RaceEvent, seconds = usualOf(e), cost = e.cost!): void {
+  engine.kept![keptAs(e.fullName, (e.leg ?? 1) - 1, LAP_PARTS * (e.lap - 1) + e.part - 1)] = { seconds, cost, attacked: e.attacked };
 }
 
 /** What an order means for each remaining part of a lap; `need` is the speed it would take. */
@@ -605,7 +641,13 @@ export interface PlanPart extends Effect {
 
 /** Gives an athlete orders at race time `now` and works the race out again. */
 export function orderAthlete(race: Race, name: string, given: Order, now: number, chain = true): Race {
-  const { events } = race, engine: Engine = { ...race.engine, draws: [...race.engine.draws], troubles: settled(race.engine.troubles ?? [], events, now) };
+  const { events } = race, engine: Engine = { ...race.engine, draws: [...race.engine.draws], troubles: settled(race.engine.troubles ?? [], events, now), kept: { ...race.engine.kept } };
+  // The others notice when they get to the next split, except for those dropped on the climb
+  for (const e of events) {
+    if (!e.cost || e.tStart > now || e.lapped || (e.fullName === name && e.tEnd > now)) continue;
+    const dropped = e.tEnd > now && given.climb?.dropped.includes(e.fullName);
+    if (dropped || !engine.kept![keptAs(e.fullName, (e.leg ?? 1) - 1, LAP_PARTS * (e.lap - 1) + e.part - 1)]) keep(engine, e, usualOf(e) + (dropped ? DROP_SEC : 0));
+  }
   if (given.pole) engine.troubles = engine.troubles!.map((x) => x.name === name && x.kind === "pole" && x.came ? { ...x, choice: given.pole } : x);
   let { tactic, shoot, own, fuss } = given;
   engine.draws.forEach((old, leg) => {
@@ -641,16 +683,13 @@ export function orderAthlete(race: Race, name: string, given: Order, now: number
 
     const home = ski.length - 1;
     if (given.gain && ski[home]?.isFinish && ski[home].tEnd > now) {
-      const { segmentSeconds: usual } = ski[home];
-      change("speed", (row) => { row[home] = (1 + row[home]) * usual / (usual - given.gain!) - 1; });
+      keep(engine, ski[home], usualOf(ski[home]) - given.gain);
     }
 
     const part = ski.findIndex((e) => e.tEnd > now);
     if (given.climb && part >= 0) {
-      const { result, seconds, dropped } = given.climb, { segmentSeconds: usual } = ski[part];
-      change("speed", (row) => { row[part] = (1 + row[part]) * usual / (usual - result.gain) - 1; });
-      change("aim", (row) => { row[part] += result.aim / BREATH[part % LAP_PARTS]; });
-      change("drain", (row) => { row[part] += result.legs * LAP_PARTS * draw.legsOver / draw.legsUsed[i]; });
+      const { result, seconds, dropped } = given.climb, { drain, aim } = ski[part].cost!;
+      keep(engine, ski[part], usualOf(ski[part]) - result.gain, { aim: aim + result.aim / BREATH[part % LAP_PARTS], drain: drain + result.legs * LAP_PARTS * draw.legsOver / draw.legsUsed[i] });
       engine.climbs = [...engine.climbs ?? [], { name, t: now + seconds, result, dropped }];
     }
     if (tactic === undefined || part < 0) return;
@@ -675,13 +714,14 @@ export function orderAthlete(race: Race, name: string, given: Order, now: number
       worked = 1 - draw.luck[i][lap - 1] <= moveChance(events, name, tactic, now);
       if (!worked) plan = plan.map((p) => ({ ...p, speed: gamble.fail }));
     }
-    const at = plan[0].part, done = at === part ? Math.max(0, (now - ski[part].tStart) / ski[part].segmentSeconds) : 0;
-    for (const what of ["speed", "drain", "aim"] as const) {
-      change(what, (row) => {
-        const before = row[at];
-        for (const p of plan) row[p.part] = p[what];
-        row[at] = done * before + (1 - done) * plan[0][what];
-      });
+    const at = plan[0].part, e = ski[at], done = at === part ? clamp((now - e.tStart) / e.segmentSeconds, 0, 1) : 0, told = tactic in FOLLOW || !!gamble, free = !draw.orders.given[i][at] && !draw.orders.speed[i][at];
+    for (const what of ["speed", "drain", "aim"] as const) change(what, (row) => { for (const p of plan) row[p.part] = p[what]; });
+    // Whom to go with is their own business again, unless they have been told
+    change("given", (row) => { for (const p of plan) row[p.part] = told ? 1 : 0; });
+    if (done > 0 && !(tactic === "Steady" && free)) {
+      // In the middle of it: what they have skied stays, and from here they go faster or slower
+      const usual = usualOf(e), wish = e.alone! * (1 + e.effort!) / (1 + plan[0].speed), rest = told ? wish : plan[0].speed > 0 ? Math.min(wish, usual * (1 - plan[0].speed)) : plan[0].speed < 0 ? Math.max(wish, usual) : wish, was = e.cost!;
+      keep(engine, e, done * usual + (1 - done) * rest, { drain: done * was.drain + (1 - done) * plan[0].drain, aim: done * was.aim + (1 - done) * plan[0].aim });
     }
     // How it went shows at the end of the lap; if the pace is too much for them, a call follows
     // after the first split. One a lap.
@@ -693,7 +733,6 @@ export function orderAthlete(race: Race, name: string, given: Order, now: number
     tactic = undefined;
   });
 
-  for (const who of given.climb?.dropped ?? []) loseTime(engine, events, who, DROP_SEC, now);
   let next = buildRace(engine);
   // Teammates who follow this one go along with the new pace
   if (chain && engine.moves) {
@@ -734,7 +773,7 @@ export function leaveAlone(race: Race, name: string, alone: boolean, now: number
     return {
       ...draw, orders: {
         ...o, speed: ski("speed"), drain: ski("drain"), aim: ski("aim"), shoot: edit(o.shoot, (old, k) => !shots[k] ? old : alone ? ownStyle() : 0),
-        clickX: clicks(o.clickX, draw.sightX), clickY: clicks(o.clickY, draw.sightY), alone: edit(o.alone ?? table(draw.athletes.length, shots.length, () => 0).map((r) => r.map(Boolean)), (old, k) => shots[k] ? alone : old),
+        clickX: clicks(o.clickX, draw.sightX), clickY: clicks(o.clickY, draw.sightY), given: edit(o.given, (old, j) => laps.has(Math.floor(j / LAP_PARTS)) ? 0 : old), alone: edit(o.alone ?? table(draw.athletes.length, shots.length, () => 0).map((r) => r.map(Boolean)), (old, k) => shots[k] ? alone : old),
       },
     };
   });
@@ -774,8 +813,8 @@ export function shotPlan({ events, engine }: Race, name: string, now: number, pl
   const event = events.find((e) => e.fullName === name && e.checkpointType === "SHOOT" && e.tStart >= now - 1e-6);
   if (!event) return null;
   const draw = engine.draws[(event.leg ?? 1) - 1]!, i = draw.athletes.findIndex((a) => a.fullName === name), k = event.lap - 1, stage = draw.stages[k];
-  const { pMiss, offX, offY, style, now: wind, zeroed, aim } = conditions(draw, engine, i, k, event.tStart, event.legs, breathOf(draw, i, event.lap), event.nerves!, true, player), strain = clamp(3 * (aim - 1), -1, 2);
-  const more = player ? OWN_DRIFT : 1, left = conditions(draw, engine, i, k, event.tStart, event.legs, breathOf(draw, i, event.lap), event.nerves!);
+  const { pMiss, offX, offY, style, now: wind, zeroed, aim } = conditions(draw, engine, i, k, event.tStart, event.legs, breathOf(turnOf(events, name, event.leg), event.lap), event.nerves!, true, player), strain = clamp(3 * (aim - 1), -1, 2);
+  const more = player ? OWN_DRIFT : 1, left = conditions(draw, engine, i, k, event.tStart, event.legs, breathOf(turnOf(events, name, event.leg), event.lap), event.nerves!);
   return {
     event, prone: FORMATS[draw.raceType].shoots[k] === "prone", pMiss: clamp(pMiss, 0.01, 0.95), offX: more * offX, offY: more * offY, wind, zeroed, drift: more * stage.scale * WIND_DRIFT, blows: (t) => gustAt(engine.wind, t),
     alone: { pMiss: clamp(left.pMiss, 0.01, 0.95), offX: left.offX, offY: left.offY }, strain, fuss: draw.orders.fuss[i][k], quick: stage.quick[i], spares: FORMATS[draw.raceType].spares,
@@ -799,13 +838,12 @@ export function zeroClicks(engine: Engine, name: string, off = CLICKS_ALONE): { 
  * How the aim is at race time `t` (extra misses, as a share), from what they have skied so far: it
  * builds up over the lap, and what was left of the lap before fades. Null without a shooting ahead in this turn.
  */
-export function aimNow({ events, engine }: Race, name: string, t: number): number | null {
+export function aimNow({ events }: Race, name: string, t: number): number | null {
   const shot = events.find((e) => e.fullName === name && e.checkpointType === "SHOOT" && e.tEnd > t);
   if (!shot || shot.startOffset > t) return null;
   if (shot.tStart <= t) return shot.aim;
-  const draw = engine.draws[(shot.leg ?? 1) - 1]!, i = draw.athletes.findIndex((a) => a.fullName === name), { lap } = shot;
-  const skied = events.filter((e) => e.fullName === name && e.leg === shot.leg && e.lap === lap && e.checkpointType !== "SHOOT").map((e) => clamp((t - e.tStart) / e.segmentSeconds, 0, 1));
-  const breath = sum(skied.map((part, p) => part * BREATH[p] * draw.orders.aim[i][LAP_PARTS * (lap - 1) + p])), before = lap > 1 ? breathOf(draw, i, lap - 1) * Math.max(0, 1 - sum(skied) / 2) : 0;
+  const { lap } = shot, own = turnOf(events, name, shot.leg), here = own.filter((e) => e.lap === lap && e.checkpointType !== "SHOOT"), skied = here.map((e) => clamp((t - e.tStart) / e.segmentSeconds, 0, 1));
+  const breath = sum(here.map((e, p) => skied[p] * BREATH[p] * e.cost!.aim)), before = lap > 1 ? breathOf(own, lap - 1) * Math.max(0, 1 - sum(skied) / 2) : 0;
   // The heart goes up on the way in
   return (1 + breath + before) * (1 + HEAVY_AIM * heavy(legsAt(events, t).get(name)!)) * (1 + shot.nerves! * (last(skied) ?? 0)) - 1;
 }

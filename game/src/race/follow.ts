@@ -12,16 +12,15 @@ export const FOLLOW: Record<string, { low: number; high: number }> = {
   "Hang on": { low: -0.03, high: 0.05 },
   "Wait for": { low: -0.01, high: 0.014 },
 };
-export const DRAFT = -1;
-const SHELTER_AIM = 0.1; // at an easy pace behind somebody they come to the range calmer
-export const MOST_SAVED = -0.75; // legs last longer, but never come back on the way
+const TOW = 0.03; // behind somebody it feels so much slower than it is
+export const MOST_SAVED = -0.6; // legs last longer, but never come back on the way
 export const STRAIN = 0.017; // a pace this much above their own hurts
 /**
  * What a pace costs. A little faster than their own is paid for on the range: they come in out of
  * breath. Only much faster empties the legs so that they have to slow down later.
  */
-export const drainOf = (speed: number, together: boolean): number => Math.max(MOST_SAVED, (speed > 0 ? 25 : 45) * speed + 190 * Math.max(0, speed - STRAIN) + (together ? DRAFT : 0));
-export const breathless = (speed: number, together: boolean): number => speed > 0 ? Math.min(1.2, 13 * speed + 560 * speed ** 2) : 16 * speed - (together ? SHELTER_AIM : 0);
+export const drainOf = (speed: number, together: boolean): number => { const x = speed - (together ? TOW : 0); return Math.max(MOST_SAVED, (x > 0 ? 25 : 45) * x + 190 * Math.max(0, x - STRAIN)); };
+export const breathless = (speed: number, together: boolean): number => { const x = speed - (together ? 0.6 * TOW : 0); return x > 0 ? Math.min(1.2, 13 * x + 560 * x ** 2) : Math.max(-0.2, 8 * x); };
 
 /** `power`: how much of the fastest pace the legs still allow; `rest`: the parts of the lap still to come, as positions in `ski`, the athlete's events out on the course. */
 export function followPlan(events: readonly RaceEvent[], ski: RaceEvent[], rest: number[], tactic: string, target: string, now: number, power = 1): PlanPart[] {
@@ -31,7 +30,7 @@ export function followPlan(events: readonly RaceEvent[], ski: RaceEvent[], rest:
   return rest.map((part, i) => {
     const e = ski[part] as RaceEvent | undefined;
     if (!e) return { part, speed: 0, drain: 0, aim: 0, need: 0 };
-    let own = e.segmentSeconds * (1 + e.effort!); // at their own pace
+    let own = e.alone! * (1 + e.effort!); // at their own pace
     if (i === 0) own *= Math.min(1, (e.tEnd - now) / e.segmentSeconds);
     const them = there.get(e.checkpointIndex), time = them === undefined ? null : them + 1 - clock;
     const need = time === null ? 0 : time <= 0 ? 1 : own / time - 1;

@@ -20,9 +20,6 @@ const when = (time: number) => new Date(time).toLocaleString("en-GB", { day: "nu
 /** The list of saves, on the one that was picked. */
 export const savePicker = (label: string, action: string, saves: Save[], pick: string): Html => html`<div class="form-group"><label class="control-label">${label}</label><select class="form-control" data-change="${action}">${saves.map((s) => html`<option value="${s.name}" ${s.name === pick && html`selected`}>${s.name}  \u2014  ${when(s.changed)}</option>`)}</select></div>`;
 const ghost = (label: string, action: string, style = "bm-btn--ghost") => button(label, action, style);
-function menu(): void {
-  show("Career Mode", html`<div class="menu-modal__choices">${button("New Career", "career_new", "bm-btn--primary bm-btn--lg")}${button("Load Career", "career_load", "bm-btn--lg")}</div>`, ghost("Close", "modal_close"), true);
-}
 async function loadMenu(): Promise<void> {
   saves = await listSaves();
   form.pick = saves[0]?.name ?? "";
@@ -41,7 +38,6 @@ const inWorldCup = (n: string) => nationSpots(n, "M") + nationSpots(n, "W") > 0;
 /** What a career is called when the player does not say. */
 const ownName = () => cleanName(`${form.player.trim() || "My"} ${countryName(app.nation!)}`);
 on({
-  home_career: menu,
   career_load() { void loadMenu(); },
   save_pick(_, el) { form.pick = (el as HTMLSelectElement).value; pickMenu(); },
   career_new() {

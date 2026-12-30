@@ -1,5 +1,6 @@
 // How people are drawn close up: limbs and bodies that bend without a seam, heads with a face on
 // them, and bibs with a printed number. draw.ts puts them on the screen, people.ts says where.
+import { flagFile } from "../theme.ts";
 import type { Vec } from "./course.ts";
 import type { Color } from "./draw.ts";
 
@@ -56,7 +57,7 @@ if (kind < 0.5) { float d = min(q.x, 1.0 - q.x); c = mix(k1, k2, 1.0 - in_(0.075
 else { float back = step(0.5, q.x), x = fract(q.x * 2.0) - 0.5, e = abs(x);
   if (kind > 1.5) { float arm = mix(0.43, 0.2, smoothstep(0.5, 0.84, t)), neck = (back > 0.5 ? 0.95 : 0.9) + 1.6 * x * x, on = (1.0 - in_(arm, e)) * in_(0.1, t) * (1.0 - in_(neck, t)); vec3 cloth = k1;
     cloth = mix(cloth, k2, in_(0.135, t) * (1.0 - in_(0.185, t))); cloth = mix(cloth, k3, in_(0.185, t) * (1.0 - in_(0.225, t))); cloth *= 1.0 - 0.16 * max(in_(arm - 0.022, e), max(1.0 - in_(0.115, t), in_(neck - 0.02, t)));
-    if (where >= 0.0) { vec2 z = back > 0.5 ? vec2((x + 0.085) / 0.52 + 0.5, (t - 0.31) / 0.45) : vec2(x / 0.64 + 0.5, (t - 0.27) / 0.5); if (all(greaterThan(z, vec2(0.0))) && all(lessThan(z, vec2(1.0)))) { float ink = texture(numbers, (vec2(mod(where, 8.0), floor(where / 8.0)) + vec2(z.x, 1.0 - z.y) * 0.98 + 0.01) / 8.0).a; cloth = mix(cloth, dot(k1, vec3(0.34)) > 0.55 ? vec3(0.035, 0.045, 0.08) : vec3(0.97), ink); } }
+    if (where >= 0.0) { vec2 z = back > 0.5 ? vec2((x + 0.085) / 0.52 + 0.5, (t - 0.31) / 0.45) : vec2(x / 0.64 + 0.5, (t - 0.27) / 0.5); if (all(greaterThan(z, vec2(0.0))) && all(lessThan(z, vec2(1.0)))) { vec4 ink = texture(numbers, (vec2(mod(where, 8.0), floor(where / 8.0)) + vec2(z.x, 1.0 - z.y) * 0.98 + 0.01) / 8.0); cloth = mix(cloth, z.y > 0.655 ? ink.rgb : dot(k1, vec3(0.34)) > 0.55 ? vec3(0.035, 0.045, 0.08) : vec3(0.97), ink.a); } }
     c = mix(k2, cloth, on); }
   else { c = mix(k1, k3, (1.0 - in_(0.075, abs(e - 0.5))) * 1.0); }
   // The cloth is not quite smooth
@@ -85,40 +86,49 @@ vec3 v = normalize(eye - p); float e = 1.0 - max(dot(m, v), 0.0); o = done(misty
 /** Something new on a sheet, and where. */
 export interface Print { x: number; y: number; canvas: HTMLCanvasElement }
 const CELL = 256, ACROSS = 8;
-/** Numbers printed next to each other in one picture; the ones nobody has worn for longest make room. */
+/** What is on the bibs, a flag above a number, next to each other in one picture; the ones nobody has worn for longest make room. */
 export class Prints {
-  #at = new Map<number, number>();
+  #at = new Map<string, number>();
   #used = new Float64Array(ACROSS * ACROSS);
   #turn = 1;
   readonly size = CELL * ACROSS;
   dirty: Print[] = [];
   /** Another picture begins. */
   next(): void { this.#turn++; }
-  /** Where a number is; -1 when there is no room. */
-  cell(value: number): number {
-    let i = this.#at.get(value) ?? -1;
+  /** Where a bib is; -1 when there is no room. */
+  cell(value: number, nation: string): number {
+    const key = `${value} ${nation}`;
+    let i = this.#at.get(key) ?? -1;
     if (i < 0) {
       i = this.#used.indexOf(Math.min(...this.#used));
       if (this.#used[i] === this.#turn) return -1;
       for (const [k, v] of this.#at) if (v === i) this.#at.delete(k);
-      this.#at.set(value, i);
-      this.#print(String(value), i);
+      this.#at.set(key, i);
+      this.#print(String(value), nation, i, key);
     }
     this.#used[i] = this.#turn;
     return i;
   }
-  #print(text: string, i: number): void {
+  #print(text: string, nation: string, i: number, key: string): void {
     const canvas = document.createElement("canvas"), c = canvas.getContext("2d")!;
     canvas.width = canvas.height = CELL;
     c.font = '800 232px "Segoe UI", Inter, Arial, sans-serif';
     c.textAlign = "center";
     c.textBaseline = "alphabetic";
-    const m = c.measureText(text), wide = m.actualBoundingBoxLeft + m.actualBoundingBoxRight, high = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent, k = Math.min(1.28, 236 / wide);
-    // As high as the bib allows, and narrower when there are three
-    c.translate(CELL / 2, CELL / 2);
-    c.scale(k, 212 / high);
+    const m = c.measureText(text), wide = m.actualBoundingBoxLeft + m.actualBoundingBoxRight, high = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent, k = Math.min(0.98, 216 / wide), print = { x: (i % ACROSS) * CELL, y: Math.floor(i / ACROSS) * CELL, canvas };
+    // The flag above, and below it as high as there is room, narrower when there are three
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(108 / img.naturalWidth, 70 / img.naturalHeight), [w, h] = [img.naturalWidth * k, img.naturalHeight * k];
+      c.resetTransform();
+      c.drawImage(img, (CELL - w) / 2, 46 - h / 2, w, h);
+      if (this.#at.get(key) === i) this.dirty.push(print);
+    };
+    if (nation) img.src = flagFile(nation);
+    c.translate(CELL / 2, 172);
+    c.scale(k, 146 / high);
     c.fillStyle = "#000";
     c.fillText(text, (m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2, (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2);
-    this.dirty.push({ x: (i % ACROSS) * CELL, y: Math.floor(i / ACROSS) * CELL, canvas });
+    this.dirty.push(print);
   }
 }

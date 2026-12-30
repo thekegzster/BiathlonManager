@@ -64,11 +64,13 @@ const isProne = (e: { checkpointLabel: string }) => e.checkpointLabel.includes("
 setInterval(() => {
   if (!now.running || !now.race || stageOpen()) return;
   const d = derived(), big = now.moments?.at;
-  let stop = d.end;
+  const last = d.end + (!big && !now.over && settings.big && tracksideWorks() ? GLIDE_SEC : 0);
+  let stop = last;
   if (big) {
     now.pace = 1;
     stop = overAt(big);
-  } else if (now.speed === "auto") {
+  } else if (now.time >= d.end - 0.01) now.pace = 1;
+  else if (now.speed === "auto") {
     const auto = autoSpeed(d.watched.events, d.watched.shoots, now.nation, d.leaders, now.time, now.over === "finish" ? d.runs : undefined, !now.over && FORMATS[now.race.engine.draws[0]!.raceType].penalty <= 30);
     now.pace = auto.speed;
     stop = Math.min(stop, auto.until);
@@ -101,9 +103,11 @@ setInterval(() => {
   hear(now.time, then);
   now.time = then;
   if (big && then >= stop) onToTheNext();
-  else if (isOver()) finish();
+  else if (now.time >= last) finish();
   render();
 }, TICK_MS);
+const GLIDE_SEC = 3.6; // of watching the last one let it run after the line
+
 const ARRIVE_SEC = 7.5, SETTLED_SEC = 1; // of watching them come in; before their first shot, on the mat
 const settledAt = (e: RaceEvent) => e.tStart + Math.max(4, e.shotTimes![0] - SETTLED_SEC);
 /** The shootings the player does or watches next, the first one in front. */
