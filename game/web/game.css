@@ -33,6 +33,8 @@ select.form-control option { background: var(--bg-panel); color: var(--text); }
   background: var(--bg-panel) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%239aa4b5' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 12px center / 10px; }
 .venue-pick__btn:hover, .venue-pick:has(:popover-open) .venue-pick__btn { border-color: var(--text-dim); }
 .venue-pick span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The refugee team has a round badge instead of a flag: its upper part, in the shape of the others */
+:is(.flag, .bm-flag)[src$="/BRT.png"] { aspect-ratio: 3 / 2; object-fit: cover; object-position: top; background: #fff; }
 .venue-pick .flag { flex: none; width: 27px; object-fit: cover; }
 .venue-pick__list { scrollbar-gutter: stable; position: fixed; inset: auto; margin: 0; padding: 6px; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-panel); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5); }
 .venue-pick__group { padding: 10px 6px 6px; font-size: 12px; font-weight: 600; color: var(--text-muted); }
@@ -385,8 +387,17 @@ select.form-control option { background: var(--bg-panel); color: var(--text); }
 .camp-place__x { color: var(--text-dim); }
 .camp-home__cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin-top: 8px; }
 .camp-home h3 { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--text-muted); }
-.camp-row { display: flex; align-items: center; gap: 7px; min-height: 36px; padding: 2px 0; border-bottom: 1px solid var(--border); }
-.camp-row__who { flex: 1; min-width: 0; }
+.camp-row { display: grid; grid-template-columns: 26px 34px minmax(0, 1fr) auto 26px; align-items: center; gap: 0 9px; min-height: 36px; padding: 2px 0; border-bottom: 1px solid var(--border); }
+.camp-row__who { min-width: 0; }
+.camp-row__state { display: flex; align-items: center; gap: 7px; }
+/* Without room for one line, how they are goes below the name */
+@media (min-width: 1251px) and (max-width: 1600px) {
+  .summer__cols { grid-template-columns: 210px minmax(0, 1fr) 210px; }
+  .camp-row { grid-template-columns: 26px 34px minmax(0, 1fr) 26px; padding: 5px 0; }
+  .camp-row > :not(.camp-row__who, .camp-row__state) { grid-row: 1 / 3; }
+  .camp-row__state { grid-area: 2 / 3; margin-top: 2px; }
+  .camp-row__state .camp-energy { min-width: 0; }
+}
 .camp-row__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 600; }
 .camp-row__name span, .roller__name span { margin-left: 6px; font-weight: 400; color: var(--text-dim); }
 .camp-row__wish { font-size: 12px; font-style: italic; color: var(--accent); }
@@ -408,9 +419,14 @@ select.form-control option { background: var(--bg-panel); color: var(--text); }
 .roller__place { width: 22px; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
 .roller__row.is-podium .roller__place { color: var(--tier-gold); }
 .roller__name { flex: 1; min-width: 0; font-weight: 600; }
-.roller__misses { width: 16px; text-align: center; }
+.roller__labels { display: flex; align-items: baseline; gap: 10px; padding-right: 8px; }
+.roller__labels span { font-size: 11.5px; font-weight: 600; color: var(--text-muted); }
+.roller__form { width: 20px; text-align: center; }
+.roller__form .form-arrow { margin: 0; }
+.roller__misses { width: 46px; text-align: center; font-variant-numeric: tabular-nums; }
+.roller__labels .roller__misses { margin-left: auto; }
 .roller__gap { width: 56px; text-align: right; font-variant-numeric: tabular-nums; }
-@media (max-width: 1250px) { .camp-home__cols { grid-template-columns: 1fr; } }
+@media (max-width: 1250px) { .camp-home__cols { grid-template-columns: 1fr; } .summer__cols { grid-template-columns: 200px minmax(0, 1fr) 200px; } }
 .call__rival { padding: 0 7px; font-size: 11px; font-weight: 700; line-height: 17px; color: var(--rival); border: 1px solid var(--rival); border-radius: 9px; }
 
 /* ---- The kick ---- */
@@ -1376,7 +1392,7 @@ select.form-control option { background: var(--bg-panel); color: var(--text); }
 .auction__head p { margin: 0; font-size: 14px; color: var(--text-muted); }
 .auction__sums { align-items: center; gap: 22px; }
 .auction__sums .coins { font-size: 18px; font-weight: 700; color: var(--text); }
-.auction__lists { display: grid; grid-template-columns: 1fr 1fr; gap: 0 40px; }
+.auction__lists { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 clamp(20px, 3vw, 40px); }
 .auction__lists header { display: flex; padding: 0 36px 6px 8px; font-size: 12px; color: var(--text-muted); border-bottom: 1px solid var(--border); }
 .auction__lists header b { flex: 1; font-size: 15px; color: var(--text); }
 .auction__lists header span { width: 74px; text-align: right; }
@@ -2010,7 +2026,8 @@ button.local__name:hover, button.local__name:focus-visible { text-decoration: un
 .room-medal u { display: block; width: 36px; height: 36px; margin: -4px auto 4px; border-radius: 50%; background: radial-gradient(circle at 34% 28%, #fff4c4, #dcae38 46%, #8d6416); border: 2px solid #b98a26; box-shadow: 0 3px 7px rgba(0, 0, 0, 0.45); }
 .room-medal.is-silver u { background: radial-gradient(circle at 34% 28%, #fff, #bfc9d3 46%, #707c88); border-color: #9aa6b1; }
 .room-medal.is-bronze u { background: radial-gradient(circle at 34% 28%, #ffdcb8, #bd7840 46%, #6d3c18); border-color: #9a5e2e; }
-.room-medal.is-empty { width: 9px; height: 9px; margin: 3px 26px; background: #a87a4e; border-radius: 50%; box-shadow: 0 2px 3px rgba(0, 0, 0, 0.5); }
+.room-medal.is-empty { width: 61px; }
+.room-medal.is-empty::before { content: ""; display: block; width: 9px; height: 9px; margin: 3px auto; background: #a87a4e; border-radius: 50%; box-shadow: 0 2px 3px rgba(0, 0, 0, 0.5); }
 .room__rail { position: relative; padding-top: 6px; }
 .room__rail::before { content: ""; position: absolute; top: 3px; left: 0; right: 0; height: 6px; background: linear-gradient(#d8dee5, #7d8894); border-radius: 3px; box-shadow: 0 4px 6px rgba(0, 0, 0, 0.35); }
 .room__rail .room__things { align-items: flex-start; min-height: 122px; }
@@ -2019,7 +2036,7 @@ button.local__name:hover, button.local__name:focus-visible { text-decoration: un
 .room-bib__cloth b { font-size: 31px; font-weight: 900; line-height: 1; letter-spacing: -0.04em; color: #14181f; text-shadow: none; }
 .room-bib__cloth i { order: 1; height: 9px; margin: 0; }
 .room-bib__cloth em { order: 2; padding: 2px 5px 5px; overflow: hidden; font-size: 8px; font-style: normal; font-weight: 700; text-align: center; text-overflow: ellipsis; white-space: nowrap; color: #434b57; }
-.room-bib.is-empty { width: 11px; height: 17px; margin: 0 30px; border: solid #b4bdc7; border-width: 0 2px 2px 0; border-radius: 0 0 8px; }
+.room-bib.is-empty::before { content: ""; display: block; width: 11px; height: 17px; margin: 0 auto; border: solid #b4bdc7; border-width: 0 2px 2px 0; border-radius: 0 0 8px; }
 .room__right { display: grid; align-content: start; gap: 18px; }
 .room__name { padding: 11px 14px; text-align: center; color: #2b1d07; background: linear-gradient(120deg, #e3bd62, #f8e5a6 45%, #c0923a); border-radius: 4px; box-shadow: 0 4px 10px rgba(0, 0, 0, 0.4); }
 .room__name b { display: block; margin-top: 5px; overflow: hidden; font-size: 18px; font-weight: 800; text-overflow: ellipsis; }

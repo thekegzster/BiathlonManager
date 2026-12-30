@@ -2068,7 +2068,9 @@ table.dataTable tbody tr.highlight-row.highlight-row:hover > td { background: co
 .country-squad__none { padding: 10px 0; font-size: 14px; color: var(--text-dim); border-top: 1px solid var(--border); }
 .country-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 42px; padding: 5px 8px 5px 0; font-size: 14px; text-align: left; color: var(--text); background: none; border: 0; border-top: 1px solid var(--border); }
 .country-row:hover, .country-row:focus-visible { background: var(--bg-hover); }
-.country-row__name { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.country-row__name { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 3px 12px; min-width: 0; font-weight: 600; }
+.country-row__name > .setback { margin-left: 0; }
+.country-row__name > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .country-row__age { color: var(--text-dim); }
 .country-row__place { min-width: 40px; text-align: right; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 

@@ -8,7 +8,7 @@ import { isLegend, yearsOf } from "../../ultimate/retired.ts";
 import type { Ultimate } from "../../ultimate/types.ts";
 import { afterRender, app, notify, on, render, ultimate } from "../app.ts";
 import { cls, type Html, html } from "../html.ts";
-import { because, button, flag, ratingBadge } from "../parts.ts";
+import { because, button, fitName, flag, ratingBadge } from "../parts.ts";
 import { save } from "../saves.ts";
 import { play } from "../sound.ts";
 import { athleteCard, contracts } from "./card.ts";
@@ -19,7 +19,7 @@ const sums = (st: Ultimate): Html => html`<div class="ult-sums auction__sums"><d
 
 const lot = (st: Ultimate, n: string): Html => {
   const { from, start } = st.market!.lots[n], on = st.market!.marked.includes(n);
-  return html`<div class="${cls("ult-row", on && "is-chosen", from === st.me && "is-own", isLegend(n) && "is-legend")}" data-key="${n}"><button type="button" class="ult-row__main" aria-pressed="${String(on)}" data-do="auction_mark" data-name="${n}"><span class="auction__tick" aria-hidden="true"></span>${ratingBadge(overall(st, n))}${flag(baseOf(st, n).nation, 12)}<span class="ult-row__name">${n}</span>${flag(from, 18)}<span class="auction__wage">${askOf(st, n)}</span><span class="auction__start">${money(start)}</span></button><button type="button" class="ult-row__look" data-do="ult_card" data-name="${n}" aria-label="Look at ${n}">i</button></div>`;
+  return html`<div class="${cls("ult-row", on && "is-chosen", from === st.me && "is-own", isLegend(n) && "is-legend")}" data-key="${n}"><button type="button" class="ult-row__main" aria-pressed="${String(on)}" data-do="auction_mark" data-name="${n}"><span class="auction__tick" aria-hidden="true"></span>${ratingBadge(overall(st, n))}${flag(baseOf(st, n).nation, 12)}<span class="ult-row__name" title="${n}">${fitName(n, 21)}</span>${flag(from, 18)}<span class="auction__wage">${askOf(st, n)}</span><span class="auction__start">${money(start)}</span></button><button type="button" class="ult-row__look" data-do="ult_card" data-name="${n}" aria-label="Look at ${n}">i</button></div>`;
 };
 function choosing(st: Ultimate): Html {
   const m = st.market!, all = lotsForMe(st), marked = m.marked.length;
@@ -35,7 +35,7 @@ function staying(st: Ultimate): Html {
 /** Who went where: the player's own business, then the dearest. */
 function soldList(st: Ultimate, others = 9): Html | false {
   const m = st.market!, sold = m.sold.filter((x) => x.from === st.me || x.to === st.me).concat(sortBy(m.sold.filter((x) => x.from !== st.me && x.to !== st.me), (x) => -x.price).slice(0, others));
-  return sold.length > 0 && html`<div class="auction__sold">${sold.map((x) => html`<div class="${cls(x.to === st.me && "is-mine")}" data-key="${x.name}">${ratingBadge(overall(st, x.name))}<span>${x.name}</span>${flag(x.from, 18)}<i>\u2192</i>${flag(x.to, 18)}${money(x.price)}</div>`)}</div>`;
+  return sold.length > 0 && html`<div class="auction__sold">${sold.map((x) => html`<div class="${cls(x.to === st.me && "is-mine")}" data-key="${x.name}">${ratingBadge(overall(st, x.name))}<span>${x.name}</span>${x.from && x.from !== x.to && html`${flag(x.from, 18)}<i>\u2192</i>`}${flag(x.to, 18)}${money(x.price)}</div>`)}</div>`;
 }
 function bidding(st: Ultimate): Html {
   const m = st.market!, l = m.live!, a = baseOf(st, l.name), sold = l.sold ? m.sold.find((x) => x.name === l.name) : undefined, won = sold?.to === st.me, leads = l.leader === st.me, next = nextBid(st), jump = next + 2 * stepOf(next), why = sold || l.sold ? null : cantTake(st, l.name, next), still = l.sold ? [] : stillIn(st), queue = (m.queue ?? []).filter((n) => m.marked.includes(n));

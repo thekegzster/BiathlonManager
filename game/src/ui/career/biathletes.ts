@@ -64,7 +64,7 @@ function country(st: Career): Html {
     ${(["wc", "ibu"] as const).map((key) => GENDERS.map((g) => {
       const rows = teams.filter((a) => a.gender === g && a.squad === key);
       return html`<div class="country-squad"><h3>${SQUADS[key]}</h3>${!rows.length && html`<div class="country-squad__none">No team</div>`}${rows.map((a) => html`<button type="button" class="country-row" data-do="athlete" data-name="${a.fullName}">${overallBadge(st, a.fullName, a.overall_rating)}
-        <span class="country-row__name">${fitName(a.fullName, 21)}</span>${setbackChip(a.setback)}${a.age !== null && html`<span class="country-row__age">${a.age}</span>`}<span class="country-row__place" title="${SQUADS[key]} standings">${a.place !== null && ordinal(a.place)}</span></button>`)}</div>`;
+        <span class="country-row__name"><span>${fitName(a.fullName, 21)}</span>${setbackChip(a.setback)}</span>${a.age !== null && html`<span class="country-row__age">${a.age}</span>`}<span class="country-row__place" title="${SQUADS[key]} standings">${a.place !== null && ordinal(a.place)}</span></button>`)}</div>`;
     }))}</div>`;
 }
 

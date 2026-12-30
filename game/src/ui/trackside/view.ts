@@ -11,7 +11,7 @@ import { flagColors, flagFile } from "../theme.ts";
 import { type Course, courseOf, onMat, type Spot, type Vec } from "./course.ts";
 import { type Camera, type Color, hex, Painter, project, Shapes, Specks } from "./draw.ts";
 import { Figures } from "./figure.ts";
-import { clearOf, driveAt, type Now, orderOnTrack, sinceThere, whereIs, type Walker, walkers } from "./paths.ts";
+import { ease, clearOf, driveAt, type Now, orderOnTrack, sinceThere, whereIs, type Walker, walkers } from "./paths.ts";
 import { biathlete, type Body, cadence, type Touch } from "./people.ts";
 import { type Honours, honoursCamera, honoursEnd, placesOf, theStand } from "./podium.ts";
 import { build, type Fan, fanFlag, fans, type Look, lookOf, POLE, targetAt, targetGap, type World } from "./scene.ts";
@@ -59,12 +59,14 @@ export interface Scene {
 }
 
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
-type Shot = "behind" | "front" | "beside" | "low" | "post" | "sky" | "mat" | "face" | "loop" | "round" | "plate" | "line" | "swap";
-const HOLD = { behind: 11, front: 10, beside: 10, low: 8, post: 14, sky: 10, mat: 9, face: 8, loop: 12, round: 12, plate: 9, line: 9, swap: 20 };
+type Shot = "behind" | "front" | "beside" | "low" | "post" | "sky" | "mat" | "face" | "loop" | "round" | "plate" | "line" | "swap" | "home";
+const HOLD = { behind: 11, front: 10, beside: 10, low: 8, post: 14, sky: 10, mat: 9, face: 8, loop: 12, round: 12, plate: 9, line: 9, swap: 20, home: 30 };
 /** Shots that only fit one place. */
 const PLACE = (f: Now): readonly Shot[] | null => f.pose !== "ski" ? ["mat", "face", "plate"] : f.piece?.kind === "loop" ? ["loop", "round"] : swapping(f.walker) ? ["swap", "swap"] : null, SPECIAL: readonly Shot[] = ["mat", "face", "loop", "round", "plate", "line", "swap"];
 /** A handover, from when the one who comes in is close until the next one is away. */
 const swapping = ({ from, to, start, end }: Walker): boolean => !film && ((!!to && clock > end - 5.2) || (!!from && clock < start + 2.3));
+/** Coming to the finish line, or just over it: watched from in front, and then round them as they let it run. */
+const finishing = ({ to, end }: Walker): boolean => !film && !to && clock > end - 9;
 // When the race runs faster than this, the picture doesn't: it shows a while of real skiing, and
 // then fades to where the race has got to by then
 const CALM = 2, SCENE_SEC = 6.5;
@@ -355,7 +357,7 @@ function worthSeeing(from: number, to: number): number | null {
   // At the line whoever crosses it, and on the range whoever shoots
   if (post) return people.flatMap((p) => post === "finish" ? p.end - 5 : p.pieces.flatMap(({ shot }) => shot ? shot.tStart + 3 : [])).filter((t) => t > from && t < to - 2).reduce<number | null>((a, t) => a === null || t > a ? t : a, null);
   const mine = people.filter((p) => follow ? p.name === follow : p.nation === nation);
-  const at = mine.flatMap((p) => [p.end - (p.to ? 6.2 : 8), ...p.pieces.flatMap(({ shot, kind, t0 }) => shot ? shot.tStart + shot.shotTimes![0] - 3 : kind === "halt" ? t0 - 4 : [])]).filter((t) => t > from && t < to - 2);
+  const at = mine.flatMap((p) => [p.end - (p.to ? 6.2 : 6.5), ...p.pieces.flatMap(({ shot, kind, t0 }) => shot ? shot.tStart + shot.shotTimes![0] - 3 : kind === "halt" ? t0 - 4 : [])]).filter((t) => t > from && t < to - 2);
   return at.length ? Math.max(...at) : null;
 }
 /** Keeps the last picture on top of the next one and lets it fade. */
@@ -392,6 +394,7 @@ function next(f: Now, course: Course): Shot {
   if (one) return shot === one ? two : one;
   const s = f.s % course.long, home = course.long - s, up = s > course.climb.from - 20 && s < course.climb.to;
   if (f.piece?.kind === "halt" || snapped(f)) return "front";
+  if (finishing(f.walker)) return "home";
   if (f.walker.end - clock < 16 && home < 140) return "front";
   // Whoever they chase should be in the picture as well
   const by = f.walker.name === scene!.ghost?.of ? chasedBy() : null, far = by === null ? Infinity : by * f.speed;
@@ -418,6 +421,10 @@ function camera(f: Now, course: Course): Camera {
     case "round": { const m = inLoop(0, loop.r * 0.9, 0.4); return { eye: inLoop(-loop.straight / 2 - loop.r - 13, -3.5, 5.6), to: [mix(m[0], x, 0.62), mix(m[1], y + 0.7, 0.62), mix(m[2], z, 0.62)], zoom: 29 }; }
     case "behind": return { eye: at(-6.2, side * 0.5 + 1.9 * way, 2), to: at(3.2, side * 0.8, 1), zoom: 40 };
     case "front": return { eye: at(12.5, side * 0.4 - 2.1 * way, 1.65), to: at(-1, side, 0.98), zoom: 23 };
+    case "home": {
+      const gone = clamp(0.5 + (clock - f.walker.end + 0.4) / 7, 0, 1), k = mix(gone, ease(gone), 0.6), round = Math.PI * k, out = (side > 0 ? -1 : 1) * (1.4 + 2.1 * Math.sin(round)); // between the posts of the arch
+      return { eye: at(mix(12.5, 6.2, k) * Math.cos(round), out, mix(1.65, 2, k)), to: at(mix(-1, 3.2, k), side * mix(1, 0.8, k), 0.98), zoom: mix(23, 40, k) };
+    }
     case "beside": return { eye: at(1.8, (k > course.mats.from - 40 ? -targets : way) * 5.1, 1.45), to: at(0.3, side, 0.95), zoom: 41 };
     case "low": return { eye: at(5.6, 2.9 * way, 0.62), to: at(-0.6, side, 1), zoom: 38 };
     case "post": {
@@ -487,6 +494,7 @@ function picture(dt: number): void {
   const out = people.flatMap((p) => whereIs(p, clock, course, s.together && s.type !== "PU" ? 60 : 6) ?? []), who = whom(out);
   if (who !== focus) {
     // From the one who came in to the next: the picture goes on
+    if (shot === "home" && !fade) hold(0.8);
     const same = shot === "swap" && out.some((o) => o.walker.name === who && o.walker.from?.name === focus);
     [focus, since] = [who, seconds];
     if (!same) cut = 0;
@@ -499,7 +507,7 @@ function picture(dt: number): void {
       if (shot !== "line" && !PLACE(f) && hidden(camera(f, course), course)) count++;
       [jump, began] = [true, seconds];
     }
-    const passed = (shot === "post" && f.s - post > 9) || ((f.piece?.kind === "halt" || snapped(f)) && (shot === "post" || shot === "sky"));
+    const passed = (shot === "post" && f.s - post > 9) || ((f.piece?.kind === "halt" || snapped(f)) && (shot === "post" || shot === "sky")) || (shot !== "home" && !PLACE(f) && finishing(f.walker));
     if (!film && (cut <= 0 || passed || !(PLACE(f)?.includes(shot) ?? !SPECIAL.includes(shot)))) {
       const was = shot;
       if (!fade) hold(0.32);
@@ -508,11 +516,11 @@ function picture(dt: number): void {
       post = f.s + 46;
       // Another place if there are trees in the way now or in a moment; right behind them it is always free
       const later = { ...f, s: f.s + 15, spot: course.at(f.s + 15, f.side) }, clear = () => !hidden(camera(f, course), course) && !hidden(camera(later, course), course);
-      for (let i = 0; i < 5 && !PLACE(f) && !clear(); i++) { shot = next(f, course); if (i === 4) shot = "behind"; }
+      for (let i = 0; i < 5 && shot !== "home" && !PLACE(f) && !clear(); i++) { shot = next(f, course); if (i === 4) shot = "behind"; }
       cut = HOLD[shot] || 1;
       if (shot !== was || passed) { jump = true; began = seconds; }
     }
-    if (seconds - looked > 0.15 || seconds < looked) [looked, blocked] = [seconds, shot !== "behind" && !PLACE(f) && hidden({ eye, to: aim, zoom: zoomed }, course)];
+    if (seconds - looked > 0.15 || seconds < looked) [looked, blocked] = [seconds, shot !== "behind" && shot !== "home" && !PLACE(f) && hidden({ eye, to: aim, zoom: zoomed }, course)];
     if (s.running) cut -= dt * (blocked ? 12 : 1);
     const c = camera(f, course), partner = film?.kind === "pass" && out.find((o) => o.walker.name === film!.other);
     // In a pass both of them count
