@@ -13,8 +13,8 @@ import { isLegend, retiredByName } from "./retired.ts";
 import type { Card, Club, League, Skill, Ultimate } from "./types.ts";
 
 export const SKILLS: Skill[] = ["ski", "prone", "stand", "speed"];
-/** What an upgrade adds to each rating. */
-export const UPGRADES: Record<Skill, { label: string; by: number }> = { ski: { label: "Skiing", by: 1 }, prone: { label: "Prone", by: 2 }, stand: { label: "Standing", by: 2 }, speed: { label: "Shooting speed", by: 5 } };
+/** What an upgrade adds to each rating: each saves about two seconds on a relay leg. */
+export const UPGRADES: Record<Skill, { label: string; by: number }> = { ski: { label: "Skiing", by: 1 }, prone: { label: "Prone", by: 4 }, stand: { label: "Standing", by: 4 }, speed: { label: "Shooting speed", by: 6 } };
 export const MOST_UPGRADES = 10;
 const HOT = 3; // rating points of an in-form card
 const CHEMISTRY = [0, 0.7, 1.4, 2.2]; // rating points in a race

@@ -1,6 +1,6 @@
 // What is stored about an Ultimate Team. The athletes themselves come from the data; only those
 // who were made up are stored whole.
-import type { Athlete } from "../core/types.ts";
+import type { Gender, Athlete } from "../core/types.ts";
 import type { Result } from "../race/results.ts";
 
 export type League = "wc" | "ibu";
@@ -183,6 +183,9 @@ export interface Ultimate {
   packs: PackKind[];
   /** A pack on the table: cards that still have to be signed or sold. */
   open: { kind: PackKind; cards: string[]; left: string[] } | null;
+  /** A tryout: three athletes, of whom the player takes whoever they like. `at`: the weekend; `seen`: who was at the last ones. */
+  trial?: { gender: Gender; names: string[]; at: number };
+  seen?: string[];
   /** A starter pack had a bronze in it. */
   bronze?: boolean;
   table: Record<string, number>;

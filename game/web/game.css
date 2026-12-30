@@ -876,6 +876,11 @@ select.form-control option { background: var(--bg-panel); color: var(--text); }
 .ult-spot:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .ult-spot.is-bench .ucard { opacity: 0.72; }
 .ult-spot.is-bench:hover .ucard { opacity: 1; }
+.tryout { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; }
+.tryout__one { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
+.tryout__one .btn { margin-top: auto; }
+.tryout__in, .tryout__why { margin-top: auto; padding: 5px 0; font-size: 13px; color: var(--text-muted); }
+.tryout__in { font-weight: 700; color: #7fe0b0; }
 .keep-spot__say, .meet__best { display: block; margin-top: 7px; text-align: center; font-size: 13px; font-weight: 700; color: #7fe0b0; }
 .keep-spot.is-leaving .ucard { opacity: 0.4; filter: grayscale(0.7); }
 .keep-spot.is-leaving .keep-spot__say { color: var(--text-muted); font-weight: 400; }
@@ -934,6 +939,7 @@ select.form-control option { background: var(--bg-panel); color: var(--text); }
 @media (prefers-reduced-motion: reduce) { .lab-room.is-on .lab-mill__belt, .lab-heart, .lab-shot, .lab-hit { animation: none; } }
 
 .ucard-modal .modal-dialog { width: 660px; }
+.tryout-modal .modal-dialog { width: 760px; }
 .ucard-modal .modal-header { display: none; }
 .ucard-page { display: flex; gap: 26px; padding-top: 8px; }
 .ucard-page__about { flex: 1; min-width: 0; }

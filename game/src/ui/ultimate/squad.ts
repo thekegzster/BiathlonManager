@@ -1,14 +1,15 @@
 // The squad: everybody's card, with their contract, energy and chemistry.
 import { round } from "../../core/util.ts";
-import { bestFirst, canUpgrade, chemistryOf, everybody, squadOf, wageLimit, wagesOf } from "../../ultimate/cards.ts";
+import { askOf, bestFirst, canUpgrade, chemistryOf, everybody, overall, squadOf, wageDeal, wageLimit, wagesOf } from "../../ultimate/cards.ts";
 import { SQUAD } from "../../ultimate/clubs.ts";
-import { TRYOUT, tryout } from "../../ultimate/packs.ts";
+import { cantSign, holdTryout, signTrial, tierOf, trialNow, TRYOUT } from "../../ultimate/packs.ts";
 import { inSeason, starters } from "../../ultimate/season.ts";
 import type { Ultimate } from "../../ultimate/types.ts";
-import { notify, on } from "../app.ts";
+import { app, dialog, notify, on, ultimate } from "../app.ts";
 import { cls, type Html, html } from "../html.ts";
 import { button, energyColor, flag } from "../parts.ts";
-import { athleteCard, chemistryDots, openCard } from "./card.ts";
+import { play } from "../sound.ts";
+import { athleteCard, chemistryDots } from "./card.ts";
 import { inTheLab } from "./lab.ts";
 import { change, money } from "./shared.ts";
 
@@ -17,7 +18,7 @@ export function squad(st: Ultimate): Html {
   return html`<div class="ult-squad"><div class="ult-sums"><div><b>${everybody(st, st.me).length}</b> athletes</div><div><b class="${cls(wages > limit && "is-over")}">${wages}</b> / ${limit} in wages every weekend</div></div>
     ${(["M", "W"] as const).map((g) => {
       const team = bestFirst(st, squadOf(st, st.me, g)), first = new Set(starters(st, st.me, g));
-      return html`<div class="ult-squad__head"><h2>${g === "M" ? "Men" : "Women"} <span>${team.length} / ${SQUAD.most}</span></h2>${team.length < SQUAD.most && button(html`Hold a tryout ${money(TRYOUT)}`, "ult_tryout", "bm-btn--sm", html`data-gender="${g}"`)}</div>
+      return html`<div class="ult-squad__head"><h2>${g === "M" ? "Men" : "Women"} <span>${team.length} / ${SQUAD.most}</span></h2>${team.length < SQUAD.most && button(trialNow(st)?.gender === g ? "Back to the tryout" : html`Hold a tryout ${money(TRYOUT)}`, "ult_tryout", "bm-btn--sm", html`data-gender="${g}"`)}</div>
         <div class="ult-cards">${team.map((n) => {
           const c = st.cards[n], ends = !c.loan && c.until <= st.season;
           return html`<button type="button" class="${cls("ult-spot", !first.has(n) && "is-bench")}" data-key="${n}" data-do="ult_card" data-name="${n}" aria-label="${n}">${athleteCard(st, n)}${canUpgrade(c) && html`<span class="ult-spot__up">Upgrade</span>`}
@@ -25,10 +26,27 @@ export function squad(st: Ultimate): Html {
         })}${!team.length && html`<p class="hq-none">Nobody yet</p>`}</div>`;
     })}${inTheLab(st)}</div>`;
 }
+/** Three who want to race for the club: whoever is good enough can stay. */
+function trial(st: Ultimate): Html {
+  const t = trialNow(st), joined = !!t?.names.some((n) => st.cards[n].club === st.me);
+  return dialog("Tryout", html`<div class="tryout">${t?.names.map((n) => {
+    const here = st.cards[n].club === st.me, why = here ? null : cantSign(st, n, 1);
+    return html`<div class="${cls("tryout__one", here && "is-in")}" data-key="${n}">${athleteCard(st, n)}<b>${n}</b>${here ? html`<span class="tryout__in">On your team</span>` : why ? html`<span class="tryout__why">${why}</span>` : button(html`Add for ${money(wageDeal(askOf(st, n), 1))} a weekend`, "trial_sign", "bm-btn--sm bm-btn--primary", html`data-name="${n}"`)}</div>`;
+  })}</div>`, button(joined ? "Done" : "Take nobody", "trial_done", joined ? "bm-btn--primary" : "bm-btn--ghost"), "menu-modal tryout-modal")();
+}
 on({
   ult_tryout: change((st, { gender }) => {
-    const name = tryout(st, gender as "M" | "W");
-    if (!name) return notify("Not enough coins", "warning");
-    openCard(name);
+    if (trialNow(st)?.gender !== gender) {
+      if (!holdTryout(st, gender as "M" | "W")) return notify("Not enough coins", "warning");
+      play(st.trial!.names.some((n) => tierOf(overall(st, n)) > 0) ? "bells" : "glide");
+    }
+    app.modal = () => trial(ultimate());
+  }),
+  trial_sign: change((st, { name }) => {
+    if (signTrial(st, name)) play("round");
+  }),
+  trial_done: change((st) => {
+    st.trial = undefined;
+    app.modal = null;
   }),
 });

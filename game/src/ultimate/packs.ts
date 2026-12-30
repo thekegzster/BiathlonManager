@@ -2,7 +2,7 @@
 import { pickOne, random, shuffle, uniform } from "../core/rng.ts";
 import type { Gender } from "../core/types.ts";
 import { level, round, sortBy } from "../core/util.ts";
-import { askOf, baseOf, juniorRating, makeJunior, mine, newCard, overall, quickSale, squadOf, wageDeal, wageLimit, wagesOf } from "./cards.ts";
+import { askOf, baseOf, juniorRating, makeJunior, mine, newCard, nowMark, overall, quickSale, squadOf, wageDeal, wageLimit, wagesOf } from "./cards.ts";
 import { SQUAD } from "./clubs.ts";
 import { isLegend, pastOf } from "./retired.ts";
 import type { PackKind, Ultimate } from "./types.ts";
@@ -108,13 +108,29 @@ export function sellCard(st: Ultimate, name: string): number {
 }
 
 export const TRYOUT = 120;
-/** For a team without enough athletes: somebody from around here who wants to race. */
-export function tryout(st: Ultimate, g: Gender): string | null {
-  if (st.coins < TRYOUT && squadOf(st, st.me, g).length >= SQUAD.least) return null;
-  const { country } = mine(st), weak = sortBy(freeReal(st).filter((n) => baseOf(st, n).gender === g && !pastOf(n)), (n) => overall(st, n) - (baseOf(st, n).nation === country ? 6 : 0)).slice(0, 8);
-  const name = weak.length ? pickOne(weak) : makeJunior(st, g, uniform(40, 50));
+const TRIAL = { odds: [0.934, 0.06, 0.006], least: 46, remembered: 18 };
+/** Three who would like to race for the club. Mostly gray cards, but never the weakest there are. */
+export function holdTryout(st: Ultimate, g: Gender): boolean {
+  if (st.coins < TRYOUT && squadOf(st, st.me, g).length >= SQUAD.least) return false;
+  const { country } = mine(st), names: string[] = [], seen = st.seen ?? [], all = freeReal(st).filter((n) => baseOf(st, n).gender === g && !pastOf(n));
+  for (let i = 0; i < 3; i++) {
+    let roll = random(), tier = TRIAL.odds.findIndex((p) => (roll -= p) < 0);
+    const left = all.filter((n) => !names.includes(n)), gray = left.filter((n) => tierOf(overall(st, n)) === 0), better = left.filter((n) => tier > 0 && tierOf(overall(st, n)) === tier);
+    const good = gray.filter((n) => overall(st, n) >= TRIAL.least), fresh = good.filter((n) => !seen.includes(n)), from = [better, fresh, good, gray].find((x) => x.length);
+    names.push(from ? pickOne(from, from.map((n) => baseOf(st, n).nation === country ? AT_HOME : 1)) : makeJunior(st, g, uniform(46, 56)));
+  }
   st.coins -= TRYOUT;
   st.book.packs = (st.book.packs ?? 0) - TRYOUT;
-  st.cards[name] = { ...newCard(st.me, st.weekend > 6 ? st.season + 1 : st.season, contractEnd(st, 1), askOf(st, name)), up: st.cards[name].up, ups: st.cards[name].ups };
-  return name;
+  st.trial = { gender: g, names: sortBy(names, (n) => overall(st, n)), at: nowMark(st) };
+  st.seen = [...names, ...seen].slice(0, TRIAL.remembered);
+  return true;
+}
+/** The tryout that is going on: it is over with the weekend. */
+export const trialNow = (st: Ultimate): Ultimate["trial"] => st.trial?.at === nowMark(st) ? st.trial : undefined;
+/** Somebody from the tryout joins for a season. */
+export function signTrial(st: Ultimate, name: string): boolean {
+  if (!trialNow(st)?.names.includes(name) || st.cards[name].club || cantSign(st, name, 1)) return false;
+  const { up, ups } = st.cards[name];
+  st.cards[name] = { ...newCard(st.me, st.weekend > 6 ? st.season + 1 : st.season, contractEnd(st, 1), wageDeal(askOf(st, name), 1)), up, ups };
+  return true;
 }

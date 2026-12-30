@@ -5,11 +5,11 @@ import type { Gender } from "../src/core/types.ts";
 import { count, mean, round, sum } from "../src/core/util.ts";
 import { baseOf, bestFirst, buyout, canUpgrade, mine, overall, priceOf, squadOf, upgradeCard, upgradesOf, wagesOf } from "../src/ultimate/cards.ts";
 import { DEADLINE, SQUAD, WEEKENDS } from "../src/ultimate/clubs.ts";
-import { buyPack, cantSign, openStored, PACKS, sellCard, signCard, signStarters, tryout } from "../src/ultimate/packs.ts";
+import { buyPack, cantSign, holdTryout, openStored, PACKS, sellCard, signCard, signStarters, signTrial } from "../src/ultimate/packs.ts";
 import { finishWeekend, firstWeekend, newUltimate, release, starters, startSeason } from "../src/ultimate/season.ts";
 import { placesOf } from "../src/ultimate/cup.ts";
 import { enterLab } from "../src/ultimate/lab.ts";
-import { answer, bid, cantTake, lotsForMe, lotsNow, nextBid, pass, runOn, signFor } from "../src/ultimate/market.ts";
+import { answer, bid, cantTake, keepTeam, lotsForMe, lotsNow, nextBid, pass, runOn, signFor } from "../src/ultimate/market.ts";
 import { borrow, cantBorrow, lendable } from "../src/ultimate/loans.ts";
 import { acceptOffer, fairness, propose } from "../src/ultimate/trades.ts";
 import type { Deal, Ultimate } from "../src/ultimate/types.ts";
@@ -52,7 +52,10 @@ function manage(): void {
   for (const k of kinds) while (st.coins - PACKS[k].price > reserve) { buyPack(st, k); deal(); if (way !== "saver" && k === "standard") break; }
   for (const o of [...st.offers]) if (sum(o.theirs.map((n) => valueOf(st, n))) - o.coins > 1.0 * sum(o.mine.map((n) => valueOf(st, n)))) acceptOffer(st, o.id);
   if (st.weekend <= DEADLINE) swap(st);
-  for (const g of GENDERS) while (squadOf(st, st.me, g).length < SQUAD.least) tryout(st, g);
+  for (const g of GENDERS) while (squadOf(st, st.me, g).length < SQUAD.least) {
+    holdTryout(st, g);
+    if (!signTrial(st, st.trial!.names[2])) break;
+  }
 }
 while (st.packs.length) { openStored(st, "starter"); signStarters(st); st.open = null; }
 firstWeekend(st);
@@ -60,6 +63,10 @@ console.log("start", round(power(st.me)), "of", st.clubs.filter((c) => c.league 
 /** Bids for everybody who would race for the club, up to a price that makes sense. */
 function auction(): string {
   const m = st.market!, own = lotsNow(st).filter((n) => m.lots[n].from === st.me).length, before = st.coins, all = lotsNow(st).length;
+  if (m.keep) {
+    m.keep = m.keep.filter((n) => overall(st, n) > 60);
+    keepTeam(st);
+  }
   let clicks = 0, live = 0;
   while (m.round < 3) {
     const g4 = (g: Gender) => overall(st, bestFirst(st, squadOf(st, st.me, g))[3] ?? "") || 0, want = (n: string) => overall(st, n) > (squadOf(st, st.me, baseOf(st, n).gender).length > 3 ? g4(baseOf(st, n).gender) : 45);
