@@ -1,4 +1,4 @@
-// The menu's background: a World Cup stop with a race going on, and after a while the next one.
+// The menu's background: one of the great venues with a race going on, and after a while the next one.
 import { athletes } from "../core/data.ts";
 import { hash, sortBy } from "../core/util.ts";
 import { FORMATS } from "../race/formats.ts";
@@ -13,8 +13,8 @@ import { filmShow, type PlaceView, tracksideWorks } from "./trackside/view.ts";
 import { courseOf } from "./trackside/course.ts";
 import type { Take } from "./trackside/show.ts";
 
-const STOPS = ["OST", "HOC", "LGB", "OBE", "RUH", "ANT", "NMS", "KON", "OSL"], FIELD = 24;
-const TAKES: Take[][] = [["crane", "chase", "faces"], ["arrive", "roadside", "mats"], ["crane", "roadside", "mats"], ["arrive", "chase", "faces"]], SECONDS = [7, 7, 6];
+const STOPS = ["OST", "HOC", "LGB", "OBE", "RUH", "ANT", "NMS", "KON", "OSL", "POK", "LEN", "OTE", "CAN", "SOL", "LKP"], FIELD = 24;
+const TAKES: Take[][] = [["sights", "chase", "faces"], ["arrive", "roadside", "sights"], ["crane", "sights", "mats"], ["sights", "roadside", "faces"]], SECONDS = [7, 7, 6];
 interface Stop { id: string; place: PlaceView; race: Parameters<typeof filmShow>[2]; takes: Take[] }
 let queue: string[] = [], count = Math.floor(4 * Math.random()), now: Stop | null = null, coming: Stop | null = null, filmed: Element | null = null;
 
@@ -27,7 +27,7 @@ function prepare(): Stop {
   const race = runRace(field, "MS", field.map((a, i) => ({ fullName: a.fullName, nation: a.nation, gender: a.gender, order: i + 1 })), { course: terrainOf(id) });
   courseOf(id, FORMATS.MS.skiKm[gender]);
   return {
-    id, takes: TAKES[count++ % TAKES.length], race: { events: race.events, shoots: shootings(race.events, false), numbers: race.engine.bibs, bibs: new Map([[field[0].fullName, "yellow"], [field[1].fullName, "red"]]) },
+    id, takes: TAKES[count++ % TAKES.length], race: { events: race.events, shoots: shootings(race.events, true, race.engine.bibs), numbers: race.engine.bibs, bibs: new Map([[field[0].fullName, "yellow"], [field[1].fullName, "red"]]) },
     place: { venue: id, km: FORMATS.MS.skiKm[gender], day, snow: Math.random() < 0.25 ? 1 : 0, wind: 0.2 + 0.5 * Math.random(), summer: false, home: venue(id)!.country },
   };
 }

@@ -8,7 +8,7 @@ import { biathlete } from "./people.ts";
 import { ownOf, suitOf } from "./view.ts";
 
 const WIDE = 320, HIGH = 300;
-const LIGHT: Light = { sun: [-0.5, 0.42, 0.75], direct: [0.5, 0.47, 0.41], around: [0.66, 0.71, 0.8], haze: [1, 1, 1], zenith: [1, 1, 1], far: 1e6, shadow: 0.8, peaks: 0, clouds: 0, seed: 0, night: 0, walls: 0, bare: 0 };
+const LIGHT: Light = { polar: 0, sun: [-0.5, 0.42, 0.75], direct: [0.5, 0.47, 0.41], around: [0.66, 0.71, 0.8], haze: [1, 1, 1], zenith: [1, 1, 1], far: 1e6, shadow: 0.8, peaks: 0, clouds: 0, seed: 0, night: 0, walls: 0, bare: 0 };
 let canvas: HTMLCanvasElement | null = null, paint: Painter | null | undefined, body: ReturnType<Painter["many"]>;
 const kept = new Map<string, string>(), figures = new Figures(), sticks = new Shapes();
 

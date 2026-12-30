@@ -1,7 +1,7 @@
 // What stands around the track: the range with its mats and targets, the finish, boards, the
 // crowd, and the light of the day.
 import { BRANDS } from "../../career/sponsors.ts";
-import { hash } from "../../core/util.ts";
+import { clamp, hash } from "../../core/util.ts";
 import { MATS } from "../../race/live.ts";
 import { venue as venueOf } from "../../race/venues.ts";
 import { terrainOf } from "../../race/terrain.ts";
@@ -10,20 +10,21 @@ import { scatter } from "../stage.ts";
 import { CELL, type Course, MAT_HIGH, ROAD, TARGETS, type Vec, roundLoop } from "./course.ts";
 import { type Color, type Glow, hex, type Light, mixed, type Painter, Shapes, Specks } from "./draw.ts";
 import { Rows } from "./figure.ts";
+import { landmarks, type Moving } from "./landmarks.ts";
 import { mountains } from "./peaks.ts";
 import { FAN, type Posters, Signs, type Spot4 } from "./stadium.ts";
 
 /** `way`: where they look; `calm`: they are at work. */
 export interface Fan { p: Vec; seed: number; coat: Color; flag: boolean; way: [x: number, z: number]; calm?: boolean }
-export interface Look { place: Place; light: Light; summer: boolean; trees: { dark: Color; light: Color; frost: Color; load: number } }
+export interface Look { place: Place; light: Light; summer: boolean; /** Brown hills, and snow only where they made it. */ dry: boolean; trees: { dark: Color; light: Color; frost: Color; load: number } }
 
 const unit = (v: Vec): Vec => { const l = Math.hypot(...v); return v.map((x) => x / l) as Vec; };
 /** The light of the day, as in places.ts. */
 export function lookOf(venue: string, day: string, snow: number, summer: boolean): Look {
   const turn = 6.28 * hash(`${venue} sun`), mood = moodOf(venue, day, snow);
   const sun = unit([Math.cos(turn), mood === "late" ? 0.27 : 0.62, Math.sin(turn)]);
-  const own = placeOf(venue), place = { peaks: own.peaks ?? [0.09, 0.17, 0.25][terrainOf(venue).hills + 1], walls: own.walls ?? 0, bare: summer ? 1 : 0, seed: Math.floor(90 * hash(`${venue} peaks`)), night: 0 };
-  const light: Light = own.night ? { ...place, sun: unit([Math.cos(turn), 1.5, Math.sin(turn)]), direct: [0.62, 0.61, 0.56], around: [0.36, 0.44, 0.6], haze: hex("#16233a"), zenith: hex("#060b18"), far: snow >= 0.3 ? 230 : 420, shadow: 0.8, peaks: 0, clouds: 0, night: 1 }
+  const own = placeOf(venue), place = { peaks: own.peaks ?? [0.09, 0.17, 0.25][terrainOf(venue).hills + 1], walls: own.walls ?? 0, bare: summer ? 1 : own.dry ? 0.75 : 0, seed: Math.floor(90 * hash(`${venue} peaks`)), night: 0, polar: 0 };
+  const light: Light = own.night ? { ...place, sun: unit([Math.cos(turn), 1.5, Math.sin(turn)]), direct: [0.62, 0.61, 0.56], around: [0.36, 0.44, 0.6], haze: hex("#16233a"), zenith: hex("#060b18"), far: snow >= 0.3 ? 230 : 420, shadow: 0.8, peaks: 0, clouds: 0, night: 1, polar: own.polar && snow < 0.3 ? hash(`${day} polar`) ** 0.7 : 0 }
     : own.fog ? { ...place, sun: unit([Math.cos(turn), 1.6, Math.sin(turn)]), direct: [0.14, 0.14, 0.13], around: [0.77, 0.8, 0.84], haze: hex("#cdd4db"), zenith: hex("#b4bec8"), far: own.fog * (0.75 + 0.5 * hash(`${venue} ${day} fog`)), shadow: 0.4, peaks: 0, clouds: 0 }
     : mood === "dusk" ? { ...place, sun: unit([Math.cos(turn), 1.5, Math.sin(turn)]), direct: [0.5, 0.47, 0.42], around: [0.56, 0.52, 0.68], haze: hex("#c99aa0"), zenith: hex("#38467a"), far: 900, shadow: 0.75, clouds: 0.7, night: 0.5 }
     : mood === "bright" ? { ...place, sun, direct: [0.58, 0.54, 0.44], around: [0.6, 0.69, 0.84], haze: hex("#d9e8f5"), zenith: hex("#2f78c4"), far: 900, shadow: 0.96, clouds: 0.25 }
@@ -32,7 +33,7 @@ export function lookOf(venue: string, day: string, snow: number, summer: boolean
     : { ...place, sun, direct: [0.46, 0.42, 0.34], around: [0.64, 0.71, 0.83], haze: hex("#cfe0ee"), zenith: hex("#4f8fcc"), far: 740, shadow: 0.9, clouds: 0.6 };
   const trees = summer ? { dark: hex("#2c5233"), light: hex("#4b7a41"), frost: hex("#62904d"), load: 0 } : { dark: hex("#2b5a49"), light: hex("#4b8066"), frost: hex("#f2f6fa"), load: 0 };
   if (own.frosty && !summer) Object.assign(trees, { dark: hex("#7d9c9a"), light: hex("#b4c8c8") });
-  return { place: own, light, summer, trees };
+  return { place: own, light, summer, dry: !!own.dry && !summer && snow < 0.3, trees };
 }
 
 const COATS = ["#c0392b", "#2c5f9e", "#e0a526", "#2f7d5b", "#34404e", "#d8dde3", "#7d5a94", "#d86a34", "#4a6d8c", "#8c2f39"].map(hex), ORANGE = hex("#e8742c");
@@ -160,46 +161,6 @@ function pools({ box }: Course, lamps: Lamp[]): [values: Uint8Array, wide: numbe
   }
   return [Uint8Array.from(light, (x) => 255 * Math.min(1, x)), nx, [box.x0, box.z0, nx * cell, nz * cell]];
 }
-/** A wooden house with snow on its roof. */
-function chalet(course: Course, boxes: Shapes, s: number, x: number, i: number): void {
-  const { p, fx, fz } = course.at(s, x), y = course.ground(p[0], p[2]) - 0.5, half = 5 + 1.6 * scatter(i + 50), deep = 4.2, wall = 4.4 + 1.4 * scatter(i + 60), wood = mixed(hex("#6b4329"), hex("#9a6a41"), scatter(i + 70));
-  const at = (along: number, out: number, up: number): Vec => [p[0] + fx * along - fz * out, y + up, p[2] + fz * along + fx * out];
-  boxes.add(at(-half, 0, 1.1), at(half, 0, 1.1), deep, 1.1, hex("#cfc8bd"));
-  boxes.add(at(-half, 0, 2.2 + wall / 2), at(half, 0, 2.2 + wall / 2), deep, wall / 2, wood);
-  for (let k = 0; k < 6; k++) boxes.add(at(-half - 1, 0, 2.2 + wall + 0.45 * k), at(half + 1, 0, 2.2 + wall + 0.45 * k), (deep + 1.3) * (1 - k / 6), 0.24, k < 5 ? [0.94, 0.96, 1] : [1, 1, 1]);
-  for (const way of [-1, 1]) for (const along of [-0.6, 0, 0.6]) for (const up of [3.3, 5.4]) if (up < 1.6 + wall) boxes.add(at(along * half - 0.55, way * deep, up), at(along * half + 0.55, way * deep, up), 0.06, 0.55, hex("#f3d9a0"));
-}
-/** The big hill above the range, seen from the side: the steel track they come down, the table, and the slope they land on. Says where no tree can stand. */
-function skiJump(course: Course, boxes: Shapes, sticks: Shapes, summer: boolean): (p: Vec) => boolean {
-  const { p: o, fx, fz } = course.at(course.mats.from + 88), out = TARGETS + 88, on = (a: number, u: number): [number, number] => [o[0] + fx * a - fz * course.side * (out + u), o[2] + fz * a + fx * course.side * (out + u)];
-  const base = Math.min(...[-20, 20, 60, 95].map((a) => course.ground(...on(a, 0)))), spot = (a: number, u: number, y: number): Vec => { const [x, z] = on(a, u); return [x, y, z]; };
-  const steel: Color = [0.82, 0.85, 0.89], dark = hex("#4c5865"), snow = summer ? hex("#6f9a55") : [0.95, 0.97, 1] as Color;
-  // The way down gets flatter towards the table
-  const high = (a: number) => { const t = (a + 118) / 100; return base + 19 + 49 * (1 - t) ** 1.7; }, STEPS = 16, run = Array.from({ length: STEPS + 1 }, (_, i) => -118 + 100 * i / STEPS);
-  for (let i = 0; i < STEPS; i++) {
-    const [a, b] = [run[i], run[i + 1]], ya = high(a), yb = high(b);
-    boxes.add(spot(a, 0, ya), spot(b, 0, yb), 2.6, 0.9, dark);
-    boxes.add(spot(a, 0, ya + 0.95), spot(b, 0, yb + 0.95), 1.6, 0.1, snow);
-    for (const w of [-2.7, 2.7]) boxes.add(spot(a, w, ya + 1), spot(b, w, yb + 1), 0.14, 1.7, steel);
-    if (i % 3 === 1) for (const w of [-2, 2]) sticks.add(spot(a + (i < 8 ? 10 : 2), w * 2, course.ground(...on(a, w)) - 2), spot(a, w, ya - 0.8), 0.42, 0.42, steel, 0.7);
-  }
-  // The tower at the top
-  const top = high(-118);
-  boxes.add(spot(-125, 0, (top + base) / 2 - 4), spot(-120, 0, (top + base) / 2 - 4), 2.4, (top - base) / 2 + 4, steel);
-  boxes.add(spot(-129, 0, top + 3.6), spot(-115, 0, top + 3.6), 4.6, 2.3, hex("#2f3d4d"));
-  boxes.add(spot(-130, 0, top + 6.3), spot(-114, 0, top + 6.3), 5.1, 0.45, steel);
-  boxes.add(spot(-130, 0, top + 1), spot(-114, 0, top + 1), 5.1, 0.35, steel);
-  // Where they land
-  const land = (a: number) => { const t = (a + 14) / 118; return base + 1 + 14 * (1 - t * t * (3 - 2 * t)); };
-  for (let i = 0; i < 16; i++) {
-    const a = -14 + 118 * i / 16, b = -14 + 118 * (i + 1) / 16;
-    // Snow heaped up on both sides
-    for (let k = 0; k < 6; k++) boxes.add(spot(a, 0, land(a) - 8 - 1.5 * k), spot(b, 0, land(b) - 8 - 1.5 * k), 12 + 1.9 * k, 8, snow);
-    for (const w of [-12.4, 12.4]) boxes.add(spot(a, w, land(a) + 0.3), spot(b, w, land(b) + 0.3), 0.18, 0.7, i % 2 ? steel : hex("#c9302c"));
-  }
-  return ([x, , z]) => { const dx = x - o[0], dz = z - o[2], a = dx * fx + dz * fz, u = (-dx * fz + dz * fx) * course.side - out; return Math.abs(u) < 23 && a > -134 && a < 112; };
-}
-
 /** The stand along the straight, with roofs over parts of it, and what is behind and across from it. */
 function grandstand(course: Course, look: Look, name: string, country: string, posters: Posters, main: string, boxes: Shapes, sticks: Shapes, signs: Signs, summer: boolean): void {
   const { at, side, mats, long } = course, rows = rowsOf(look.place.loud), back = ROW.first + ROW.deep * (rows - 1), from = standFrom(course), to = standTo(course), color = hex(main), night = look.light.night > 0;
@@ -263,6 +224,8 @@ export interface World {
   /** Where flags stand: the feet of the poles. */
   flags: { small: Vec[]; tall: Vec[] };
   sticks: ReturnType<Painter["many"]>;
+  /** What turns or goes round. */
+  live: Moving;
   /** What is printed on the boards. */
   signs: ReturnType<Painter["many"]>;
   /** The crowd and everybody at work, up close and from further away, and where each block of them is. */
@@ -284,6 +247,9 @@ function crowdOf(paint: Painter, all: Fan[]): Pick<World, "fans" | "farFans" | "
   return { fans: paint.many("fan", values), farFans: paint.many("farFan", values), blocks };
 }
 const SQUARE = 110;
+const EARTH = hex("#a08a68"), GRASS = hex("#b9a67e");
+/** How little snow is left there: none far from the track, but for some old patches. */
+const drySpot = (x: number, z: number, away: number) => clamp((away - 13) / 16, 0, 1) * clamp(0.95 + 0.7 * Math.sin(x / 31) * Math.cos(z / 23) + 0.35 * Math.sin((x + z) / 13), 0, 1);
 export function build(paint: Painter, course: Course, look: Look, colors: string[], place: { venue: string; home: string; crowd: Fan[]; crowded: boolean; relay: boolean }): World {
   const { crowded, relay, home } = place, { box, nx, nz, long, at, ground, away } = course, { summer } = look;
   const hills = look.light.peaks ? mountains(look.light.peaks, look.light.walls, look.light.seed) : null;
@@ -292,7 +258,7 @@ export function build(paint: Painter, course: Course, look: Look, colors: string
   const deep = (x: number, z: number) => ground(x, z) - (away(x, z) < 11 ? 0.75 : 0);
   for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
     const x = box.x0 + i * CELL, z = box.z0 + j * CELL, dx = ground(x + CELL, z) - ground(x - CELL, z), dz = ground(x, z + CELL) - ground(x, z - CELL), n = unit([-dx, 2 * CELL, -dz]);
-    land.set([x, deep(x, z), z, ...n, ...mixed(snow[0], snow[1], scatter(i * nz + j)), 0, 0], (i * nz + j) * 11);
+    land.set([x, deep(x, z), z, ...n, ...look.dry ? mixed(mixed(snow[0], snow[1], scatter(i * nz + j)), mixed(EARTH, GRASS, scatter(i * nz + j + 0.5)), drySpot(x, z, away(x, z))) : mixed(snow[0], snow[1], scatter(i * nz + j)), 0, 0], (i * nz + j) * 11);
     if (i < nx - 1 && j < nz - 1) { const k = i * nz + j; corners.set([k, k + 1, k + nz, k + nz, k + 1, k + nz + 1], (i * (nz - 1) + j) * 6); }
   }
   // The track: groomed in the middle, with soft edges that end below the snow
@@ -369,12 +335,11 @@ export function build(paint: Painter, course: Course, look: Look, colors: string
   for (const p of poles.small) sticks.add(p, lift(p, POLE.small), 0.018, 0.018, white);
   for (const p of poles.tall) sticks.add(p, lift(p, POLE.tall), 0.06, 0.06, white, 0.6);
 
-  if (look.place.chalets) for (let i = 0; i < 6; i++) chalet(course, boxes, mats.from - 14 + 26 * i, -side * (34 + 9 * scatter(i + 40)), i);
-  const inTheWay = look.place.jump ? skiJump(course, boxes, sticks, summer) : () => false, lamps = look.light.night ? floodlights(course, boxes, sticks) : [];
+  const { inTheWay, lit, ...live } = landmarks(course, look.place, boxes, sticks, { summer, night: look.light.night > 0 }), { open = 1 } = look.place, lamps = look.light.night ? floodlights(course, boxes, sticks) : [];
 
   // The trees by square, so that only those in sight are drawn
   const groups = new Map<string, typeof course.trees>();
-  const trees = course.trees.filter((t) => !inTheWay(t.p));
+  const trees = course.trees.filter((t) => t.seed < open && !inTheWay(t.p));
   for (const t of trees) { const k = `${Math.floor(t.p[0] / SQUARE)} ${Math.floor(t.p[2] / SQUARE)}`; groups.set(k, [...groups.get(k) ?? [], t]); }
   const list = new Float32Array(trees.length * 5), squares: World["squares"] = [];
   let k = 0;
@@ -385,5 +350,5 @@ export function build(paint: Painter, course: Course, look: Look, colors: string
   }
   const shine = new Specks();
   for (const l of lamps) shine.add([l.p[0], l.p[1] + l.high, l.p[2]], l.high * 0.36, 0.42);
-  return { course, shine, flags: poles, glow: lamps.length ? paint.lamps(...pools(course, lamps)) : null, peaks: hills && paint.mesh(hills.values, hills.corners), land: paint.mesh(land, corners), track: paint.mesh(new Float32Array(verts), new Uint32Array(index)), trees: paint.many("tree", list), farTrees: paint.many("farTree", list), squares, boxes: paint.many("box", boxes.data.slice(0, boxes.count * 13)), sticks: paint.many("stick", sticks.data.slice(0, sticks.count * 13)), signs: paint.many("sign", signs.data.slice(0, signs.count * signs.each)), ...crowdOf(paint, [...place.crowd, ...staff]) };
+  return { course, shine, live, flags: poles, glow: lamps.length ? paint.lamps(...pools(course, [...lamps, ...lit.map((l) => ({ ...l, high: 0, bright: 0.85 }))])) : null, peaks: hills && paint.mesh(hills.values, hills.corners), land: paint.mesh(land, corners), track: paint.mesh(new Float32Array(verts), new Uint32Array(index)), trees: paint.many("tree", list), farTrees: paint.many("farTree", list), squares, boxes: paint.many("box", boxes.data.slice(0, boxes.count * 13)), sticks: paint.many("stick", sticks.data.slice(0, sticks.count * 13)), signs: paint.many("sign", signs.data.slice(0, signs.count * signs.each)), ...crowdOf(paint, [...place.crowd, ...staff]) };
 }

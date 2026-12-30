@@ -1,11 +1,11 @@
 // Behind the menu: a race that goes on, filmed the way a broadcast opens. Three calm shots at
-// every stop: the stadium from a crane, the track in the woods, and the range.
+// every stop: the stadium from a crane, the hills across the range, the track in the woods, and the range.
 import { clamp } from "../../core/util.ts";
 import type { Course, Vec } from "./course.ts";
 import type { Camera } from "./draw.ts";
 import { type Walker, whereIs } from "./paths.ts";
 
-export type Take = "crane" | "arrive" | "chase" | "roadside" | "mats" | "faces";
+export type Take = "crane" | "arrive" | "chase" | "roadside" | "mats" | "faces" | "sights";
 /** One shot: from this second of the race, for so long. */
 export interface Cut { take: Take; from: number; sec: number; /** Another place for the camera, where trees are in the way of the first. */ other?: number }
 const ease = (x: number) => { const t = clamp(x, 0, 1); return t * t * (3 - 2 * t); }, mix = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -24,6 +24,8 @@ export function takeFrom({ take, sec, other = 0 }: Cut, t: number, course: Cours
       const s = course.mats.from + mix(82, 66, ease(k));
       return { eye: up(s, side * (mix(50, 44, k) - 10 * other), mix(21, 14, ease(k))), to: up(course.mats.from + 14, side * 1, 1.5), zoom: 34 };
     }
+    // From the stand across the range, to what is on the hills behind it
+    case "sights": return { eye: up(course.mats.from + mix(20, 27, k), -side * 13, mix(12.5, 11.5, ease(k))), to: up(course.mats.from + mix(26, 29, k), side * 60, 0.5), zoom: 58 };
     // Low over the snow towards the arch, in front of the stand
     case "arrive": return { eye: up(long + 34 - 0.9 * t, side * mix(15, 12.5, k) * (1 - other / 2.4), mix(8.5, 6.2, ease(k))), to: up(loop.s + 18, -side * 1.5, 1.5), zoom: 37 };
     case "chase": return { eye: up(lead + mix(14.5, 11, ease(k)), side * mix(2.9, 1.2, k), mix(4.6, 2.1, ease(k * 1.2))), to: up(lead - 5, 0, 1), zoom: 31 };

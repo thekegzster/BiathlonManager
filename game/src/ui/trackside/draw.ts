@@ -60,6 +60,8 @@ export interface Light {
   night: number;
   /** 1: the mountains stand up like walls. */
   walls: number;
+  /** Northern lights: 0 for none. */
+  polar: number;
   /** 1 in summer: little snow up there. */
   bare: number;
 }
@@ -102,10 +104,12 @@ n = normalize(x * nor.x / max(z.x, 0.001) + y * nor.y / max(z.y, 0.001) + d * no
 // A little light around the edges lifts people off the snow and the woods
 `${HEAD}${LIGHTS} in vec3 p, n; in vec4 c; uniform float round; out vec4 o; void main(){ vec3 m = normalize(n); float e = 1.0 - max(dot(m, normalize(eye - p)), 0.0); o = done(misty(lit(c.rgb, m, p) + max(round, 0.0) * around * 0.24 * e * e, p)); }`];
 const SKY = [`${HEAD}out vec2 q; void main(){ q = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4.0 - 1.0; gl_Position = vec4(q, 0.9999, 1.0); }`,
-`${HEAD}${NOISE} in vec2 q; out vec4 o; uniform vec3 haze, zenith, ahead, right, up, sun, direct; uniform float seed, clouds, night;
+`${HEAD}${NOISE} in vec2 q; out vec4 o; uniform vec3 haze, zenith, ahead, right, up, sun, direct; uniform float seed, clouds, night, polar, t;
 void main(){ vec3 d = normalize(ahead + right * q.x + up * q.y); float h = clamp(d.y * 2.4, 0.0, 1.0); vec3 c = mix(haze, zenith, pow(h, 0.62)); float s = max(dot(d, sun), 0.0);
 if (d.y > 0.0) { vec2 u = d.xz / (d.y + 0.34) * 2.4 + seed; mat2 m = mat2(0.8, 0.6, -0.6, 0.8); float b = 0.0, k = 0.5; for (int i = 0; i < 5; i++) { b += k * noise(u); u = m * u * 2.07 + 3.1; k *= 0.5; } c = mix(c, mix(vec3(0.97), haze, 0.35), smoothstep(0.44, 0.78, b) * clouds * smoothstep(0.03, 0.3, d.y)); }
 if (night > 0.6 && d.y > 0.0) { vec2 u = vec2(atan(d.z, d.x) * 210.0, d.y * 240.0), i = floor(u); float t = dice(i); c += step(0.99, t) * smoothstep(0.42, 0.05, length(fract(u) - 0.5)) * (0.08 + 0.6 * pow(fract(t * 911.0), 3.0)) * smoothstep(0.05, 0.3, d.y); }
+if (polar > 0.0 && d.y > 0.0) { vec2 u = d.xz / (d.y + 0.3); float w = 0.0, bend = 1.3 * noise(u * 0.8 + vec2(t * 0.02, seed)) + 0.35 * noise(u * 2.3 - vec2(0.0, t * 0.035)); for (int i = 0; i < 2; i++) { float n = 1.0 - abs(2.0 * noise(vec2(u.x * 0.45 + bend + float(i) * 7.3, u.y * 1.25 + bend * 0.8 + seed)) - 1.0); w += pow(n, 7.0) * (i == 0 ? 1.0 : 0.55); }
+float rays = 0.55 + 0.45 * noise(vec2((u.x - 0.6 * u.y) * 13.0 + bend * 5.0, t * 0.16)), g = w * rays * smoothstep(0.03, 0.2, d.y) * smoothstep(0.95, 0.3, d.y) * polar; c += g * mix(vec3(0.1, 0.62, 0.36), vec3(0.36, 0.2, 0.6), smoothstep(0.22, 0.62, d.y)) * 0.75; }
 c += (1.0 - night) * direct * (0.2 * pow(s, 10.0) + 0.7 * pow(s, 900.0));
 o = vec4(mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 1.1), 1.0); }`];
 const DOTS = [`${HEAD}layout(location=0) in vec4 at; layout(location=1) in vec2 more; uniform mat4 view; uniform float tall; out float a; void main(){ gl_Position = view * vec4(at.xyz, 1.0); gl_PointSize = clamp(at.w * tall / gl_Position.w, 1.0, 220.0); a = more.x; }`,
@@ -318,7 +322,7 @@ export class Painter {
     this.#eye = eye;
     if (this.clear) return;
     this.#use(this.#sky, eye);
-    this.#set(this.#sky, { zenith: light.zenith, ahead: ahead.map((x, i) => x - right[i] * shift * t * wide), right: right.map((x) => x * t * wide), up: up.map((x) => x * t), seed: light.seed, clouds: light.clouds });
+    this.#set(this.#sky, { zenith: light.zenith, ahead: ahead.map((x, i) => x - right[i] * shift * t * wide), right: right.map((x) => x * t * wide), up: up.map((x) => x * t), seed: light.seed, clouds: light.clouds, night: light.night, polar: light.polar, t: performance.now() / 1000 % 5000 });
     gl.depthMask(false);
     gl.bindVertexArray(this.#empty);
     gl.drawArrays(gl.TRIANGLES, 0, 3);

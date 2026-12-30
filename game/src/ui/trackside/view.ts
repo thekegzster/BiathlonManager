@@ -11,6 +11,7 @@ import { flagColors, flagFile } from "../theme.ts";
 import { type Course, courseOf, onMat, type Spot, type Vec } from "./course.ts";
 import { type Camera, type Color, hex, Painter, project, Shapes, Specks } from "./draw.ts";
 import { Figures } from "./figure.ts";
+import { moving } from "./landmarks.ts";
 import { ease, clearOf, driveAt, type Now, orderOnTrack, sinceThere, whereIs, type Walker, walkers } from "./paths.ts";
 import { biathlete, type Body, cadence, type Touch } from "./people.ts";
 import { type Honours, honoursCamera, honoursEnd, placesOf, theStand } from "./podium.ts";
@@ -205,7 +206,7 @@ export function filmShow(box: HTMLElement, place: PlaceView, race: Pick<Scene, "
   at(0);
   const { course } = world!, best = sortBy(people, (p) => p.end)[0], rounds = race.shoots.filter((x) => x.fullName === best.name).map((x) => x.tStart);
   const when = (s: number) => { let t = 0; while (t < best.end && front(people, t, course) < s) t += 1; return t; };
-  const from: Record<Take, () => number> = { crane: () => rounds[0] + 7, arrive: () => -0.8, chase: () => when(mix(course.climb.from, course.climb.to, 0.25)), roadside: () => when(course.climb.from - 20), faces: () => rounds[0] + 11, mats: () => rounds[2] + 16 };
+  const from: Record<Take, () => number> = { crane: () => rounds[0] + 7, arrive: () => -0.8, chase: () => when(mix(course.climb.from, course.climb.to, 0.25)), roadside: () => when(course.climb.from - 20), faces: () => rounds[0] + 11, mats: () => rounds[2] + 16, sights: () => rounds[0] + 13 };
   const cuts = takes.map(({ take, sec }): Cut => {
     const cut: Cut = { take, sec, from: from[take]() }, leads = [0, 0.5, 1].map((k) => front(people, cut.from + k * sec, course));
     // Clear of trees all the time, also beside the middle
@@ -618,6 +619,7 @@ function around(dt: number, away: (p: Vec) => number): void {
   const wave = paint!.posters.flag(scene!.home);
   for (const c of crowd) if (c.flag && away(c.p) < 90) fanFlag(c, air, wave, sticks, banners);
   weather(dt, away);
+  moving(world!.live, air, blown, (p) => away(p) < 330, sticks);
   drift(dt);
 }
 /** The targets on the range: black until they are hit. `flat`: close up they are really round, and flat. */
