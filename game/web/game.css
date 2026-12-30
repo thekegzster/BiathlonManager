@@ -450,7 +450,7 @@ select.form-control option { background: var(--bg-panel); color: var(--text); }
 .call__name .peek-btn, .bm-athpick__name .peek-btn, .junior__name .peek-btn { margin-left: 8px; vertical-align: 1px; }
 .tr-row .tr-name { display: flex; flex-wrap: wrap; align-items: center; row-gap: 3px; }
 .tr-name > * { flex: none; }
-.tr-open { max-width: calc(100% - 50px); overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.tr-open { max-width: calc(100% - 66px); overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 .tr-open:hover { color: var(--accent); }
 .tr-name .peek-btn { margin: 0 2px 0 7px; vertical-align: 1px; }
 .pick.is-off { cursor: default; }
@@ -488,7 +488,25 @@ select.form-control option { background: var(--bg-panel); color: var(--text); }
 .mail-list__all { display: flex; justify-content: flex-end; padding: 6px 0 8px; border-top: 1px solid var(--border); }
 .tr-row { grid-template-columns: minmax(150px, 1fr) 46px 84px 130px 190px; gap: 14px; }
 .tr-row--tag { grid-template-columns: minmax(150px, 1fr) 46px 150px; }
-.training { max-width: 860px; }
+.training { max-width: 1500px; margin-top: 18px; container-type: inline-size; }
+.training__cols { display: grid; gap: 22px; }
+.training__cols > section { min-width: 0; container-type: inline-size; }
+.training__cols h3 { margin: 0; font-size: 15px; font-weight: 700; color: var(--text); }
+.training .tr-squad { margin-top: 10px; }
+@container (min-width: 720px) { .training__cols { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* Without room for it all in one line, what they work on goes under the name */
+@container (max-width: 660px) {
+  .tr-row:not(.tr-row--tag) { grid-template-columns: minmax(0, 1fr) 36px 68px 80px; gap: 2px 10px; }
+  .tr-row:not(.tr-row--tag) > :not(.tr-name):not(.tr-focus__tag):not(.tr-focus__again) { grid-row: 1 / span 2; }
+  .tr-row:not(.tr-row--tag) > .tr-focus__tag, .tr-row:not(.tr-row--tag) > .tr-focus__again { grid-area: 2 / 1; font-size: 12px; }
+  .tr-row--head:not(.tr-row--tag) > .tr-name { grid-row: 1 / span 2; }
+  .tr-row--head:not(.tr-row--tag) > .tr-focus__head { display: none; }
+  .training .tr-week { flex-direction: column; justify-content: center; gap: 3px; font-size: 12px; }
+  .training .tr-week .tr-rest { padding: 2px 0; }
+  .tr-week > span:empty { display: none; }
+  .training .tr-energy { gap: 5px; }
+}
+@container (max-width: 460px) { .tr-row--tag { grid-template-columns: minmax(0, 1fr) 40px 118px; gap: 10px; } }
 
 /* The championships: naming the team, medals, and coming home */
 .hq .naming { margin: 18px 22px; padding: 20px 24px; }

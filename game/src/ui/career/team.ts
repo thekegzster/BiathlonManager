@@ -12,7 +12,7 @@ import { round, sortBy } from "../../core/util.ts";
 import { career, on } from "../app.ts";
 import { draggable } from "../drag.ts";
 import { cls, type Html, html } from "../html.ts";
-import { energyColor, faceOf, fitName, moodFace, overallBadge, setbackChip, tabs } from "../parts.ts";
+import { energyColor, faceOf, fitName, moodFace, overallBadge, setbackChip } from "../parts.ts";
 import { peekDot } from "../peek.ts";
 import { save } from "../saves.ts";
 import { planOpen, seasonPlan } from "./blocks.ts";
@@ -54,7 +54,6 @@ draggable({
 
 // ---- Training ----------------------------------------------------------------
 
-let shown: Gender = "M";
 const focusTag = (st: Career, name: string) => { const f = focusOf(st, name); return html`<div class="tr-focus__tag"><i class="tr-dot is-${f}"></i>${FOCUS[f]}</div>`; };
 /** This week, and a week off for those who could train. */
 function weekCell(st: Career, a: Current): Html {
@@ -64,20 +63,19 @@ function weekCell(st: Career, a: Current): Html {
 export function training(st: Career): Html {
   const setup = planSetup(st);
   if (setup) return setup;
-  const projected = projectedEnergy(st), team = sortBy(ownTeam(st).filter((a) => a.gender === shown), (a) => -knownRating(st, a)), racing = !st.offseason, open = planOpen(st), kind = !racing && "tr-row--tag";
+  const projected = projectedEnergy(st), team = sortBy(ownTeam(st), (a) => -knownRating(st, a)), racing = !st.offseason, open = planOpen(st), kind = !racing && "tr-row--tag";
   const row = (a: Current) => {
     const after = round(projected[a.fullName] ?? a.energy);
     return html`<div class="${cls("tr-row", kind, a.out && "is-out")}"><div class="tr-name">${moodFace(a.mood)}<span class="tr-open" role="button" tabindex="0" data-do="athlete" data-name="${a.fullName}">${fitName(a.fullName)}</span>${peekDot(a.fullName)}${setbackChip(a.setback)}${rebuildOf(st, a.fullName) && html`<span class="tr-rebuild">Rebuilding</span>`}</div><div class="tr-num">${overallBadge(st, a.fullName, a.overall_rating)}</div>
       ${racing && html`<div class="tr-energy"><span class="tr-energy__now" style="color:${energyColor(a.energy)}">${round(a.energy)}</span><span class="tr-energy__after" style="color:${energyColor(after)}">\u2192 ${after}</span></div>`}${open ? press("setup_athlete", a.fullName, "tr-focus__again", focusTag(st, a.fullName), html`aria-label="Change what ${a.fullName} works on"`) : focusTag(st, a.fullName)}${racing && weekCell(st, a)}</div>`;
   };
-  const squad = (key: Squad) => {
-    const rows = team.filter((a) => st.squads[shown][key].includes(a.fullName));
-    return rows.length > 0 && html`<div class="tr-squad"><div class="${cls("tr-row tr-row--head", kind)}"><div class="tr-name">${SQUADS[key]}</div><div class="tr-num">OVR</div>${racing && html`<div class="tr-energy">Energy</div>`}<div>Focus</div>${racing && html`<div>This week</div>`}</div>${rows.map(row)}</div>`;
+  const squad = (g: Gender, key: Squad) => {
+    const rows = team.filter((a) => st.squads[g][key].includes(a.fullName));
+    return rows.length > 0 && html`<div class="tr-squad"><div class="${cls("tr-row tr-row--head", kind)}"><div class="tr-name">${SQUADS[key]}</div><div class="tr-num">OVR</div>${racing && html`<div class="tr-energy">Energy</div>`}<div class="tr-focus__head">Focus</div>${racing && html`<div>This week</div>`}</div>${rows.map(row)}</div>`;
   };
-  return html`${coachStrip(st)}${seasonPlan(st)}${rebuildPanel(st)}<div class="tabbable training">${tabs(["Men", "Women"], shown === "M" ? "Men" : "Women", "training_tab")}<div class="tab-content"><div class="tab-pane active">${squadNames(st, [shown]).length ? html`${SQUAD_KEYS.map(squad)}` : html`<div class="bm-empty">No athletes in this squad.</div>`}</div></div></div>`;
+  return html`${coachStrip(st)}${seasonPlan(st)}${rebuildPanel(st)}<div class="training"><div class="training__cols">${GENDERS.map((g) => html`<section><h3>${g === "M" ? "Men" : "Women"}</h3>${squadNames(st, [g]).length ? SQUAD_KEYS.map((key) => squad(g, key)) : html`<div class="bm-empty">No athletes in this squad.</div>`}</section>`)}</div></div>`;
 }
 on({
-  training_tab({ tab }) { shown = tab === "Men" ? "M" : "W"; },
   training_rest: change((st, name) => {
     if (name in st.plans) delete st.plans[name];
     else st.plans[name] = "rest";
