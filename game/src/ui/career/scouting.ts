@@ -94,12 +94,12 @@ export function keenChip(st: Career, name: string): Html | false {
   const [word, , tone] = keenLevel(k);
   return html`<span class="keen is-${tone}">${word}</span>`;
 }
-/** What was seen on the climb, at the range and at the finish; the rest is still open. */
-export const markRow = (marks: { climb?: number; range?: number; finish?: number } = {}, fresh?: Spot): Html => html`<div class="marks">${(["climb", "range", "finish"] as const).map((spot) => { const m = marks[spot]; return html`<div class="${cls("marks__one", m === undefined ? "is-open" : `is-${m}`, spot === fresh && "is-fresh")}"><span>${MARKS[spot].label}</span><b>${m === undefined ? "?" : MARKS[spot].words[m]}</b></div>`; })}</div>`;
+/** What was seen on the climb, at the range (with the shots watched so far) and at the finish; the rest is still open. */
+export const markRow = ({ marks = {}, shots }: Partial<Career["scouting"]["notes"][string]> = {}, fresh?: Spot): Html => html`<div class="marks">${(["climb", "range", "finish"] as const).map((spot) => { const m = marks[spot]; return html`<div class="${cls("marks__one", m === undefined ? "is-open" : `is-${m}`, spot === fresh && "is-fresh")}"><span>${MARKS[spot].label}${spot === "range" && shots && html`<i>${shots[0]}/${shots[1]}</i>`}</span><b>${m === undefined ? "?" : MARKS[spot].words[m]}</b></div>`; })}</div>`;
 /** What the scouts have found out, and what the player can do about it. */
 function about(st: Career, a: Person): Html {
-  const s = st.scouting, name = a.fullName, k = s.keen[name], traits = knownTraits(st, a), other = k?.other, marks = s.notes[name]?.marks;
-  return html`<div class="person">${name in st.looks && markRow(marks)}${s.notes[name]?.story && html`<p class="person__story">${storyOf(name)}</p>`}${traits.length > 0 && html`<div class="person__traits">${traits.map((t) => html`<div>${traitChips([t])}<span>${TRAITS[t].does}</span></div>`)}</div>`}
+  const s = st.scouting, name = a.fullName, k = s.keen[name], traits = knownTraits(st, a), other = k?.other;
+  return html`<div class="person">${name in st.looks && markRow(s.notes[name])}${s.notes[name]?.story && html`<p class="person__story">${storyOf(name)}</p>`}${traits.length > 0 && html`<div class="person__traits">${traits.map((t) => html`<div>${traitChips([t])}<span>${TRAITS[t].does}</span></div>`)}</div>`}
     ${name in st.looks && html`<div class="person__keen">${keenChip(st, name)}${other && k.answer !== "no" && html`<span class="person__other">${OTHERS[other].label}</span>`}${k?.promised && html`<span class="person__other">World Cup by week 8 promised</span>`}
       ${canPromise(st, name) && press("scout_promise", name, "scout-home", `Promise a ${PROMISE}`)}</div>`}</div>`;
 }

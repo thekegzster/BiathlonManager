@@ -1791,9 +1791,11 @@ button.face-off__side:hover { border-color: var(--accent); }
 .scout-home:disabled { opacity: 0.45; }
 /* What was seen of a junior: legs, shooting, room to grow */
 .marks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-.marks__one { display: grid; gap: 1px; padding: 7px 11px; background: rgba(255,255,255,0.07); border-radius: 5px; }
+.marks__one { display: grid; gap: 1px; padding: 7px 10px; background: rgba(255,255,255,0.07); border-radius: 5px; }
 .marks__one span { font-size: 12.5px; white-space: nowrap; color: var(--text-muted); }
 .marks__one b { font-size: 14.5px; font-weight: 700; color: var(--text); }
+.marks__one span { display: flex; align-items: baseline; justify-content: space-between; gap: 5px; }
+.marks__one i { font-style: normal; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text-muted); }
 .marks__one.is-0 b { color: #f0a36f; }
 .marks__one.is-2 b { color: #a9cfa0; }
 .marks__one.is-3 b { color: var(--green); }
@@ -1917,7 +1919,8 @@ button.local__name:hover, button.local__name:focus-visible { text-decoration: un
 .visit__shooter { display: flex; align-items: center; justify-content: space-between; gap: 18px; }
 .visit .marks__one span { color: rgba(255,255,255,0.65); }
 .visit .marks__one b { white-space: nowrap; }
-.visit__says .marks { min-width: 300px; }
+.visit__says .marks { min-width: min(350px, 100%); }
+.visit .marks__one i { color: rgba(255,255,255,0.65); }
 .visit__says .traits { margin-top: 8px; }
 @media (max-height: 700px) { .visit__after { padding: 10px; } .visit__after section { padding: 16px 24px 18px; } .visit__one > button:last-child { min-height: 80px; } .visit__spot svg { height: 56px; } .visit__whom { margin-top: 12px; } .visit__head { margin-bottom: 9px; } }
 .visit__does { margin-left: 12px; font-size: 14px; color: rgba(255,255,255,0.72); }
@@ -1933,7 +1936,7 @@ button.local__name:hover, button.local__name:focus-visible { text-decoration: un
 .visit__shots i { width: 24px; height: 24px; background: #0b0e14; border: 2px solid rgba(255,255,255,0.55); border-radius: 50%; }
 .visit__shots i.is-hit { background: #fff; border-color: #fff; }
 .visit__shots i.is-miss { border-color: var(--red); }
-.visit__says { position: absolute; right: 28px; bottom: 28px; display: flex; align-items: flex-start; gap: 14px; max-width: min(400px, 44vw); padding: 14px 20px 14px 14px; color: #fff; background: rgba(12,16,24,0.82); border-radius: 8px; animation: brief 0.35s; }
+.visit__says { position: absolute; right: 28px; bottom: 28px; display: flex; align-items: flex-start; gap: 14px; max-width: min(470px, 48vw); padding: 14px 20px 14px 14px; color: #fff; background: rgba(12,16,24,0.82); border-radius: 8px; animation: brief 0.35s; }
 .visit__says .portrait { flex: none; width: 52px; height: 52px; border-radius: 50%; background: rgba(255,255,255,0.1); }
 .visit__who { font-size: 13px; color: rgba(255,255,255,0.65); }
 .visit__says p { margin: 2px 0 8px; font-size: 16.5px; font-weight: 600; line-height: 1.4; }

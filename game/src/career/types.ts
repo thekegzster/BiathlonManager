@@ -401,7 +401,7 @@ export interface Scouting {
   skier: Skier | null;
   skier_season: number | null;
   /** What the scouts know about prospects besides their results. */
-  notes: Record<string, { traits: TraitId[]; story?: boolean; /** From 0 to 3, by where it was seen. */ marks?: { climb?: number; range?: number; finish?: number } }>;
+  notes: Record<string, { traits: TraitId[]; story?: boolean; /** From 0 to 3, by where it was seen. */ marks?: { climb?: number; range?: number; finish?: number }; /** Of the shots watched: hits, and all of them. */ shots?: [number, number]; /** How they did on the hills watched, from 0 for the fastest to 1 for the last, in total, and how many. */ hills?: [number, number] }>;
   keen: Record<string, Keen>;
 }
 

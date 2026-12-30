@@ -144,7 +144,7 @@ function watching(st: Career, visit: Visit, lap: number, g: Glimpse, t: number, 
   const scout = st.staff.juniors, known = g.kind === "range" ? t >= g.shots[4].at + 0.4 : g.kind === "climb" ? t >= g.turn : t >= g.turn + 1.7, note = st.scouting.notes[g.name];
   return html`<div class="visit__top"><b>${visit.region}</b><button type="button" class="${cls("visit__btn", over && "is-main")}" data-act="${over ? "next" : "seen"}">${!over ? "Skip" : lap < LAPS ? "Next lap" : "After the race"}</button></div>
     <div class="visit__moment" data-key="${`moment ${lap}`}"><span>${lap === LAPS ? "Last lap" : `Lap ${lap}`}</span><b>${MOMENTS[g.kind]}</b>${g.stake && html`<p>${g.stake}</p>`}${board(known ? g.after : g.before)}</div>
-    ${known && html`<div class="visit__says" data-key="${`says ${lap}`}">${scout && portrait(scout)}<div><div class="visit__who">${scout?.name ?? "Your scout"}</div>${g.says && html`<p>\u201c${g.says}\u201d</p>`}${markRow(note?.marks, g.kind)}${g.trait && traitChips([g.trait])}</div></div>`}
+    ${known && html`<div class="visit__says" data-key="${`says ${lap}`}">${scout && portrait(scout)}<div><div class="visit__who">${scout?.name ?? "Your scout"}</div>${g.says && html`<p>\u201c${g.says}\u201d</p>`}${markRow(note, g.kind)}${g.trait && traitChips([g.trait])}</div></div>`}
     <div class="visit__card" data-key="${`card ${lap}`}">${starFor(st, g.name)}
       <div class="visit__name"><b>${g.name}</b><span>${g.age}</span><div>${known ? g.fact : "\u00a0"}</div></div>${g.shots.length > 0 && rings(g.shots, t)}</div>`;
 }
@@ -163,7 +163,7 @@ function tested(st: Career, test: Test): Html {
   const { glimpse: g, verdict, story, learned } = test;
   const k = st.scouting.keen[g.name];
   return html`<div class="visit__after" data-key="tested"><section role="dialog" aria-label="${g.name}"><header class="visit__head"><div><span>${titleOf(test)}</span><h2>${g.name}</h2></div>${starFor(st, g.name)}</header>
-    <div class="visit__talk">${person({ fullName: g.name, nation: st.nation, gender: g.gender }, "visit__face")}<div><p class="visit__verdict">${verdict}</p>${markRow(st.scouting.notes[g.name]?.marks, g.kind)}
+    <div class="visit__talk">${person({ fullName: g.name, nation: st.nation, gender: g.gender }, "visit__face")}<div><p class="visit__verdict">${verdict}</p>${markRow(st.scouting.notes[g.name], g.kind)}
       ${learned.map((t) => html`<div class="visit__learned">${traitChips([t])}<span class="visit__does">${TRAITS[t].does}</span></div>`)}</div></div>
     <div class="visit__word"><p>\u201c${worryOf(st, g.name)}\u201d</p><span>${story}</span></div>
     <footer>${canPromise(st, g.name) ? html`<button type="button" class="bm-btn bm-btn--ghost" data-act="promise" data-name="${g.name}">Promise a ${PROMISE}</button>` : k?.promised && html`<span class="visit__promised">${PROMISE} promised</span>`}<button type="button" class="bm-btn bm-btn--primary" data-act="leave">See the results</button></footer></section></div>`;
