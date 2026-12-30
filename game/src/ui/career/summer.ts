@@ -8,7 +8,7 @@ import { range, round } from "../../core/util.ts";
 import { career, go, on } from "../app.ts";
 import { cls, type Html, html } from "../html.ts";
 import { peekDot } from "../peek.ts";
-import { flag, moodFace, overallBadge, setbackChip } from "../parts.ts";
+import { fitName, flag, moodFace, overallBadge, setbackChip } from "../parts.ts";
 import { playMoments } from "../race.ts";
 import { newRace } from "../race_state.ts";
 import { change, press, shortName } from "./shared.ts";
@@ -24,10 +24,10 @@ const SCENES: Record<string, Html> = {
 const arrows = (x: number, big: number) => (x > 0 ? "\u25b2" : "\u25bc").repeat(Math.abs(x) >= big ? 2 : 1);
 /** What a camp is good for, and what it takes. */
 function effects(kind: string): Html[] {
-  const { gain, energy, mood, risk, young } = CAMPS[kind], chip = (label: string, x: number, big: number) => html`<span class="camp-chip is-${x > 0 ? "up" : "down"}">${label} ${arrows(x, big)}</span>`;
+  const { gain, energy, mood, young } = CAMPS[kind], chip = (label: string, x: number, big: number) => html`<span class="camp-chip is-${x > 0 ? "up" : "down"}">${label} ${arrows(x, big)}</span>`;
   return [
     ...([["Skiing", gain.ski], ["Prone", gain.prone], ["Standing", gain.stand]] as const).filter(([, x]) => x).map(([l, x]) => chip(l, x!, 1)),
-    ...mood ? [chip("Mood", mood, 8)] : [], chip("Energy", energy, 28), ...risk ? [html`<span class="camp-chip is-down">Injuries</span>`] : [], ...young ? [html`<span class="camp-chip">Up to ${young}</span>`] : [],
+    ...mood ? [chip("Mood", mood, 8)] : [], chip("Energy", energy, 28), ...young ? [html`<span class="camp-chip">Up to ${young}</span>`] : [],
   ];
 }
 
@@ -54,9 +54,9 @@ function home(st: Career, s: Summer, g: typeof GENDERS[number]): Html {
     const name = a.fullName, wish = s.wish?.name === name && s.wish;
     const go = (i: number, sign: string) => html`<button type="button" class="${cls("camp-go", wish && wish.camp === i && "is-wish")}" data-do="camp_send" data-value="${i}" data-name="${name}" ${(!canGo(a, stop[i].kind) || s.sent[i].length >= stop[i].places) && html`disabled`} aria-label="${name}: ${CAMPS[stop[i].kind].label}">${sign}</button>`;
     const notes = s.notes[name] ?? [], been = notes.some((n) => n.camp);
-    return html`<div class="${cls("camp-row", wish && "is-wish")}" data-key="${name}">${go(0, "\u2190")}${overallBadge(st, name, a.overall_rating)}<div class="camp-row__who"><div class="camp-row__name">${name}<span>${a.age}</span></div>${wish && html`<div class="camp-row__wish">\u201c${wish.text}\u201d</div>`}
+    return html`<div class="${cls("camp-row", wish && "is-wish")}" data-key="${name}">${go(0, "\u2190")}${overallBadge(st, name, a.overall_rating)}<div class="camp-row__who"><div class="camp-row__name" title="${name}">${fitName(name, 20)}<span>${a.age}</span></div>${wish && html`<div class="camp-row__wish">\u201c${wish.text}\u201d</div>`}
         ${(been || a.setback) && html`<div class="camp-marks">${been && notes.map(mark)}${setbackChip(a.setback)}</div>`}</div>
-      ${peekDot(name)}${moodFace(a.mood)}${energyOf(a)}${go(1, "\u2192")}</div>`;
+      <div class="camp-row__state">${peekDot(name)}${moodFace(a.mood)}${energyOf(a)}</div>${go(1, "\u2192")}</div>`;
   })}</div>`;
 }
 
@@ -86,10 +86,10 @@ function eventSide(st: Career, s: Summer, event: SummerEvent, g: Gender): Html {
 }
 function race(st: Career, { results }: SummerRace, title: string): Html {
   const ages = new Map(st.world.athletes.map((a) => [a.fullName, a.age])), alone = results.every((r) => r.nation === st.nation);
-  return html`<section class="season-panel"><div class="season-panel__title">${title}</div>${results.map((r) => {
+  return html`<section class="season-panel"><div class="season-panel__title roller__labels">${title}<span class="roller__misses">Misses</span><span class="roller__gap">Gap</span></div>${results.map((r) => {
     const own = r.nation === st.nation;
     return html`<button type="button" class="${cls("roller__row", own && !alone && "is-mine", r.rank <= 3 && "is-podium")}" data-do="athlete" data-name="${r.fullName}"><span class="roller__place">${r.rank}</span>${flag(r.nation, 13)}<span class="roller__name">${r.fullName}${own && html`<span>${ages.get(r.fullName)}</span>`}</span>${peekDot(r.fullName)}
-      ${own && Math.abs(r.better) >= (alone ? 3 : 5) && html`<span class="form-arrow form-arrow--${r.better > 0 ? "up" : "down"}">${arrows(r.better, alone ? 6 : 10)}</span>`}<span class="roller__misses">${r.total_misses}</span><span class="roller__gap">${r.gap}</span></button>`;
+      <span class="roller__form">${own && Math.abs(r.better) >= (alone ? 3 : 5) && html`<span class="form-arrow form-arrow--${r.better > 0 ? "up" : "down"}">${arrows(r.better, alone ? 6 : 10)}</span>`}</span><span class="roller__misses">${r.shooting}</span><span class="roller__gap">${r.gap}</span></button>`;
   })}</section>`;
 }
 function toTheRace(g: Gender): boolean {

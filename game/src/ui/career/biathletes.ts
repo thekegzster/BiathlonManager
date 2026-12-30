@@ -1,6 +1,7 @@
 // Biathletes: the teams of all countries, and the page of one athlete.
 import { seriesTitle } from "../../career/calendar.ts";
 import { countryTeams } from "../../career/career_race.ts";
+import { onTheWay } from "../../career/made.ts";
 import { careerHistory, flowerCeremonies } from "../../career/history.ts";
 import { UNHAPPY } from "../../career/mood.ts";
 import { objectivesStatus } from "../../career/objectives.ts";
@@ -21,7 +22,7 @@ import { duel } from "../rivals.ts";
 import { byHandLine } from "../record.ts";
 import { on } from "../app.ts";
 import { cls, type Html, html } from "../html.ts";
-import { experienceOfAthlete, faceOf, fitName, flag, medalClass, moodFace, nationButtons, overallBadge, potentialBadge, ratingBadge, searchBox, setbackChip, skillRatings, traitChips } from "../parts.ts";
+import { experienceOfAthlete, faceOf, fitName, flag, madeSoFar, medalClass, moodFace, nationButtons, overallBadge, potentialBadge, ratingBadge, searchBox, setbackChip, skillRatings, traitChips } from "../parts.ts";
 import { rebuildLine } from "./rebuild.ts";
 import { medalDot, medalLines, nav, numberOf, objectiveLine, press, unhappy } from "./shared.ts";
 
@@ -64,7 +65,7 @@ function country(st: Career): Html {
     ${(["wc", "ibu"] as const).map((key) => GENDERS.map((g) => {
       const rows = teams.filter((a) => a.gender === g && a.squad === key);
       return html`<div class="country-squad"><h3>${SQUADS[key]}</h3>${!rows.length && html`<div class="country-squad__none">No team</div>`}${rows.map((a) => html`<button type="button" class="country-row" data-do="athlete" data-name="${a.fullName}">${overallBadge(st, a.fullName, a.overall_rating)}
-        <span class="country-row__name">${fitName(a.fullName, 21)}</span>${setbackChip(a.setback)}${a.age !== null && html`<span class="country-row__age">${a.age}</span>`}<span class="country-row__place" title="${SQUADS[key]} standings">${a.place !== null && ordinal(a.place)}</span></button>`)}</div>`;
+        <span class="country-row__name"><span>${fitName(a.fullName, 21)}</span>${setbackChip(a.setback)}</span>${a.age !== null && html`<span class="country-row__age">${a.age}</span>`}<span class="country-row__place" title="${SQUADS[key]} standings">${a.place !== null && ordinal(a.place)}</span></button>`)}</div>`;
     }))}</div>`;
 }
 
@@ -88,7 +89,7 @@ function profile(st: Career, a: Current): Html {
       <div class="bm-ath-header__status">${own && html`<div class="bm-ath-status">${status("Focus", FOCUS[focusOf(st, name)])}${status("Energy", energy, `bm-ath-status__val--${energy >= TIRED_BELOW ? "good" : energy >= TIRED_BELOW / 2 ? "warn" : "bad"}`)}${status("Mood", moodFace(a.mood))}${status("Experience", experienceOfAthlete(st, name))}</div>
         <div class="bm-ath-header__potential"><span>Potential</span>${potentialBadge(st, a)}</div>`}<div class="bm-ath-header__ovr">${overallBadge(st, name, a.overall_rating)}</div></div></div>
     ${own && a.mood < UNHAPPY && unhappy(st, name)}${goals.length > 0 && html`<div class="ath-objectives"><div class="bm-ath-season__title">Objectives</div>${goals.map((o) => objectiveLine(o))}</div>`}
-    <div class="bm-ath-body"><div class="bm-ath-attrs"><div class="bm-ath-attrs__title">Ratings</div>${skillRatings(a, true, !isUnseen(st, name))}${own && !!a.traits?.length && traitChips(a.traits)}${own && rebuildLine(st, name)}
+    <div class="bm-ath-body"><div class="bm-ath-attrs"><div class="bm-ath-attrs__title">Ratings</div>${skillRatings(a, true, !isUnseen(st, name))}${own && (!!a.traits?.length || onTheWay(a).length > 0) && html`<div class="ath-made">${traitChips(a.traits ?? [])}${onTheWay(a).map((x) => madeSoFar(x.kind, x.points))}</div>`}${own && rebuildLine(st, name)}
         <div class="sp-medals ath-stats">${tile(stats.ski === null ? "\u2013" : ordinal(stats.ski), "Ski Percentile")}${tile(percentText(stats.prone), "Prone Shooting")}${tile(percentText(stats.stand), "Standing Shooting")}${tile(String(flowerCeremonies(st, name)), "Flower Ceremonies")}</div>${byHandLine(st, name)}${lastRaces(st, name)}</div>
       <div class="bm-ath-season"><div class="bm-ath-season__title">This Season</div>${cups.length ? cups : html`<div class="bm-ath-season__none">No races yet</div>`}${own && st.rivals[name] && html`<div class="bm-ath-season__title">Rival</div>${duel(st, name, st.rivals[name])}`}${medals.length > 0 && html`<div class="bm-ath-season__title">Medals</div>${medalLines(medals, false)}`}</div></div>
     ${pastSeasons(st, a)}${raceList(st, name)}</div>`;

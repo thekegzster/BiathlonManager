@@ -25,6 +25,8 @@ export interface Athlete {
   shoot_speed_rating: number;
   prone_rating: number;
   stand_rating: number;
+  /** How much faster they are at the end of the last lap, and how much better they hang on to others, as shares. */
+  knack?: { finish: number; hold: number };
 }
 
 export interface Nation {

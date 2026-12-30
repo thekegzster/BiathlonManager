@@ -54,6 +54,8 @@ export interface Body {
   /** Over the suit: white, or yellow and red for the leaders; null when there is no number. */
   bib: Color | null;
   number: number;
+  /** The flag above it. */
+  nation?: string;
   /** What sets them apart, from 0 to 1, and whether it is a woman. */
   face: number;
   woman: boolean;
@@ -327,7 +329,7 @@ const cross = (a: Vec, b: Vec): Vec => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] -
 export interface Touch { feet: Pair; tips: Pair; head: Vec; look: Vec }
 
 /** Skis, poles, boots and the rifle go to `out`, the body to `figures`. `print`: where a number is on the sheet. */
-export function biathlete(b: Body, out: Shapes, figures: Figures, print: (value: number) => number): Touch {
+export function biathlete(b: Body, out: Shapes, figures: Figures, print: (value: number, nation: string) => number): Touch {
   const skis = () => placed(b, skating(b), false), j = b.flowers ? placed(b, honoured(b), false) : b.pose === "ski" ? skis() : b.ready >= 1 ? placed(b, shooting(b), true) : b.ready <= 0 ? skis() : mounting(b, skis());
   const { suit, trim } = b, up: Vec = [0, 1, 0], { across: r, look } = j, legs = mixed(suit, DARK, 0.18), boots = pick(BOOTS, b.face, 3), slim = b.woman ? 0.93 : 1;
   const stick = (a: Vec, c: Vec, thick: number, color: Color, end = 1, high = thick) => out.add(a, c, thick, high, color, end);
@@ -358,7 +360,7 @@ export function biathlete(b: Body, out: Shapes, figures: Figures, print: (value:
   }
   // Hips, belly and chest are one piece, with the bib printed on it
   const v = unit(minus(j.neck, j.hip));
-  figures.torso(b.close, plus(j.hip, v, -0.085), j.chest, plus(j.neck, v, 0.03), j.waist, r, slim, b.bib, suit, trim, b.bib && b.close ? print(b.number) : -1);
+  figures.torso(b.close, plus(j.hip, v, -0.085), j.chest, plus(j.neck, v, 0.03), j.waist, r, slim, b.bib, suit, trim, b.bib && b.close ? print(b.number, b.nation ?? "") : -1);
   const face: Face = { skin: pick(SKINS, b.face, 1), hair: pick(HAIRS, b.face, 2), hat: suit, trim, lens: pick(LENSES, b.face, 5), band: (b.face * 53) % 1 < 0.42, glasses: b.plain ? 0 : b.pose === "ski" || b.ready < 0.6 ? 1 : 0 };
   // The head is larger than life
   const crown = unit(plus(up, look, -0.12)), h = plus(plus(j.head, up, 0.034), look, 0.006), side = unit([look[2], 0, -look[0]]);

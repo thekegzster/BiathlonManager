@@ -13,7 +13,7 @@ import type { Cup, Duel, League, PackKind, Ultimate } from "./types.ts";
 export const STAGES = ["Seeding", "Groups", "Quarter-finals", "Semi-finals", "Final"];
 /** Which of them a weekend belongs to. */
 export const stageOf = (weekend: number): number => weekend <= 1 ? 0 : weekend <= 3 ? 1 : weekend - 2;
-const KNOCKOUT = 4; // the first weekend of it
+export const KNOCKOUT = 4; // the first weekend of it
 export const inKnockout = (weekend: number): boolean => weekend >= KNOCKOUT;
 
 export interface Slot {

@@ -5,7 +5,7 @@ import type { Ultimate } from "../ultimate/types.ts";
 import { type Html, html, morph } from "./html.ts";
 import { nationTheme } from "./theme.ts";
 
-export type ScreenName = "home" | "team" | "quick" | "career_setup" | "career" | "team_select" | "career_race" | "season" | "ult_new" | "ultimate" | "ult_team" | "ult_race";
+export type ScreenName = "home" | "team" | "quick" | "career_setup" | "career" | "team_select" | "career_race" | "season" | "ult_new" | "ultimate" | "ult_team" | "ult_race" | "ult_stars";
 export const app = {
   screen: "home" as ScreenName,
   career: null as Career | null,

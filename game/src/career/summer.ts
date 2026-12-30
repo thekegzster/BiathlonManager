@@ -29,14 +29,14 @@ export interface Camp {
   gain: Partial<Skills>;
   energy: number;
   mood?: number;
-  /** Chance to get hurt. */
-  risk?: number;
+  /** Nobody gets hurt there. */
+  safe?: boolean;
   /** Only up to this age. */
   young?: number;
 }
 export const CAMPS: Record<string, Camp> = {
   altitude: { label: "Altitude camp", scene: "peaks", venues: ["Livigno", "Font-Romeu", "Sierra Nevada", "Bormio"], places: [4, 6], gain: { ski: 1.1 }, energy: -30 },
-  hills: { label: "Mountain runs", scene: "hill", venues: ["Obertilliach", "Ramsau", "Le Grand-Bornand", "Sjusj\u00f8en"], places: [3, 5], gain: { ski: 1.5 }, energy: -42, risk: 0.12 },
+  hills: { label: "Mountain runs", scene: "hill", venues: ["Obertilliach", "Ramsau", "Le Grand-Bornand", "Sjusj\u00f8en"], places: [3, 5], gain: { ski: 1.5 }, energy: -42, safe: true },
   rollers: { label: "Roller-ski camp", scene: "road", venues: ["Oberhof", "Ruhpolding", "Nov\u00e9 M\u011bsto", "Ot\u00e4p\u00e4\u00e4"], places: [5, 7], gain: { ski: 0.7, stand: 0.3 }, energy: -20 },
   bikes: { label: "Cycling week", scene: "road", venues: ["Mallorca", "Girona", "Lake Garda"], places: [4, 6], gain: { ski: 0.7 }, energy: -24, mood: 4 },
   talents: { label: "Talent camp", scene: "hill", venues: ["Lenzerheide", "Pokljuka", "Osrblie"], places: [4, 6], gain: { ski: 0.8, prone: 0.5, stand: 0.5 }, energy: -24, young: 23 },
@@ -178,7 +178,7 @@ export function endStop(st: Career): void {
     }
     if (camp?.mood) changeMood(st, name, camp.mood);
     if (s.wish?.name === name && at === s.wish.camp) changeMood(st, name, 7);
-    const hurt = !!camp && chance((camp.risk ?? 0) + (camp.energy < 0 ? 0.02 + 0.12 * tired : 0));
+    const hurt = !!camp && !camp.safe && camp.energy < 0 && chance(0.02 + 0.12 * tired);
     if (hurt) d.setback = { name: pickOne(["Sore knee", "Calf strain", "Sore back"]), level: chance(0.7) ? 1 : 2, cost: 3, weeks: pickOne([1, 2]) };
     const note: SummerNote = { camp: camp ? s.stops[s.stop][at].kind : null, up: hurt ? 0 : up > 1 ? 2 : up > 0.35 ? 1 : 0, ...(hurt ? { hurt } : {}) };
     s.notes[name] = [...s.notes[name] ?? [], note];

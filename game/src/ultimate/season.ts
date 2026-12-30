@@ -14,11 +14,12 @@ import { applyVenue, venue } from "../race/venues.ts";
 import { tiredness } from "../career/training.ts";
 import { baseOf, bestFirst, canUpgrade, chemistryOf, clubOf, everybody, makeJunior, mine, newCard, overall, priceOf, racerOf, SKILLS, squadOf, upgradeCard, wageFor, wageLimit, wagesOf } from "./cards.ts";
 import { CLUBS_PER_LEAGUE, LEAGUES, MOVES, RIVAL_CLUBS, SQUAD, WEEKENDS } from "./clubs.ts";
-import { alive, bookRace, cupOf, duelOf, duelPrize, fieldOf, goingOn, GROUP_NAMES, groupOf, inKnockout, moveOn, PAY, placesOf, powerOf, racesOn, reached, runOf, type Slot, stageOf } from "./cup.ts";
+import { alive, bookRace, cupOf, duelOf, duelPrize, fieldOf, goingOn, GROUP_NAMES, groupOf, inKnockout, KNOCKOUT, moveOn, PAY, placesOf, powerOf, racesOn, reached, runOf, type Slot, stageOf } from "./cup.ts";
 import { checkMilestones, drawGoals, drawTasks, goalNow, ranking, taskDone } from "./goals.ts";
 import { isClean, legsOf } from "./legs.ts";
 import { workInLab } from "./lab.ts";
 import { borrowed, drawLoans, sendBack } from "./loans.ts";
+import { simulateStars } from "./stars.ts";
 import { sheetFor } from "./sheets.ts";
 import { finishMarket, openMarket } from "./market.ts";
 import { evenOut, pull, realOnly, wantsOwn } from "./mix.ts";
@@ -57,7 +58,8 @@ export interface RaceSetup {
   venue: string;
   type: RaceType;
 }
-const athletesOf = (st: Ultimate, clubs: string[]) => clubs.flatMap((code) => { const chem = chemistryOf(st, code); return [...chem.keys()].map((n) => racerOf(st, n, chem.get(n)!)); });
+/** Everybody of these clubs as they race. */
+export const athletesOf = (st: Ultimate, clubs: string[]) => clubs.flatMap((code) => { const chem = chemistryOf(st, code); return [...chem.keys()].map((n) => racerOf(st, n, chem.get(n)!)); });
 /** Everybody and everything a race needs. `picks`: the player's athletes, in running order. */
 export function setupRace(st: Ultimate, league: League, r: Slot, picks?: string[]): RaceSetup {
   const clubs = fieldOf(st, league, r), place = placesOf(st, league), field = athletesOf(st, clubs), who = new Map(field.map((a) => [a.fullName, a]));
@@ -149,6 +151,7 @@ const TAUNTS = {
 };
 /** Everything after the last race of a weekend. */
 export function finishWeekend(st: Ultimate): void {
+  simulateStars(st);
   while (st.slot < racesOn(st.weekend).length) simulateSlot(st);
   const { league } = mine(st), away: League = league === "wc" ? "ibu" : "wc";
   for (const r of racesOn(st.weekend)) {
@@ -192,6 +195,7 @@ export function finishWeekend(st: Ultimate): void {
     clubTrades(st);
     makeOffers(st);
     st.tasks = drawTasks(st);
+    if (st.weekend === KNOCKOUT) st.stars = { resting: [], podiums: {} };
   } else finishSeason(st);
   checkMilestones(st);
 }
@@ -208,6 +212,7 @@ function money(st: Ultimate): void {
 }
 export function release(st: Ultimate, name: string): void {
   Object.assign(st.cards[name], { club: null, until: 0, wage: 0 });
+  delete st.cards[name].later;
   if (st.lab?.name === name) delete st.lab;
   st.offers = st.offers.filter((o) => !o.mine.includes(name) && !o.theirs.includes(name));
 }
@@ -343,7 +348,7 @@ function goals(st: Ultimate): Map<string, number> {
 }
 /** Everything back to the first weekend. */
 function freshSeason(st: Ultimate): void {
-  Object.assign(st, { weekend: 1, table: {}, solo: {}, week: {}, weekSolo: {}, races: [], elsewhere: [], report: null, slot: 0, asked: {}, dealt: [], book: {}, offers: [], cups: {} });
+  Object.assign(st, { weekend: 1, table: {}, solo: {}, week: {}, weekSolo: {}, races: [], elsewhere: [], report: null, slot: 0, asked: {}, dealt: [], book: {}, offers: [], cups: {}, stars: undefined });
   for (const c of Object.values(st.cards)) c.energy = 100;
   st.venues = drawVenues(st);
   st.rival = chooseRival(st);

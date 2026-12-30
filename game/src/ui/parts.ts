@@ -1,6 +1,7 @@
 // Small pieces that many screens use.
 import type { Career, Person, Setback } from "../career/types.ts";
 import { isUnseen, potentialRange, unseenRange } from "../career/potential.ts";
+import { type Made, MADE } from "../career/made.ts";
 import { TRAITS } from "../career/traits.ts";
 import type { TraitId } from "../career/types.ts";
 import { experienceOf } from "../career/experience.ts";
@@ -125,6 +126,9 @@ export function moodFace(mood: number): Html {
 }
 
 /** What stands out about somebody, as far as anyone has noticed. */
+/** On the way to one of them: a dot for every race that counted. */
+export const madeSoFar = (kind: Made, points: number, done = false): Html =>
+  html`<span class="${cls("trait trait--soon", done && "is-good")}" title="${TRAITS[kind].does}">${TRAITS[kind].label}<i role="img" aria-label="${points} of ${MADE[kind]}">${Array.from({ length: MADE[kind] }, (_, i) => html`<b class="${cls(i < points && "is-on")}"></b>`)}</i></span>`;
 export const traitChips = (traits: TraitId[]): Html => html`<span class="traits">${traits.map((t) => html`<span class="${cls("trait", TRAITS[t].good ? "is-good" : "is-bad")}" title="${TRAITS[t].does}">${TRAITS[t].label}</span>`)}</span>`;
 
 // ---- Shooting and weather ----------------------------------------------------

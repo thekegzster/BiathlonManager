@@ -25,6 +25,7 @@ import { save } from "../saves.ts";
 import { settingsButton } from "../settings.ts";
 import { chemistryDots } from "./card.ts";
 import { roundName, showCupResult } from "./cup.ts";
+import { starsDone } from "./stars.ts";
 import { openTab, settle } from "./shared.ts";
 
 /** The leg that is about to change places with another. */
@@ -157,6 +158,7 @@ on({
   },
 });
 afterLeagueRace((results, people) => {
+  if (!race) return starsDone(results);
   book(ultimate(), results, unique(people));
   newRace({});
   back();

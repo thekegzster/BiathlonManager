@@ -111,6 +111,7 @@ export const MILESTONES: Milestone[] = [
   { id: "packs", text: "Open 20 packs", pack: "rare", done: (st) => st.count.packs >= 20 },
   { id: "grown", text: "Five upgrades on one card", pack: "standard", done: (st) => everybody(st, st.me).some((n) => upgradesOf(st.cards[n]) >= 5) },
   { id: "eight", text: "Eight athletes rated 70", pack: "standard", done: (st) => has(st, 70, 8) },
+  { id: "allstar", text: "Win an all-star race", pack: "standard", done: (st) => !!st.starWins?.some((w) => w.club === st.me) },
   { id: "up", text: "Reach the World Cup", pack: "rare", done: (st) => mine(st).league === "wc" },
   { id: "wcwin", text: "Win a World Cup race", pack: "rare", done: (st) => mine(st).league === "wc" && ownBest(st) === 1 },
   { id: "eighty", text: "Eight athletes rated 80", pack: "rare", done: (st) => has(st, 80, 8) },

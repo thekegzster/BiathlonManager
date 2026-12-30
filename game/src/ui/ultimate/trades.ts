@@ -24,9 +24,8 @@ const SAYS: Record<Answer, [number, string[]]> = {
   done: [30, ["That's enough for this weekend."]],
 };
 const last = (st: Ultimate) => st.weekend === DEADLINE;
-export function windowNote(st: Ultimate): Html {
+function windowNote(st: Ultimate): Html {
   if (st.weekend > WEEKENDS) return html`<span class="ult-window">Summer window open</span>`;
-  if (!tradesOpen(st)) return html`<span class="ult-window is-shut">Trades are closed until the summer</span>`;
   return html`<span class="${cls("ult-window", last(st) && "is-last")}">${last(st) ? "Deadline weekend" : "Trades close when the groups are over"}</span>`;
 }
 
@@ -65,13 +64,18 @@ function bargain(st: Ultimate, c: Club): Html {
       ${why && html`<div class="trade__why">${why}</div>`}<div class="trade__go">${button("Clear", "trade_clear", "bm-btn--ghost")}${because(over ? st.dealt.includes(c.code) ? "One deal a weekend with every club" : "They are done talking until next weekend" : empty ? "Pick somebody from their list or yours first" : why, button("Propose", "trade_propose", "bm-btn--primary bm-btn--lg", empty || why || over ? html`disabled` : html``))}</div></div>
     <div class="trade__list"><div class="trade__club">${flag(st.me, 40)}<div><b>${mine(st).name}</b><span>${wagesOf(st, st.me)} / ${wageLimit(st)} in wages</span></div></div>${list(st, st.me, deal.mine, "trade_mine")}</div></div>`;
 }
+/** Who races for a club, while there is nothing to agree on. */
+const lookAt = (st: Ultimate, c: Club): Html => html`<div class="trade__club is-wide">${flag(c.code, 64)}<div><b>${c.name}</b><span>${STYLES[c.style].label}. ${STYLES[c.style].about}</span></div></div>
+  <div class="club-look">${(["M", "W"] as const).map((g) => html`<div class="trade__list"><h3>${g === "M" ? "Men" : "Women"}</h3>${bestFirst(st, squadOf(st, c.code, g)).map((n) => row(st, n, false, "ult_card"))}</div>`)}</div>`;
+/** The top of the page while trades are closed. */
+const closed = (st: Ultimate): Html => html`<div class="trades-shut"><div class="trades-shut__crests" aria-hidden="true">${st.clubs.filter((c) => c.code !== st.me).slice(0, 9).map((c) => flag(c.code, 46))}</div><div><h2>Trades are closed</h2><p>They open again in the summer.</p></div></div>`;
 export function trades(st: Ultimate): Html {
   const club = st.clubs.find((c) => c.code === deal.club && c.code !== st.me);
-  if (club && tradesOpen(st)) return html`<div class="ult-back">${button("\u2190 All clubs", "trade_back", "bm-btn--sm")}</div>${bargain(st, club)}`;
-  return html`<div class="ult-headline">${windowNote(st)}</div>${st.offers.length > 0 && html`<h2 class="ult-title">Offers for you</h2><div class="ult-offers">${st.offers.map((o) => offerView(st, o))}</div>`}${loans(st)}
+  if (club) return html`<div class="ult-back">${button("\u2190 All clubs", "trade_back", "bm-btn--sm")}</div>${tradesOpen(st) ? bargain(st, club) : lookAt(st, club)}`;
+  return html`${tradesOpen(st) ? html`<div class="ult-headline">${windowNote(st)}</div>` : closed(st)}${st.offers.length > 0 && html`<h2 class="ult-title">Offers for you</h2><div class="ult-offers">${st.offers.map((o) => offerView(st, o))}</div>`}${loans(st)}
     ${([mine(st).league, mine(st).league === "wc" ? "ibu" : "wc"] as const).map((l) => html`<h2 class="ult-title">${LEAGUES[l]}</h2><div class="club-grid">${[...placesOf(st, l)].filter(([c]) => c !== st.me).map(([code, place]) => {
       const c = clubOf(st, code), stars = count(squadOf(st, code), (n) => overall(st, n) >= 80);
-      return html`<button type="button" class="${cls("club-tile", code === st.rival && "is-rival")}" data-key="${code}" data-do="trade_club" data-club="${code}" ${!tradesOpen(st) && html`disabled`}>${flag(code, 44)}<span><b>${c.name}</b><span>${STYLES[c.style].label}</span><span>${ordinal(place)} in the ${LEAGUES[l]}${stars > 0 && html`<br>${stars} rated 80+`}</span></span></button>`;
+      return html`<button type="button" class="${cls("club-tile", code === st.rival && "is-rival")}" data-key="${code}" data-do="trade_club" data-club="${code}">${flag(code, 44)}<span><b>${c.name}</b><span>${STYLES[c.style].label}</span><span>${ordinal(place)} in the ${LEAGUES[l]}${stars > 0 && html`<br>${stars} rated 80+`}</span></span></button>`;
     })}</div>`)}`;
 }
 function done(st: Ultimate): void {

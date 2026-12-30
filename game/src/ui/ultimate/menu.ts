@@ -52,7 +52,6 @@ const preview = () => {
   delete document.documentElement.dataset.nation; // the colours of the page follow
 };
 on({
-  home_ultimate() { show("Ultimate Team", html`<div class="menu-modal__choices">${button("New Team", "ult_new", "bm-btn--primary bm-btn--lg")}${button("Load Team", "ult_load", "bm-btn--lg")}</div>`, ghost("Close", "modal_close"), true); },
   ult_load() { void loadMenu(); },
   ult_save_pick(_, el) { pick = (el as HTMLSelectElement).value; pickMenu(); },
   async ult_open() {

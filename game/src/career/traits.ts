@@ -1,6 +1,7 @@
 // What makes a junior more than two ratings: one or two traits, and where they come from. Scouts
 // notice them bit by bit; whoever joins the team keeps them, and they count there: in some races,
-// in training, or in how they feel. The real athletes have none.
+// in training, or in how they feel. The real athletes only have
+// those that racing gave them; see made.ts.
 import { chance, pickOne } from "../core/rng.ts";
 import { hash } from "../core/util.ts";
 import { terrainOf } from "../race/terrain.ts";
@@ -28,14 +29,16 @@ export const TRAITS: Record<TraitId, Trait> = {
   fighter: { label: "Never gives up", good: true, spot: "finish", does: "Faster when they race side by side", seen: ["Nothing left in the legs, and still going.", "Look at that face. You can't teach that."] },
   tireless: { label: "Recovers fast", good: true, spot: "finish", does: "Loses less energy", seen: ["Two minutes later, and talking already.", "Everybody lies in the snow. Except one."] },
   homesick: { label: "Homesick", good: false, spot: "finish", does: "Better at home, unhappy far away", seen: ["The whole family is here. That says a lot.", "First thing after the line: a call home."] },
+  finisher: { label: "Finisher", good: true, does: "Faster at the end of the last lap", seen: [] },
+  engine: { label: "Engine", good: true, does: "Hangs on to faster groups", seen: [] },
   learner: { label: "Fast learner", good: true, does: "Improves faster in training", seen: ["Told once, done right. I like that."] },
   lazy: { label: "Skips sessions", good: false, does: "Improves slower in training", seen: ["Late again. The talent is there, the alarm clock isn't."] },
 };
-const ALL = Object.keys(TRAITS) as TraitId[], SHARE: Record<TraitId, number> = { calm: 10, shaky: 11, climber: 11, flat: 9, weather: 8, fighter: 11, tireless: 9, homesick: 9, learner: 8, lazy: 9 };
+const SHARE: Partial<Record<TraitId, number>> = { calm: 10, shaky: 11, climber: 11, flat: 9, weather: 8, fighter: 11, tireless: 9, homesick: 9, learner: 8, lazy: 9 }, ALL = Object.keys(SHARE) as TraitId[];
 const NEVER: TraitId[][] = [["calm", "shaky"], ["climber", "flat"], ["learner", "lazy"]], SECOND = 0.45;
 
 export function drawTraits(): TraitId[] {
-  const draw = (from: TraitId[]) => pickOne(from, from.map((t) => SHARE[t])), first = draw(ALL);
+  const draw = (from: TraitId[]) => pickOne(from, from.map((t) => SHARE[t]!)), first = draw(ALL);
   return chance(SECOND) ? [first, draw(ALL.filter((t) => t !== first && !NEVER.some((pair) => pair.includes(t) && pair.includes(first))))] : [first];
 }
 const has = (a: Person, t: TraitId): boolean => !!a.traits?.includes(t);
@@ -65,6 +68,9 @@ export function traitPoints(st: Career, a: Person, info: RaceInfo): { ski: numbe
     shoot: has(a, "weather") && rough ? 4 : 0,
   };
 }
+/** What they can do in the race itself. */
+export const traitKnack = (a: Person): { finish: number; hold: number } | undefined =>
+  has(a, "finisher") || has(a, "engine") ? { finish: has(a, "finisher") ? 0.008 : 0, hold: has(a, "engine") ? 0.3 : 0 } : undefined;
 /** Counts as if they had raced more, or less, when something is at stake. */
 export const traitNerves = (a: Person | undefined): number => !a ? 0 : has(a, "calm") ? 0.3 : has(a, "shaky") ? -0.25 : 0;
 /** How much they take from a session, and how much of the energy it costs them. */

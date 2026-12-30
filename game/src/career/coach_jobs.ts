@@ -18,7 +18,7 @@ import { ATTENTION, atLevel, isPupil, PUPILS, pupilsOf, skillLevel } from "./sta
 import { arrangeSquads, GENDERS, IBU_READY, isJunior, ownPlaces, ownTeam, squadNames, squadOf } from "./squads.ts";
 import { teamBlock } from "./blocks.ts";
 import { draftPlan, settlePlan } from "./season_plan.ts";
-import { canVisit, sendScout } from "./wooing.ts";
+import { scoutTalked } from "./wooing.ts";
 import { TIRED_BELOW } from "./training.ts";
 import type { Career, Coach, CoachJob, Current, Duty, Moment, RaceInfo, RebuildPart, Squads } from "./types.ts";
 
@@ -62,6 +62,16 @@ const champsNear = (st: Career) => [1, 2].includes(weeksToChamps(st));
 
 // ---- Training ----------------------------------------------------------------
 
+/** One part of the season plan, the way the coach sees it; the rest stays as it is. */
+export function coachPlan(st: Career, part: "peaks" | "easy" | "focus"): void {
+  if (st.season_plan.set) return;
+  const coach = jobCoach(st, "training"), there = { ...st, season_plan: structuredClone(st.season_plan) };
+  if (part === "peaks") Object.assign(there.season_plan, { peaks: [], easy: null });
+  if (part === "easy") there.season_plan.easy = null;
+  draftPlan(there, { weekends: coach ? by(PLANS_SEASON, coach) : PLANS_SEASON[0], athletes: coach ? by(KNOWS_ATHLETES, coach) : KNOWS_ATHLETES[0] });
+  if (part === "peaks" && there.season_plan.peaks.includes(st.season_plan.easy ?? -1)) st.season_plan.easy = null;
+  Object.assign(st.season_plan, { [part]: there.season_plan[part] });
+}
 function coachTraining(st: Career): void {
   const coach = jobCoach(st, "training")!, mine = new Set(squadNames(st)), team = ownTeam(st).filter((a) => mine.has(a.fullName)), first = new Set(squadOf(st, "wc"));
   draftPlan(st, { weekends: by(PLANS_SEASON, coach), athletes: by(KNOWS_ATHLETES, coach) });
@@ -173,13 +183,15 @@ export function scoutWeek(st: Career): void {
   if (s.season === null || st.offseason) return;
   const coach = jobCoach(st, "scouting")!, weight = new Map(regionMap(st.nation).map((r) => [r.region, r.weight]));
   // Somebody has to talk to those everyone wants
-  const wanted = best(s.prospects.filter((p) => s.starred.includes(p.fullName) && s.keen[p.fullName].value < 55 && canVisit(st, p.fullName)), (p) => mean(impression(st, p)));
-  if (wanted && (s.trips > 1 || (st.week > 3 && st.week % 2 === 0))) sendScout(st, wanted.fullName);
+  const unsure = s.prospects.filter((p) => s.starred.includes(p.fullName) && s.keen[p.fullName].value < 55);
   while (s.trips > 0) {
     const open = Object.keys(s.events).filter((r) => !raceSeen(s, r));
     if (!open.length) break;
     const good = topOfBoth(scoutOpinion(st), 8);
-    watchRace(st, best(open, (r) => weight.get(r)! + count(good, (o) => o.region === r) - 1.2 * count(s.races, (x) => x.region === r && x.season === s.season) + normal(0, by(PLANS_TRIPS, coach)))!);
+    const there = best(open, (r) => weight.get(r)! + count(good, (o) => o.region === r) + 0.8 * count(unsure, (p) => p.region === r) - 1.2 * count(s.races, (x) => x.region === r && x.season === s.season) + normal(0, by(PLANS_TRIPS, coach)))!;
+    watchRace(st, there);
+    const met = best(unsure.filter((p) => raceSeen(s, there)?.results.some((x) => x.fullName === p.fullName)), (p) => mean(impression(st, p)));
+    if (met) scoutTalked(st, met.fullName);
   }
   // A few names for the player to look at. What the player takes off the list stays off; the scout
   // only drops own tips that others have overtaken

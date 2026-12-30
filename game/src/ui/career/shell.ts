@@ -23,6 +23,7 @@ import { save } from "../saves.ts";
 import { biathletes } from "./biathletes.ts";
 import { calendar, drawGlobe, followWeek } from "./calendar.ts";
 import { askPlan } from "./blocks.ts";
+import { planDone, remindPlan } from "./plan_setup.ts";
 import { canJump } from "./jump.ts";
 import { hq } from "./hq.ts";
 import { scouting } from "./scouting.ts";
@@ -43,7 +44,7 @@ addScreen("career", () => {
   const item = (tab: Tab, more: Html | false = false) => html`<button class="${cls("career-nav-item", tab === nav.tab && "active")}" data-do="career_tab" data-tab="${tab}">${tab}${more}</button>`;
   return html`<div class="career-shell"><div class="career-sidebar"><div class="career-sidebar__header"><div class="career-sidebar__save"><div class="shiny-html-output">${flag(st.nation, 13)}<span>${st.meta.player_name}</span></div></div><div class="career-sidebar__season">Season ${st.season}</div>
         <div class="career-sidebar__week"><div class="career-sidebar__week-val">${camps ? "Summer" : before ? "Preseason" : html`<div class="career-sidebar__week-label">Week</div>${st.week} / ${seasonWeeks(st)}`}</div></div></div>
-      <div class="career-nav">${item("HQ", nav.tab !== "HQ" && !before && mail(st).length > 0 && html`<span class="shiny-html-output"><span class="nav-dot" role="img" aria-label="News"></span></span>`)}${item("My Team")}${item("Training")}${item("Scouting", scoutingWaits(st) && html`<span class="shiny-html-output"><span class="nav-dot" role="img" aria-label="Scouts are waiting"></span></span>`)}${item("Staff", staffWaits(st) && html`<span class="shiny-html-output"><span class="nav-dot" role="img" aria-label="Something to decide"></span></span>`)}<div class="career-nav-divider"></div>
+      <div class="career-nav">${item("HQ", nav.tab !== "HQ" && !before && mail(st).length > 0 && html`<span class="shiny-html-output"><span class="nav-dot" role="img" aria-label="News"></span></span>`)}${item("My Team")}${item("Training", before && !st.season_plan.set && !runsJob(st, "training") && !planDone(st) && html`<span class="shiny-html-output"><span class="nav-dot" role="img" aria-label="Not set yet"></span></span>`)}${item("Scouting", scoutingWaits(st) && html`<span class="shiny-html-output"><span class="nav-dot" role="img" aria-label="Scouts are waiting"></span></span>`)}${item("Staff", staffWaits(st) && html`<span class="shiny-html-output"><span class="nav-dot" role="img" aria-label="Something to decide"></span></span>`)}<div class="career-nav-divider"></div>
         ${item("Calendar")}${item("Standings")}${item("Results")}${item("Biathletes")}${item("Career")}</div>
       <div class="career-sidebar__actions">${side("home", "\u2190 Home", "bm-btn--ghost")}<div id="sidebar_play">${camps ? side("summer_skip", "Skip Summer \u00bb") : before ? side("advance", "Start Season \u2192", "bm-btn--primary") : html`${nav.tab !== "HQ" && side("advance", "Advance \u2192", "bm-btn--primary")}${side("simulate_week", "Simulate Week")}`}</div>${side("career_save", "Save")}${side("settings", "Settings", "bm-btn--ghost")}</div></div>
     <div class="career-content"><div class="career-content__topbar"><div class="career-content__title">${nav.tab === "HQ" && before ? camps ? "Summer" : "Preseason" : title}</div></div><div class="career-content__body" data-key="${nav.tab} ${nav.athlete}">${draw(st)}</div></div></div>`;
@@ -169,9 +170,9 @@ const advance = then(async (st) => {
     }
     if (!st.season_plan.set) {
       if (runsJob(st, "training")) draftPlan(st);
+      else if (!planDone(st)) { app.modal = remindPlan(st); return; }
       openTab("Training");
-      if (planReady(st)) app.modal = askPlan(st);
-      else notify("Pick two focus weekends and a down week first.", "warning", 6);
+      app.modal = askPlan(st);
       return;
     }
     startSeason(st);

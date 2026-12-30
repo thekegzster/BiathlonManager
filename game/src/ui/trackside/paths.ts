@@ -144,7 +144,7 @@ export function walkers(events: readonly RaceEvent[], shoots: Shoot[], course: C
   }
   return all;
 }
-const ease = (x: number) => { const t = clamp(x, 0, 1); return t * t * (3 - 2 * t); };
+export const ease = (x: number) => { const t = clamp(x, 0, 1); return t * t * (3 - 2 * t); };
 /** The edge of the track on their side of it. */
 const verge = (w: Walker) => w.lane < 0 ? -3.6 : 3.6;
 const AWAY = 7; // seconds they can still be seen after the finish
