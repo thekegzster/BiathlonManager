@@ -2,7 +2,7 @@
 // and how well they fit into their club.
 import { athletes as real, nations } from "../core/data.ts";
 import { chance, normal, pickOne, uniform } from "../core/rng.ts";
-import { quicker, SPEED_OVERALL } from "../core/ratings.ts";
+import { overallAfter, quicker } from "../core/ratings.ts";
 import type { Athlete, Gender } from "../core/types.ts";
 import { clamp, count, mapValues, round, sortBy, sum, unique } from "../core/util.ts";
 import { hasNames, juniorName } from "../career/names.ts";
@@ -36,7 +36,8 @@ export const isHot = (st: Ultimate, name: string): boolean => st.cards[name].hot
 /** `extra`: rating points on top, for a race. */
 function boosted(st: Ultimate, name: string, extra: number): Athlete {
   const { up } = st.cards[name], more = extra + (isHot(st, name) ? HOT : 0), a = shiftRatings(baseOf(st, name) as Parameters<typeof shiftRatings>[0], { ski: up.ski + more, prone: up.prone + more, stand: up.stand + more }) as Athlete;
-  return { ...a, shoot_speed_rating: Math.min(99, a.shoot_speed_rating + up.speed), overall_rating: Math.min(99, a.overall_rating + SPEED_OVERALL * up.speed), prone_shots: quicker(a.prone_shots, up.speed), stand_shots: quicker(a.stand_shots, up.speed) };
+  const shoot_speed_rating = a.shoot_speed_rating + up.speed;
+  return { ...a, shoot_speed_rating: Math.min(99, shoot_speed_rating), overall_rating: Math.min(99, overallAfter(a, { ...a, shoot_speed_rating })), prone_shots: quicker(a.prone_shots, up.speed), stand_shots: quicker(a.stand_shots, up.speed) };
 }
 /** The card as it reads now. */
 export const cardOf = (st: Ultimate, name: string): Athlete => boosted(st, name, 0);

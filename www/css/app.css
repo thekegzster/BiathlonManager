@@ -678,7 +678,6 @@ html, body {
 .tr-num { text-align: center; }
 .tr-num--dim { color: var(--text-dim); }
 .tr-row.is-out { opacity: 0.55; }
-.tr-plan:disabled { pointer-events: none; }
 
 /* Form arrows and illness / injury labels, used all over career mode */
 .form-arrow { margin-left: 4px; font-size: 9px; vertical-align: middle; letter-spacing: -1px; }
@@ -702,8 +701,6 @@ html, body {
 .tr-energy__now { width: 24px; text-align: right; font-weight: 700; }
 .tr-energy__after { width: 40px; font-size: 12px; opacity: 0.75; }
 
-.tr-plans { display: grid; }
-.tr-plan { cursor: pointer; }
 
 /* ================================================================
    CALENDAR
@@ -3030,16 +3027,8 @@ table.dataTable tbody tr.standings-line td { box-shadow: inset 0 -2px var(--gree
 .starter__move:hover:not(:disabled), .starter__move:focus-visible { color: var(--text); }
 .starter__move:disabled { opacity: 0.2; }
 
-/* When the team peaks: a column for every week, the form above them */
 .preseason { margin: 44px 12px 0; }
 .preseason .season-grid { max-width: none; }
-.peaks { display: grid; grid-template-columns: repeat(var(--weeks), minmax(0, 1fr)); column-gap: 0; }
-.peaks__curve { grid-column: 1 / -1; width: 100%; height: 64px; }
-.peaks__curve path { fill: none; stroke: var(--accent); stroke-width: 2.5; vector-effect: non-scaling-stroke; }
-.peaks__stop { display: flex; flex-direction: column; align-items: center; gap: 7px; margin: 0 3px; padding: 10px 4px; font-size: 12px; font-weight: 600; line-height: 1.25; text-align: center; overflow-wrap: anywhere; color: var(--text-muted); background: var(--bg-panel); border: 1px solid var(--border-light); border-radius: var(--radius); }
-.peaks__stop:hover:not(:disabled), .peaks__stop:focus-visible { color: var(--text); border-color: var(--accent); }
-.peaks__stop.is-picked { color: #fff; background: var(--accent-dark); border-color: var(--accent-dark); }
-.peaks__stop.is-champs { font-size: 14px; font-weight: 700; }
 .hq-event__peak { padding: 1px 8px; font-size: 12px; font-weight: 700; color: #0d1220; background: #fff; border-radius: 3px; }
 .coaches { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; margin-top: 8px; }
 .coach { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; padding: 10px 12px; text-align: left; color: var(--text); background: var(--bg-panel); border: 1px solid var(--border-light); border-radius: var(--radius); }

@@ -9,6 +9,7 @@ import { newCalendar } from "./calendar.ts";
 import { openHosting } from "./hosting.ts";
 import { MOOD_START, moodRetirement, newTeamLife } from "./mood.ts";
 import { newPeaks } from "./peaks.ts";
+import { newPlan } from "./season_plan.ts";
 import { growAge, growthShare, lateBloom, lookAt, markUnseen, raisedPotential, withinReach } from "./potential.ts";
 import { SUMMER_WEEKS, rebuildWeeks } from "./rebuild.ts";
 import { ensureRoots, findGuest, findInvite } from "./recruits.ts";
@@ -16,7 +17,8 @@ import { closeRivals, rivalTeams, wantAthlete } from "./rival_teams.ts";
 import { growProspects, leaveSport, nameProspects, shiftRatings } from "./scouting.ts";
 import { rememberAlumni, staffSummer } from "./staff.ts";
 import { forNews, openTeamDay, retirementChance, rivalTeamDay, talkedRound, yearsTalkedRound } from "./team_day.ts";
-import { getDev, OVR_WEIGHTS, SHOOTING_YEARS } from "./training.ts";
+import { OVR_WEIGHTS } from "../core/ratings.ts";
+import { getDev, SHOOTING_YEARS } from "./training.ts";
 import type { Career, Dev, Person, Prospect, Skill, Skills, Standings } from "./types.ts";
 
 // A nation outside the World Cup earns one place, for men or women, if an athlete finishes this
@@ -144,7 +146,7 @@ export function startNewSeason(st: Career, goalPay: number, challengePay: number
   seasonBudgets(st, goalPay, challengePay, old, nations);
   staffSummer(st);
   closeRivals(st);
-  Object.assign(st, { skis: { today: null, past: [] }, previous_standings: st.standings, standings: {}, history: { races: [], results: {} }, goals: null, objectives: {}, blocks: {}, plans: {}, team_life: newTeamLife(), peaks: {} });
+  Object.assign(st, { skis: { today: null, past: [] }, previous_standings: st.standings, standings: {}, history: { races: [], results: {} }, goals: null, objectives: {}, season_plan: newPlan(), plans: {}, team_life: newTeamLife(), peaks: {} });
   openTeamDay(st, undecided);
   st.offseason.team!.guest = guest;
   wantAthlete(st, undecided);

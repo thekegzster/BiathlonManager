@@ -1,6 +1,7 @@
 // An Ultimate season: six weekends of relays in two leagues, money, and the summer in between.
 import { terrainOf } from "../race/terrain.ts";
 import { athletes as real } from "../core/data.ts";
+import { lopsided } from "../core/ratings.ts";
 import { chance, normal, pickOne, shuffle, uniform } from "../core/rng.ts";
 import type { Athlete, Gender, RaceType, Starter } from "../core/types.ts";
 import { clamp, count, mean, ordinal, round, sortBy, sumBy } from "../core/util.ts";
@@ -269,7 +270,7 @@ function chooseRival(st: Ultimate): string {
 
 export const START_COINS = 300;
 /** 2: relays only, with groups and a knockout, and smaller squads. 3: World Cup clubs with good reserves. */
-export const VERSION = 3;
+export const VERSION = 4;
 export function newUltimate(save: string, player: string, look: Look & { home: string }): Ultimate {
   const st: Ultimate = {
     kind: "ultimate", version: VERSION, meta: { save_name: save, player_name: player, last_saved_at: "" }, me: look.code, season: 1, weekend: 1, slot: 0, venues: [],
@@ -353,6 +354,9 @@ export function renewSave(st: Ultimate): boolean {
   if (st.version >= VERSION) return false;
   const was = st.version;
   st.version = VERSION;
+  // A weak side once counted no more than any other in the overall rating
+  for (const a of st.made) a.overall_rating = Math.max(1, a.overall_rating - lopsided(a));
+  if (was >= 3) return false;
   if (was >= 2) {
     if (st.rival && inSeason(st)) deepen(st);
     return false;

@@ -25,7 +25,8 @@ import { raceRivals, type Wish } from "./rivals.ts";
 import { noteRecords, recordBook } from "./records.ts";
 import { CHAMPS_SPOTS, champsSpots, GENDERS, isJunior, JUNIOR_SPOTS, juniorTeams, ownAthletes, ownSpots, ownTeam, skipsForChamps, squadFor, squadNames, squadOf } from "./squads.ts";
 import { addToStandings, eventPoints, raceMedals, soloOf, standingsKey } from "./standings.ts";
-import { PLANS } from "./blocks.ts";
+import { energyOf } from "./blocks.ts";
+import { focusOf } from "./season_plan.ts";
 import { champsAllowed, champsTeam } from "./champs_team.ts";
 import { addEnergy, availableAthletes, currentAthletes, getDev, getPlan, raceEffects, raceField, RACE_ENERGY, tiredness } from "./training.ts";
 import type { Career, Current, Dev, Plan, RaceInfo, Standing } from "./types.ts";
@@ -131,7 +132,7 @@ export function projectedEnergy(st: Career, plan: (name: string) => Plan = (n) =
   if (copy.week < seasonWeeks(copy)) {
     for (const n of mine) {
       const d = devs[n];
-      addEnergy(copy, n, PLANS[plan(n)].energy);
+      addEnergy(copy, n, energyOf(plan(n), focusOf(st, n)));
       if (d.setback && --d.setback.weeks <= 0) d.setback = null;
     }
     copy.week++;
