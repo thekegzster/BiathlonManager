@@ -131,7 +131,7 @@ on({
   team_simulate() {
     if (!ready()) return;
     const st = career(), { info, seed } = now!, done = simulateCareerRace(st, info, picked(), seed, groups(st));
-    recordRace(st, done.results, info, unique(done.race.events.map((e) => e.fullName)));
+    recordRace(st, done.results, info, unique(done.race.events.map((e) => e.fullName)), undefined, done.race.events);
     save();
     now!.done = done;
   },

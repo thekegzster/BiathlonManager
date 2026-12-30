@@ -7,7 +7,7 @@ import { nationSpots } from "../core/data.ts";
 import { round, sortBy, sum, without } from "../core/util.ts";
 import { fieldCap, isMassStart, isTeamRace, relayLegs } from "../race/formats.ts";
 import { computeResults, type Result, type SoloResult, sprintTop60 } from "../race/results.ts";
-import { type Race, runRace, type SeedLine } from "../race/simulate.ts";
+import { type Race, type RaceEvent, runRace, type SeedLine } from "../race/simulate.ts";
 import {
   buildField, buildRelayStartlist, IBU_SPOTS, massStartField, type PastResults, pursuitRoster, seedStartlist, selectionScore, setRelayTeam, worldCupAthletes,
 } from "../race/startlists.ts";
@@ -18,6 +18,7 @@ import { coachGroups, runsJob } from "./coach_jobs.ts";
 import { stakesOf, steadyIn } from "./experience.ts";
 import { HOST_PLACES, isHost } from "./hosting.ts";
 import { raceComebacks } from "./comebacks.ts";
+import { raceMakes, type Step } from "./made.ts";
 import { awayNow, raceMoods, relayPromise } from "./mood.ts";
 import { settleObjectives } from "./objectives.ts";
 import { knownRating } from "./potential.ts";
@@ -276,8 +277,8 @@ export function simulateCareerRace(st: Career, info: RaceInfo, picks: Pick[], se
   return { race, results: computeResults(race, info.race_type, !!seed) };
 }
 
-/** Stores a finished race: standings, calendar progress, history, and its effect on the athletes who started. */
-export function recordRace(st: Career, results: Result[], info: RaceInfo, starters: string[], wishes: ReadonlyMap<string, Wish> = new Map()): void {
+/** Stores a finished race: standings, calendar progress, history, and its effect on the athletes who started. Returns what it made of them. */
+export function recordRace(st: Career, results: Result[], info: RaceInfo, starters: string[], wishes: ReadonlyMap<string, Wish> = new Map(), events: readonly RaceEvent[] = []): Step[] {
   const book = info.series === "World Cup" || info.series === CHAMPS ? recordBook(st) : null;
   const missed = info.race_type === "PU" ? missedPursuit(st, info) : isMassStart(info.race_type) ? missedMassStart(st, info) : [];
   raceEffects(st, results, starters);
@@ -301,6 +302,7 @@ export function recordRace(st: Career, results: Result[], info: RaceInfo, starte
   if (book) noteRecords(st, book);
   settleObjectives(st, starters);
   noteSkis(st, info, results.some((r) => r.nation === st.nation));
+  return raceMakes(st, events);
 }
 
 /** Does the player have anyone for this race? `open`: could they, if everyone qualifies? */
@@ -338,7 +340,7 @@ export function* simulateWeek(st: Career, until: RaceInfo | null = null): Genera
     ensureWeather(st, info);
     const wish = runsJob(st, "groups") ? coachGroups(st, info, picks) : new Map<string, number>();
     const { race, results } = simulateCareerRace(st, info, picks, pools?.seed, settleGroups(picks.map((p) => p.fullName), wish));
-    recordRace(st, results, info, [...new Set(race.events.map((e) => e.fullName))]);
+    recordRace(st, results, info, [...new Set(race.events.map((e) => e.fullName))], undefined, race.events);
     done++;
   }
 }

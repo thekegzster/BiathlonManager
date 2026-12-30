@@ -2,8 +2,8 @@
 import { acknowledge, mail } from "../../career/inbox.ts";
 import type { Career, Consequence, Mail } from "../../career/types.ts";
 import { on } from "../app.ts";
-import { type Html, html } from "../html.ts";
-import { flag, setbackChip } from "../parts.ts";
+import { cls, type Html, html } from "../html.ts";
+import { flag, setbackChip, traitChips } from "../parts.ts";
 import { peekDot } from "../peek.ts";
 import { effects } from "./effects.ts";
 import { change, goalLine, objectiveLine, openTab, picture, press } from "./shared.ts";
@@ -14,6 +14,7 @@ function content(st: Career, m: Mail): Html {
   const list = (title: string, lines: Html[]) => html`<div class="mail__text"><div class="mail__who">${title}</div><div class="mail__lines">${lines}</div></div>`;
   switch (m.kind) {
     case "word": return says(m.who, st.world.athletes.some((a) => a.fullName === m.who && a.nation === st.nation) ? peekDot(m.who) : "", m.text, m.did);
+    case "made": return says(m.who, html`${peekDot(m.who)}<span class="${cls("made-chip", m.lost && "is-over")}">${traitChips([m.trait])}</span>`, m.text);
     case "skier": return says(m.who, html`<span>Cross-country skier</span>`, m.text);
     case "hurt": return list("Your team", m.lines.map(([what, who]) => html`<div><b>${what}</b> ${who.join(", ")}</div>`));
     case "stars": return list("Out", m.who.map((a) => html`<div>${flag(a.nation, 12)} ${a.fullName} ${setbackChip(a.setback)}</div>`));

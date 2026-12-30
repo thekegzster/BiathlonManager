@@ -16,6 +16,8 @@ export interface Skier {
   way: Way;
   /** Told to hold: they let go before it gets too much. */
   careful?: boolean;
+  /** So much better than others at hanging on. */
+  hold?: number;
   /** On an attack already. */
   away?: boolean;
   /** From 0 to 1: how the day goes for them right now, and whether they try something. */
@@ -54,7 +56,7 @@ interface Group { ends: number[]; head: number; tail: number; away: boolean; alo
 
 export function skiTogether(field: readonly Skier[], s: Stretch): Run[] {
   const out: Run[] = field.map((x) => ({ seconds: x.pace, sheltered: false, attacked: false })), groups: Group[] = [];
-  const reach = field.map((x) => x.way === "easy" ? x.pace * (1 - EASY) : Math.min(x.pace, x.usual * (1 - HOLD * (x.careful ? CAREFUL : 1) * (s.climb ? HILL : FLAT) * punch(x.legs) * (0.5 + x.luck))));
+  const reach = field.map((x) => x.way === "easy" ? x.pace * (1 - EASY) : Math.min(x.pace, x.usual * (1 - HOLD * (x.careful ? CAREFUL : 1) * (s.climb ? HILL : FLAT) * (1 + (x.hold ?? 0)) * punch(x.legs) * (0.5 + x.luck))));
   const soonest = (i: number) => field[i].start + reach[i], alone = (i: number) => field[i].start + field[i].pace;
   const place = (i: number, end: number, sheltered: boolean, attacked = false) => { out[i] = { seconds: end - field[i].start, sheltered, attacked }; };
   const add = (ends: number[], away = false) => { groups.push({ ends, head: ends[0], tail: ends[ends.length - 1], away, alone: ends.length < 2 }); groups.sort((a, b) => a.tail - b.tail); };
@@ -157,7 +159,7 @@ export function skiAlone(field: readonly Skier[]): Run[] {
   const out: Run[] = field.map((x) => ({ seconds: x.pace, sheltered: false, attacked: x.way === "attack" }));
   field.forEach((x, i) => {
     if (x.way !== "group" || x.nerve > HANG_ON) return;
-    const own = x.start + x.pace, soonest = x.start + Math.min(x.pace, x.usual * (1 - CAUGHT * punch(x.legs) * (0.5 + x.luck)));
+    const own = x.start + x.pace, soonest = x.start + Math.min(x.pace, x.usual * (1 - CAUGHT * (1 + (x.hold ?? 0)) * punch(x.legs) * (0.5 + x.luck)));
     let best = own;
     for (const y of field) {
       const there = y.start + y.pace + 0.8;

@@ -5,6 +5,7 @@ import { raceField } from "../career/training.ts";
 import { currentAthletes } from "../career/training.ts";
 import { raceWeather } from "../career/calendar.ts";
 import { drawWeather, withoutSnow } from "../race/weather.ts";
+import { type AtStake, atStake } from "../career/as_it_stands.ts";
 import { type Chase, chaseFoe, chases } from "../career/chase.ts";
 import { leaderBibs } from "../career/standings.ts";
 import type { Current, RaceInfo } from "../career/types.ts";
@@ -157,6 +158,13 @@ export function chasesHere(): Chase[] {
   if (!now.career || inSummer()) return [];
   if (stake?.key !== now.career) stake = { key: now.career, all: chases(career(), now.career) };
   return stake.all;
+}
+let season: { race: Race; at: AtStake | null } | null = null;
+/** The closest thing in the season's standings that this race can change. */
+export function stakeHere(): AtStake | null {
+  if (!now.career || !now.race || inSummer()) return null;
+  if (season?.race.engine.draws !== now.race.engine.draws) season = { race: now.race, at: atStake(career(), now.career, new Set(now.race.events.map((e) => e.fullName))) };
+  return season.at;
 }
 /** The rival of one of the player's athletes, if both are in this race. */
 export function ownRival(name: string): string {

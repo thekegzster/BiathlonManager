@@ -6,7 +6,7 @@
 //   - now and then an illness or injury
 // Nothing here is explained on screen; players find out by playing.
 import { rivalEdge } from "./rival_teams.ts";
-import { traitCost, traitGain, traitPoints } from "./traits.ts";
+import { traitCost, traitGain, traitKnack, traitPoints } from "./traits.ts";
 import type { Athlete } from "../core/types.ts";
 import { chance, exponential, normal, pickOne, random, uniform } from "../core/rng.ts";
 import { overallAfter, quicker } from "../core/ratings.ts";
@@ -177,7 +177,7 @@ export function raceField(st: Career, info: RaceInfo): Athlete[] {
     const cost = !d.setback || chance(0.25) ? 0 : d.setback.cost * uniform(0.5, 1.3);
     const points = skills((s) => d.base[s] + d.form[s] + extra + (edge?.[s === "ski" ? "ski" : "shoot"] ?? 0) + trait[s === "ski" ? "ski" : "shoot"] - cost * (s === "ski" ? 1 : 0.5));
     return {
-      ...a, skiSpeedKPH: a.skiSpeedKPH * (1 + points.ski * SPEED_PER_POINT + (skis.get(a.nation) ?? 0)) * (1 - tiredness(d.energy) * MAX_SLOWDOWN),
+      ...a, knack: traitKnack(a), skiSpeedKPH: a.skiSpeedKPH * (1 + points.ski * SPEED_PER_POINT + (skis.get(a.nation) ?? 0)) * (1 - tiredness(d.energy) * MAX_SLOWDOWN),
       prone: clamp(a.prone + points.prone * HIT_PER_POINT, 0, 1), stand: clamp(a.stand + points.stand * HIT_PER_POINT, 0, 1),
       ...d.quick && { shoot_speed_rating: Math.min(99, a.shoot_speed_rating + d.quick), prone_shots: quicker(a.prone_shots, d.quick), stand_shots: quicker(a.stand_shots, d.quick) },
     };
