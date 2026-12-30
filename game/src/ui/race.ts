@@ -68,7 +68,7 @@ setInterval(() => {
     now.pace = 1;
     stop = overAt(big);
   } else if (now.speed === "auto") {
-    const auto = autoSpeed(d.watched.events, d.watched.shoots, now.nation, d.leaders, now.time, now.over === "finish" ? d.runs : undefined);
+    const auto = autoSpeed(d.watched.events, d.watched.shoots, now.nation, d.leaders, now.time, now.over === "finish" ? d.runs : undefined, !now.over && FORMATS[now.race.engine.draws[0]!.raceType].penalty <= 30);
     now.pace = auto.speed;
     stop = Math.min(stop, auto.until);
   } else now.pace = now.speed;
@@ -345,14 +345,18 @@ on({
     now.follow = out[(at + +by + out.length) % out.length] || out[+by > 0 ? 0 : out.length - 2] || "";
   },
   watch_auto() { now.follow = ""; },
+  /** From the live feed: the camera goes to them, or their page opens when they aren't out there any more. A second click lets it go again. */
+  watch_athlete({ name }) {
+    if (!name) return;
+    // In a relay it goes on with whoever is skiing for them now
+    const out = coursePositions(events(), now.time), { nation } = findAthlete(name) ?? {}, who = out.find((p) => p.fullName === name) ?? (isTeam() ? out.find((p) => p.nation === nation) : undefined);
+    if (!who || !tracksideWorks()) return openPage(name);
+    now.follow = now.follow === who.fullName && !now.over ? "" : who.fullName;
+    now.over = null;
+  },
   race_drawer() { now.drawer = !now.drawer; },
   drawer_tab({ tab }) { now.drawerTab = tab as "startlist" | "athlete"; },
-  view_athlete({ name }) {
-    if (!name) return;
-    now.viewer = name;
-    now.drawerTab = "athlete";
-    now.drawer = true;
-  },
+  view_athlete({ name }) { if (name) openPage(name); },
   open_biathlete({ name }) {
     const a = findAthlete(name);
     if (a) app.modal = dialog("Athlete", html`<div class="bm-bio bm-bio--compact">${athletePanel(a, app.career, null, 0)}</div>`, button("Close", "modal_close"));
@@ -370,6 +374,12 @@ document.addEventListener("keydown", (e) => {
   el?.blur(); // the button clicked last would be pressed as well
   press("start_pause");
 });
+
+function openPage(name: string): void {
+  now.viewer = name;
+  now.drawerTab = "athlete";
+  now.drawer = true;
+}
 
 // ---- Orders ------------------------------------------------------------------
 
@@ -721,9 +731,23 @@ function paceButtons(name: string): Html {
   const order = now.given.get(name), pace = !order || order.until <= now.time ? "Steady" : order.label ? null : order.pace ?? "Steady";
   return html`<div class="pace-row" role="group" aria-label="Pace">${(Object.keys(PACE_WORDS) as Pace[]).map((p) => html`<button type="button" class="${cls("pace-btn", `is-${p.toLowerCase()}`, p === pace && "is-on")}" aria-pressed="${String(p === pace)}" data-do="pace_now" data-name="${name}" data-pace="${p}">${PACE_WORDS[p]}</button>`)}</div>`;
 }
+/** In a relay, on the last lap before a handover: who goes out next, and with whom. */
+function nextOut(): { name: string; card: Html } | null {
+  const t = now.time, e = isTeam() ? events().find((e) => e.nation === now.nation && e.tStart <= t && e.tEnd > t) : undefined, draw = e && e.lap === e.laps ? now.race!.engine.draws[e.leg!] : null;
+  if (!draw) return null;
+  const goes = (nation: string) => draw.athletes.find((a) => a.nation === nation)?.fullName ?? "", all = sortBy(livePlaces(events(), t), (p) => seenPlace(p.id) ?? p.place), i = all.findIndex((p) => p.id === now.nation), name = goes(now.nation);
+  if (i < 0 || !name) return null;
+  const by = (p: Place) => p.gap - all[i].gap, WITH = 5; // seconds
+  // The one ahead and the one behind, and one more on each side if they are that close
+  const near = all.map((p, k) => ({ p, k })).filter(({ p, k }) => Math.abs(k - i) <= 1 || (Math.abs(k - i) === 2 && Math.abs(by(p)) <= WITH));
+  const gap = (p: Place, k: number) => { const x = Math.max(0.1, k < i ? -by(p) : by(p)); return `${k < i ? "+" : "\u2212"}${x < 60 ? x.toFixed(1) : formatMS(x)}`; };
+  return { name, card: html`<div class="ath-card next-out" data-key="next ${name}" data-do="view_athlete" data-name="${name}" role="button" tabindex="0"><div class="ath-card__top"><span class="ath-card__name">${name}</span>${peekDot(name, !now.career)}<span class="ath-card__gap">Next out</span></div>
+    <div class="next-out__rows">${near.map(({ p, k }) => html`<div class="${cls(k === i && "is-mine", k !== i && Math.abs(by(p)) <= WITH && "is-close")}" data-key="${p.id}" data-do="view_athlete" data-name="${goes(p.id)}"><b>${k + 1}</b>${flag(p.id, 12)}<span>${surname(goes(p.id))}</span><em>${k !== i && gap(p, k)}</em></div>`)}</div></div>` };
+}
 function yourAthletes(team: TeamRow[]): Html {
+  const next = nextOut();
   const gap = (p: Place) => p.place === 1 ? "Leader" : `+${formatMS(p.gap)}`, link = (name: string) => html`data-do="view_athlete" data-name="${name}" role="button" tabindex="0" data-key="${name}"`;
-  const lines = (status: string, style: string, note: (a: TeamRow) => string) => team.filter((a) => a.status === status).map((a) => line(a, style, note(a), style === "is-waiting"));
+  const lines = (status: string, style: string, note: (a: TeamRow) => string) => team.filter((a) => a.status === status && a.name !== next?.name).map((a) => line(a, style, note(a), style === "is-waiting"));
   const ahead = new Set(events().filter((e) => e.nation === now.nation && e.checkpointType === "SHOOT" && e.tStart > now.time).map((e) => e.fullName));
   const scope = (a: TeamRow) => !now.moments && byThemselves(a.name) && ahead.has(a.name) && html`<button type="button" class="ath-scope" title="Watch their shots through the scope" aria-label="Scope" aria-pressed="${String(now.scope.has(a.name))}" data-do="athlete_scope" data-name="${a.name}"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="M10 1.500 V6 M10 14 V18.500 M1.500 10 H6 M14 10 H18.500"/></svg></button>`;
   const auto = (a: TeamRow) => html`${scope(a)}<button type="button" class="ath-auto" aria-pressed="${String(now.auto.has(a.name))}" data-do="athlete_auto" data-name="${a.name}">Auto</button>`;
@@ -733,7 +757,7 @@ function yourAthletes(team: TeamRow[]): Html {
       <div class="ath-card__top"><span class="ath-card__name">${a.name}</span>${peekDot(a.name, !now.career)}${a.place && html`<span class="ath-card__gap">${gap(a.place)}</span><span class="ath-card__place">#${a.place.place}</span>`}${auto(a)}</div>${feelingLine(a)}${rivalLine(a.name)}${stakeLine(a.name)}
       ${a.legs !== null && html`<div class="meters">${legsMeter(a.legs, a.target!)}${a.aim !== null && aimMeter(a.aim)}</div>`}${paceButtons(a.name)}${Number.isFinite(a.margin) && html`<div class="ath-card__danger">Leader ${a.margin} s behind, about to lap</div>`}
       <div class="ath-card__where"><span>${a.where}</span><span>${a.shots}</span>${a.order && html`<span class="ath-card__order">${a.order}</span>`}${comingShoot(a.name) && html`<button type="button" class="ath-sights__open" aria-expanded="${String(now.sights === a.name)}" data-do="card_sights" data-name="${a.name}">Sights</button>`}</div>${cardSights(a.name)}</div>`)}
-    ${team.filter((a) => a.status === "On course" && now.auto.has(a.name)).map((a) => line(a, "is-auto", a.place ? gap(a.place) : "", true))}${lines("Resting", "is-waiting", () => "Resting")}${lines("Lapped", "is-out", () => "Lapped")}${lines("Not started", "is-waiting", (a) => a.startsIn === null ? "Not started" : `Starts in ${formatMS(a.startsIn)}`)}${lines("Finished", "is-done", (a) => a.place ? gap(a.place) : "")}</div>`;
+    ${next?.card}${team.filter((a) => a.status === "On course" && now.auto.has(a.name)).map((a) => line(a, "is-auto", a.place ? gap(a.place) : "", true))}${lines("Resting", "is-waiting", () => "Resting")}${lines("Lapped", "is-out", () => "Lapped")}${lines("Not started", "is-waiting", (a) => a.startsIn === null ? "Not started" : `Starts in ${formatMS(a.startsIn)}`)}${lines("Finished", "is-done", (a) => a.place ? gap(a.place) : "")}</div>`;
 }
 
 // ---- Range -------------------------------------------------------------------
@@ -814,10 +838,10 @@ function startlist(): Html {
 // ---- Around the race ---------------------------------------------------------
 
 function liveFeed(): Html[] {
-  // A lapped team is there by its nation: a click opens whoever was on the course
+  // A lapped team is there by its nation: a click is about whoever was on the course
   const who = (l: { name: string; t: number }) => l.name.length === 3 ? events().findLast((e) => e.id === l.name && e.tStart <= l.t)?.fullName ?? "" : l.name;
-  return derived().story.filter((l) => l.t <= now.time).slice(-80).reverse().map((l, i) => html`<div role="button" tabindex="0" data-do="view_athlete" data-name="${who(l)}" class="${cls("feed-item", l.tone && `is-${l.tone}`, l.own && "is-own", i === 0 && "is-new")}" data-key="${l.t} ${l.name} ${l.text}">${l.nation && html`<img src="${flagFile(l.nation)}" alt="">`}
-    <div><div class="feed-item__name">${l.name}</div><div class="feed-item__text">${l.text}</div></div></div>`);
+  return derived().story.filter((l) => l.t <= now.time).slice(-80).reverse().map((l, i) => html`<div role="button" tabindex="0" data-do="watch_athlete" data-name="${who(l)}" class="${cls("feed-item", !!now.follow && who(l) === now.follow && "is-watched", l.tone && `is-${l.tone}`, l.own && "is-own", i === 0 && "is-new")}" data-key="${l.t} ${l.name} ${l.text}">${l.nation && html`<img src="${flagFile(l.nation)}" alt="">`}
+    <div><div class="feed-item__name">${l.name}</div><div class="feed-item__text">${l.text}</div></div>${who(l) && peekDot(who(l), !now.career)}</div>`);
 }
 function boardHtml(board: FinishBoard | null): Html {
   if (!board) return html`<div class="finish-board__empty">\u2013:\u2013\u2013.\u2013</div>`;

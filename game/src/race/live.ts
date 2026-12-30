@@ -405,7 +405,7 @@ export function aimedAt(hits: boolean[]): number[] {
 // ---- Clock -------------------------------------------------------------------
 
 /** How fast the clock runs while something goes on; the first one that does counts. */
-const AUTO_SPEED = { shooting: 1, trouble: 1, approach: 4, finish: 4, leaders: 5, line: 5, last_lap: 10, trickle: 20, course: 14, away: 40, over: 60 };
+const AUTO_SPEED = { shooting: 1, trouble: 1, loop: 2, approach: 4, finish: 4, leaders: 5, line: 5, last_lap: 10, trickle: 20, course: 14, away: 40, over: 60 };
 export interface Span {
   what: keyof typeof AUTO_SPEED;
   from: number;
@@ -430,7 +430,7 @@ export function leadersShooting(shoots: Shoot[], nation: string, firstWins: bool
  * How fast the clock runs by itself at `t`, and until when. With the finish line on screen
  * (`watch`) it slows down for those who matter there.
  */
-export function autoSpeed(events: Events, shoots: Shoot[], nation: string, leaders: Span[], t: number, watch?: FinishRun[]): { speed: number; until: number } {
+export function autoSpeed(events: Events, shoots: Shoot[], nation: string, leaders: Span[], t: number, watch?: FinishRun[], loops = false): { speed: number; until: number } {
   const mine = events.filter((e) => e.nation === nation), laps = highest(mine.map((e) => e.lap)), end = highest(mine.map((e) => e.tEnd));
   if (!watch && (!mine.length || t >= end + 4)) return { speed: AUTO_SPEED.over, until: Infinity };
   const spans: Span[] = [...leaders];
@@ -440,6 +440,8 @@ export function autoSpeed(events: Events, shoots: Shoot[], nation: string, leade
     const first = s.tStart + s.shotTimes![0]; // the first shot
     add("shooting", first - 4, s.shootEnd + 2);
     add("approach", s.tStart - 10, first - 4);
+    // The last round of the penalty loop, until they are out of it: others may come past
+    if (loops && s.misses && !s.lapped) add("loop", s.tEnd - (s.tEnd - s.shootEnd) / s.misses, s.tEnd + 7);
   }
   for (const e of mine) {
     if (e.isFinish || e.lapped) add("finish", e.tEnd - 12, e.tEnd + 4);

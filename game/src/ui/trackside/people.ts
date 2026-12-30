@@ -45,6 +45,8 @@ export interface Body {
   going: number;
   /** From 0 (gliding) to 1 (all out). */
   effort: number;
+  /** The way they race: from -1 (upright and easy) to 1 (low, forward and quick). */
+  drive?: number;
   /** From 0 to 1: how upright, how tall, how wide their strokes are. */
   own: number;
   suit: Color;
@@ -132,7 +134,7 @@ const bump = (x: number, middle: number, wide: number) => { const d = Math.abs(p
  * from the speed; the body moves from one ski onto the other.
  */
 function skating(b: Body): Bones {
-  const { up, tuck, free, grade } = { ...b, grade: b.spot.grade }, go = (1 - tuck) * b.going, t = b.stroke / (2 * Math.PI), h = part(2 * t), turn = 2 * Math.PI / b.beat, v = Math.max(2.6, b.speed), on = 0.55 + 0.05 * up;
+  const { up, tuck, free, grade } = { ...b, grade: b.spot.grade }, go = (1 - tuck) * b.going, t = b.stroke / (2 * Math.PI), h = part(2 * t), drive = b.drive ?? 0, turn = 2 * Math.PI / b.beat, v = Math.max(2.6, b.speed), on = 0.55 + 0.05 * up;
   // The feet, seen from the middle of their line
   const wide = (0.53 + 0.05 * free) * (0.93 + 0.14 * b.own), first = -0.05 + 0.1 * up, sec = on * turn, open = clamp(Math.atan2(wide / sec, v - 0.34 / sec), 0.06, 0.42);
   const legs = [-1, 1].map((way) => {
@@ -154,8 +156,8 @@ function skating(b: Body): Bones {
   // Over to the next ski quickly, and then they stay on it
   const rides = Math.sin(2 * Math.PI * t + (0.28 - 0.2 * up) * Math.sin(4 * Math.PI * t)), poling = clamp(1.22 / v, 0.15, 0.46), flatPush = Math.min(0.55, poling / (turn / 2)), climbPush = Math.min(0.5, poling / turn), PLANT = 0.4;
   const folds = mix(bump(h, PLANT + 0.75 * flatPush, 0.42) * (1 - free), bump(t, 0.75 * climbPush, 0.42), up) * go;
-  const sway = (0.165 + 0.04 * b.own + 0.02 * up) * go, side = sway * rides, from = 0.9 * sway * Math.sin(2 * Math.PI * (t - part(h - PLANT) / 2)), tall = 0.862 + 0.045 * Math.cos(2 * Math.PI * (h - 0.4)) * go - 0.02 * b.effort - 0.18 * (b.lunge ?? 0) - 0.045 * folds - 0.05 * free * go;
-  const lean0 = 0.45 + 0.3 * (b.lunge ?? 0) - 0.08 * b.own + 0.1 * b.effort + 0.9 * clamp(grade, 0, 0.14) + 0.2 * free, lean = mix(mix(lean0 + 0.34 * folds, 1.2, tuck), 1.02 + 0.03 * Math.sin(b.stroke + 9 * b.own), b.spent), yaw = 0.75 * open * rides * go;
+  const sway = (0.165 + 0.04 * b.own + 0.02 * up) * go, side = sway * rides, from = 0.9 * sway * Math.sin(2 * Math.PI * (t - part(h - PLANT) / 2)), tall = 0.862 + 0.045 * Math.cos(2 * Math.PI * (h - 0.4)) * go - 0.02 * b.effort - 0.035 * drive - 0.18 * (b.lunge ?? 0) - 0.045 * folds - 0.05 * free * go;
+  const lean0 = 0.45 + 0.3 * (b.lunge ?? 0) - 0.08 * b.own + 0.1 * b.effort + 0.19 * drive + 0.9 * clamp(grade, 0, 0.14) + 0.2 * free, lean = mix(mix(lean0 + 0.34 * folds, 1.2, tuck), 1.02 + 0.03 * Math.sin(b.stroke + 9 * b.own), b.spent), yaw = 0.75 * open * rides * go;
   const hip: Vec = [side, mix(mix(tall, 0.63 + 0.012 * rides, tuck), 0.8, b.spent), mix(mix(-0.06 - 0.06 * folds, -0.2, tuck), -0.17, b.spent)], waist = unit([Math.cos(yaw), 0.07 * rides * go, -Math.sin(yaw)]), across = unit([Math.cos(0.8 * yaw), -0.09 * rides * go, -Math.sin(0.8 * yaw)]);
   // No leg is longer than it is
   for (const [i, { foot }] of legs.entries()) { const top = plus(hip, waist, i ? 0.09 : -0.09), flat = Math.hypot(top[0] - foot[0], top[2] - foot[2]); hip[1] = least(hip[1], foot[1] + Math.sqrt(Math.max(0.2, (THIGH + SHANK - 0.012) ** 2 - flat * flat)), 0.07); }

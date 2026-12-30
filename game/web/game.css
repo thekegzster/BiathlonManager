@@ -75,7 +75,7 @@ select.form-control option { background: var(--bg-panel); color: var(--text); }
 @keyframes stage-in { from { opacity: 0; } }
 .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .stage__back { position: absolute; inset: 0; }
-.stage__back .watch__passed { display: none; }
+.stage__back :is(.watch__passed, .watch__loop) { display: none; }
 .stage--range { cursor: none; }
 .stage__hud { position: absolute; inset: 0; pointer-events: none; font-variant-numeric: tabular-nums; }
 .stage__hud > * { position: absolute; }
@@ -284,6 +284,8 @@ select.form-control option { background: var(--bg-panel); color: var(--text); }
 .by-hand { margin-top: 10px; }
 .feed-item { cursor: pointer; }
 .feed-item:hover, .feed-item:focus-visible { background: var(--bg-hover); outline: none; }
+.feed-item > .peek-btn { margin-left: auto; align-self: center; }
+.feed-item.is-watched { box-shadow: inset 0 0 0 1.5px var(--accent); }
 
 /* Who to ski with */
 .ski-call__top .feeling { margin-left: auto; }
@@ -1408,12 +1410,27 @@ button.face-off__side:hover { border-color: var(--accent); }
 .watch__way.is-on { color: #fff; background: rgba(255, 255, 255, 0.16); }
 .watch__who { position: absolute; left: 10px; bottom: 10px; z-index: 4; display: flex; align-items: center; gap: 8px; max-width: calc(100% - 240px); padding: 5px 12px 5px 5px; font-size: 13px; color: #fff; white-space: nowrap; background: rgba(12, 16, 24, 0.72); border-radius: 6px; }
 .watch__passed { position: absolute; left: 10px; bottom: 54px; z-index: 4; display: flex; align-items: center; gap: 12px; padding: 7px 16px 7px 13px; color: #fff; white-space: nowrap; background: rgba(12, 16, 24, 0.82); border-left: 3px solid #b6c2d2; border-radius: 6px; opacity: 0; transform: translateX(-14px); transition: opacity 0.35s, transform 0.35s; pointer-events: none; }
+.watch__loop { position: absolute; left: 10px; bottom: 54px; z-index: 4; min-width: 216px; padding: 5px 0; font-size: 13px; color: #fff; white-space: nowrap; background: rgba(12, 16, 24, 0.82); border-radius: 6px; opacity: 0; transform: translateX(-14px); transition: opacity 0.35s, transform 0.35s; pointer-events: none; }
+.watch__loop.is-on { opacity: 1; transform: none; }
+.watch__loop > div, .next-out__rows > div { display: grid; align-items: center; grid-template-columns: 20px 17px minmax(0, 1fr) auto; gap: 8px; }
+.watch__loop > div { padding: 4px 13px 4px 10px; color: #c3cddb; transition: background 0.5s; }
+:is(.watch__loop, .next-out__rows) b { font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
+.watch__loop img { width: 17px; height: 11px; object-fit: cover; border-radius: 1px; }
+:is(.watch__loop, .next-out__rows) span { overflow: hidden; text-overflow: ellipsis; }
+:is(.watch__loop, .next-out__rows) em { font-style: normal; font-weight: 650; font-variant-numeric: tabular-nums; }
+.watch__loop .is-mine { font-size: 15px; font-weight: 700; color: #fff; background: rgba(255, 255, 255, 0.12); }
+.watch__loop .is-lost { background: rgba(214, 58, 50, 0.62); transition: none; }
+:is(.watch__loop, .next-out__rows) .is-close em { color: var(--yellow); }
+.next-out__rows { margin-top: 5px; font-size: 12.5px; color: var(--text-muted); white-space: nowrap; }
+.next-out__rows > div { padding: 2px 0; }
+.next-out__rows .is-mine { font-weight: 700; color: var(--text); }
 .watch__passed.is-on { opacity: 1; transform: none; }
 .watch__passed.is-first { border-left-color: var(--yellow); }
 .watch__passed b { font-size: 25px; font-weight: 750; line-height: 1; }
 .watch__passed sup { margin-left: 1px; font-size: 12px; font-weight: 650; vertical-align: 9px; }
 .watch__passed span { display: block; font-size: 11.5px; color: #b6c2d2; }
 .watch__passed strong { display: block; font-size: 13.5px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.watch__who > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .watch__who button { padding: 2px 8px; font: inherit; font-size: 16px; line-height: 1.2; color: #b6c2d2; background: none; border: 0; border-radius: 4px; }
 .watch__who button:hover { color: #fff; background: rgba(255, 255, 255, 0.14); }
 .watch__who .watch__name { padding: 2px 4px; font-size: 13px; font-weight: 700; color: #fff; }
@@ -1718,9 +1735,10 @@ button.face-off__side:hover { border-color: var(--accent); }
   .is-big .race-col:has(.zero-room) { overflow: hidden; }
   .is-big .race-col:has(.zero-room) .sky { display: none; }
   .is-big .watch__who { left: calc(var(--side) + 24px); bottom: 12px; max-width: calc(100% - 2 * var(--side) - 260px); }
-  .is-big .watch__passed { left: calc(var(--side) + 24px); bottom: 58px; }
+  .is-big :is(.watch__passed, .watch__loop) { left: calc(var(--side) + 24px); bottom: 58px; }
+  .is-big .watch__loop { top: 98px; bottom: auto; } /* clear of the targets */
   .is-big .race-col:has(#coach_call > *) .watch__passed { top: 84px; bottom: auto; }
-  .is-big .race-col:has(#coach_call > *):has(#own_range > *) .watch__passed { display: none; }
+  .is-big .race-col:has(#coach_call > *):has(#own_range > *) :is(.watch__passed, .watch__loop) { display: none; }
   .is-big .watch.is-track .course { right: calc(var(--side) + 24px); bottom: 12px; }
   .is-big .watch__ways { top: auto; right: calc(var(--side) + 24px); bottom: 88px; }
   .is-big .race-col:has(:is(#coach_call, #own_range) > *) .watch__ways { display: none; }
@@ -1734,7 +1752,7 @@ button.face-off__side:hover { border-color: var(--accent); }
 .place-view { position: absolute; inset: 0; overflow: hidden; opacity: 0; transition: opacity 0.9s; }
 .place-view.is-there { opacity: 1; }
 .place-view canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
-.place-view canvas + canvas, .place-view .watch__passed { display: none; }
+.place-view canvas + canvas, .place-view :is(.watch__passed, .watch__loop) { display: none; }
 .hq-week.has-view { position: relative; overflow: hidden; }
 .hq-week.has-view::before { content: ""; position: absolute; z-index: 1; inset: 0; background: linear-gradient(90deg, color-mix(in srgb, var(--nation) 94%, #000) 0, color-mix(in srgb, var(--nation) 80%, transparent) 330px, rgba(10, 14, 22, 0.12) 62%); pointer-events: none; }
 .hq-week.has-view > .hq-event { position: relative; z-index: 2; }

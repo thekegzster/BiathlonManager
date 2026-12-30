@@ -10,7 +10,7 @@ import { flagColors, flagFile } from "../theme.ts";
 import { type Course, courseOf, type Spot, type Vec } from "./course.ts";
 import { type Camera, type Color, hex, Painter, project, Shapes, Specks } from "./draw.ts";
 import { Figures } from "./figure.ts";
-import { type Now, orderOnTrack, sinceThere, whereIs, type Walker, walkers } from "./paths.ts";
+import { clearOf, driveAt, type Now, orderOnTrack, sinceThere, whereIs, type Walker, walkers } from "./paths.ts";
 import { biathlete, type Body, cadence, type Touch } from "./people.ts";
 import { type Honours, honoursCamera, honoursEnd, placesOf, theStand } from "./podium.ts";
 import { build, type Fan, fanFlag, fans, type Look, lookOf, POLE, targetAt, targetGap, type World } from "./scene.ts";
@@ -68,7 +68,7 @@ const CALM = 2, SCENE_SEC = 6.5;
 const LATE = 0.7; // the picture is this many seconds behind, so that it never has to wait
 const WHITE: Color = [0.95, 0.96, 0.98], BIBS: Record<string, Color> = { yellow: hex("#ffd21f"), red: hex("#e0322b") };
 
-let canvas: HTMLCanvasElement | null = null, held: HTMLCanvasElement | null = null, over: HTMLCanvasElement | null = null, card: HTMLElement | null = null, paint: Painter | null = null, broken = false;
+let canvas: HTMLCanvasElement | null = null, held: HTMLCanvasElement | null = null, over: HTMLCanvasElement | null = null, card: HTMLElement | null = null, cost: HTMLElement | null = null, paint: Painter | null = null, broken = false;
 let scene: Scene | null = null, world: World | null = null, worldKey = "", look: Look, people: Walker[] = [], peopleOf: readonly RaceEvent[] | null = null, crowd: Fan[] = [];
 let women = new Set<string>(), clock = 0, rate = 0, last = 0, frame = 0, seconds = 0, air = 0, told = 0, shown = 0, fade = 0, fadeSec = 1;
 let focus = "", since = 0, shot: Shot = "behind", cut = 0, post = 0, count = 0, eye: Vec = [0, 0, 0], aim: Vec = [0, 0, 0], jump = true, stroke = new Map<string, number>(), zoomed = 45, began = 0;
@@ -84,6 +84,8 @@ export function tracksideWorks(): boolean {
   over = document.createElement("canvas");
   card = document.createElement("div");
   card.className = "watch__passed";
+  cost = document.createElement("div");
+  cost.className = "watch__loop";
   try {
     paint = Painter.on(canvas);
     if (paint) [many, fine, round, cubes, cloths] = [paint.many("stick"), paint.many("fine"), paint.many("disc"), paint.many("box"), paint.many("sign")];
@@ -139,7 +141,7 @@ function filmed({ kind, at, views }: Film): Shot {
 /** Who is on the picture now. */
 export const inPicture = (): string => focus;
 /** Places as the picture shows them, by name or in a relay by nation, when the first across the line wins. In the first metres nobody has one. */
-let order = new Map<string, number>();
+let order = new Map<string, number>(), line: Walker[] = [];
 const SETTLED = 15; // seconds
 function placeOf(w: Walker): number | undefined {
   if (film) return undefined; // a replay is of another moment
@@ -154,6 +156,7 @@ function clean(): void {
   fade = 0;
   if (held) held.style.opacity = "0";
   card?.classList.remove("is-on");
+  cost?.classList.remove("is-on");
 }
 /** Slowly around the stadium of a place, with nobody racing: behind the headquarters, the race setup and the menu. `wide`: from further away. */
 interface Flight { wide: boolean; turn: number; show?: Show }
@@ -215,7 +218,7 @@ export function stopHonours(): void {
 }
 /** A place with everything around the track, as it is now. True when it is another one than before. */
 function settle(box: HTMLElement, next: StagePlace): boolean {
-  if (canvas!.parentElement !== box) { box.replaceChildren(canvas!, held!, over!, card!); jump = true; }
+  if (canvas!.parentElement !== box) { box.replaceChildren(canvas!, held!, over!, card!, cost!); jump = true; }
   const key = [next.venue, next.km, next.day, next.snow >= 0.3 ? next.snow >= 1.5 ? 2 : 1 : 0, next.home, next.team].join();
   if (key === worldKey) return false;
   const same = worldKey.startsWith([next.venue, next.km, next.day].join()), lying = same ? look.trees.load : 0;
@@ -349,10 +352,10 @@ function whom(out: Now[]): string {
   if (over?.to && clock > over.end + 0.05 && !film) return over.to.name;
   if (follow && there.has(follow)) return follow;
   const going = out.filter((o) => clock >= o.walker.start && !(o.walker.to && clock > o.walker.end)), mine = (going.length ? going : out).filter((o) => o.walker.nation === nation && clock <= o.walker.end + 4), all = mine.length ? mine : out.filter((o) => clock <= o.walker.end + 4);
-  const urgent = (o: Now) => o.pose !== "ski" || o.piece?.kind === "halt" || o.walker.end - clock < 14 ? 0 : 1, rank = (o: Now) => placeOf(o.walker) ?? 99;
+  const urgent = (o: Now) => o.pose !== "ski" || o.piece?.kind === "halt" || o.walker.end - clock < 14 ? 0 : o.piece?.kind === "loop" ? 0.5 : 1, rank = (o: Now) => placeOf(o.walker) ?? 99;
   const now = all.find((o) => o.walker.name === focus);
   const [best] = sortBy(all, urgent, (o) => o.pose !== "ski" ? -(o.shot?.tStart ?? 0) : rank(o));
-  if (now && (seconds - since < 12 || !best) && (urgent(now) === 0 || !best || urgent(best) === 1)) return focus;
+  if (now && (seconds - since < 12 || !best) && (urgent(now) === 0 || !best || urgent(best) >= urgent(now))) return focus;
   return best?.walker.name ?? out[0]?.walker.name ?? "";
 }
 /** Their pole has just broken. */
@@ -450,7 +453,8 @@ function picture(dt: number): void {
   const share = Math.min(sharp, Math.sqrt((flight && !flight.show ? 1.3e6 : 2.2e6) / (w * h))) * detail;
   for (const [c, k] of [[canvas!, share], [over!, sharp]] as const) if (c.width !== Math.round(w * k) || c.height !== Math.round(h * k)) { c.width = Math.round(w * k); c.height = Math.round(h * k); }
   const first = s.together ? Math.min(...people.map((p) => p.start)) : 0;
-  order = new Map(s.together && clock > first + SETTLED ? orderOnTrack(people, clock, course, s.team).map((w, i) => [s.team ? w.nation : w.name, i + 1]) : []);
+  line = s.together && clock > first + SETTLED ? orderOnTrack(people, clock, course, s.team) : [];
+  order = new Map(line.map((w, i) => [s.team ? w.nation : w.name, i + 1]));
   const out = people.flatMap((p) => whereIs(p, clock, course, s.together && s.type !== "PU" ? 60 : 6) ?? []), who = whom(out);
   if (who !== focus) {
     // From the one who came in to the next: the picture goes on
@@ -539,7 +543,7 @@ function picture(dt: number): void {
     const { walker: a, spot } = o;
     if (away(spot.p) > 240) continue;
     if (f && away(spot.p) < (shot === "swap" ? 3.2 : 2.6) && a !== f.walker && a !== f.walker.from && a !== f.walker.to) continue; // right in front of the camera
-    const how = manner(o, dt), own = ownOf(a.id), pulse = cadence(o.speed, how.up, how.free, own), beat = (stroke.get(a.id) ?? a.lane * 2) + dt * (o.speed > 0.5 ? pulse * Math.min(1.35, rate) : 0);
+    const how = manner(o, dt), own = ownOf(a.id), pulse = cadence(o.speed, how.up, how.free, own) * (1 + 0.17 * how.drive), beat = (stroke.get(a.id) ?? a.lane * 2) + dt * (o.speed > 0.5 ? pulse * Math.min(1.35, rate) : 0);
     stroke.set(a.id, beat);
     const [suit, trim] = suitOf(a.nation), number = s.numbers?.[a.name] ?? s.numbers?.[a.nation] ?? 0, close = away(spot.p) * sharpness < 13, moving = going.get(a.id) ?? 0, wanted = o.speed > 0.8 ? 1 : 0;
     going.set(a.id, moving + (wanted - moving) * Math.min(1, dt * 2.5 * Math.max(1, rate)));
@@ -560,6 +564,7 @@ function picture(dt: number): void {
   paintAll();
   if (flight) return;
   names(out, f, w, h, sharp, dt);
+  penalty(f);
   passing(f);
 }
 /** What moves around them: flags in the crowd, the wind, and snow in the air. */
@@ -694,10 +699,58 @@ function weather(dt: number, away: (p: Vec) => number): void {
   flags.small.forEach((p, i) => { if (away(p) < 160) banners.flag([p[0], p[1] + POLE.small, p[2]], way, wind, 0.55, 0.3, paint!.posters.words("", "#d8322c", "#d8322c", 1), i); });
   flags.tall.forEach((p, i) => { if (away(p) < 260) banners.flag([p[0], p[1] + POLE.tall - 0.1, p[2]], way, 0.12 + wind, 2.6, 1.7, paint!.posters.flag(i === 4 ? s.home : NATIONS[(i * 5 + look.light.seed) % NATIONS.length]), 2 * i); });
 }
+interface Near { nation: string; name: string; place: number; gap: string; close?: boolean; mine?: boolean }
+/** Who is around them while they are in the penalty loop: the one just ahead, and the one who may come past. */
+function nearLoop({ walker: w, piece }: Now): Near[] {
+  const s = scene!, { course } = world!, { t1, s0 } = piece!, text = (sec: number, sign: string) => `${sign}${sec < 60 ? Math.max(0, sec).toFixed(1) : `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, "0")}`}`, name = (o: Pick<Walker, "name" | "nation">) => s.team ? o.nation : surname(o.name);
+  if (!s.together) {
+    // Against the clock: their time runs on, past the times of those who are through already
+    const e = s.events.filter((e) => e.fullName === w.name && e.checkpointType === "SHOOT" && e.tStart < clock).at(-1);
+    if (!e) return [];
+    const time = e.raceTime - (t1 - clock), there = sortBy(s.events.filter((o) => o.checkpointIndex === e.checkpointIndex && o !== e && !o.lapped && o.tEnd <= clock), (o) => o.raceTime), i = there.filter((o) => o.raceTime < time).length, before = there[i - 1], after = there[i];
+    return [...before ? [{ nation: before.nation, name: surname(before.fullName), place: i, gap: text(time - before.raceTime, "+") }] : [], { nation: w.nation, name: name(w), place: i + 1, gap: "", mine: true }, ...after ? [{ nation: after.nation, name: surname(after.fullName), place: i + 2, gap: text(after.raceTime - time, "\u2212"), close: after.raceTime - time < 4 }] : []];
+  }
+  const i = line.indexOf(w);
+  if (i < 0) return [];
+  // Somebody of another team may be a leg further on: it counts when their own one was here
+  const same = (o: Walker) => o.leg === w.leg ? o : people.find((p) => p.leg === w.leg && p.nation === o.nation), near = (o: Walker | undefined, place: number): Near[] => {
+    const one = o && same(o), out = one && clearOf(one, s0, course), at = one && whereIs(one, clock, course, 0);
+    if (!o || !one) return [];
+    const ahead = place <= i, row = { nation: o.nation, name: name(o), place };
+    if (ahead) return [{ ...row, gap: out === undefined ? "" : text(out > clock ? t1 - out : clock - out, "+") }];
+    if (at?.pose !== "ski") return [{ ...row, gap: at ? "Shooting" : "" }];
+    const loops = one.pieces.some((p) => p.kind === "loop" && Math.abs(p.s0 - s0) < 1), left = out === undefined ? Infinity : loops ? out - t1 : out - clock, past = one.pieces.some((p) => p.kind === "mat" && p.t1 <= clock && s0 - p.s0 < course.long / 2 && p.s0 < s0);
+    // Those who still have to shoot are as far behind as they are on the course
+    return [{ ...row, gap: text(past && Number.isFinite(left) ? left : sinceThere(w, at.s, clock, course) ?? 0, "\u2212"), close: past && !loops && left < 4 }];
+  };
+  return [...near(line[i - 1], i), { nation: w.nation, name: name(w), place: i + 1, gap: "", mine: true }, ...near(line[i + 1], i + 2)];
+}
+/** What the misses cost, while they go round. */
+let costAt = -9, costOf = "", stood = 0, lostAt = -9;
+function penalty(f: Now | null): void {
+  const on = !!f && !film && f.piece?.kind === "loop";
+  if (!on) { cost!.classList.remove("is-on"); costOf = ""; return; }
+  if (costOf === f.walker.id && Math.abs(seconds - costAt) < 0.1) return;
+  const rows = nearLoop(f), own = rows.find((r) => r.mine)?.place ?? 0;
+  if (costOf === f.walker.id && own > stood) lostAt = seconds;
+  [costAt, costOf, stood] = [seconds, f.walker.id, own];
+  while (cost!.children.length > rows.length) cost!.lastElementChild!.remove();
+  rows.forEach((r, i) => {
+    let row = cost!.children[i] as HTMLElement | undefined;
+    if (!row) { row = document.createElement("div"); row.append(document.createElement("b"), new Image(), document.createElement("span"), document.createElement("em")); cost!.append(row); }
+    const [place, flag, who, gap] = row.children as unknown as [HTMLElement, HTMLImageElement, HTMLElement, HTMLElement], src = flagFile(r.nation);
+    for (const [el, text] of [[place, String(r.place)], [who, r.name], [gap, r.gap]] as const) if (el.textContent !== text) el.textContent = text;
+    if (flag.getAttribute("src") !== src) { flag.src = src; flag.alt = ""; }
+    row.className = [r.mine && "is-mine", r.mine && seconds - lostAt < 1.4 && "is-lost", r.close && "is-close"].filter(Boolean).join(" ");
+  });
+  cost!.classList.toggle("is-on", rows.length > 1);
+}
 /** When the one in the picture passes a checkpoint: their place there, for a few seconds. */
 let passer = "", passedAt = 0, until = 0;
 function passing(f: Now | null): void {
   const name = f?.walker.name ?? "", from = name === passer ? passedAt : clock;
+  // Not on top of the penalty loop: it comes when they are out of it
+  if (f?.piece?.kind === "loop") { card!.classList.remove("is-on"); [passer, passedAt] = [name, from]; return; }
   if ((name !== passer && f?.walker.from?.name !== passer) || seconds > until) card!.classList.remove("is-on");
   [passer, passedAt] = [name, clock];
   if (!f || from >= clock) return;
@@ -716,18 +769,20 @@ function passing(f: Now | null): void {
 }
 let watched: Vec = [0, 0, 0], aside = 0;
 /** Uphill step, tuck, or no poles. They stay with one of them until the slope is clearly another, and change over in half a second. */
-interface Manner { up: number; tuck: number; free: number; lean: number }
+interface Manner { up: number; tuck: number; free: number; lean: number; drive: number }
 const manners = new Map<string, Manner & { is: "flat" | "up" | "tuck" | "free" }>();
 function manner(o: Now, dt: number): Manner {
-  const { grade } = o.spot, v = o.speed, id = o.walker.id, m = manners.get(id) ?? { up: 0, tuck: 0, free: 0, lean: 0, is: "flat" }, fresh = !manners.has(id) || jump;
+  const { grade } = o.spot, v = o.speed, id = o.walker.id, m = manners.get(id) ?? { up: 0, tuck: 0, free: 0, lean: 0, drive: 0, is: "flat" }, fresh = !manners.has(id) || jump, drive = driveAt(o.walker, clock), easy = Math.max(0, -drive), hard = Math.max(0, drive);
+  // Those who recover rest their arms and get down early; those who attack keep pushing
+
   if (m.is === "up" ? grade < 0.032 : grade > 0.05) m.is = grade < 0.032 ? "flat" : "up";
-  else if (m.is !== "up") m.is = grade < (m.is === "tuck" ? -0.022 : -0.038) && v > 4.5 ? "tuck" : v > (m.is === "free" ? 7.6 : 8.3) ? "free" : "flat";
+  else if (m.is !== "up") m.is = grade < (m.is === "tuck" ? -0.022 : -0.038) + 0.012 * easy - 0.02 * hard && v > 4.5 ? "tuck" : v > (m.is === "free" ? 7.6 : 8.3) - 2.3 * easy + 2 * hard ? "free" : "flat";
   const k = fresh ? 1 : Math.min(1, dt * rate * 3), to = (x: number, on: boolean) => { const want = on ? 1 : 0; return fresh ? want : x + clamp(want - x, -0.8 * k, 0.8 * k); };
   const want = clamp(v * v * o.bend / 9.8, -0.34, 0.34);
-  Object.assign(m, { up: to(m.up, m.is === "up"), tuck: to(m.tuck, m.is === "tuck"), free: to(m.free, m.is === "free"), lean: m.lean + (want - m.lean) * k });
+  Object.assign(m, { up: to(m.up, m.is === "up"), tuck: to(m.tuck, m.is === "tuck"), free: to(m.free, m.is === "free"), lean: m.lean + (want - m.lean) * k, drive: m.drive + clamp(drive - m.drive, -0.5 * k, 0.5 * k) });
   manners.set(id, m);
   const soft = (x: number) => x * x * (3 - 2 * x);
-  return { up: soft(m.up), tuck: soft(m.tuck), free: soft(m.free), lean: m.lean };
+  return { up: soft(m.up), tuck: soft(m.tuck), free: soft(m.free), lean: m.lean, drive: m.drive };
 }
 /** Down in the snow and up again, and with one pole. */
 function atHalt({ walker: { onePole }, piece }: Now): Pick<Body, "down" | "onePole"> & Partial<Pick<Body, "tuck" | "up" | "free">> {
@@ -759,14 +814,14 @@ function atSwap({ walker: w, speed }: Now): Pick<Body, "touch" | "back" | "spent
 // Powder from the edges and the poles, and breath in the cold
 interface Bit { p: Vec; v: Vec; age: number; life: number; size: number; alpha: number }
 let bits: Bit[] = [];
-function spray(id: string, { feet, tips, head, look: face }: Touch, o: Pick<Now, "spot" | "speed" | "pose">, beat: number, pulse: number, how: Omit<Manner, "lean">, dt: number): void {
+function spray(id: string, { feet, tips, head, look: face }: Touch, o: Pick<Now, "spot" | "speed" | "pose">, beat: number, pulse: number, how: Omit<Manner, "lean" | "drive"> & { drive?: number }, dt: number): void {
   const { fx, fz } = o.spot, wild = () => Math.random() - 0.5, puff = (p: Vec, many: number, size: number, alpha: number, up: number) => {
     for (let i = 0; i < many; i++) if (bits.length < 700) bits.push({ p: [p[0] + 0.1 * wild(), p[1], p[2] + 0.1 * wild()], v: [fx * o.speed * 0.25 + wild() * 0.9, up * (0.4 + Math.random()), fz * o.speed * 0.25 + wild() * 0.9], age: 0, life: 0.45 + 0.5 * Math.random(), size: size * (0.6 + Math.random()), alpha });
   };
   if (o.speed > 2 && o.pose === "ski") {
     const turn = beat / (2 * Math.PI), was = turn - dt * rate * pulse / (2 * Math.PI), pushes = how.tuck < 0.5;
     // At the end of every push the edge throws snow; the poles leave a little
-    for (const i of [0, 1] as const) { const u = (turn + (i ? 0 : 0.5)) % 1; if (pushes && u > 0.36 && u < 0.58 && Math.random() < dt * 60) puff([feet[i][0], feet[i][1] - 0.06, feet[i][2]], 2, 0.13, 0.4, 0.7); }
+    for (const i of [0, 1] as const) { const u = (turn + (i ? 0 : 0.5)) % 1; if (pushes && u > 0.36 && u < 0.58 && Math.random() < dt * 60) puff([feet[i][0], feet[i][1] - 0.06, feet[i][2]], (how.drive ?? 0) > 0.5 ? 4 : 2, 0.13 + 0.04 * (how.drive ?? 0), 0.4, 0.7); }
     if (pushes && how.free < 0.5 && (how.up > 0.5 ? Math.floor(turn) !== Math.floor(was) : Math.floor(2 * turn - 0.4) !== Math.floor(2 * was - 0.4))) for (const tip of tips) puff(tip, 3, 0.09, 0.4, 0.6);
     if (o.spot.grade < -0.04 && Math.random() < dt * 50) puff([feet[0][0] - fx * 0.7, feet[0][1] - 0.06, feet[0][2] - fz * 0.7], 2, 0.16, 0.25, 0.4);
   }

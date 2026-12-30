@@ -32,6 +32,8 @@ export interface Walker {
   queue: number[];
   /** From when to when they have only one pole. */
   onePole?: [number, number];
+  /** How hard they ski until when: from -1 (recovering) to 1 (attacking). */
+  drives: { to: number; drive: number }[];
 }
 export interface Now {
   walker: Walker;
@@ -52,6 +54,7 @@ const WAIT_SEC = 25, SLOTS = [-3, -1, 1, 3], QUEUE = 2.6, SWAP_AWAY = 13;
 const DOWN_SEC = 5.5; // on the mat before the first shot
 const DOWN_LEAST = 3.5, INTO_SPEED = 8; // those with a mat at the far end are quicker about it, and don't have to race there
 const LEAVE_SEC = 1.4; // up again after the last one
+const ALL_OUT = 0.013; // the speed order of somebody who clearly attacks
 const LEVEL_AT = 100; // metres past the penalty loop: from here on it no longer matters which mat they had
 
 export function walkers(events: readonly RaceEvent[], shoots: Shoot[], course: Course, type: RaceType, together: boolean): Walker[] {
@@ -128,7 +131,7 @@ export function walkers(events: readonly RaceEvent[], shoots: Shoot[], course: C
       points.push({ t: levelAt, s: level });
     }
     if (points.length > 1) skiAll();
-    return { id, name: fullName, nation, pieces, start: startOffset + later, end, leg: own[0].leg ?? 0, home: own[own.length - 1].checkpointIndex === line, lane: ((index * 2) % 5 - 2) * 1.05, row: together && (own[0].leg ?? 1) === 1 ? Math.floor(index / 5) : 0, slot: 0, queue: [], onePole };
+    return { id, name: fullName, nation, pieces, start: startOffset + later, end, leg: own[0].leg ?? 0, home: own[own.length - 1].checkpointIndex === line, lane: ((index * 2) % 5 - 2) * 1.05, row: together && (own[0].leg ?? 1) === 1 ? Math.floor(index / 5) : 0, slot: 0, queue: [], onePole, drives: own.flatMap((e) => e.effort === null ? [] : [{ to: e.tEnd, drive: clamp(e.effort / ALL_OUT, -1, 1) }]) };
   });
   for (const leg of groupBy(all.filter((w) => w.leg > 1), (w) => w.leg).values()) {
     leg.sort((a, b) => a.start - b.start).forEach((w, i) => {
@@ -239,6 +242,13 @@ export function orderOnTrack(all: readonly Walker[], t: number, course: Course, 
     return after?.kind === "mat" && o.s > gate(after.s0) ? [w, w.leg, gate(after.s0), after.t0] : [w, w.leg, o.s, 0];
   });
   return at.sort((a, b) => b[1] === a[1] ? b[2] === a[2] ? a[3] - b[3] : b[2] - a[2] : b[1] - a[1]).map(([w]) => w);
+}
+/** How hard they ski at `t`; as usual on the range. */
+export const driveAt = (w: Walker, t: number): number => w.drives.find((d) => t < d.to)?.drive ?? 0;
+/** When they are past the penalty loop at `s`, those who have to go round it as well when they are out of it; undefined if they never get there. */
+export function clearOf(w: Walker, s: number, course: Course): number | undefined {
+  const loop = w.pieces.find((p) => p.kind === "loop" && Math.abs(p.s0 - s) < 1), ski = w.pieces.find((p) => p.kind === "ski" && p.s0 < s && p.s1 >= s);
+  return loop?.t1 ?? (ski && ski.t1 - (sinceThere(w, s, ski.t1, course) ?? 0));
 }
 /** Seconds since `w` was where `s` is; null if that was before they started. */
 export function sinceThere(w: Walker, s: number, t: number, course: Course): number | null {
