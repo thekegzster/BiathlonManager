@@ -3,9 +3,10 @@ import { REAL_SEASONS, careerHistory } from "../career/history.ts";
 import { objectivesStatus } from "../career/objectives.ts";
 import { seasonSoFar } from "../career/goals.ts";
 import { isUnseen } from "../career/potential.ts";
+import { knownTraits } from "../career/traits.ts";
 import { currentAthletes } from "../career/training.ts";
 import { juniorStandings } from "../career/standings.ts";
-import type { Career, Current } from "../career/types.ts";
+import type { Career, Current, Prospect } from "../career/types.ts";
 import type { Athlete } from "../core/types.ts";
 import { ordinal, round, sortBy } from "../core/util.ts";
 import { cardOf } from "../ultimate/cards.ts";
@@ -13,6 +14,7 @@ import { ranking } from "../ultimate/goals.ts";
 import { leagueName } from "../ultimate/season.ts";
 import { afterRender, app, on } from "./app.ts";
 import { percentText, seasonStats } from "./athlete.ts";
+import { keenChip } from "./career/scouting.ts";
 import { objectiveLine } from "./career/shared.ts";
 import { type Html, html, morph } from "./html.ts";
 import { person, experienceOfAthlete, flag, headshot, overallBadge, potentialBadge, setbackChip, skillRatings, traitChips } from "./parts.ts";
@@ -66,19 +68,27 @@ function peekCard(st: Career | null, a: Athlete & Partial<Current>): Html {
     ${own && html`<div class="peek__goal">${objectivesStatus(own, a.fullName, seasonSoFar(own, true)).filter((o) => o.level === "challenge").map((o) => objectiveLine(o))}</div>`}</div>`;
 }
 
+/** A junior who isn't on the team yet: what the scouts know, and no more. */
+function prospectCard(st: Career, a: Prospect): Html {
+  const traits = knownTraits(st, a);
+  return html`<div class="peek__card"><div class="peek__head">${person(a, "peek__photo")}<div><div class="peek__name">${a.fullName}</div><div class="peek__from">${a.region}<span>Age ${a.age}</span></div></div></div>
+    <div class="peek__known"><div class="peek__rank"><span>Interest</span>${keenChip(st, a.fullName) || html`<span class="peek__open">Not known yet</span>`}</div><div class="peek__rank peek__potential"><span>Potential</span>${potentialBadge(st, a)}</div></div>${traits.length > 0 && traitChips(traits)}</div>`;
+}
+
 let at: HTMLElement | null = null, box: HTMLElement | null = null;
 function open(e: Event): void {
   const dot = (e.target as Element).closest?.<HTMLElement>(".peek-btn");
   if (!dot || dot === at) return;
   const { name, quick } = dot.dataset, st = quick ? null : app.career, a = who(name!, !!quick);
-  if (!a) return;
+  const junior = a ? undefined : st?.scouting.prospects.find((p) => p.fullName === name);
+  if (!a && !junior) return;
   if (!box) {
     box = document.createElement("div");
     box.className = "peek";
     document.body.append(box);
   }
   at = dot;
-  morph(box, peekCard(st, a));
+  morph(box, a ? peekCard(st, a) : prospectCard(st!, junior!));
   const { left, right, top } = dot.getBoundingClientRect(), w = box.offsetWidth, h = box.offsetHeight;
   box.style.left = `${right + 10 + w > innerWidth - 8 ? Math.max(8, left - 10 - w) : right + 10}px`;
   box.style.top = `${Math.max(8, Math.min(top - 24, innerHeight - h - 8))}px`;

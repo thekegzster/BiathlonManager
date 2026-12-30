@@ -10,6 +10,7 @@ import { clamp, count, range, round, sortBy, toggle } from "../../core/util.ts";
 import { on } from "../app.ts";
 import { cls, type Html, html } from "../html.ts";
 import { potentialBadge, traitChips } from "../parts.ts";
+import { peekDot } from "../peek.ts";
 import { watchVisit } from "./visit.ts";
 import { change, coachStrip, pips, press, section } from "./shared.ts";
 
@@ -80,7 +81,7 @@ function raceSheet(st: Career, race: LocalRace, g: Gender): Html | false {
   const s = st.scouting, rows = race.results.filter((r) => r.gender === g), around = new Set(s.prospects.map((p) => p.fullName)), quickest = Math.min(...rows.map((r) => r.range));
   return rows.length > 0 && html`<section class="local"><div class="local__head"><h3>${g === "M" ? "Men" : "Women"}</h3><span></span><span>Shooting</span><span>Ski</span><span>Range</span><span>Time</span></div>
     ${rows.map((r) => { const here = around.has(r.fullName), seen = race.noticed?.filter((n) => n.name === r.fullName).map((n) => n.trait) ?? []; return html`<div class="${cls("local__row", r.rank <= 3 && `is-${r.rank}`, s.starred.includes(r.fullName) && "is-starred")}"><b class="local__place">${r.rank}</b>${here ? starButton(s, r.fullName) : html`<span></span>`}
-      <div class="local__who">${here ? press("scout_prospect", r.fullName, "local__name", r.fullName) : html`<span class="local__name is-gone">${r.fullName}</span>`}<div><span>${r.age}</span>${seen.length > 0 && traitChips(seen)}</div></div>${shotDots(r.misses_p, r.misses_s)}
+      <div class="local__who">${here ? html`<div class="local__open">${press("scout_prospect", r.fullName, "local__name", r.fullName)}${peekDot(r.fullName)}</div>` : html`<span class="local__name is-gone">${r.fullName}</span>`}<div><span>${r.age}</span>${seen.length > 0 && traitChips(seen)}</div></div>${shotDots(r.misses_p, r.misses_s)}
       <span class="${cls("local__part", r.ski_behind === 0 && "is-best")}">${r.ski_behind === 0 ? "Best" : clock(r.ski_behind)}</span><span class="${cls("local__part", r.range === quickest && "is-best")}">${clock(r.range, false)}</span><span class="local__time">${r.rank === 1 ? clock(r.time, false) : clock(r.behind)}</span></div>`; })}</section>`;
 }
 /** A place to go, with what there is to see on the way. */
