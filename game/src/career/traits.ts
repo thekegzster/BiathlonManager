@@ -5,7 +5,6 @@
 import { chance, pickOne } from "../core/rng.ts";
 import { hash } from "../core/util.ts";
 import { terrainOf } from "../race/terrain.ts";
-import { venue } from "../race/venues.ts";
 import { raceWeather } from "./calendar.ts";
 import type { Career, Person, RaceInfo, TraitId } from "./types.ts";
 
@@ -28,13 +27,12 @@ export const TRAITS: Record<TraitId, Trait> = {
   weather: { label: "Loves bad weather", good: true, spot: "climb", does: "Better in snow and wind", seen: ["They say the best days here are the snowy ones.", "No hat, no gloves, and smiling."] },
   fighter: { label: "Never gives up", good: true, spot: "finish", does: "Faster when they race side by side", seen: ["Nothing left in the legs, and still going.", "Look at that face. You can't teach that."] },
   tireless: { label: "Recovers fast", good: true, spot: "finish", does: "Loses less energy", seen: ["Two minutes later, and talking already.", "Everybody lies in the snow. Except one."] },
-  homesick: { label: "Homesick", good: false, spot: "finish", does: "Better at home, unhappy far away", seen: ["The whole family is here. That says a lot.", "First thing after the line: a call home."] },
   finisher: { label: "Finisher", good: true, does: "Faster at the end of the last lap", seen: [] },
   engine: { label: "Engine", good: true, does: "Hangs on to faster groups", seen: [] },
   learner: { label: "Fast learner", good: true, does: "Improves faster in training", seen: ["Told once, done right. I like that."] },
   lazy: { label: "Skips sessions", good: false, does: "Improves slower in training", seen: ["Late again. The talent is there, the alarm clock isn't."] },
 };
-const SHARE: Partial<Record<TraitId, number>> = { calm: 10, shaky: 11, climber: 11, flat: 9, weather: 8, fighter: 11, tireless: 9, homesick: 9, learner: 8, lazy: 9 }, ALL = Object.keys(SHARE) as TraitId[];
+const SHARE: Partial<Record<TraitId, number>> = { calm: 10, shaky: 11, climber: 11, flat: 9, weather: 8, fighter: 11, tireless: 9, learner: 8, lazy: 9 }, ALL = Object.keys(SHARE) as TraitId[];
 const NEVER: TraitId[][] = [["calm", "shaky"], ["climber", "flat"], ["learner", "lazy"]], SECOND = 0.45;
 
 export function drawTraits(): TraitId[] {
@@ -64,7 +62,7 @@ export function traitPoints(st: Career, a: Person, info: RaceInfo): { ski: numbe
   if (!a.traits?.length) return { ski: 0, shoot: 0 };
   const { hills } = terrainOf(info.venue_id), sky = raceWeather(st, info), rough = sky ? Math.max(...sky.wind.map(Math.abs)) > 0.55 || Math.max(...sky.snow) >= 1 : false;
   return {
-    ski: (has(a, "climber") ? 1.4 * hills + 0.6 : 0) + (has(a, "flat") ? 0.6 - 1.4 * hills : 0) + (has(a, "weather") && rough ? 1.5 : 0) + (has(a, "fighter") && ["MS", "M6", "PU", "RL", "MX", "SMX"].includes(info.race_type) ? 1.5 : 0) + (has(a, "homesick") && venue(info.venue_id)?.country === a.nation ? 2 : 0),
+    ski: (has(a, "climber") ? 1.4 * hills + 0.6 : 0) + (has(a, "flat") ? 0.6 - 1.4 * hills : 0) + (has(a, "weather") && rough ? 1.5 : 0) + (has(a, "fighter") && ["MS", "M6", "PU", "RL", "MX", "SMX"].includes(info.race_type) ? 1.5 : 0),
     shoot: has(a, "weather") && rough ? 4 : 0,
   };
 }
@@ -76,4 +74,3 @@ export const traitNerves = (a: Person | undefined): number => !a ? 0 : has(a, "c
 /** How much they take from a session, and how much of the energy it costs them. */
 export const traitGain = (a: Person): number => has(a, "learner") ? 1.3 : has(a, "lazy") ? 0.75 : 1;
 export const traitCost = (a: Person | undefined): number => a && has(a, "tireless") ? 0.7 : 1;
-export const longsForHome = (a: Person): boolean => has(a, "homesick");

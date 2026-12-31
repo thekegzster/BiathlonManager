@@ -13,7 +13,8 @@ import { SAVE_VERSION } from "./season.ts";
 import { BRANDS } from "./sponsors.ts";
 import { ensureStaff, fillMarket, newCoach, openMarket } from "./staff.ts";
 import { newWish } from "./summer.ts";
-import type { Career, Coach, Goal, Rebuild, Sponsor, Keen } from "./types.ts";
+import { drawTraits } from "./traits.ts";
+import type { Career, Coach, Goal, Rebuild, Sponsor, Keen, TraitId } from "./types.ts";
 
 /** The coaches once knew their own team from the first day. In a running career they keep what they could have learned by now. */
 function slowLooks(st: Career): void {
@@ -27,6 +28,21 @@ function slowLooks(st: Career): void {
 function honestWish(st: Career): void {
   const s = st.offseason?.summer;
   if (s?.wish && s.stop < s.stops.length && /cost me last winter\. Let me|on the mat|long year|three years|stronger from up/.test(s.wish.text) && !s.wish.text.startsWith("Standing")) s.wish = newWish(st, s);
+}
+
+/** Some once were homesick; a junior who was nothing else gets another trait. */
+function nobodyHomesick(st: Career): void {
+  const s = st.scouting, was = (t: string) => t === "homesick", clean = (a: { traits?: TraitId[] } | undefined, anew: boolean) => {
+    if (!a?.traits?.some(was)) return;
+    a.traits = a.traits.filter((t) => !was(t));
+    if (anew && !a.traits.length) a.traits = drawTraits();
+  };
+  for (const a of st.world.athletes) clean(a, false);
+  if (!s) return;
+  for (const p of s.prospects) clean(p, true);
+  clean(s.skier?.athlete, false);
+  for (const n of Object.values(s.notes ?? {})) clean(n, false);
+  for (const r of s.races) if (r.noticed) r.noticed = r.noticed.filter((n) => !was(n.trait));
 }
 
 /** Some athletes had no age, and as little left to grow as someone of 27. */
@@ -101,6 +117,7 @@ export function upgrade(st: Career): Career {
   knownAges(st);
   slowLooks(st);
   honestWish(st);
+  nobodyHomesick(st);
   if (st.scouting) {
     mendRaces(st.scouting);
     // Prospects once had no traits, and nobody asked them

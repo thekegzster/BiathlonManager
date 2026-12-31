@@ -1916,6 +1916,7 @@ button.local__name:hover, button.local__name:focus-visible { text-decoration: un
 .visit__talk { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 24px; align-items: center; }
 .visit__talk .visit__face { width: 150px; height: 136px; }
 .visit__talk p { margin: 0 0 12px; font-size: 21px; font-weight: 600; line-height: 1.4; }
+.visit__talk .visit__judge { margin-top: -6px; font-size: 16px; font-weight: 500; opacity: 0.85; }
 .visit__learned { margin-top: 10px; }
 .visit__word { margin-top: 18px; padding-top: 16px; border-top: 1px solid rgba(255,255,255,0.14); }
 .visit__word p { margin: 0 0 4px; font-size: 18px; font-weight: 600; }

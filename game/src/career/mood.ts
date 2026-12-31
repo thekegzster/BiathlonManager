@@ -3,9 +3,7 @@
 import type { Result } from "../race/results.ts";
 import { clamp, last, mapValues, sortBy, top } from "../core/util.ts";
 import { ownAthletes, ownSpots, ownTeam, GENDERS, isJunior, SQUAD_KEYS, allOf } from "./squads.ts";
-import { venue } from "../race/venues.ts";
 import { coachMoods } from "./staff.ts";
-import { longsForHome } from "./traits.ts";
 import { expectedRanks, getDev, TIRED_BELOW } from "./training.ts";
 import type { Career, Consequence, Promised, RaceInfo, TeamLife } from "./types.ts";
 
@@ -46,9 +44,6 @@ export function raceMoods(st: Career, results: Result[], info: RaceInfo, starter
   const mine = new Set(ownAthletes(st).map((a) => a.fullName)), own = starters.filter((n) => mine.has(n));
   if (!own.length) return;
   for (const n of own) if (getDev(st, n).energy < 35) changeMood(st, n, -4, "You let me race on empty legs.");
-
-  const away = venue(info.venue_id)?.country !== st.nation;
-  for (const a of ownAthletes(st)) if (longsForHome(a) && own.includes(a.fullName)) changeMood(st, a.fullName, away ? -2.5 : 7, "I miss home.");
 
   const solo = results.flatMap((r) => "fullName" in r ? [r] : []);
   if (!solo.length) {

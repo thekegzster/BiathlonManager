@@ -33,7 +33,7 @@ export type Levels = Record<Department, number>;
  * An athlete in a career. `potential`: about the best overall rating they can reach. `late`: years
  * they are behind because they came to the sport late. `guess`: how wrong scouts are about them.
  */
-export type TraitId = "calm" | "shaky" | "climber" | "flat" | "weather" | "fighter" | "tireless" | "homesick" | "learner" | "lazy" | "finisher" | "engine";
+export type TraitId = "calm" | "shaky" | "climber" | "flat" | "weather" | "fighter" | "tireless" | "learner" | "lazy" | "finisher" | "engine";
 export interface Person extends Athlete {
   potential: number;
   late: number;
