@@ -131,7 +131,7 @@ export function startNewSeason(st: Career, goalPay: number, challengePay: number
 
   // Everyone is rested; a little of last season's form carries over
   st.devs = Object.fromEntries([...devs].filter(([n]) => here.has(n)).map(([n, d]): [string, Dev] => [n, {
-    base: { ski: 0, prone: 0, stand: 0 }, form: mapValues(d.form, (f) => f * 0.3), energy: 100, setback: null, ...(d.mood === undefined ? {} : { mood: (d.mood + MOOD_START) / 2 }),
+    base: { ski: 0, prone: 0, stand: 0 }, form: mapValues(d.form, (f) => f * 0.3), energy: 100, setback: null, ...(d.trust === undefined ? {} : { trust: d.trust }), ...(d.mood === undefined ? {} : { mood: (d.mood + MOOD_START) / 2 }),
   }]));
 
   const nations = updateNations(old, athletes.filter((a) => !undecided.includes(a.fullName)), st.standings), best = (xs: Person[]) => sortBy(xs, (a) => -a.overall_rating).map(forNews);

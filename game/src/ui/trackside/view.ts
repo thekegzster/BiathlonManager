@@ -11,7 +11,8 @@ import { flagColors, flagFile } from "../theme.ts";
 import { type Course, courseOf, onMat, type Spot, type Vec } from "./course.ts";
 import { type Camera, type Color, hex, Painter, project, Shapes, Specks } from "./draw.ts";
 import { Figures } from "./figure.ts";
-import { ease, clearOf, driveAt, type Now, orderOnTrack, sinceThere, whereIs, type Walker, walkers } from "./paths.ts";
+import { moving } from "./landmarks.ts";
+import { byMat, ease, clearOf, driveAt, type Now, orderOnTrack, sinceThere, whereIs, type Walker, walkers } from "./paths.ts";
 import { biathlete, type Body, cadence, type Touch } from "./people.ts";
 import { type Honours, honoursCamera, honoursEnd, placesOf, theStand } from "./podium.ts";
 import { build, type Fan, fanFlag, fans, type Look, lookOf, POLE, targetAt, targetGap, type World } from "./scene.ts";
@@ -205,7 +206,7 @@ export function filmShow(box: HTMLElement, place: PlaceView, race: Pick<Scene, "
   at(0);
   const { course } = world!, best = sortBy(people, (p) => p.end)[0], rounds = race.shoots.filter((x) => x.fullName === best.name).map((x) => x.tStart);
   const when = (s: number) => { let t = 0; while (t < best.end && front(people, t, course) < s) t += 1; return t; };
-  const from: Record<Take, () => number> = { crane: () => rounds[0] + 7, arrive: () => -0.8, chase: () => when(mix(course.climb.from, course.climb.to, 0.25)), roadside: () => when(course.climb.from - 20), faces: () => rounds[0] + 11, mats: () => rounds[2] + 16 };
+  const from: Record<Take, () => number> = { crane: () => rounds[0] + 7, arrive: () => -0.8, chase: () => when(mix(course.climb.from, course.climb.to, 0.25)), roadside: () => when(course.climb.from - 20), faces: () => rounds[0] + 11, mats: () => rounds[2] + 16, sights: () => rounds[0] + 13 };
   const cuts = takes.map(({ take, sec }): Cut => {
     const cut: Cut = { take, sec, from: from[take]() }, leads = [0, 0.5, 1].map((k) => front(people, cut.from + k * sec, course));
     // Clear of trees all the time, also beside the middle
@@ -285,7 +286,7 @@ function run(t: number): void {
   if (!canvas?.isConnected || !scene || broken || acting) { frame = 0; return; }
   frame = requestAnimationFrame(run);
   if (flight && !flight.show && (t - last < 30 || (still && !jump))) return; // calm enough for half the pictures
-  const dt = Math.min(0.1, (t - last) / 1000);
+  const dt = clamp((t - last) / 1000, 0, 0.1); // the first frame may be from before it began
   keepUp(t - last);
   last = t;
   seconds += dt;
@@ -583,7 +584,7 @@ function picture(dt: number): void {
     if (f && away(spot.p) < (shot === "swap" ? 3.2 : 2.6) && a !== f.walker && a !== f.walker.from && a !== f.walker.to) continue; // right in front of the camera
     const how = manner(o, dt), own = ownOf(a.id), pulse = cadence(o.speed, how.up, how.free, own) * (1 + 0.17 * how.drive), beat = (stroke.get(a.id) ?? a.lane * 2) + dt * (o.speed > 0.5 ? pulse * Math.min(1.35, rate) : 0);
     stroke.set(a.id, beat);
-    const [suit, trim] = suitOf(a.nation), number = s.numbers?.[a.name] ?? s.numbers?.[a.nation] ?? 0, close = away(spot.p) * sharpness < 13, moving = going.get(a.id) ?? 0, wanted = o.speed > 0.8 ? 1 : 0;
+    const [suit, trim] = suitOf(a.nation), number = s.numbers?.[a.name] ?? s.numbers?.[a.nation] ?? 0, close = away(spot.p) * sharpness < 13, moving = going.get(a.id) ?? 0, mat = byMat(a, clock), wanted = mat !== "in" && (o.speed > 0.8 || mat === "out") ? 1 : 0;
     going.set(a.id, moving + (wanted - moving) * Math.min(1, dt * 2.5 * Math.max(1, rate)));
     const body: Body = { spot, pose: o.pose, ...atMat(o), facing: course.side, stroke: beat, beat: pulse, speed: o.speed, ...how, ...atSwap(o), ...atHalt(o), going: moving, effort: clamp(0.35 + 5 * spot.grade, 0, 1), own, suit, trim, bib: BIBS[s.bibs.get(a.name) ?? ""] ?? (number ? WHITE : null), number, nation: a.nation, face: hash(`${a.name} face`), woman: women.has(a.name), close };
     const touch = biathlete(body, close ? smooth : sticks, figures, print);
@@ -618,6 +619,7 @@ function around(dt: number, away: (p: Vec) => number): void {
   const wave = paint!.posters.flag(scene!.home);
   for (const c of crowd) if (c.flag && away(c.p) < 90) fanFlag(c, air, wave, sticks, banners);
   weather(dt, away);
+  moving(world!.live, air, blown, (p) => away(p) < 330, sticks);
   drift(dt);
 }
 /** The targets on the range: black until they are hit. `flat`: close up they are really round, and flat. */
@@ -824,7 +826,9 @@ function manner(o: Now, dt: number): Manner {
   const { grade } = o.spot, v = o.speed, id = o.walker.id, m = manners.get(id) ?? { up: 0, tuck: 0, free: 0, lean: 0, drive: 0, is: "flat" }, fresh = !manners.has(id) || jump, drive = driveAt(o.walker, clock), easy = Math.max(0, -drive), hard = Math.max(0, drive);
   // Those who recover rest their arms and get down early; those who attack keep pushing
 
-  if (m.is === "up" ? grade < 0.032 : grade > 0.05) m.is = grade < 0.032 ? "flat" : "up";
+  // Away from a mat with short, quick steps, as on a climb
+  if (byMat(o.walker, clock) === "out") m.is = "up";
+  else if (m.is === "up" ? grade < 0.032 : grade > 0.05) m.is = grade < 0.032 ? "flat" : "up";
   else if (m.is !== "up") m.is = grade < (m.is === "tuck" ? -0.022 : -0.038) + 0.012 * easy - 0.02 * hard && v > 4.5 ? "tuck" : v > (m.is === "free" ? 7.6 : 8.3) - 2.3 * easy + 2 * hard ? "free" : "flat";
   const k = fresh ? 1 : Math.min(1, dt * rate * 3), to = (x: number, on: boolean) => { const want = on ? 1 : 0; return fresh ? want : x + clamp(want - x, -0.8 * k, 0.8 * k); };
   const want = clamp(v * v * o.bend / 9.8, -0.34, 0.34);

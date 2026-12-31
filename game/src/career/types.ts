@@ -33,7 +33,7 @@ export type Levels = Record<Department, number>;
  * An athlete in a career. `potential`: about the best overall rating they can reach. `late`: years
  * they are behind because they came to the sport late. `guess`: how wrong scouts are about them.
  */
-export type TraitId = "calm" | "shaky" | "climber" | "flat" | "weather" | "fighter" | "tireless" | "homesick" | "learner" | "lazy" | "finisher" | "engine";
+export type TraitId = "calm" | "shaky" | "climber" | "flat" | "weather" | "fighter" | "tireless" | "learner" | "lazy" | "finisher" | "engine";
 export interface Person extends Athlete {
   potential: number;
   late: number;
@@ -66,6 +66,8 @@ export interface Dev {
   energy: number;
   setback: Setback | null;
   mood?: number;
+  /** How much they believe in the player, 0-100. */
+  trust?: number;
   /** Mood lost, by reason. */
   mood_why?: Record<string, number>;
   /** Races, and how much better than expected they went in total. */
@@ -231,7 +233,7 @@ export type Consequence =
   | { do: "pupil"; name: string; job: PupilJob }
   | { do: "rebuild"; name: string; what: RebuildPart }
   | { do: "quick"; name: string; by: number }
-  | { do: "money"; by: number }
+  | { do: "money" | "story"; by: number }
   | { do: "chance"; p: number; yes: Consequence[]; no: Consequence[]; reply_yes: string; reply_no: string };
 export interface Promised {
   kind: "chance" | "anchor" | "no_relay";
@@ -259,13 +261,25 @@ export interface Moment {
   reply?: string;
   /** What came of it. */
   did?: Consequence[];
+  /** One part of something that goes on for weeks. */
+  story?: { title: string; part: number; of: number };
+  /** What they were told last time, and whether it was right. */
+  last?: { said: string; right: boolean };
 }
+export type StoryKind = "rhythm" | "way_back" | "newcomer" | "last_winter";
+/** `week`: when the next part comes; `sum`: how well it has gone so far. */
+export interface Story { kind: StoryKind; who: string; other: string; part: number; week: number; sum: number }
+/** What somebody was told, and whether it was `right`; `over`: it has been looked at. */
+export interface Told { who: string; id: string; choice: number; said: string; week: number; right?: boolean; over?: boolean }
 export interface TeamLife {
   squads?: Record<Gender, Squads>;
   moment?: Moment | null;
   seen: string[];
   asked: string[];
   coach_asked: string[];
+  told?: Told[];
+  /** Null once it is over. */
+  story?: Story | null;
   promises: Promised[];
   away: Record<string, number>;
   later: { week: number; who: string; text: string; effects: Consequence[] }[];

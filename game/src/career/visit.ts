@@ -117,25 +117,48 @@ export const MARKS: Record<Spot, { label: string; words: [string, string, string
   climb: { label: "Legs", words: ["Weak", "Fair", "Strong", "Exceptional"] }, range: { label: "Shooting", words: ["Shaky", "Fair", "Steady", "Exceptional"] }, finish: { label: "Room to grow", words: ["Little", "Some", "Plenty", "Enormous"] },
 };
 const VALUE: Record<Spot, (p: Prospect) => number> = { climb: (p) => p.ski_rating, range: (p) => p.prone_rating + p.stand_rating, finish: (p) => p.potential - p.overall_rating };
-/** The words that fit what was seen, from the lowest to the highest: five hits are never shaky, and one is never fair. */
-const HITS: [number, number, number][] = [[4.5, 2, 3], [3.5, 1, 2], [2.5, 0, 1], [0, 0, 0]]; // from so many hits in five
-const UPHILL: [number, number, number][] = [[0.8, 2, 3], [0.4, 1, 2], [0.15, 0, 1], [0, 0, 0]]; // ahead of so many of the others
-function fits(st: Career, name: string, spot: Spot): [number, number] {
-  const { shots, hills } = st.scouting.notes[name] ?? {}, of = (steps: typeof HITS, x: number): [number, number] => { const [, low, high] = steps.find(([from]) => x >= from)!; return [low, high]; };
-  return spot === "range" && shots ? of(HITS, 5 * shots[0] / shots[1]) : spot === "climb" && hills ? of(UPHILL, 1 - hills[0] / hills[1]) : [0, 3];
+const SHOWN = [0.02, 0.08, 0.25, 0.5, 0.75, 0.97]; // what so many hits in five say on their own, from 0 to 1
+const RESULT = 0.7, LATER = 0.3; // of a verdict: what came out, the rest is how they do it; and of that, how good they can still get
+const STEPS: Record<Spot, [number, number, number]> = { climb: [0.3, 0.6, 0.85], range: [0.3, 0.6, 0.85], finish: [0.3, 0.68, 0.92] }; // from the lowest word up
+/** What they have shown so far, from 0 to 1; null before that. */
+function shown(st: Career, name: string, spot: Spot): number | null {
+  const { shots, hills } = st.scouting.notes[name] ?? {};
+  if (spot === "climb" && hills) return 1 - hills[0] / hills[1];
+  if (spot !== "range" || !shots) return null;
+  const x = 5 * shots[0] / shots[1], i = Math.min(4, Math.floor(x));
+  return SHOWN[i] + (SHOWN[i + 1] - SHOWN[i]) * (x - i);
 }
 /** Adds what was just seen to what they have shown before. */
 function sees(st: Career, name: string, what: "shots" | "hills", good: number, of: number): void {
   const note = st.scouting.notes[name] ??= { traits: [] }, [a, b] = note[what] ?? [0, 0];
   note[what] = [a + good, b + of];
 }
-/** What the scout makes of somebody, compared with all the juniors of the country, within what they have shown. */
+/**
+ * What the scout makes of somebody, compared with all the juniors of the country: on the climb and at
+ * the range most of it is the result, and the rest the position, the breathing or the technique behind it.
+ * Gives back that rest as the scout sees it, from 0 to 1.
+ */
 function markOf(st: Career, p: Prospect, spot: Spot): number {
-  const all = st.scouting.prospects.filter((x) => x.gender === p.gender), x = VALUE[spot](p), share = count(all, (o) => VALUE[spot](o) < x) / Math.max(1, all.length - 1) + normal(0, atLevel(MISJUDGES, skillLevel(st.staff.juniors, "eye")));
-  const mark = clamp(share < 0.3 ? 0 : share < 0.68 ? 1 : share < 0.92 ? 2 : 3, ...fits(st, p.fullName, spot)), note = st.scouting.notes[p.fullName] ??= { traits: [] };
-  note.marks = { ...note.marks, [spot]: mark };
-  return mark;
+  const all = st.scouting.prospects.filter((x) => x.gender === p.gender), share = (value: (p: Prospect) => number) => count(all, (o) => value(o) < value(p)) / Math.max(1, all.length - 1);
+  const done = shown(st, p.fullName, spot), skill = share(VALUE[spot]), under = clamp((done === null ? skill : skill + LATER * (share((o) => o.potential) - skill)) + normal(0, atLevel(MISJUDGES, skillLevel(st.staff.juniors, "eye"))), 0, 1);
+  const x = done === null ? under : RESULT * done + (1 - RESULT) * under, note = st.scouting.notes[p.fullName] ??= { traits: [] };
+  note.marks = { ...note.marks, [spot]: count(STEPS[spot], (from) => x >= from) };
+  return under;
 }
+/** What the scout says about it: by what came out (bad, so-so, good), and by how it was done (badly, all right, well). */
+const JUDGES: Record<"climb" | "range", [string[], string[], string[]][]> = {
+  range: [
+    [["Holds the breath too long, and then it shakes.", "The position falls apart after two shots."], ["The position is all right. The breathing isn\u2019t, yet.", "Rushed it. There is more in there than that."], ["Forget the misses. Look how still that rifle is.", "Bad day, good hands. The position is all there."]],
+    [["Some luck in that. The rifle never lies still.", "Breathes right through the shot. That needs work."], ["A decent position. The breathing comes and goes.", "Nothing wrong with it. Nothing special, either."], ["Better than it looks. The breath stops just in time.", "That position is worth more than those hits."]],
+    [["The hits are there. The position isn\u2019t.", "Lucky today. Look how the barrel wanders."], ["Good shooting. The breathing can still get calmer.", "It worked. The position still moves a little."], ["Breathes out, stops, shoots. Every time the same.", "Still as a stone before every shot. That is no luck."]],
+  ],
+  climb: [
+    [["Arms only. The legs have gone home.", "Short steps, no glide. A long way to go."], ["Not much today. The technique is all right.", "Started too fast. You learn that once."], ["Slow today. But look how long every ski glides.", "Tired, not weak. That engine is a big one."]],
+    [["Fights the hill the whole way up.", "All heart. The technique is in the way."], ["Strong enough. The technique can be taught.", "Not the best line, but a good heart."], ["There is more in those legs than today shows.", "Good balance. The speed will come."]],
+    [["Fast. But that is all force, and it won\u2019t last.", "Up there today. The technique won\u2019t keep it there."], ["Quick up the hill. The glide could be longer.", "Good legs. There is still some work in the arms."], ["Listen. You hardly hear the skis.", "Breathing through the nose, on a hill like this."]],
+  ],
+};
+const judge = (spot: "climb" | "range", result: number, under: number): string => pickOne(JUDGES[spot][result < 0.34 ? 0 : result < 0.67 ? 1 : 2][under < 0.34 ? 0 : under < 0.67 ? 1 : 2]);
 function noteTrait(st: Career, name: string, trait: TraitId): void {
   const n = st.scouting.notes[name] ??= { traits: [] };
   n.traits = unique([...n.traits, trait]);
@@ -157,11 +180,12 @@ export function follow(st: Career, v: Visit, lap: number, spot: Spot, name: stri
   }
   if (shoot) sees(st, name, "shots", 5 - missed, 5);
   else if (spot === "climb") sees(st, name, "hills", (climbed - 1) / Math.max(1, r.starters - 1), 1);
-  markOf(st, p, spot);
+  const under = markOf(st, p, spot);
   lookAt(st, [name], CLOSER);
   noticedYou(st, name);
   v.seen = unique([...v.seen, name]);
-  const say = (lines: string[]) => trait ? pickOne(TRAITS[trait].seen) : chance(REMARKS) ? pickOne(lines) : null, stood = (k: number, t: number, when: string, first: string) => {
+  // When it looked better or worse than it was, that has to be said
+  const judged = (at: "climb" | "range", result: number) => trait && Math.abs(result - under) < 0.45 ? pickOne(TRAITS[trait].seen) : judge(at, result, under), stood = (k: number, t: number, when: string, first: string) => {
     const all = standings(v, p.gender, k, t), i = all.findIndex((e) => e.fullName === name);
     return all.length < 2 || i < 0 ? first : `${i ? ordinal(i + 1) : "In the lead"} ${when}`;
   };
@@ -170,7 +194,7 @@ export function follow(st: Career, v: Visit, lap: number, spot: Spot, name: stri
     const shots = shotsOf(shoot), end = shots[4].at, k = shoot.checkpointIndex, prone = lap === 1;
     return {
       ...base, shots, from: Math.max(shoot.tStart + 0.5, end - LONGEST), to: end + 2.4, turn: end - 1.9, fact: `${missed === 0 ? "Clean" : `${missed} missed`}, ${ordinal(standings(v, p.gender, k).findIndex((e) => e.fullName === name) + 1)} of ${r.starters}`,
-      says: say(missed === 0 ? ["Five shots, five hits. Write that down.", "Clean. And in no hurry at all."] : missed >= 3 ? ["That will be a long way around the loop.", "The legs are here. The head is somewhere else.", "We've all had that one."] : missed === 1 ? ["Good position. That can be built on.", "One got away. The rest was fine."] : ["One thing at a time. It's a start.", "Too quick on the trigger, twice."]),
+      says: judged("range", SHOWN[5 - missed]),
       stake: prone ? "Lying down, for the first time today" : stood(k - 1, shoot.tStart, "before the last shooting", "Standing, for the last time today"), before: prone ? [] : board(v, p.gender, k - 1, shoot.tStart, name), after: board(v, p.gender, k, shoot.tEnd, name),
     };
   }
@@ -178,14 +202,14 @@ export function follow(st: Career, v: Visit, lap: number, spot: Spot, name: stri
     const e = hill(name), at = e.tStart + from * e.segmentSeconds + 0.3 * seconds, last = lap > 1 ? shootOf(v, name, lap - 1).checkpointIndex : -1, now = last < 0 ? [] : board(v, p.gender, last, at, name);
     return {
       ...base, from: at, to: at + 7.5, turn: at + 3.6, fact: `${climbed === 1 ? "Fastest" : ordinal(climbed)} up the hill, of ${r.starters}`,
-      says: say(climbed === 1 ? ["Nobody was faster up here today.", "Listen. You hardly hear the skis."] : climbed > 0.7 * r.starters ? ["Started too fast. You learn that once.", "Arms only. The legs have gone home."] : ["Strong enough. The technique can be taught.", "Not the best line, but a good heart."]),
+      says: judged("climb", 1 - (climbed - 1) / Math.max(1, r.starters - 1)),
       stake: last < 0 ? "The first time up the hill" : stood(last, at, `after ${lap === 2 ? "the first" : "the last"} shooting`, "First one on the climb"), before: now, after: now,
     };
   }
   const e = eventsOf(v, name).at(-1)!, k = e.checkpointIndex, so = standings(v, p.gender, k, e.tEnd), now = so.findIndex((x) => x.fullName === name) + 1;
   return {
     ...base, from: e.tEnd - 5, to: e.tEnd + 3.6, turn: e.tEnd - 1.6, fact: so.length < r.starters ? now === 1 ? "Takes the lead" : `${ordinal(now)} so far` : now === 1 ? "Wins" : `${ordinal(now)} of ${r.starters}`,
-    says: say(r.rank === 1 ? ["That was the best race of the day.", "Remember the name."] : ["Look how deep that went.", "Not the winner. But no gift to anyone, either."]),
+    says: trait ? pickOne(TRAITS[trait].seen) : !chance(REMARKS) ? null : pickOne(r.rank === 1 ? ["That was the best race of the day.", "Remember the name."] : ["Look how deep that went.", "Not the winner. But no gift to anyone, either."]),
     stake: so.length > 1 ? stood(k - 1, e.tEnd, "on the last lap", "On the last lap") : "First one home", before: board(v, p.gender, k, e.tEnd - 0.01, name), after: board(v, p.gender, k, e.tEnd, name),
   };
 }
@@ -208,7 +232,7 @@ export function mateFor(st: Career, v: Visit, name: string): string | null {
   const p = v.starters.find((x) => x.fullName === name)!;
   return best(ownTeam(st).filter((a) => a.gender === p.gender && !a.out), (a) => -Math.abs(a.overall_rating - p.overall_rating))?.fullName ?? null;
 }
-const TEST_TRAITS: Record<TestKind, TraitId[]> = { tired: ["calm", "shaky", "fighter", "tireless"], duel: ["calm", "shaky", "fighter", "homesick"], lap: ["climber", "flat", "tireless", "weather"] };
+const TEST_TRAITS: Record<TestKind, TraitId[]> = { tired: ["calm", "shaky", "fighter", "tireless"], duel: ["calm", "shaky", "fighter"], lap: ["climber", "flat", "tireless", "weather"] };
 const ALWAYS: TraitId[] = ["learner", "lazy"]; // how they listen shows in all of them
 
 export function testThem(st: Career, v: Visit, name: string, kind: TestKind): Test {
@@ -219,7 +243,7 @@ export function testThem(st: Career, v: Visit, name: string, kind: TestKind): Te
   const reel: Reel = { type: "SP", events: race.events.map((e) => e.fullName === name ? e : { ...e, tStart: e.tStart + wait, tEnd: e.tEnd + wait, startOffset: e.startOffset + wait }), engine: { ...race.engine, bibs: { [name]: v.engine.bibs?.[name] ?? 1, ...other && { [other.fullName]: v.starters.length + 1 } } } }, base = { name, age: p.age!, gender: p.gender, says: null, trait: null, stake: "", before: [], after: [], fact: "" };
   const lapSec = (r: Reel, lap: number) => sum(eventsOf(r, name).filter((e) => e.checkpointType !== "SHOOT" && e.lap === lap).map((e) => e.segmentSeconds)), shoot = shootOf(reel, name, 2), shots = shotsOf(shoot), hits = count(shots, (s) => s.hit), end = shots[4].at;
   const mateShots = other && shotsOf(shootOf(reel, other.fullName, 2)), theirs = count(mateShots ?? [], (s) => s.hit), until = Math.max(end, mateShots?.[4].at ?? 0);
-  let glimpse: Glimpse, verdict: string;
+  let glimpse: Glimpse, verdict: string, result = SHOWN[hits];
   if (kind === "lap") {
     const { part, from, seconds } = terrainOf(v.venue).climb, e = eventsOf(reel, name).find((x) => x.checkpointType !== "SHOOT" && x.lap === LAPS && x.part === part)!, at = e.tStart + from * e.segmentSeconds + 0.2 * seconds, off = lapSec(reel, LAPS) - lapSec(v, LAPS);
     glimpse = { ...base, kind: "climb", shots: [], from: at, to: at + 9, turn: at + 4.5 };
@@ -228,13 +252,16 @@ export function testThem(st: Career, v: Visit, name: string, kind: TestKind): Te
     glimpse = { ...base, kind: "range", shots, from: Math.max(shoot.tStart + 0.5, until - LONGEST - 2), to: until + 2.2, turn: until - 2.4 };
     verdict = other ? hits > theirs ? `${hits} to ${theirs}. Beat your athlete` : hits < theirs ? `${hits} to ${theirs}. Your athlete was better` : end < mateShots![4].at ? `${hits} to ${theirs}, and first to finish` : `${hits} to ${theirs}, but slower` : `${hits} of 5, with burning legs`;
   }
+  const spot = kind === "lap" ? "climb" : "range";
   if (kind !== "lap") sees(st, name, "shots", hits, 5);
   else {
     // The last lap again: as good as those who were that fast in the race
     const others = v.starters.filter((o) => o.gender === p.gender && o !== p), mine = lapSec(reel, LAPS);
-    sees(st, name, "hills", count(others, (o) => sum(eventsOf(v, o.fullName).filter((e) => e.checkpointType !== "SHOOT" && e.lap === LAPS).map((e) => e.segmentSeconds)) < mine) / Math.max(1, others.length), 1);
+    const slower = count(others, (o) => sum(eventsOf(v, o.fullName).filter((e) => e.checkpointType !== "SHOOT" && e.lap === LAPS).map((e) => e.segmentSeconds)) < mine) / Math.max(1, others.length);
+    sees(st, name, "hills", slower, 1);
+    result = 1 - slower;
   }
-  markOf(st, p, kind === "lap" ? "climb" : "range");
+  glimpse.says = judge(spot, result, markOf(st, p, spot));
   const known = knownTraits(st, p), learned = (p.traits ?? []).filter((t) => !known.includes(t) && [...TEST_TRAITS[kind], ...ALWAYS].includes(t) && chance(TEST_SHOWS));
   for (const t of learned) noteTrait(st, name, t);
   (st.scouting.notes[name] ??= { traits: [] }).story = true;

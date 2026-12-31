@@ -163,7 +163,7 @@ function tested(st: Career, test: Test): Html {
   const { glimpse: g, verdict, story, learned } = test;
   const k = st.scouting.keen[g.name];
   return html`<div class="visit__after" data-key="tested"><section role="dialog" aria-label="${g.name}"><header class="visit__head"><div><span>${titleOf(test)}</span><h2>${g.name}</h2></div>${starFor(st, g.name)}</header>
-    <div class="visit__talk">${person({ fullName: g.name, nation: st.nation, gender: g.gender }, "visit__face")}<div><p class="visit__verdict">${verdict}</p>${markRow(st.scouting.notes[g.name], g.kind)}
+    <div class="visit__talk">${person({ fullName: g.name, nation: st.nation, gender: g.gender }, "visit__face")}<div><p class="visit__verdict">${verdict}</p><p class="visit__judge">\u201c${g.says}\u201d</p>${markRow(st.scouting.notes[g.name], g.kind)}
       ${learned.map((t) => html`<div class="visit__learned">${traitChips([t])}<span class="visit__does">${TRAITS[t].does}</span></div>`)}</div></div>
     <div class="visit__word"><p>\u201c${worryOf(st, g.name)}\u201d</p><span>${story}</span></div>
     <footer>${canPromise(st, g.name) ? html`<button type="button" class="bm-btn bm-btn--ghost" data-act="promise" data-name="${g.name}">Promise a ${PROMISE}</button>` : k?.promised && html`<span class="visit__promised">${PROMISE} promised</span>`}<button type="button" class="bm-btn bm-btn--primary" data-act="leave">See the results</button></footer></section></div>`;

@@ -12,6 +12,7 @@ import { rivalTeams } from "./rival_teams.ts";
 import { changeScout } from "./scouting.ts";
 import { squadNames } from "./squads.ts";
 import bookJson from "../../data/book.json" with { type: "json" };
+import { focusOf } from "./season_plan.ts";
 import type { Alumnus, BookLine, Career, Coach, CoachJob, Levels, Person, PupilJob, Skill } from "./types.ts";
 import { waxName } from "./wax.ts";
 
@@ -47,7 +48,7 @@ const FORMER = 0.45; // chance for a former athlete among those who want a job
 const WANTS_TO_STAY = 0.4; // chance that someone who stops wants to work for the team
 const OLD = 64;
 /** Athletes one coach works with in person: up to four get their full attention, and with every step after that there is less for each. */
-export const ATTENTION = [{ upTo: 4, share: 1, label: "Full attention" }, { upTo: 6, share: 0.75, label: "A little less for each" }, { upTo: 8, share: 0.4, label: "Stretched thin" }];
+export const ATTENTION = [{ upTo: 4, share: 1, label: "Exceptional" }, { upTo: 6, share: 0.75, label: "Very strong" }, { upTo: 8, share: 0.4, label: "Good" }];
 export const PUPILS = ATTENTION.at(-1)!.upTo;
 const CLOSE_GAIN = [0.1, 0.32]; // faster progress with their full attention: without any bond, and more with the best
 
@@ -88,18 +89,24 @@ export function careOf(st: Career): Care {
 
 const BOND_START = 50;
 const bondKey = (st: Career, job: PupilJob, name: string) => `${st.staff[job]?.name}|${name}`;
-export const isPupil = (st: Career, job: PupilJob, name: string): boolean => !!st.staff[job] && !!st.pupils[job]?.includes(name);
+/** Coaches only work with those who train what they teach. */
+export const trainsWith = (st: Career, job: PupilJob, name: string): boolean => focusOf(st, name) !== (job === "ski_coach" ? "shoot" : "ski");
+export const isPupil = (st: Career, job: PupilJob, name: string): boolean => !!st.staff[job] && !!st.pupils[job]?.includes(name) && trainsWith(st, job, name);
 export const bond = (st: Career, job: PupilJob, name: string): number => st.bonds[bondKey(st, job, name)] ?? BOND_START;
 /** Who is still in the team of those a coach works with. */
 export function pupilsOf(st: Career, job: PupilJob): string[] {
   const names = st.pupils[job], team = names?.length ? squadNames(st) : [];
-  return names?.filter((n) => team.includes(n)) ?? [];
+  return names?.filter((n) => team.includes(n) && trainsWith(st, job, n)) ?? [];
 }
 export const attention = (pupils: number) => ATTENTION.find((a) => pupils <= a.upTo) ?? ATTENTION.at(-1)!;
+/** Coaches who could still take somebody on with nothing lost for the others, and how many they have. */
+export function freeCoaches(st: Career): { job: PupilJob; coach: Coach; has: number; of: number }[] {
+  return (["ski_coach", "shooting_coach"] as const).flatMap((job) => { const coach = st.staff[job], has = pupilsOf(st, job).length, of = Math.min(ATTENTION[0].upTo, count(squadNames(st), (n) => !(n in st.unseen) && trainsWith(st, job, n))); return coach && has < of ? [{ job, coach, has, of }] : []; });
+}
 /** Starts or stops working with someone in person. */
 export function setPupil(st: Career, job: PupilJob, name: string): void {
   const now = pupilsOf(st, job);
-  if (st.staff[job] && (now.includes(name) || now.length < PUPILS)) st.pupils[job] = toggle(now, name);
+  if (st.staff[job] && trainsWith(st, job, name) && (now.includes(name) || now.length < PUPILS)) st.pupils[job] = toggle(now, name);
 }
 
 /** Every week. Some two people get along, others never will. */
@@ -109,7 +116,7 @@ export function coachMoods(st: Career, names: string[]): void {
     if (!c) continue;
     const by = ((c.skills.heart ?? 60) - 62) / 22;
     changeMood(st, names, by, by < 0 ? c.trait === "strict" ? `${c.name} is too hard on us.` : `${c.name} never has a good word for us.` : undefined);
-    for (const name of (st.pupils[job] ?? []).filter((n) => names.includes(n))) {
+    for (const name of pupilsOf(st, job).filter((n) => names.includes(n))) {
       const now = clamp(bond(st, job, name) + 5 * (hash(bondKey(st, job, name)) - 0.42) + by + normal(0, 1.6), 0, 100);
       st.bonds[bondKey(st, job, name)] = now;
       changeMood(st, name, (now - 45) / 35, now < 45 ? `${c.name} and I don't get along.` : undefined);
@@ -154,7 +161,7 @@ function sign(st: Career, c: Coach, years: number): Coach {
   return { ...rest, pay: termPay(c, years), since: st.season, until: st.season + years - 1 };
 }
 /** The budget knows how good the staff is. */
-function syncLevels(st: Career): void {
+export function syncLevels(st: Career): void {
   const now = teamLevels(st);
   st.budgets[st.nation] = { ...now, ...Object.fromEntries(COACH_JOBS.map((job) => [job, st.staff[job]?.level ?? 0])) };
 }
@@ -215,16 +222,20 @@ export function staysOn(st: Career, gone: Person[]): void {
 
 // ---- Hiring ------------------------------------------------------------------
 
-const MARKET = [[1, 1.8], [1.9, 2.9], [2.9, 3.9]]; // cheap, decent and good
-/** `each` new people of every level for a job. `not`: a character that isn't wanted. */
+const MARKET = [[0.8, 1.4], [1.4, 2.1], [2.1, 2.8], [2.8, 3.4], [3.4, 4]]; // from cheap to the best
+const GIFTED = 15; // rating points more in the one thing a specialist is good at, and less in the others
+/** New people for a job: of every level somebody who can do a bit of everything and `each` - 1 specialists. `not`: a character that isn't wanted. */
 function candidates(st: Career, job: CoachJob, each: number, not = "", taken: string[] = []): Coach[] {
-  const traits = shuffle(without(Object.keys(TRAITS[job]), not)), found: Coach[] = [];
+  const traits = shuffle(without(Object.keys(TRAITS[job]), not)), gifts = shuffle(Object.keys(JOB_SKILLS[job])), found: Coach[] = [];
   for (const [low, high] of MARKET) {
-    for (let i = 0; i < each; i++) found.push(newCoach(st, job, uniform(low, high), { trait: traits[found.length % traits.length] }, [...taken, ...found.map((c) => c.name)]));
+    for (let i = 0; i < each; i++) {
+      const gift = i ? gifts[found.length % gifts.length] : "", shift = i ? Object.fromEntries(gifts.map((k) => [k, k === gift ? GIFTED : -GIFTED / (gifts.length - 1)])) : {};
+      found.push(newCoach(st, job, uniform(low, high), { trait: traits[found.length % traits.length], shift }, [...taken, ...found.map((c) => c.name)]));
+    }
   }
   return found;
 }
-/** Six to choose from for each job, two of every level. `ended`: whose contract is over; they come first. */
+/** Ten to choose from for each job, two of every level. `ended`: whose contract is over; they come first. */
 export function openMarket(st: Career, ended: Partial<Record<CoachJob, Coach>> = {}): void {
   if (!st.offseason) return;
   st.offseason.coaches = {};

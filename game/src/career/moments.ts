@@ -8,6 +8,7 @@ import type { Gender } from "../core/types.ts";
 import { CHAMPS, champsName, JUNIOR, JUNIOR_WORLDS, racesThisWeek, seasonWeeks, weeksToChamps } from "./calendar.ts";
 import { coachQuestion, coachSquads, runsJob } from "./coach_jobs.ts";
 import { addNews, awayNow, changeMood, getMood } from "./mood.ts";
+import { lastTold, letDown, remember, whatBecame, withTrust } from "./memory.ts";
 import { firstName } from "./names.ts";
 import { dayForm } from "./peaks.ts";
 import { isUnseen } from "./potential.ts";
@@ -15,11 +16,13 @@ import { canRebuild, firstWords, startRebuild } from "./rebuild.ts";
 import { GENDERS, isJunior, ownPlaces, ownSpots, ownTeam, squadKeyOf } from "./squads.ts";
 import { isPupil, setPupil } from "./staff.ts";
 import { soloOf } from "./standings.ts";
+import { nextPart } from "./stories.ts";
 import { yearsTalkedRound } from "./team_day.ts";
 import { addEnergy, getDev, limitForm, SKILLS } from "./training.ts";
 import type { CalendarRace, Career, Choice, Consequence, Current, Moment, RebuildPart, Skill, Squad } from "./types.ts";
 
-const MOMENT_CHANCE = 0.65;
+const MOMENT_CHANCE = 0.65, SO_SOON = 0.2; // the same right after a week with one
+const WEIGHT = 1.35; // there are fewer of them than there once were, so each counts for more
 const IGNORED = -4; // mood of an athlete who gets no answer
 const SHOOTING: Skill[] = ["prone", "stand"];
 
@@ -68,10 +71,11 @@ export interface Context {
   toChamps: number;
   champs: string;
 }
-export function momentContext(st: Career): Context {
+/** `rested`: without those who have just been asked something. */
+export function momentContext(st: Career, rested = true): Context {
   const team = ownTeam(st).flatMap((a): Member[] => {
     const squad = squadKeyOf(st, a.fullName);
-    return squad && !st.team_life.asked.includes(a.fullName) ? [{ ...a, squad, age: a.age ?? 27 }] : [];
+    return squad && !(rested && st.team_life.asked.includes(a.fullName)) ? [{ ...a, squad, age: a.age ?? 27 }] : [];
   });
   const raced = st.history.races.filter((r) => r.week === st.week - 1).flatMap((race) => soloOf(st.history.results[race.key]).filter((r) => r.nation === st.nation)
     .map((r) => ({ fullName: r.fullName, rank: r.rank, total_misses: r.total_misses, series: race.series, race_type: race.race_type })));
@@ -353,10 +357,16 @@ const rebuildIt = (a: string, what: RebuildPart) => option("Rebuild it", firstWo
 
 // ---- Playing them ------------------------------------------------------------
 
+const heavier = (e: Consequence): Consequence => e.do === "chance" ? { ...e, yes: e.yes.map(heavier), no: e.no.map(heavier) } : e.do === "later" ? { ...e, effects: e.effects.map(heavier) }
+  : e.do === "mood" || e.do === "form" || e.do === "base" || e.do === "energy" ? { ...e, by: WEIGHT * e.by } : e;
+
 /** Maybe a moment for the week that starts now. An unanswered one from last week is over. */
 export function nextMoment(st: Career): void {
   const life = st.team_life, old = life.moment;
-  if (old && old.reply === undefined && !old.coach) changeMood(st, old.who, IGNORED, `${old.text}\u201d You never answered.`);
+  if (old && old.reply === undefined && !old.coach) {
+    changeMood(st, old.who, IGNORED, `${old.text}\u201d You never answered.`);
+    if (old.story && life.story) life.story.sum--;
+  }
   life.moment = null;
   // What was started some weeks ago shows now
   const due = life.later.filter((x) => x.week <= st.week);
@@ -365,16 +375,24 @@ export function nextMoment(st: Career): void {
     addNews(st, x.who, x.text, x.effects);
     for (const e of x.effects) applyEffect(st, e);
   }
+  whatBecame(st);
   const show = (m: Moment) => {
-    life.moment = m;
+    const told = m.coach ? undefined : lastTold(st, m.who);
+    life.moment = told?.right === undefined ? m : { ...m, last: { said: told.said, right: told.right } };
     life.asked = [m.who, ...(m.other ? [m.other] : [])];
   };
+  const races = racesThisWeek(st).length > 0, part = races ? nextPart(st, momentContext(st, false)) : null;
+  if (part) {
+    // The end of a story needs no answer
+    for (const e of part.did ?? []) applyEffect(st, e);
+    return show(part);
+  }
   const asked = coachQuestion(st);
   if (asked) {
     life.coach_asked.push(asked.id);
     return show(asked);
   }
-  if (!chance(MOMENT_CHANCE) || !racesThisWeek(st).length) return;
+  if (!races || !chance(old ? SO_SOON : MOMENT_CHANCE)) return;
   const ctx = momentContext(st);
   if (!ctx.team.length) return;
   // The ones the player hasn't seen for longest come first
@@ -383,7 +401,7 @@ export function nextMoment(st: Career): void {
     if (!found) continue;
     life.seen.push(id);
     st.moments_seen[id] = st.season;
-    return show({ id, ...found });
+    return show({ id, ...found, options: found.options?.map((o) => ({ ...o, effects: o.effects.map(heavier) })) });
   }
 }
 
@@ -395,12 +413,13 @@ export function answerMoment(st: Career, choice: number): void {
   while (todo.length) {
     let e = todo.shift()!;
     if (e.do === "chance") {
-      const lucky = chance(e.p);
+      const lucky = chance(m.coach ? e.p : withTrust(st, m.who, e.p));
       todo.push(...lucky ? e.yes : e.no);
       reply = lucky ? e.reply_yes : e.reply_no;
       continue;
     }
     // What they asked for and what they were told
+    if (e.do === "mood" && e.by < 0 && !m.coach) e = { ...e, by: e.by * letDown(st, m.who) };
     if (e.do === "mood" && !e.why && !m.coach) e = { ...e, why: `${m.text}\u201d You said \u201c${chosen.label}` };
     applyEffect(st, e);
     did.push(e);
@@ -408,8 +427,9 @@ export function answerMoment(st: Career, choice: number): void {
   // A coach who picks the squads finds someone for a free place
   const now = awayNow(st);
   if (runsJob(st, "squads") && (now.length !== gone.length || now.some((n) => !gone.includes(n)))) coachSquads(st);
+  remember(st, m, choice, chosen);
   // Only the answer is kept, not what the other one would have done
-  st.team_life.moment = { id: m.id, coach: m.coach, who: m.who, other: m.other, text: m.text, answer: chosen.label, reply, did };
+  st.team_life.moment = { id: m.id, story: m.story, last: m.last, coach: m.coach, who: m.who, other: m.other, text: m.text, answer: chosen.label, reply, did };
 }
 
 function applyEffect(st: Career, e: Consequence): void {
@@ -460,6 +480,9 @@ function applyEffect(st: Career, e: Consequence): void {
       if (!isPupil(st, e.job, e.name)) setPupil(st, e.job, e.name);
       return;
     case "rebuild": return startRebuild(st, e.name, e.what);
+    case "story":
+      if (life.story) life.story.sum += e.by;
+      return;
     case "money":
       st.money.saved = Math.max(0, st.money.saved + e.by);
   }

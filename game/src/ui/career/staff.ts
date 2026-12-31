@@ -4,28 +4,29 @@ import { budgetLeft, budgetTotal, COACH_JOBS, DEPARTMENTS, levelPrice, MAX_LEVEL
 import { goalStatus } from "../../career/goals.ts";
 import { getMood } from "../../career/mood.ts";
 import { inPreseason } from "../../career/season.ts";
+import { FOCUS } from "../../career/season_plan.ts";
 import { BRANDS, canChoose, chooseSponsor } from "../../career/sponsors.ts";
 import { GENDERS, ownTeam, teamLimit } from "../../career/squads.ts";
 import { runsJob, setJob } from "../../career/coach_jobs.ts";
-import { answerCoachOffer, ATTENTION, attention, bond, buyOut, coachTrait, hireCoach, JOB_SKILLS, letGo, openJobs, PUPILS, pupilsOf, setPupil, termPay } from "../../career/staff.ts";
+import { answerCoachOffer, ATTENTION, attention, bond, buyOut, coachTrait, freeCoaches, hireCoach, JOB_SKILLS, letGo, openJobs, PUPILS, pupilsOf, setPupil, termPay, trainsWith } from "../../career/staff.ts";
 import type { Career, Coach, CoachJob, Current, PupilJob, Sponsor } from "../../career/types.ts";
 import { shootingRating } from "../../core/ratings.ts";
 import { countryName } from "../../core/data.ts";
 import { ordinal, range, sortBy, surname } from "../../core/util.ts";
-import { app, career, dialog, notify, on } from "../app.ts";
+import { app, career, dialog, notify, on, press as pressDo } from "../app.ts";
 import { portrait } from "../face.ts";
 import { cls, type Html, html } from "../html.ts";
 import { flag, moodFace, ratingBadge } from "../parts.ts";
 import { peekDot } from "../peek.ts";
 import { cabin } from "./shack.ts";
-import { change, coins, goalLine, panel, picture, press } from "./shared.ts";
+import { change, coins, goalLine, openTab, panel, picture, press } from "./shared.ts";
 
 /** Something here waits for the player. */
-export const staffWaits = (st: Career): boolean => inPreseason(st) && (!!st.offseason!.coach_offer || openJobs(st).length > 0);
+export const staffWaits = (st: Career): boolean => inPreseason(st) && (!!st.offseason!.coach_offer || openJobs(st).length > 0 || freeCoaches(st).length > 0);
 
 export function staff(st: Career): Html {
   const summer = inPreseason(st);
-  return html`<div class="staff">${summer && news(st)}${summer && sponsors(st)}<div class="staff__cols"><div>${COACH_JOBS.map((job) => post(st, job, summer))}</div>
+  return html`<div class="staff">${summer && news(st)}${summer && sponsors(st)}${summer && hiring(st)}<div class="staff__cols"><div>${COACH_JOBS.map((job) => (st.staff[job] || !summer) && post(st, job, summer))}</div>
     <div>${money(st)}${summer ? html`<div class="season-panel">${squadRow(st)}</div>` : sponsorNow(st)}${waxCabin(st)}</div></div></div>`;
 }
 
@@ -92,19 +93,46 @@ function post(st: Career, job: CoachJob, summer: boolean): Html {
     return html`<section class="staff__block" data-key="${job}">${title}<div class="season-panel">${person(c, job, deal)}${(job === "ski_coach" || job === "shooting_coach") && pupils(st, job)}</div></section>`;
   }
   if (!summer) return html`<section class="staff__block" data-key="${job}">${title}<div class="season-panel staff__nobody">Nobody</div></section>`;
-  const offer = (x: Coach) => html`<div class="terms" role="group" aria-label="Seasons">${[1, 2, 3].map((years) => html`<button type="button" class="term" ${termPay(x, years) > budgetLeft(st) && html`disabled`} data-do="staff_hire" data-job="${job}" data-value="${x.name}" data-years="${years}">
-    <span>${years} ${years === 1 ? "season" : "seasons"}</span>${coins(termPay(x, years))}</button>`)}</div>`;
-  return html`<section class="staff__block is-open" data-key="${job}">${title}<div class="season-panel">${(st.offseason!.coaches[job] ?? []).map((x) => person(x, job, offer(x), cls("is-candidate", x.own && "is-own")))}</div></section>`;
+  return html``;
 }
 
-/** How much of the coach there is for each. */
+// ---- Hiring ------------------------------------------------------------------
+
+/** The job they look at, for how many seasons, and what the list goes by: the pay, or a skill. */
+const hire: { job: CoachJob | null; years: number; by: string } = { job: null, years: 2, by: "pay" };
+/** Everybody who could take an open job, next to each other. */
+function hiring(st: Career): Html | false {
+  const open = openJobs(st), job = hire.job && open.includes(hire.job) ? hire.job : open[0], left = budgetLeft(st);
+  if (!job) return false;
+  const by = hire.by in JOB_SKILLS[job] ? hire.by : "pay", skillsOf = Object.entries(JOB_SKILLS[job]), pay = (c: Coach) => termPay(c, hire.years);
+  const list = sortBy(st.offseason!.coaches[job] ?? [], (c) => by === "pay" ? pay(c) : -c.skills[by], (c) => -c.level);
+  const head = (key: string, label: string, note = "") => html`<div class="hire__by has-note"><button type="button" class="${cls(by === key && "is-on")}" data-do="hire_by" data-value="${key}" aria-pressed="${String(by === key)}">${label}</button>${note && html`<span class="note" role="tooltip">${note}</span>`}</div>`;
+  return html`<section class="staff__block hire"><div class="hire__top"><h2>Hire your staff</h2><div class="hire__left"><span>Left to spend</span>${coins(left)}</div></div>
+    <div class="season-panel"><div class="hire__jobs" role="group" aria-label="Job">${COACH_JOBS.map((j) => { const c = st.staff[j]; return html`<button type="button" class="${cls("hire__job", j === job && "is-on", c && "is-done")}" ${c && html`disabled`} data-do="hire_job" data-value="${j}" aria-pressed="${String(j === job)}"><b>${DEPARTMENTS[j]}</b><span>${c ? c.name : "Nobody yet"}</span></button>`; })}</div>
+      <div class="hire__terms"><span>Contract</span>${[1, 2, 3].map((n) => press("hire_years", n, cls("day-btn", n === hire.years && "is-on"), n === 1 ? "1 season" : `${n} seasons`, html`aria-pressed="${String(n === hire.years)}"`))}</div>
+      <div class="hire__list" data-key="${job}" style="--skills:${skillsOf.length}"><div class="hire__row hire__head"><span></span><span></span>${skillsOf.map(([key, label]) => head(key, label, SKILL_NOTES[job][key]))}${head("pay", "Per season")}</div>
+        ${list.map((c) => html`<div class="${cls("hire__row", c.own && "is-own", pay(c) > left && "is-dear")}" data-key="${c.name}">${portrait(c, job === "wax")}<div class="staff-person__who"><div class="staff-person__name">${flag(c.nation, 13)}<b>${c.name}</b><span>${c.age}</span></div><div class="staff-person__trait">${coachTrait(c, job)}${c.from && html`, works for ${countryName(c.from)}`}</div></div>
+          ${skillsOf.map(([key, label]) => html`<div class="${cls("hire__skill", by === key && "is-on")}" aria-label="${label}">${ratingBadge(c.skills[key])}</div>`)}<button type="button" class="hire__go" ${pay(c) > left && html`disabled`} data-do="staff_hire" data-job="${job}" data-value="${c.name}" data-years="${hire.years}">Hire${coins(pay(c))}</button></div>`)}</div></div></section>`;
+}
+let missed = "";
+/** Open jobs can stay open, but not by accident: says so once, on the page where they are. */
+export function nobodyYet(st: Career): boolean {
+  const open = openJobs(st), key = `${st.meta.save_name} ${st.season} ${open}`;
+  if (!open.length || missed === key) return false;
+  missed = key;
+  openTab("Staff");
+  notify(`Nobody yet: ${open.map((j) => DEPARTMENTS[j]).join(", ")}`, "warning", 6);
+  return true;
+}
+
+/** How much each of them gets out of it. */
 const TONES = ["full", "less", "thin"];
 const toneOf = (n: number) => TONES[ATTENTION.indexOf(attention(n))];
-const attentionLine = (n: number): Html => n ? html`<span class="attention is-${toneOf(n)}">${attention(n).label}</span>` : html`<span class="attention">Full attention for up to ${ATTENTION[0].upTo}</span>`;
-/** Whom the coach works with in person: four places, then two where it gets less for everyone, then two more. */
+const attentionLine = (n: number): Html => n ? html`<span class="attention is-${toneOf(n)}">${attention(n).label}</span>` : html`<span class="attention is-open">Nobody yet</span>`;
+/** Whom the coach works with in person: the more there are, the less it does for each. */
 function pupils(st: Career, job: PupilJob): Html {
-  const names = pupilsOf(st, job), places = names.length < ATTENTION[0].upTo ? ATTENTION[0].upTo : PUPILS;
-  return html`<div class="pupils"><div class="pupils__head"><span>Works closely with</span>${attentionLine(names.length)}</div><div class="pupils__places">${range(places, 1).map((i) => {
+  const names = pupilsOf(st, job);
+  return html`<div class="pupils"><div class="pupils__head"><span>Works closely with</span>${attentionLine(names.length)}</div><div class="pupils__places">${range(PUPILS, 1).map((i) => {
     const n = names[i - 1];
     return n ? html`<button type="button" class="pupil" data-key="${n}" data-do="pupil_set" data-job="${job}" data-value="${n}" title="Stop working with ${n}">${picture({ face: n })}<span class="pupil__name">${surname(n)}</span>${peekDot(n)}${moodFace(bond(st, job, n))}</button>`
       : html`<button type="button" class="pupil is-empty is-${toneOf(i)}" data-key="free${i}" data-do="pupil_pick" data-job="${job}" aria-label="Add an athlete">+</button>`;
@@ -112,15 +140,25 @@ function pupils(st: Career, job: PupilJob): Html {
 }
 function pickPupil(job: PupilJob): void {
   app.modal = () => {
-    const st = career(), names = pupilsOf(st, job), team = sortBy(ownTeam(st).filter((a) => names.includes(a.fullName) || !(a.fullName in st.unseen)), (a) => -a.overall_rating);
+    const st = career(), names = pupilsOf(st, job), team = sortBy(ownTeam(st).filter((a) => names.includes(a.fullName) || !(a.fullName in st.unseen)), (a) => trainsWith(st, job, a.fullName) ? 0 : 1, (a) => -a.overall_rating);
     const row = (a: Current) => {
-      const on = names.includes(a.fullName);
-      return html`<button type="button" class="${cls("pupil-choice", on && "is-picked")}" data-key="${a.fullName}" data-do="pupil_set" data-job="${job}" data-value="${a.fullName}" aria-pressed="${String(on)}" ${!on && names.length >= PUPILS && html`disabled`}>${picture({ face: a.fullName })}<span class="pupil__name">${a.fullName}</span><i>${a.age}</i>${peekDot(a.fullName)}
+      const on = names.includes(a.fullName), can = trainsWith(st, job, a.fullName), f = st.season_plan.focus[a.fullName];
+      return html`<button type="button" class="${cls("pupil-choice", on && "is-picked")}" data-key="${a.fullName}" data-do="pupil_set" data-job="${job}" data-value="${a.fullName}" aria-pressed="${String(on)}" ${(!can || (!on && names.length >= PUPILS)) && html`disabled`}>${picture({ face: a.fullName })}<span class="pupil__name">${a.fullName}${f && html`<em><i class="tr-dot is-${f}"></i>${FOCUS[f]}</em>`}</span><i>${a.age}</i>${peekDot(a.fullName)}
         ${job === "ski_coach" ? ratingBadge(a.ski_rating) : ratingBadge(shootingRating(a))}${moodFace(on ? bond(st, job, a.fullName) : getMood(st, a.fullName))}</button>`;
     };
     return dialog(DEPARTMENTS[job], html`<div class="pupils__head"><span>Works closely with ${names.length} / ${PUPILS}</span>${attentionLine(names.length)}</div><div class="pupil-list">${GENDERS.map((g) => html`<div>${team.filter((a) => a.gender === g).map(row)}</div>`)}</div>`,
       html`<button type="button" class="btn btn-default" data-do="modal_close">Done</button>`, "menu-modal pupil-modal")();
   };
+}
+
+let later = "";
+const thisYear = (st: Career) => `${st.meta.save_name} ${st.season}`;
+/** Before a season starts while a coach has room; null when there is nothing to say, or it was said already. */
+export function remindPupils(st: Career): (() => Html) | null {
+  const free = freeCoaches(st);
+  if (!free.length || later === thisYear(st)) return null;
+  return dialog("Your coaches have time", html`<p>Pick the athletes they work closely with this season.</p><div class="free-coaches">${free.map(({ job, coach, has, of }) => html`<div>${portrait(coach)}<span><b>${coach.name}</b><i>${DEPARTMENTS[job]}</i></span><span>${has} of ${of}</span></div>`)}</div>`,
+    html`${press("pupil_later", "", "btn bm-btn bm-btn--ghost", "Not now")}${press("pupil_first", free[0].job, "btn bm-btn bm-btn--primary", "Choose athletes")}`);
 }
 
 /** Who has left, who is wanted elsewhere, and who would like to stay on after their last race. */
@@ -147,6 +185,9 @@ on({
   budget_level: change((st, level) => { if (st.offseason) setSquadLevel(st, +level); }),
   sponsor_pick: change((st, brand) => { if (inPreseason(st)) chooseSponsor(st, brand); }),
   staff_hire: change((st, name, { job, years }) => { if (!inPreseason(st)) return; hireCoach(st, job as CoachJob, name, +years); if (runsJob(st, "training")) setJob(st, "training", true); }),
+  hire_job({ value }) { hire.job = value as CoachJob; },
+  hire_years({ value }) { hire.years = +value; },
+  hire_by({ value }) { hire.by = value; },
   staff_go({ job }) {
     const st = career(), c = st.staff[job as CoachJob];
     if (!c || !inPreseason(st)) return;
@@ -160,6 +201,12 @@ on({
   },
   coach_offer: change((st, answer) => { if (inPreseason(st)) answerCoachOffer(st, answer === "keep"); }),
   pupil_pick({ job }) { pickPupil(job as PupilJob); },
+  pupil_first({ value }) { openTab("Staff"); pickPupil(value as PupilJob); },
+  pupil_later() {
+    later = thisYear(career());
+    app.modal = null;
+    pressDo("advance");
+  },
   pupil_set: change((st, name, { job }) => setPupil(st, job as PupilJob, name)),
 });
 const letThemGo = change((st, _, { job }) => { if (!letGo(st, job as CoachJob)) notify("Your scout has already been out this week.", "warning"); });

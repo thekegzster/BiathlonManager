@@ -14,7 +14,7 @@ import { firstName } from "./names.ts";
 import { impression, isUnseen } from "./potential.ts";
 import { canRebuild, rebuildOdds, rebuildWorth } from "./rebuild.ts";
 import { holdTryout, raceSeen, regionMap, watchRace } from "./scouting.ts";
-import { ATTENTION, atLevel, isPupil, PUPILS, pupilsOf, skillLevel } from "./staff.ts";
+import { ATTENTION, atLevel, isPupil, PUPILS, pupilsOf, skillLevel, trainsWith } from "./staff.ts";
 import { arrangeSquads, GENDERS, IBU_READY, isJunior, ownPlaces, ownTeam, squadNames, squadOf } from "./squads.ts";
 import { teamBlock } from "./blocks.ts";
 import { draftPlan, settlePlan } from "./season_plan.ts";
@@ -250,7 +250,7 @@ const COACH_QUESTIONS: Record<string, (ctx: Context) => Found> = {
   hard_block(ctx) {
     const { st } = ctx, group = pupilsOf(st, "ski_coach").length;
     if ([0, 1].includes(ctx.toChamps) || ctx.left < 2 || group >= PUPILS) return null;
-    const a = anyOf(ctx.fit.filter((a) => ["wc", "ibu"].includes(a.squad) && a.energy >= 70 && a.age <= 28 && !isPupil(st, "ski_coach", a.fullName) && !(a.fullName in st.unseen)))?.fullName;
+    const a = anyOf(ctx.fit.filter((a) => ["wc", "ibu"].includes(a.squad) && a.energy >= 70 && a.age <= 28 && !isPupil(st, "ski_coach", a.fullName) && trainsWith(st, "ski_coach", a.fullName) && !(a.fullName in st.unseen)))?.fullName;
     return a ? moment(a, `I'd like to work closely with ${firstName(a)} on a much harder ski programme. ${group >= ATTENTION[0].upTo ? "The others would get less of my time." : "It could be a big step, or too much."}`,
       option("Work closely together", "", { do: "pupil", name: a, job: "ski_coach" }, perhaps(0.6, [base(a, 0.9), energy(a, -18)], [form(a, -2), energy(a, -26)], "I haven't seen anyone work like that.", "That was too much. My fault.")),
       option("Keep it steady", "Step by step, then.", form(a, 0.5))) : null;

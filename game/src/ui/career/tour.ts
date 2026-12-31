@@ -2,6 +2,7 @@
 // screen, with the rest of the page dimmed. Every stop has a button that skips all of it.
 import { inSummer } from "../../career/summer.ts";
 import { ownTeam } from "../../career/squads.ts";
+import { openJobs } from "../../career/staff.ts";
 import type { Career } from "../../career/types.ts";
 import { clamp, top } from "../../core/util.ts";
 import { afterRender, app, on, render } from "../app.ts";
@@ -21,10 +22,10 @@ const stops = (st: Career): Stop[] => [
   { tab: "My Team", show: ".mt-assign", say: "This is all of us. Drag us around to pick who races where." },
   { tab: "Training", show: ".setup, .plan", say: "Pick two weekends where we want to be at our best, and one where we take it easy. Then tell each of us what to work on." },
   { tab: "Scouting", show: ".scout-map", say: "Juniors race all over the country. Go and watch, and you'll find our next star." },
-  { tab: "Staff", show: ".sponsors, .staff__cols", say: "Sponsors pay for everything. Good coaches make us better." },
   { tab: "Calendar", show: ".globe-panel, .career-content__body > *", say: "In a race you tell us who to ski with. You can even take the rifle yourself." },
-  inSummer(st) ? { tab: "HQ", show: ".summer", say: "First comes the summer. Send us to camp, and we'll be ready for the snow.", next: "Let's go" }
-    : { tab: "HQ", show: ".hq-week", say: "This is where you always see what comes next.", next: "Let's go" },
+  inSummer(st) ? { tab: "HQ", show: ".summer", say: "First comes the summer. Send us to camp, and we'll be ready for the snow." }
+    : { tab: "HQ", show: ".hq-week", say: "This is where you always see what comes next." },
+  { tab: "Staff", show: ".hire, .sponsors", say: openJobs(st).length ? "One thing first: nobody coaches us yet. You have the money, you pick the people." : "Sponsors pay for everything. Good coaches make us better.", next: "Let's go" },
 ];
 
 let at = -1, seen = -1, box: HTMLElement | null = null;
@@ -35,9 +36,9 @@ export function startTour(): void {
   openTab("HQ");
 }
 function move(to: number): void {
-  const all = stops(app.career!);
+  const st = app.career!, all = stops(st);
   at = to < all.length ? Math.max(0, to) : -1;
-  openTab(at < 0 ? "HQ" : all[at].tab);
+  openTab(at >= 0 ? all[at].tab : openJobs(st).length && inSummer(st) ? "Staff" : "HQ");
 }
 const skip = () => move(Infinity);
 on({

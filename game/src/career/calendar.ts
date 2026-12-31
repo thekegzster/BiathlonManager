@@ -1,7 +1,7 @@
 // The season: where the World Cup and IBU Cup go, which races there are, and which one is next.
 // Every February has the World Championships, or the Winter Games every fourth year: two weeks
 // after World Cup round 6 with nothing else on. They award medals, not World Cup points. The
-// juniors (up to 23) have two races and their own World Championships.
+// juniors (up to 23) have two stops and their own World Championships.
 import { terrainOf } from "../race/terrain.ts";
 import type { Gender } from "../core/types.ts";
 import { chance, pickOne, pickSome, shuffle } from "../core/rng.ts";
@@ -27,8 +27,8 @@ const CHAMPS_PROGRAMME: [number, string, Gender | "X"][] = [
 // Hosts already known in the real world; other years are drawn
 const CHAMPS_HOSTS: Record<number, string> = { 2026: "ANT", 2027: "OTE", 2030: "LGB" };
 const JUNIOR_EVENTS = [
-  { round: 1, week: 2, races: ["SP"] },
-  { round: 2, week: 5, races: ["IN"] },
+  { round: 1, week: 2, races: ["SP", "PU"] },
+  { round: 2, week: 5, races: ["IN", "SP"] },
   { round: JUNIOR_WORLDS, week: 9, races: ["IN", "SP", "PU"] },
 ];
 
@@ -104,6 +104,18 @@ const race = (stop: Stop, week: number, race_no: number, race_type: string, gend
   { series: stop.series, round: stop.round, week, venue_id: stop.venue_id, venue: stop.name, country: stop.country, level: stop.level, race_no, race_type, gender }
 );
 
+/** Both genders race everything, one kind of race after the other. */
+const juniorRaces = (stop: Stop, { week, races }: { week: number; races: string[] }): CalendarRace[] =>
+  races.flatMap((type) => (["W", "M"] as Gender[]).map((g) => [type, g] as const)).map(([type, g], i) => race(stop, week, i + 1, type, g));
+/** Junior stops once had one kind of race; those still to come get the second. */
+export function moreJuniorRaces(st: Career): void {
+  for (const e of JUNIOR_EVENTS) {
+    const of = (r: CalendarRace) => r.series === JUNIOR && r.round === e.round, stop = st.calendar.junior_stops.find((s) => s.round === e.round);
+    if (!stop || e.week < st.week || st.calendar.progress[JUNIOR]?.[e.round] !== undefined || st.calendar.races.filter(of).length >= 2 * e.races.length) continue;
+    st.calendar.races = [...st.calendar.races.filter((r) => !of(r)), ...juniorRaces(stop, e)];
+  }
+}
+
 /** The winner of a bid gets one of the rounds: its own if it has one, otherwise one in the middle of the season. */
 function giveRound(wc: Stop[], ibu: Stop[], host: string): void {
   if (wc.some((s) => s.venue_id === host)) return;
@@ -130,9 +142,7 @@ export function newCalendar(season: number, given?: string): Calendar {
   const unused = venues.filter((v) => !races.some((r) => r.venue_id === v.venue_id));
   const places = shuffle(unused.length >= JUNIOR_EVENTS.length ? unused : venues);
   const junior = JUNIOR_EVENTS.map((e, i) => ({ ...e, stop: stopAt(JUNIOR, e.round, places[i]) }));
-  // Both genders race everything, one kind of race after the other
-  const juniors = junior.flatMap((e) => e.races.flatMap((type) => (["W", "M"] as Gender[]).map((g) => [type, g] as const))
-    .map(([type, g], i) => race(e.stop, e.week, i + 1, type, g)));
+  const juniors = junior.flatMap((e) => juniorRaces(e.stop, e));
   return {
     races: [...races, ...juniors], world_cup_stops: wc, ibu_cup_stops: ibu, junior_stops: junior.map((e) => e.stop), championships: host, progress: {}, weather: {},
   };

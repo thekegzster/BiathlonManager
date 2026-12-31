@@ -53,8 +53,10 @@ export const SWAP = { ahead: 0.85, beside: 0.62, roll: 2.6, speed: 4.3 };
 const WAIT_SEC = 25, SLOTS = [-3, -1, 1, 3], QUEUE = 2.6, SWAP_AWAY = 13;
 const DOWN_SEC = 5.5; // on the mat before the first shot
 const DOWN_LEAST = 3.5, INTO_SPEED = 8; // those with a mat at the far end are quicker about it, and don't have to race there
+const IN_LEAST = 6.5; // nobody dawdles to one of the first mats: they are down a little earlier instead
 const OFF_TRACK = 0.65; // how high the snow is there, next to a mat
 const LEAVE_SEC = 2.4; // up again after the last one
+const BRAKE_SEC = 3, AWAY_SEC = 4.5; // slowing down to the mat, and up to speed again from it
 const ALL_OUT = 0.013; // the speed order of somebody who clearly attacks
 const LEVEL_AT = 100; // metres past the penalty loop: from here on it no longer matters which mat they had
 
@@ -62,12 +64,25 @@ export function walkers(events: readonly RaceEvent[], shoots: Shoot[], course: C
   const shot = new Map(shoots.map((s) => [`${s.fullName} ${s.startOffset} ${s.checkpointIndex}`, s])), { penalty, spares } = FORMATS[type], { long } = course, timeOnly = penalty > 30;
   const line = Math.max(...events.map((e) => e.checkpointIndex));
   // Some hand over right after the shooting. From the mat to the line it takes longer than the clock says: everybody gets there as much later, and the next one skis that off on the first lap
-  const atRange = new Set(events.filter((e) => e.isFinish && e.checkpointType === "SHOOT").map((e) => e.leg ?? 0)), further = (long - course.mats.from) / 8.2 - (RANGE_EXIT_SEC - LEAVE_SEC);
+  const atRange = new Set(events.filter((e) => e.isFinish && e.checkpointType === "SHOOT").map((e) => e.leg ?? 0)), further = (long - course.mats.from) / 8.2 - (RANGE_EXIT_SEC - LEAVE_SEC) + AWAY_SEC / 2;
   const all = [...groupBy(events.filter((e) => !e.lapped), (e) => `${e.fullName}|${e.startOffset}`)].map(([id, own], index): Walker => {
     const pieces: Piece[] = [], { fullName, nation, startOffset } = own[0], later = atRange.has((own[0].leg ?? 0) - 1) ? further : 0, points: { t: number; s: number }[] = [{ t: startOffset + later, s: 0 }];
     // Through all the points at a pace that never jumps and never goes back
-    const skiAll = () => {
+    const skiAll = (toMat = false) => {
+      const first = pieces[pieces.length - 1]?.kind === "mat", held: [t: number, speed: number][] = [];
+      if (first || toMat) {
+        // Somebody at a mat stands still: the way next to it gets slower evenly, and the rest of that way a little faster
+        const alone = points.length === 2, split = (i: number, up: number, down: number) => {
+          const a = points[i], b = points[i + 1], T = b.t - a.t, room = Math.min(1, 0.85 * T / Math.max(0.1, up + down)), u = up * room, d = down * room, v = (b.s - a.s) / (T - (u + d) / 2);
+          points.splice(i + 1, 0, ...(u ? [{ t: a.t + u, s: a.s + v * u / 2 }] : []), ...(d ? [{ t: b.t - d, s: b.s - v * d / 2 }] : []));
+          if (u) held.push([a.t, 0], [a.t + u, v]);
+          if (d) held.push([b.t - d, v], [b.t, 0]);
+        };
+        if (toMat) split(points.length - 2, first && alone ? AWAY_SEC : 0, BRAKE_SEC);
+        if (first && !(toMat && alone)) split(0, AWAY_SEC, 0);
+      }
       const n = points.length, d = points.slice(1).map((p, i) => (p.s - points[i].s) / Math.max(0.1, p.t - points[i].t)), m = points.map((_, i) => i === 0 ? d[0] : i === n - 1 ? d[n - 2] : d[i - 1] * d[i] <= 0 ? 0 : 2 * d[i - 1] * d[i] / (d[i - 1] + d[i]));
+      for (const [t, speed] of held) m[points.findIndex((p) => p.t === t)] = speed;
       for (let i = 0; i + 1 < n; i++) pieces.push({ t0: points[i].t, t1: points[i + 1].t, kind: "ski", s0: points[i].s, s1: points[i + 1].s, m0: m[i], m1: m[i + 1], loops: 0, side: 0 });
     };
     let late = -later, end = own[own.length - 1].tEnd; // minutes added to the time are skied off over the next lap
@@ -97,9 +112,12 @@ export function walkers(events: readonly RaceEvent[], shoots: Shoot[], course: C
         if (e.part === LAP_PARTS) late = 0;
         continue;
       }
-      const s = shot.get(`${e.fullName} ${e.startOffset} ${e.checkpointIndex}`), { from, step, side } = course.mats, mat = lap + from + step * ((s?.mat ?? 1) - 0.5), there = e.tStart + Math.max(3, e.shotTimes![0] - DOWN_SEC, Math.min(e.shotTimes![0] - DOWN_LEAST, (mat - lap - RANGE_AT * long) / INTO_SPEED)), up = e.tStart + sum(e.shotTimes!) + LEAVE_SEC;
+      const s = shot.get(`${e.fullName} ${e.startOffset} ${e.checkpointIndex}`), { from, step, side } = course.mats, mat = lap + from + step * ((s?.mat ?? 1) - 0.5), way = mat - lap - RANGE_AT * long, there = e.tStart + Math.max(3, Math.min(way / IN_LEAST - BRAKE_SEC / 2, Math.max(e.shotTimes![0] - DOWN_SEC, Math.min(e.shotTimes![0] - DOWN_LEAST, way / INTO_SPEED)))), up = e.tStart + sum(e.shotTimes!) + LEAVE_SEC;
+      // Everybody is at the range a moment early, or they would have to race to the mat to have time to brake
+      const gate = points[points.length - 1], before = points[points.length - 2];
+      if (before) gate.t = Math.max(gate.t - BRAKE_SEC, gate.t - 0.2 * (gate.t - before.t));
       points.push({ t: there, s: mat });
-      skiAll();
+      skiAll(true);
       pieces.push({ t0: there, t1: up, kind: "mat", s0: mat, s1: mat, m0: 0, m1: 0, loops: 0, shot: s ?? undefined, side });
       points.length = 0;
       points.push({ t: up, s: mat });
@@ -108,7 +126,7 @@ export function walkers(events: readonly RaceEvent[], shoots: Shoot[], course: C
       if (!timeOnly && e.isFinish && atRange.has(e.leg ?? -1)) {
         end = e.tEnd + further;
         if (loops) {
-          const t = up + (lap + course.loop.s - mat) / 8.2, over = t + loops * penalty * 0.97, at = lap + course.loop.s;
+          const t = up + AWAY_SEC / 2 + (lap + course.loop.s - mat) / 8.2, over = t + loops * penalty * 0.97, at = lap + course.loop.s;
           points.push({ t, s: at });
           skiAll();
           pieces.push({ t0: t, t1: over, kind: "loop", s0: at, s1: at, m0: 0, m1: 0, loops, side: 0 });
@@ -120,9 +138,9 @@ export function walkers(events: readonly RaceEvent[], shoots: Shoot[], course: C
       if (timeOnly || !after) continue;
       // The mats are far apart, but in the race everybody leaves the range at the same point: those from the first mats make up for it at once, and not over half a lap
       const at = lap + course.loop.s, middle = lap + from + 15 * step, level = at + LEVEL_AT, speed = (lap + long + reached(after) * long - middle) / (after.tEnd - e.tEnd + RANGE_EXIT_SEC - LEAVE_SEC);
-      const levelAt = e.tEnd - (RANGE_EXIT_SEC - LEAVE_SEC) + (level - middle) / speed;
+      const levelAt = e.tEnd - (RANGE_EXIT_SEC - LEAVE_SEC) + (level - middle) / speed + AWAY_SEC / 2;
       if (loops) {
-        const t = up + ((at - mat) / speed + (at - middle) / speed) / 2, over = Math.min(levelAt - 6, t + loops * penalty * (spares ? 0.98 : 0.97));
+        const t = up + AWAY_SEC / 2 + ((at - mat) / speed + (at - middle) / speed) / 2, over = Math.min(levelAt - 6, t + loops * penalty * (spares ? 0.98 : 0.97));
         points.push({ t, s: at });
         skiAll();
         pieces.push({ t0: t, t1: over, kind: "loop", s0: at, s1: at, m0: 0, m1: 0, loops, side: 0 });
@@ -244,6 +262,12 @@ export function orderOnTrack(all: readonly Walker[], t: number, course: Course, 
     return after?.kind === "mat" && o.s > gate(after.s0) ? [w, w.leg, gate(after.s0), after.t0] : [w, w.leg, o.s, 0];
   });
   return at.sort((a, b) => b[1] === a[1] ? b[2] === a[2] ? a[3] - b[3] : b[2] - a[2] : b[1] - a[1]).map(([w]) => w);
+}
+/** Gliding the last metres to a mat, or getting up to speed from one. */
+export function byMat(w: Walker, t: number): "in" | "out" | null {
+  const i = w.pieces.findIndex((p) => t < p.t1), p = w.pieces[i];
+  if (p?.kind !== "ski") return null;
+  return w.pieces[i + 1]?.kind === "mat" && p.t1 - t < 1.7 ? "in" : w.pieces[i - 1]?.kind === "mat" && t - p.t0 < 0.7 * AWAY_SEC ? "out" : null;
 }
 /** How hard they ski at `t`; as usual on the range. */
 export const driveAt = (w: Walker, t: number): number => w.drives.find((d) => t < d.to)?.drive ?? 0;

@@ -5,7 +5,7 @@ import { budgetLeft } from "../../career/budget.ts";
 import { isUnseen } from "../../career/potential.ts";
 import { hallOfFame } from "../../career/records.ts";
 import { ownAthletes, squadOf } from "../../career/squads.ts";
-import { openJobs } from "../../career/staff.ts";
+import { freeCoaches, openJobs } from "../../career/staff.ts";
 import type { Career, NewsAthlete } from "../../career/types.ts";
 import { round, sortBy } from "../../core/util.ts";
 import { type Html, html } from "../html.ts";
@@ -42,6 +42,6 @@ function challenges(st: Career): Html | false {
 
 /** What waits on the Staff screen. */
 function staffLink(st: Career): Html {
-  const open = openJobs(st).length;
-  return html`<button type="button" class="season-panel staff-link" data-do="career_tab" data-tab="Staff">${st.sponsor && logo(st.sponsor.brand)}<span class="staff-link__text"><b>Staff &amp; Budget</b>${open > 0 && html`<span class="is-warning">${numberOf(open, "open job")}</span>`}</span>${coins(budgetLeft(st))}<span class="staff-link__go">\u2192</span></button>`;
+  const open = openJobs(st).length, free = freeCoaches(st).length;
+  return html`<button type="button" class="season-panel staff-link" data-do="career_tab" data-tab="Staff">${st.sponsor && logo(st.sponsor.brand)}<span class="staff-link__text"><b>Staff &amp; Budget</b>${open > 0 && html`<span class="is-warning">${numberOf(open, "open job")}</span>`}${free > 0 && html`<span class="is-warning">${free === 1 ? "A coach has" : "Coaches have"} free places</span>`}</span>${coins(budgetLeft(st))}<span class="staff-link__go">\u2192</span></button>`;
 }
