@@ -4,7 +4,7 @@ import { raceKey } from "../career/calendar.ts";
 import { asItStands, onCourseFor, type Stands } from "../career/as_it_stands.ts";
 import { chaseLines, liveTable, stakes } from "../career/chase.ts";
 import { recordRace } from "../career/career_race.ts";
-import { coachClicks, runsJob } from "../career/coach_jobs.ts";
+import { coachClicks, jobCoach, runsJob } from "../career/coach_jobs.ts";
 import { bibClass } from "../career/standings.ts";
 import { storeSummerRace } from "../career/summer.ts";
 import { countryName } from "../core/data.ts";
@@ -531,11 +531,23 @@ on({
     zeroYourself(shotPlan(now.race!, name, 0)!, { nation: now.nation, place: placeAt(0), mat: zeroMat(i, team.length) }, (zeroed) => {
       if (zeroed) {
         const { shots, ...clicks } = zeroed;
-        now.race = orderAthlete(now.race!, name, clicks, 0);
+        // What a coach had set for the wind goes: this is the player's zero now
+        now.race = orderAthlete(now.race!, name, { ...clicks, turn: -(now.leaned.get(name) ?? 0) }, 0);
+        now.leaned.delete(name);
         now.zeroed.set(name, shots);
       }
       render();
     });
+  },
+  /** A coach does those who aren't zeroed yet. The player can still do any of them again. */
+  zero_coach() {
+    if (!zeroing()) return;
+    for (const name of coached().filter((n) => !now.zeroed.has(n))) {
+      byCoach(name);
+      const plan = shotPlan(now.race!, name, 0)!, at = offAt(plan, LEVELS[settings.level], plan.zeroed), off = () => 0.16 * (Math.random() - 0.5);
+      now.zeroed.set(name, groupAt(at).map((p) => ({ x: p.x + off(), y: p.y + off() })));
+    }
+    play("bolt", 0.4);
   },
 });
 
@@ -559,13 +571,21 @@ function cardSights(name: string): Html | false {
 const mine = () => unique(now.race!.engine.draws.flatMap((d) => d ? d.athletes.filter((_, i) => d.mine[i]).map((a) => a.fullName) : []));
 const coached = () => mine().filter((n) => !now.auto.has(n));
 const beforeStart = () => !!now.race && now.time === 0 && !now.running && !now.calls.length && !now.answered.size;
-/** In the career a coach can do it. */
-const coachZeroes = () => !!now.career && runsJob(career(), "sights");
+/** Always left to the coaches: in the settings, or on the staff page of a career. */
+const coachZeroes = () => !settings.zero || (!!now.career && runsJob(career(), "sights"));
+/** The shooting coach of a career sets the sights as well as they can. Without one the athletes do it themselves. */
+const zeroCoach = () => now.career ? jobCoach(career(), "sights") : undefined;
+function byCoach(name: string): void {
+  const clicks: { clickX: number; clickY: number; turn?: number } = zeroCoach() ? coachClicks(career(), now.race!.engine, name, forecastFor(name)) : zeroClicks(now.race!.engine, name);
+  now.race = orderAthlete(now.race!, name, clicks, 0);
+  if (clicks.turn !== undefined) now.leaned.set(name, clicks.turn);
+}
 function zeroSights(): void {
   if (!beforeStart()) return;
   for (const name of coached()) {
-    if (coachZeroes()) now.race = orderAthlete(now.race!, name, coachClicks(career(), now.race!.engine, name, forecastFor(name)), 0);
-    else if (!now.zeroed.has(name)) now.race = orderAthlete(now.race!, name, zeroClicks(now.race!.engine, name), 0);
+    if (now.zeroed.has(name)) continue;
+    if (coachZeroes()) byCoach(name);
+    else now.race = orderAthlete(now.race!, name, zeroClicks(now.race!.engine, name), 0);
   }
 }
 /** The wind that is expected at an athlete's first shooting. */
@@ -580,7 +600,7 @@ function zeroRoom(): Html | false {
   if (!zeroing()) return false;
   return html`<div class="zero-room"><div class="zero-room__top"><span class="call__title">Zeroing</span>${windFlag(now.race!.engine.zero, true)}</div>
   <div class="zero-pads">${coached().map((name) => { const shots = now.zeroed.get(name); return html`<button type="button" class="${cls("zero-pad", shots && "is-done")}" data-do="zero_rifle" data-name="${name}"><span class="zero-pad__name">${name}</span>${paper(shots ?? [], { half: SHEET })}<span class="zero-pad__do">${shots ? "\u2713 Zeroed" : "Shoot"}</span></button>`; })}</div>
-  <button type="button" class="bm-btn bm-btn--primary zero-room__start" data-do="start_pause">Start Race \u2192</button></div>`;
+  <div class="zero-room__start">${coached().some((n) => !now.zeroed.has(n)) && html`<button type="button" class="bm-btn" data-do="zero_coach">${now.career && !zeroCoach() ? "Let them zero" : "Let the coach zero"}</button>`}<button type="button" class="bm-btn bm-btn--primary" data-do="start_pause">Start Race \u2192</button></div></div>`;
 }
 
 // ---- Coaching calls ----------------------------------------------------------

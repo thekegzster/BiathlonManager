@@ -2152,14 +2152,14 @@ button.local__name:hover, button.local__name:focus-visible { text-decoration: un
 /* Zeroing: the athletes on their mats, and under them what they shot */
 .watch.is-zeroing .place-view { position: absolute; }
 @media (min-width: 1001px) {
-  .is-big:has(.zero-room) :is(#leaderboard, .race-col:nth-child(2) > .race-col__title) { display: none; }
+  .is-big:has(.zero-room) :is(#leaderboard, .race-col:nth-child(2) > .race-col__title, .race-col:nth-child(3)) { display: none; }
   .is-big #zero_room:has(.zero-room) { inset: 0; padding: 12px; pointer-events: none; }
   .is-big .zero-room { display: flex; flex-direction: column; min-height: 100%; padding: 0; background: none; border: 0; }
   .is-big .zero-room__top { align-self: center; gap: 18px; margin: 0; padding: 8px 18px; background: var(--glass); border-radius: 8px; }
   .is-big .zero-room > * { pointer-events: auto; }
   .is-big .zero-pads { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: auto; padding-top: 170px; }
   .is-big .zero-pads > .zero-pad { flex: 0 1 172px; min-width: 146px; background: var(--glass); border-color: rgba(255, 255, 255, 0.1); }
-  .is-big .zero-room__start { align-self: center; width: min(360px, 100%); bottom: 0; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45); }
+  .is-big .zero-room__start { align-self: center; width: min(440px, 100%); bottom: 0; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45); }
 }
 
 /* An athlete's page: they ski past at the top, and who they are stands over it */
