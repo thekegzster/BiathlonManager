@@ -4,18 +4,19 @@ import { noteSkis } from "./wax.ts";
 import type { Athlete, Gender, Starter } from "../core/types.ts";
 import type { RaceType } from "../core/types.ts";
 import { nationSpots } from "../core/data.ts";
-import { round, sortBy, sum, without } from "../core/util.ts";
+import { hash, round, sortBy, sum, without } from "../core/util.ts";
 import { fieldCap, isMassStart, isTeamRace, relayLegs } from "../race/formats.ts";
 import { computeResults, type Result, type SoloResult, sprintTop60 } from "../race/results.ts";
 import { type Race, type RaceEvent, runRace, type SeedLine } from "../race/simulate.ts";
 import {
-  buildField, buildRelayStartlist, IBU_SPOTS, massStartField, type PastResults, pursuitRoster, seedStartlist, selectionScore, setRelayTeam, worldCupAthletes,
+  buildField, buildRelayStartlist, IBU_SPOTS, massStartField, type PastResults, pursuitRoster, seasonWorth, seedStartlist, selectionScore, setRelayTeam, worldCupAthletes,
 } from "../race/startlists.ts";
 import { applyVenue } from "../race/venues.ts";
 import { settleGroups, useStartGroups } from "../race/weather.ts";
 import { CHAMPS, ensureWeather, JUNIOR, juniorWeek, nextPendingRace, pendingRaces, raceInfo, raceKey, raceWeather, seasonWeeks, SERIES } from "./calendar.ts";
 import { coachGroups, runsJob } from "./coach_jobs.ts";
 import { stakesOf, steadyIn } from "./experience.ts";
+import { seasonLines } from "./history.ts";
 import { HOST_PLACES, isHost } from "./hosting.ts";
 import { raceComebacks } from "./comebacks.ts";
 import { raceMakes, type Step } from "./made.ts";
@@ -30,7 +31,7 @@ import { energyOf } from "./blocks.ts";
 import { focusOf } from "./season_plan.ts";
 import { champsAllowed, champsTeam } from "./champs_team.ts";
 import { addEnergy, availableAthletes, currentAthletes, getDev, getPlan, raceEffects, raceField, RACE_ENERGY, tiredness } from "./training.ts";
-import type { Career, Current, Dev, Plan, RaceInfo, Standing } from "./types.ts";
+import type { Career, Current, Dev, Plan, RaceInfo, SeasonLine, Standing } from "./types.ts";
 
 export interface Pool {
   athletes: Current[];
@@ -189,6 +190,21 @@ export function massStartQualifiers(st: Career, info: RaceInfo, athletes = avail
 const pastResults = (st: Career): PastResults => sortBy(st.history.races, (r) => r.week, (r) => r.round).map((r) => soloOf(st.history.results[r.key])).filter((r) => r.length);
 const bothTables = (standings: Record<string, Standing[]>, g: Gender) => [...standings[`world_cup_${g.toLowerCase()}`] ?? [], ...standings[`ibu_cup_${g.toLowerCase()}`] ?? []];
 
+const SETTLED = 5; // rounds until only this season counts
+/** What everybody's results are worth when the teams are chosen: last season's, and more and more this season's. */
+function worthOf(st: Career, g: Gender): (name: string) => number {
+  const places = (table: string) => new Map((st.standings[`${table}_${g.toLowerCase()}`] ?? []).filter((s) => s.points > 0).map((s) => [s.fullName, s.rank])), wc = places("world_cup"), ibu = places("ibu_cup");
+  const share = Math.min(1, new Set(st.history.races.filter((r) => r.series === "World Cup" && r.gender === g).map((r) => r.round)).size / SETTLED);
+  const [last, earlier] = [1, 2].map((n) => share < 1 ? seasonLines(st, st.season - n) : new Map<string, SeasonLine>());
+  return (name) => {
+    // Whoever missed a winter is judged by the one before
+    const line = last.get(name) ?? earlier.get(name), past = seasonWorth(line?.wc_place, line?.ibu_place) * (last.has(name) || !line ? 1 : 0.9);
+    return (1 - share) * past + share * seasonWorth(wc.get(name), ibu.get(name));
+  };
+}
+/** Somebody is a little ahead of the others in the eyes of their coaches for a week. */
+const luckOf = (st: Career) => (name: string): number => 0.05 * (hash(`${name} ${st.season} ${st.week}`) - 0.5);
+
 export type CountryAthlete = Current & { squad: "wc" | "ibu"; place: number | null };
 /**
  * The World Cup and IBU Cup teams of a country. For rivals: who started there this week, then
@@ -197,13 +213,14 @@ export type CountryAthlete = Current & { squad: "wc" | "ibu"; place: number | nu
 export function countryTeams(st: Career, nation: string): CountryAthlete[] {
   const team = currentAthletes(st, st.world.athletes.filter((a) => a.nation === nation)), standings = st.standings.world_cup_m || st.standings.world_cup_w ? st.standings : st.previous_standings;
   const started = (series: string) => st.history.races.filter((r) => r.week === st.week && r.series === series).flatMap((r) => soloOf(st.history.results[r.key]).map((x) => x.fullName));
-  const races = pastResults(st);
+  const races = pastResults(st), luck = luckOf(st);
   const rows = GENDERS.flatMap((g) => {
+    const worth = worthOf(st, g);
     const pool = team.filter((a) => a.gender === g);
     // Best claims first, up to the number of places among the healthy
     const choose = (series: string, n: number, taken: string[]) => {
-      const free = pool.filter((a) => !taken.includes(a.fullName)), scores = selectionScore(free, bothTables(standings, g), races, series === "IBU Cup"), there = started(series);
-      const order = sortBy(free.map((a, i) => ({ a, score: scores[i] })), (x) => there.includes(x.a.fullName) ? 0 : 1, (x) => -x.score).map((x) => x.a), out: string[] = [];
+      const free = pool.filter((a) => !taken.includes(a.fullName)), scores = selectionScore(free, bothTables(standings, g), races, series === "IBU Cup", worth), there = started(series);
+      const order = sortBy(free.map((a, i) => ({ a, score: scores[i] })), (x) => there.includes(x.a.fullName) ? 0 : 1, (x) => -x.score - luck(x.a.fullName)).map((x) => x.a), out: string[] = [];
       let healthy = 0;
       for (const a of order) {
         if (healthy >= n) break;
@@ -262,7 +279,7 @@ export function careerStartlist(st: Career, info: RaceInfo, picks: Pick[], seed:
   }
   const field = buildField(athletes, nations, g, {
     standings: bothTables(all, g), races: pastResults(st), cap: info.series === "World Cup" ? Infinity : isIbu ? IBU_SPOTS : CHAMPS_SPOTS,
-    isIbu, playerNation: nation, playerWorldCup: st.squads[g].wc, busy,
+    isIbu, playerNation: nation, playerWorldCup: st.squads[g].wc, busy, worth: worthOf(st, g), luck: luckOf(st),
   }).filter((p) => p.nation !== nation);
   return inGroups(seedStartlist([...field, ...picks], type, { standings, athletes: st.world.athletes }));
 }

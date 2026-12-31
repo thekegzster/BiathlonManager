@@ -43,20 +43,20 @@ export function steepAt(shape: number[], at: number): number {
 
 const RISE = 0.35, FALL = 0.45; // seconds until the body does what it is told
 // How much faster or slower than their own pace they are; `steep`: what a wall adds
-const PUSH = { pace: 0.05, steep: 0.38, crest: 0.62 }, EASE = { pace: 0.03, steep: 0.07, crest: 0.12 };
+const PUSH = { pace: 0.025, steep: 0.2, crest: 0.33 }, EASE = { pace: 0.02, steep: 0.06, crest: 0.1 };
 // Breath a second: what pushing takes, and what comes back
 const TAKES = { flat: 0.12, steep: 0.05, crest: 0.14 }, BACK = { flat: 0.16, steep: 0.095 };
 const BEHIND = { from: 0.15, to: 1.4, takes: 0.5, back: 1.8, ease: 0.2, room: 0.7 }; // seconds behind somebody, and what it is worth
-const BLOWN = { sec: 5, pace: 0.38, steep: 0.2, left: 0.62 };
+const BLOWN = { sec: 5, pace: 0.27, steep: 0.13, left: 0.62 };
 // Lanes: how close they come to somebody in theirs, how much room it takes beside somebody, and how fast they change, in seconds and lanes
 const GAP = 0.47, ROOM = 0.4, SAME = 0.55, CHANGE = 5, SLOWED = -0.2;
 const SIDES = [-1, 0, 1];
 const LEGS = 0.0024; // what a second of pushing takes
 const NEAR = 1.7; // seconds within which a rival feels the pressure
-export const DROP_SEC = 2; // what it costs them to be dropped
+export const DROP_SEC = 1; // what it costs them to be dropped
 /** How fast the breath goes. */
 const HARDER: Record<Level, number> = { beginner: 0.84, amateur: 0.92, advanced: 1, professional: 1.08 };
-const MOST = 6, LEAST = -8;
+const MOST = 3, LEAST = -6;
 
 export interface ClimbRival {
   /** Seconds they are ahead at the bottom and at the top, if the player's athlete just skis. */
@@ -172,7 +172,7 @@ function rivalOn(c: Climb, r: ClimbRival, dt: number, steep: number): void {
     }
   }
   const going = isGoing(c, r), holds = pressed && by < 0.5 && r.left > 0.2;
-  r.won = going ? r.won + 0.36 * dt : holds ? Math.min(Math.max(r.won, 0.7), r.won + 0.13 * dt) : r.won * Math.exp(-dt / 4);
+  r.won = going ? r.won + 0.26 * dt : holds ? Math.min(Math.max(r.won, 0.7), r.won + 0.13 * dt) : r.won * Math.exp(-dt / 4);
   r.left -= dt * (0.004 + 0.006 * steep + (pressed ? 0.015 + 0.05 * steep : 0) + (going ? 0.04 : 0));
   if (r.left <= 0) r.dropped = c.time;
 }

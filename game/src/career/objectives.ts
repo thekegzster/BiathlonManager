@@ -24,7 +24,7 @@ interface Level {
 export const OBJECTIVES: Level[] = [
   { level: "steady", aim: 0.7, low: 0.55, high: 0.88, mood: 6, pay: 0 },
   { level: "good", aim: 0.42, low: 0.28, high: 0.55, mood: 12, pay: 0 },
-  { level: "challenge", aim: 0.11, low: 0.05, high: 0.18, mood: 28, pay: 1 },
+  { level: "challenge", aim: 0.16, low: 0.08, high: 0.27, mood: 28, pay: 1 },
 ];
 const levelOf = (level: ObjectiveLevel) => OBJECTIVES.find((o) => o.level === level)!;
 const SHOT_LADDER = range(19).map((i) => 60 + 2 * i);
@@ -32,10 +32,13 @@ const PLACES = PLACE_LADDER.filter((p) => p !== 2);
 
 const before = (past: SeasonLine[], series: string, column: string): (number | undefined)[] => past.map((s) => s[`${series === "IBU Cup" ? "ibu" : "wc"}_${column}`]);
 const bestOf = (values: (number | undefined)[]) => Math.min(Infinity, ...values.filter((v) => v !== undefined));
-/** The best place someone may ask for: a third of their best so far (43rd: a top 20, not a top 10). 1 without a past to go by. */
-function withinReach(past: SeasonLine[], series: string, what = "best"): number {
-  const best = bestOf(before(past, series, what));
-  return Number.isFinite(best) ? best / 3 : 1;
+/**
+ * The best place someone may ask for: a share of their best so far, and the older they are, the closer to it. A young
+ * 43rd asks for a top 20, not a top 10; at 34 the 25th of the overall asks for a top 20. 1 without a past to go by.
+ */
+function withinReach(past: SeasonLine[], series: string, age: number, what = "best"): number {
+  const best = bestOf(before(past, series, what)), whole = what === "place"; // a whole season is harder to better than one race
+  return Number.isFinite(best) ? best * (age < 24 ? 0.33 : age < 28 ? whole ? 0.5 : 0.33 : age < 31 ? whole ? 0.65 : 0.4 : whole ? 0.78 : 0.5) : 1;
 }
 const resultName = (f: number) => f === 1 ? "win" : f === 3 ? "podium" : `top ${f}`;
 const several = (n: number, what: string) => n === 1 ? `A ${what}` : `${n} ${what}s`;
@@ -48,10 +51,10 @@ interface Idea {
   own?: (n: number) => boolean;
 }
 /** Everything that could be asked of one athlete. */
-function objectiveIdeas(mine: Season, past: SeasonLine[], champs: string): Idea[] {
+function objectiveIdeas(mine: Season, past: SeasonLine[], champs: string, age: number): Idea[] {
   const raced = new Set(mine.finishes.map((f) => f.series));
   return ["World Cup", "IBU Cup", CHAMPS].filter((s) => raced.has(s)).flatMap((s): Idea[] => {
-    const where = s === CHAMPS ? `at the ${champs}` : `in the ${s}`, reach = withinReach(past, s), within = (fs: number[]) => fs.filter((f) => f >= reach);
+    const where = s === CHAMPS ? `at the ${champs}` : `in the ${s}`, reach = withinReach(past, s, age), within = (fs: number[]) => fs.filter((f) => f >= reach);
     if (s === CHAMPS) {
       return within([1, 3, 10, 20, 40]).map((f) => ({
         goal: { topic: "champs", kind: "finishes", series: s, finish: f }, targets: [1, 2],
@@ -66,7 +69,7 @@ function objectiveIdeas(mine: Season, past: SeasonLine[], champs: string): Idea[
         own: (n) => (n === 1 && !!first) || (last > 0 && n === last + 1),
       };
     });
-    const best = bestOf(before(past, s, "place")), highest = withinReach(past, s, "place");
+    const best = bestOf(before(past, s, "place")), highest = withinReach(past, s, age, "place");
     const place: Idea = {
       goal: { topic: "overall", kind: "overall", series: s }, targets: PLACES.filter((n) => n >= highest),
       label: (n) => n === 1 ? `Win the ${s} overall` : `Top ${n} in the ${s} overall${Number.isFinite(best) && n < best ? ", the best season yet" : ""}`,
@@ -86,8 +89,8 @@ const objective = (name: string, level: ObjectiveLevel, goal: Omit<Goal, "from" 
 );
 
 /** Three objectives for one athlete, each on another topic if possible. */
-function athleteObjectives(name: string, mine: Season, past: SeasonLine[], champs: string, nation: string): Objective[] {
-  const fits = objectiveIdeas(mine, past, champs).flatMap((idea) => {
+function athleteObjectives(name: string, mine: Season, past: SeasonLine[], champs: string, nation: string, age: number): Objective[] {
+  const fits = objectiveIdeas(mine, past, champs, age).flatMap((idea) => {
     const values = goalValues(idea.goal, mine, nation);
     return idea.targets.map((target) => ({ idea, target, chance: chanceOf(idea.goal.kind, target, values), topic: idea.goal.topic, own: idea.own?.(target) ?? false }));
   });
@@ -108,12 +111,12 @@ function athleteObjectives(name: string, mine: Season, past: SeasonLine[], champ
 
 /** For those who won't race the World Cup or IBU Cup if things go as planned: the juniors want something from their own cup, the others want to race at all. */
 function reserveObjectives(st: Career, a: Person, past: SeasonLine[]): Objective[] {
-  const junior = st.squads[a.gender].junior.includes(a.fullName), series = junior ? JUNIOR : "IBU Cup", place = expectedPlace(st, a, series), reach = junior ? 1 : withinReach(past, series);
+  const junior = st.squads[a.gender].junior.includes(a.fullName), series = junior ? JUNIOR : "IBU Cup", place = expectedPlace(st, a, series), reach = junior ? 1 : withinReach(past, series, a.age ?? 27);
   const step = (share: number) => PLACES.find((p) => p >= Math.max(share * place, reach)) ?? 80;
   const goal = (level: ObjectiveLevel, finish: number | null, n = 1) => objective(a.fullName, level, {
     topic: "results", kind: "finishes", series, finish, target: n, chance: levelOf(level).aim, label: finish === null ? `${n} ${series} races` : `${several(n, resultName(finish))} in the ${series}`,
   });
-  return [junior ? goal("steady", step(1.3)) : goal("steady", null, 3), goal("good", step(junior ? 0.9 : 0.7)), goal("challenge", step(junior ? 0.35 : 0.2), junior ? 1 : 2)];
+  return [junior ? goal("steady", step(1.3)) : goal("steady", null, 3), goal("good", step(junior ? 0.9 : 0.7)), goal("challenge", step(junior ? 0.42 : 0.3), junior ? 1 : 2)];
 }
 
 export function makeObjectives(st: Career, outlook: Season): void {
@@ -121,10 +124,22 @@ export function makeObjectives(st: Career, outlook: Season): void {
   st.objectives = Object.fromEntries(ownAthletes(st).map((a) => {
     const name = a.fullName, past = careerHistory(st, name), own = finishes.get(name), reserve = () => reserveObjectives(st, a, past);
     if (!own) return [name, reserve()];
-    const goals = athleteObjectives(name, { ...outlook, finishes: own, overall: overall.get(name) ?? [] }, past, champs, st.nation);
+    const goals = athleteObjectives(name, { ...outlook, finishes: own, overall: overall.get(name) ?? [] }, past, champs, st.nation, a.age ?? 27);
     const all = goals.length === 3 ? goals : [...goals, ...reserve().filter((r) => !goals.some((g) => g.level === r.level))];
     return [name, sortBy(all, (g) => OBJECTIVES.findIndex((o) => o.level === g.level))];
   }));
+}
+
+/** Goals of a season that is on: whoever wants more from the overall than they can reach takes the next one. */
+export function easeObjectives(st: Career): void {
+  for (const a of ownAthletes(st)) for (const g of st.objectives?.[a.fullName] ?? []) {
+    if (g.kind !== "overall" || g.given || !g.series) continue;
+    const past = careerHistory(st, a.fullName).filter((s) => s.season < st.season), reach = withinReach(past, g.series, a.age ?? 27, "place");
+    if (g.target >= reach) continue;
+    const target = PLACES.find((p) => p >= reach) ?? g.target;
+    Object.assign(g, { target, label: g.label.replace(/^(Win|Top \d+ in) the/, `Top ${target} in the`) });
+    if (target >= bestOf(before(past, g.series, "place"))) g.label = g.label.replace(", the best season yet", "");
+  }
 }
 
 // ---- Following ---------------------------------------------------------------
