@@ -66,7 +66,7 @@ const isProne = (e: { checkpointLabel: string }) => e.checkpointLabel.includes("
 setInterval(() => {
   if (!now.running || !now.race || stageOpen()) return;
   const d = derived(), big = now.moments?.at;
-  const last = d.end + (!big && !now.over && settings.big && tracksideWorks() ? GLIDE_SEC : 0);
+  const last = d.end + (!big && !now.over && settings.big && tracksideWorks() && d.ownEnd > d.end - GLIDE_SEC ? GLIDE_SEC : 0);
   let stop = last;
   if (big) {
     now.pace = 1;
@@ -77,6 +77,14 @@ setInterval(() => {
     now.pace = auto.speed;
     stop = Math.min(stop, auto.until);
   } else now.pace = now.speed;
+  // Nobody has to wait for the last ones home once everybody they care about is in
+  if (!big && now.speed !== 1 && now.over !== "finish" && d.ownEnd > 0 && now.time >= d.ownEnd + 1 && now.time < d.end - 0.01) {
+    if (homeAt?.race !== now.race) homeAt = { race: now.race, at: performance.now(), pace: 0 };
+    // First they are seen to cross the line
+    if (!homeAt.pace && (lineClock() >= d.ownEnd + 1 || performance.now() - homeAt.at > 1000 * SEEN_SEC)) homeAt.pace = Math.max(15, (d.end - now.time) / HOME_SEC);
+    now.pace = homeAt.pace || 4;
+    stop = last;
+  }
   // Before the player takes the rifle or the scope they are seen coming in and settling on the mat, at their real speed
   const [first] = arriving(), filmFrom = first && settledAt(first) - ARRIVE_SEC;
   const film = !!first && now.time >= filmFrom - 0.01;
@@ -108,6 +116,8 @@ setInterval(() => {
   else if (now.time >= last) finish();
   render();
 }, TICK_MS);
+const HOME_SEC = 5, SEEN_SEC = 12; // for the rest of the field; at most until the last of the player's is seen at the line
+let homeAt: { race: unknown; at: number; pace: number } | null = null;
 const GLIDE_SEC = 3.6; // of watching the last one let it run after the line
 
 const ARRIVE_SEC = 7.5, SETTLED_SEC = 1; // of watching them come in; before their first shot, on the mat
@@ -920,7 +930,12 @@ function boardHtml(board: FinishBoard | null): Html {
 /** The film is a little behind, and so is the board: times show when they cross the line. */
 const lineClock = () => tracksideWorks() ? Math.min(filmClock(), now.time) : now.time;
 /** The same for what is told about the race. If the film has stopped somewhere, the race goes on without it. */
-const seenTime = () => isOver() || now.time - lineClock() > 45 + 12 * now.pace ? now.time : lineClock();
+function seenTime(): number {
+  const line = lineClock(), at = performance.now();
+  if (line !== moved.line || !now.running) moved = { line, at };
+  return isOver() || at - moved.at > 3000 ? now.time : line;
+}
+let moved = { line: -1, at: 0 };
 function finishLine(): Html {
   return finishScreen(`${venue(now.venue_id)!.name} finish`, boardHtml(finishBoard(events(), lineClock(), now.nation)));
 }

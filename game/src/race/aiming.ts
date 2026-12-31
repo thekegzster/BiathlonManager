@@ -12,16 +12,18 @@ export interface LevelRules {
   /** How much and how fast the sight moves. */
   sway: number;
   speed: number;
+  /** What is left of the sway for those who wait: it keeps patient players close to what the athlete can do. */
+  calm: number;
   /** Share of the wind and of sights that are off. */
   wind: number;
   /** Sprint: how far off the beat a stroke may be, as a share of it. */
   beat: number;
 }
 export const LEVELS: Record<Level, LevelRules> = {
-  beginner: { label: "Beginner", sway: 0.84, speed: 0.7, wind: 0.4, beat: 0.24 },
-  amateur: { label: "Amateur", sway: 0.75, speed: 0.85, wind: 0.7, beat: 0.18 },
-  advanced: { label: "Advanced", sway: 0.81, speed: 1, wind: 1, beat: 0.13 },
-  professional: { label: "Professional", sway: 1.19, speed: 1.15, wind: 1, beat: 0.09 },
+  beginner: { label: "Beginner", sway: 0.84, speed: 0.7, calm: 1.3, wind: 0.4, beat: 0.24 },
+  amateur: { label: "Amateur", sway: 0.75, speed: 0.85, calm: 1.38, wind: 0.7, beat: 0.18 },
+  advanced: { label: "Advanced", sway: 0.81, speed: 1, calm: 1.2, wind: 1, beat: 0.13 },
+  professional: { label: "Professional", sway: 1.19, speed: 1.15, calm: 1, wind: 1, beat: 0.09 },
 };
 export const LEVEL_KEYS = Object.keys(LEVELS) as Level[];
 
@@ -29,11 +31,11 @@ export const LEVEL_KEYS = Object.keys(LEVELS) as Level[];
 
 /** How far bullets land from each other with the same aim, in target radii, and the most it can be: never enough to miss by itself. */
 const GROUP = 0.1, GROUP_MAX = 0.25;
-const AFTER_SHOT = 1.5; // extra sway right after a shot
-// The sight calms down for those who take their time, less so when they came in out of breath, and
-// never as much for a weak shooter: waiting helps them, but it doesn't make them a good one
-const RESTLESS = 1.3, CALM = 0.94, CALM_STRAIN = 0.16, CALM_WEAK = 1.1, CALM_SEC = 3.2;
-const GOOD_MISS = 0.1, WEAK_MISS = 0.4; // share of misses from which it is harder to calm down, and no harder after
+const AFTER_SHOT = 1.25; // extra sway right after a shot
+// The sight calms down a little for those who take their time, less so when they came in out of breath:
+// waiting brings some hits more, but it doesn't make anybody a better shooter than they are
+const RESTLESS = 1.3, CALM_STRAIN = 0.16, CALM_WEAK = 0.9, CALM_SEC = 3.2;
+const GOOD_MISS = 0.05, WEAK_MISS = 0.3; // a weak shooter sways so much more that a little more calm still leaves them weak
 // After a shot, and on the mat, a fast shooter has the sight quiet again long before a slow one
 const SETTLE_SEC = 1.15, USUAL_SPEED = 70, SPEED_STEP = 45;
 const RUSH = 0.9, RUSH_SEC = 2; // whoever shoots again sooner than this has a sight that jumps about
@@ -68,8 +70,8 @@ export function takeRifle(plan: ShotPlan, rules: LevelRules, random = Math.rando
 }
 /** Where the sight has wandered to, on top of where the player holds it. `t`: seconds on the mat, `since`: since the last shot. */
 export function swayAt({ size, rules, pulse, settle, phase: p, plan }: Rifle, t: number, since: number): Point {
-  const calm = Math.min(RESTLESS, CALM + CALM_WEAK * (clamp(plan.pMiss, GOOD_MISS, WEAK_MISS) - GOOD_MISS) + CALM_STRAIN * Math.max(0, plan.strain));
-  const grow = size * (calm + (RESTLESS - calm) * Math.exp(-since / (CALM_SEC * settle)) + AFTER_SHOT * Math.exp(-since / (SETTLE_SEC * settle)) + RUSH * clamp(1 - since / RUSH_SEC, 0, 1) + LONG_HOLD * clamp(since - LONG_AFTER, 0, 10)), w = 2 * Math.PI * rules.speed;
+  const calm = Math.min(Math.max(RESTLESS, rules.calm), rules.calm - CALM_WEAK * (clamp(plan.pMiss, GOOD_MISS, WEAK_MISS) - GOOD_MISS) + CALM_STRAIN * Math.max(0, plan.strain));
+  const grow = size * (calm + Math.max(0, RESTLESS - calm) * Math.exp(-since / (CALM_SEC * settle)) + AFTER_SHOT * Math.exp(-since / (SETTLE_SEC * settle)) + RUSH * clamp(1 - since / RUSH_SEC, 0, 1) + LONG_HOLD * clamp(since - LONG_AFTER, 0, 10)), w = 2 * Math.PI * rules.speed;
   // Slow drift, breathing up and down, and a nudge with every heartbeat
   const beat = (t * pulse / 60) % 1, nudge = Math.exp(-beat / 0.09) * (1 - Math.exp(-beat / 0.02));
   const wide = plan.prone ? 1 : 1.3;

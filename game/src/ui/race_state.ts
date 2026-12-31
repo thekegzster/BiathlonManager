@@ -192,6 +192,8 @@ export interface Derived {
   favourites: string[];
   story: Story[];
   end: number;
+  /** When the last of the player's athletes is done; 0 without any. */
+  ownEnd: number;
 }
 const known = new WeakMap<Race, Derived>();
 export function derived(): Derived {
@@ -205,6 +207,7 @@ export function derived(): Derived {
     watched, shoots, leaders: leadersShooting(watched.shoots, nation, wins), runs: finishRuns(events, nation, wins, auto), favourites,
     calls: [...coachCalls(race, nation), ...sprintCalls(race, nation, wins), ...climbCalls(race, nation, auto)].filter((c) => !auto.has(c.name)),
     story: sortBy([...moveStory(race, nation), ...raceStory(events, nation, favourites.slice(0, 3), wins)], (l) => l.t), end: events.reduce((m, e) => Math.max(m, e.tEnd), 0),
+    ownEnd: events.reduce((m, e) => e.nation === nation ? Math.max(m, e.tEnd) : m, 0),
   };
   known.set(race, out);
   return out;
