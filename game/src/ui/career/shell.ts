@@ -17,7 +17,7 @@ import { addScreen, afterRender, app, career, dialog, go, notify, on, render, wo
 import { cls, type Html, html } from "../html.ts";
 import { flag } from "../parts.ts";
 import { afterRace } from "../race.ts";
-import { save } from "../saves.ts";
+import { save, saveButton } from "../saves.ts";
 import { biathletes } from "./biathletes.ts";
 import { calendar, drawGlobe, followWeek } from "./calendar.ts";
 import { askPlan } from "./blocks.ts";
@@ -44,7 +44,7 @@ addScreen("career", () => {
         <div class="career-sidebar__week"><div class="career-sidebar__week-val">${camps ? "Summer" : before ? "Preseason" : html`<div class="career-sidebar__week-label">Week</div>${st.week} / ${seasonWeeks(st)}`}</div></div></div>
       <div class="career-nav">${item("HQ", nav.tab !== "HQ" && !before && mail(st).length > 0 && html`<span class="shiny-html-output"><span class="nav-dot" role="img" aria-label="News"></span></span>`)}${item("My Team")}${item("Training", before && !st.season_plan.set && !runsJob(st, "training") && !planDone(st) && html`<span class="shiny-html-output"><span class="nav-dot" role="img" aria-label="Not set yet"></span></span>`)}${item("Scouting", scoutingWaits(st) && html`<span class="shiny-html-output"><span class="nav-dot" role="img" aria-label="Scouts are waiting"></span></span>`)}${item("Staff", staffWaits(st) && html`<span class="shiny-html-output"><span class="nav-dot" role="img" aria-label="Something to decide"></span></span>`)}<div class="career-nav-divider"></div>
         ${item("Calendar")}${item("Standings")}${item("Results")}${item("Biathletes")}${item("Career")}</div>
-      <div class="career-sidebar__actions">${side("home", "\u2190 Home", "bm-btn--ghost")}<div id="sidebar_play">${camps ? side("summer_skip", "Skip Summer \u00bb") : before ? side("advance", "Start Season \u2192", "bm-btn--primary") : html`${nav.tab !== "HQ" && side("advance", "Advance \u2192", "bm-btn--primary")}${side("simulate_week", "Simulate Week")}`}</div>${side("career_save", "Save")}${side("settings", "Settings", "bm-btn--ghost")}</div></div>
+      <div class="career-sidebar__actions">${side("home", "\u2190 Home", "bm-btn--ghost")}<div id="sidebar_play">${camps ? side("summer_skip", "Skip Summer \u00bb") : before ? side("advance", "Start Season \u2192", "bm-btn--primary") : html`${nav.tab !== "HQ" && side("advance", "Advance \u2192", "bm-btn--primary")}${side("simulate_week", "Simulate Week")}`}</div>${saveButton()}${side("settings", "Settings", "bm-btn--ghost")}</div></div>
     <div class="career-content"><div class="career-content__topbar"><div class="career-content__title">${nav.tab === "HQ" && before ? camps ? "Summer" : "Preseason" : title}</div></div><div class="career-content__body" data-key="${nav.tab} ${nav.athlete}">${draw(st)}</div></div></div>`;
 });
 let drawn = "";

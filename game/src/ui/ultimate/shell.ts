@@ -6,7 +6,7 @@ import type { Ultimate } from "../../ultimate/types.ts";
 import { addScreen, app, dialog, notify, on, ultimate } from "../app.ts";
 import { cls, type Html, html } from "../html.ts";
 import { because, button, flag } from "../parts.ts";
-import { save } from "../saves.ts";
+import { save, saveButton } from "../saves.ts";
 import { auction } from "./auction.ts";
 import { club, showReport } from "./club.ts";
 import { lab } from "./lab.ts";
@@ -23,7 +23,7 @@ addScreen("ultimate", () => {
   const side = (action: string, label: string, style = "") => html`<button type="button" class="btn bm-btn bm-btn--sm ${style}" style="width:100%;" data-do="${action}">${label}</button>`;
   return html`<div class="career-shell ult"><div class="career-sidebar"><div class="career-sidebar__header"><div class="ult-side">${flag(own.code, 58)}<b>${own.name}</b></div><div class="ult-side__facts"><div><span>Season ${st.season}</span><span>${st.weekend > WEEKENDS ? "Summer" : `Weekend ${st.weekend} / ${WEEKENDS}`}</span></div><div class="${cls("ult-side__coins", st.coins < 0 && "is-debt")}">${money(st.coins)}</div></div></div>
       <div class="career-nav">${(Object.keys(TABS) as Tab[]).filter((t) => t !== "Auction" || !!st.market).map((t) => because(!ready && t !== "Packs" && "Open your first pack", html`<button class="${cls("career-nav-item", t === nav.tab && "active")}" data-do="ult_open_tab" data-tab="${t}" ${!ready && t !== "Packs" && html`disabled`}>${t}${dot[t] && t !== nav.tab && html`<span class="nav-dot"></span>`}</button>`))}</div>
-      <div class="career-sidebar__actions">${side("home", "\u2190 Home", "bm-btn--ghost")}${side("career_save", "Save")}${side("settings", "Settings", "bm-btn--ghost")}</div></div>
+      <div class="career-sidebar__actions">${side("home", "\u2190 Home", "bm-btn--ghost")}${saveButton()}${side("settings", "Settings", "bm-btn--ghost")}</div></div>
     <div class="career-content"><div class="career-content__topbar"><div class="career-content__title">${nav.tab}</div></div><div class="career-content__body" data-key="${nav.tab}">${TABS[nav.tab](st)}</div></div></div>`;
 });
 on({

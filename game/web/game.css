@@ -2333,3 +2333,14 @@ button.local__name:hover, button.local__name:focus-visible { text-decoration: un
 .season-line i.is-up { color: var(--green); }
 .season-line i.is-down { color: var(--red); }
 .season-line__gap { font-variant-numeric: tabular-nums; color: var(--text-muted); }
+
+/* The save button says that it worked */
+.save-btn { transition: background-color 0.25s, border-color 0.25s, color 0.25s; }
+.save-btn > span { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.save-btn.is-saved, .save-btn.is-saved:hover { color: #fff; background: #1f7a4d; border-color: #2f9a64; }
+.save-btn.is-saved > span { animation: saved-in 0.25s ease-out; }
+.save-btn svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.save-btn path { stroke-dasharray: 16; animation: saved-tick 0.35s 0.1s ease-out backwards; }
+@keyframes saved-in { from { opacity: 0; transform: translateY(4px); } }
+@keyframes saved-tick { from { stroke-dashoffset: 16; } }
+@media (prefers-reduced-motion: reduce) { .save-btn > span, .save-btn path { animation: none !important; } }
