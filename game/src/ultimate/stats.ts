@@ -1,12 +1,13 @@
 // What an athlete has done this season in the Ultimate league.
 import { clamp, mean, round } from "../core/util.ts";
+import type { Result } from "../race/results.ts";
 import { legsOf } from "./legs.ts";
 import type { Ultimate } from "./types.ts";
 
-/** Share of the field they beat on their legs, and hit rates. */
-export function ultimateStats(st: Ultimate, name: string): { ski: number | null; prone: number | null; stand: number | null } {
+/** Share of the field they beat on their legs, and hit rates. `fresh`: races that aren't booked yet. */
+export function ultimateStats(st: Ultimate, name: string, fresh: { results: Result[] }[] = []): { ski: number | null; prone: number | null; stand: number | null } {
   const hits = { prone: 0, stand: 0 }, shots = { prone: 0, stand: 0 }, ahead: number[] = [];
-  for (const { results } of st.races) {
+  for (const { results } of [...st.races, ...fresh]) {
     const me = legsOf(results).find((l) => l.name === name);
     if (!me) continue;
     if (me.of > 1) ahead.push((me.of - me.place) / (me.of - 1));

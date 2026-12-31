@@ -19,6 +19,7 @@ import { tracksideWorks } from "./trackside/view.ts";
 import { type Call, climbCalls, coachCalls, type FinishRun, finishRuns, leadersShooting, raceStory, sprintCalls, type Shoot, shootings, type Span, type Story } from "../race/live.ts";
 import { moveStory, type Standing } from "../race/coaching.ts";
 import { type Race, type RaceEvent, runRace, type SeedLine } from "../race/simulate.ts";
+import { computeResults, type Result } from "../race/results.ts";
 import type { BigMoment } from "../race/big_moments.ts";
 import type { Goal } from "../race/pace.ts";
 import { applyVenue, isSummerVenue, venue } from "../race/venues.ts";
@@ -222,6 +223,11 @@ export function derived(): Derived {
   };
   known.set(race, out);
   return out;
+}
+/** The race that is over but not saved yet, for what the season's numbers say. A summer race doesn't count. */
+export function justRaced(): { race_type: string; results: Result[] } | null {
+  if (!now.race || isQuick() || inSummer() || now.time < derived().end) return null;
+  return { race_type: now.race_type, results: computeResults(now.race, now.race_type, isPursuit()) };
 }
 /** Who wears a leader's bib in this race. */
 export const bibs = () => now.league && !isTeam() ? now.league.bibs : now.career && !isTeam() && !inSummer() ? leaderBibs(career(), now.career) : null;

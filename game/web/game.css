@@ -862,6 +862,7 @@ button.plan__stop:hover, button.plan__stop:focus-visible { border-color: var(--t
 /* Places on the skis and on the range, next to the result */
 .bm-results-ath-ranks { display: flex; gap: 14px; margin-top: 3px; font-size: 12px; color: var(--text-dim); }
 .bm-results-ath-ranks b { font-weight: 600; color: var(--text); }
+.bm-results-ath-lost { margin-left: 2px; font-variant-numeric: tabular-nums; color: #f08a7e; }
 
 /* Athletes who do everything themselves */
 .ath-auto { align-self: center; flex: none; padding: 1px 8px; font-size: 11px; font-weight: 600; color: var(--text-dim); background: none; border: 1px solid var(--border-light); border-radius: 10px; }
@@ -2396,24 +2397,3 @@ button.zero-pad__do:disabled { opacity: 0.4; cursor: default; }
 .watch__passed.is-running strong { color: #ffb3ae; }
 @media (min-width: 1001px) { .is-big .race-col:has(#own_range > *) .watch__passed { top: 92px; bottom: auto; } }
 .stage__push .wind, .stage__go .wind { justify-content: center; margin-top: 6px; font-size: 14px; font-weight: 700; }
-
-/* Where the time went, on the results */
-.split-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 2px 0 10px; font-size: 13px; font-weight: 600; color: var(--text); }
-.split-pick { display: flex; padding: 2px; background: rgba(255, 255, 255, 0.06); border-radius: 6px; }
-.split-pick button { padding: 4px 10px; font-size: 12px; font-weight: 600; color: var(--text-muted); background: none; border: 0; border-radius: 4px; cursor: pointer; }
-.split-pick button:hover, .split-pick button:focus-visible { color: var(--text); }
-.split-pick button[aria-pressed="true"] { color: var(--text); background: rgba(255, 255, 255, 0.14); }
-.bm-results-ath-card:has(.split) { flex-wrap: wrap; }
-.bm-results-ath-card > .split { flex: 1 0 100%; }
-.split { flex: none; padding-top: 9px; border-top: 1px solid var(--border); font-variant-numeric: tabular-nums; }
-.bm-results-relay-header + .split-head + .split { margin-bottom: 12px; padding: 10px 12px; background: var(--bg-panel); border: 1px solid var(--border); border-radius: var(--radius); }
-.split__to { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--text-muted); }
-.split__to b { color: var(--text); }
-.split__parts { display: flex; gap: 10px; margin-top: 7px; }
-.split__part { flex: 1; min-width: 0; }
-.split__part span { display: block; font-size: 11px; white-space: nowrap; color: var(--text-muted); }
-.split__part b { display: block; margin-top: 1px; font-size: 15px; color: var(--text-muted); }
-.split__part i { display: block; height: 3px; margin-top: 4px; background: linear-gradient(to right, currentColor calc(100% * var(--share)), rgba(255, 255, 255, 0.08) 0); border-radius: 2px; }
-.split__part.is-lost b, .split__part.is-lost i { color: #f08a7e; }
-.split__part.is-won b, .split__part.is-won i { color: #6fd39a; }
-.split__said { margin-top: 9px; font-size: 13px; line-height: 1.4; color: var(--text); }

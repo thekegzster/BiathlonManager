@@ -14,22 +14,24 @@ import { ultimateStats } from "../ultimate/stats.ts";
 import { app } from "./app.ts";
 import { type Html, html } from "./html.ts";
 import { flag, headshot, missesText, overallBadge, skillRatings } from "./parts.ts";
+import { justRaced } from "./race_state.ts";
 import { byHandLine } from "./record.ts";
 
 /**
  * Share of the field this athlete out-skied in the season's individual races, and their hit rates
- * in all races, spare rounds included. Null without any yet. Quick races (`st` is null) go by the
+ * in all races, spare rounds and a race that was only just finished included. Null without any yet. Quick races (`st` is null) go by the
  * real season behind the data.
  */
 export function seasonStats(st: Career | null, a: Athlete): { ski: number | null; prone: number | null; stand: number | null } {
-  if (app.ultimate) return ultimateStats(app.ultimate, a.fullName);
+  const fresh = st || app.ultimate ? justRaced() : null;
+  if (app.ultimate) return ultimateStats(app.ultimate, a.fullName, fresh ? [fresh] : []);
   if (!st) {
     const peers = athletes.filter((x) => x.gender === a.gender);
     return { ski: clamp(round(100 * count(peers, (x) => x.skiSpeedKPH <= a.skiSpeedKPH) / peers.length), 1, 99), prone: a.prone, stand: a.stand };
   }
   const hits = { prone: 0, stand: 0 }, shots = { prone: 0, stand: 0 }, ski: number[] = [];
-  for (const { key, race_type } of st.history.races) {
-    const race = st.history.results[key], me = (race as SoloResult[]).find((r) => r.fullName === a.fullName);
+  for (const { race_type, results: race } of [...st.history.races.map((r) => ({ race_type: r.race_type, results: st.history.results[r.key] })), ...fresh ? [fresh] : []]) {
+    const me = (race as SoloResult[]).find((r) => r.fullName === a.fullName);
     if (me) {
       if (me.ski_seconds != null) ski.push(mean((race as SoloResult[]).filter((r) => r !== me).map((r) => (r.ski_seconds ?? Infinity) > me.ski_seconds! ? 1 : 0)));
       for (const { misses, stance } of stagesOf(me.shooting, race_type)) {
