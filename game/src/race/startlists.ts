@@ -54,12 +54,12 @@ export function recentFormScore(names: string[], races: PastResults): number[] {
 export const seasonWorth = (wc?: number | null, ibu?: number | null): number => Math.max(0.15, wc ? 1 - 0.5 * Math.min(1, (wc - 1) / 60) : 0, ibu ? 0.55 - 0.4 * Math.min(1, (ibu - 1) / 60) : 0);
 
 /**
- * How strong a claim athletes have to a place: 60% rating, 30% results, 10% recent form. For
+ * How strong a claim athletes have to a place: 45% rating, 40% results, 15% recent form. For
  * the IBU Cup the rating counts for 80%, so that good newcomers get their chance. `worth`: what
  * their results are worth, where more is known than the standings.
  */
 export function selectionScore(from: readonly Athlete[], standings: StandingsLine[], races: PastResults, isIbu = false, worth?: (name: string) => number): number[] {
-  const [rating, place, form] = isIbu ? [0.8, 0.12, 0.08] : [0.6, 0.3, 0.1], names = from.map((a) => a.fullName);
+  const [rating, place, form] = isIbu ? [0.8, 0.12, 0.08] : [0.45, 0.4, 0.15], names = from.map((a) => a.fullName);
   const places = worth ? names.map(worth) : standingsScore(names, standings), forms = recentFormScore(names, races);
   return from.map((a, i) => rating * ratingScore(a.overall_rating) + place * places[i] + form * forms[i]);
 }
