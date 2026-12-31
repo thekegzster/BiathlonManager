@@ -148,12 +148,16 @@ function hear(from: number, to: number): void {
         soon(at, () => { play("shot", 0.12); play(e.shotHits![i] ? "hit" : "miss", 0.35); });
       });
     }
-    if (e.isFinish && e.checkpointIndex === ends && e.tEnd > from && e.tEnd <= to) {
-      play("bells");
-      if (crowded()) play("cheer", events().filter((x) => x.checkpointIndex === ends && x.tEnd <= e.tEnd && x.raceTime < e.raceTime).length < 3 || atHome() ? 0.4 : 0.15);
-    }
+  }
+  // At the line it rings when they are seen to cross it
+  const seen = seenTime(), rung = Math.min(bellsTo, seen);
+  bellsTo = seen;
+  for (const e of events().filter((e) => e.nation === now.nation && e.isFinish && e.checkpointIndex === ends && e.tEnd > rung && e.tEnd <= seen)) {
+    play("bells");
+    if (crowded()) play("cheer", events().filter((x) => x.checkpointIndex === ends && x.tEnd <= e.tEnd && x.raceTime < e.raceTime).length < 3 || atHome() ? 0.4 : 0.15);
   }
 }
+let bellsTo = 0;
 /** The mat they shoot from and, where the first across the line wins, who else is there: on the mats next to it, and on each side the one to watch. */
 function matOf(own: RaceEvent): Pick<About, "mat"> & Partial<About> {
   const mat = derived().shoots.find((s) => s.fullName === own.fullName && s.checkpointIndex === own.checkpointIndex)!.mat;
@@ -694,16 +698,25 @@ interface TeamRow {
   startsIn: number | null;
 }
 /** Place and gap of these athletes: where they are now if the first across the line wins, otherwise at the last checkpoint they passed. */
-function placesNow(names: string[]): Map<string, Place> {
-  const out = new Map(latestPlaces(events(), names, now.time).map((p) => [p.fullName, p]));
-  if (firstWins()) for (const p of livePlaces(events(), now.time)) if (names.includes(p.fullName)) out.set(p.fullName, p);
+function placesNow(names: string[], t = now.time): Map<string, Place> {
+  const out = new Map(latestPlaces(events(), names, t).map((p) => [p.fullName, p]));
+  if (firstWins()) for (const p of livePlaces(events(), t)) if (names.includes(p.fullName)) out.set(p.fullName, p);
   // Beside the picture the same places as on it
   if (firstWins() && tracksideWorks()) for (const [n, p] of out) { const place = seenPlace(isTeam() ? p.id : n); if (place) out.set(n, { ...p, place, gap: place === 1 ? 0 : Math.max(0.1, p.gap) }); }
   return out;
 }
+/** Whoever has finished is still on the course until they are seen to cross the line. */
 function teamRows(): TeamRow[] {
-  const t = now.time, team = statusAt(now.race!, t).filter((s) => s.nation === now.nation), ev = events().filter((e) => e.nation === now.nation), front = firstWins() ? livePlaces(events(), t) : [];
-  const places = placesNow(team.map((a) => a.fullName)), laps = Math.max(...ev.map((e) => e.lap)), rounded = (x: number) => round(50 * x) / 50, lap = (e: RaceEvent) => e.lap + +(e.checkpointType === "SHOOT");
+  const rows = rowsAt(now.time), seen = seenTime();
+  if (isTeam() || seen >= now.time) return rows;
+  return rows.map((a) => {
+    const end = events().find((e) => e.fullName === a.name && e.isFinish)?.tEnd ?? 0;
+    return a.status === "Finished" && end > seen ? rowsAt(end - 0.1).find((b) => b.name === a.name)! : a;
+  });
+}
+function rowsAt(t: number): TeamRow[] {
+  const team = statusAt(now.race!, t).filter((s) => s.nation === now.nation), ev = events().filter((e) => e.nation === now.nation), front = firstWins() ? livePlaces(events(), t) : [];
+  const places = placesNow(team.map((a) => a.fullName), t), laps = Math.max(...ev.map((e) => e.lap)), rounded = (x: number) => round(50 * x) / 50, lap = (e: RaceEvent) => e.lap + +(e.checkpointType === "SHOOT");
   return team.map(({ fullName: name, status }) => {
     const own = ev.filter((e) => e.fullName === name), e = own.find((e) => e.tStart <= t && e.tEnd > t), feel = e && athleteFeeling(now.race!, name, t), shot = own.filter((e) => e.checkpointType === "SHOOT" && offRange(e) <= t);
     const misses = sum(shot.map((e) => e.misses!)), shooting = e?.checkpointType === "SHOOT" && offRange(e) > t, order = now.given.get(name), aim = aimNow(now.race!, name, t);
@@ -892,9 +905,10 @@ function startlist(): Html {
 // ---- Around the race ---------------------------------------------------------
 
 function liveFeed(): Html[] {
+  const clock = seenTime();
   // A lapped team is there by its nation: a click is about whoever was on the course
   const who = (l: { name: string; t: number }) => l.name.length === 3 ? events().findLast((e) => e.id === l.name && e.tStart <= l.t)?.fullName ?? "" : l.name;
-  return derived().story.filter((l) => l.t <= now.time).slice(-80).reverse().map((l, i) => html`<div role="button" tabindex="0" data-do="watch_athlete" data-name="${who(l)}" class="${cls("feed-item", !!now.follow && who(l) === now.follow && "is-watched", l.tone && `is-${l.tone}`, l.own && "is-own", i === 0 && "is-new")}" data-key="${l.t} ${l.name} ${l.text}">${l.nation && html`<img src="${flagFile(l.nation)}" alt="">`}
+  return derived().story.filter((l) => l.t <= clock).slice(-80).reverse().map((l, i) => html`<div role="button" tabindex="0" data-do="watch_athlete" data-name="${who(l)}" class="${cls("feed-item", !!now.follow && who(l) === now.follow && "is-watched", l.tone && `is-${l.tone}`, l.own && "is-own", i === 0 && "is-new")}" data-key="${l.t} ${l.name} ${l.text}">${l.nation && html`<img src="${flagFile(l.nation)}" alt="">`}
     <div><div class="feed-item__name">${l.name}</div><div class="feed-item__text">${l.text}</div></div>${who(l) && peekDot(who(l), !now.career)}</div>`);
 }
 function boardHtml(board: FinishBoard | null): Html {
@@ -905,6 +919,8 @@ function boardHtml(board: FinishBoard | null): Html {
 }
 /** The film is a little behind, and so is the board: times show when they cross the line. */
 const lineClock = () => tracksideWorks() ? Math.min(filmClock(), now.time) : now.time;
+/** The same for what is told about the race. If the film has stopped somewhere, the race goes on without it. */
+const seenTime = () => isOver() || now.time - lineClock() > 45 + 12 * now.pace ? now.time : lineClock();
 function finishLine(): Html {
   return finishScreen(`${venue(now.venue_id)!.name} finish`, boardHtml(finishBoard(events(), lineClock(), now.nation)));
 }
