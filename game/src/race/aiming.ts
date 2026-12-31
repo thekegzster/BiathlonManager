@@ -30,13 +30,15 @@ export const LEVEL_KEYS = Object.keys(LEVELS) as Level[];
 /** How far bullets land from each other with the same aim, in target radii, and the most it can be: never enough to miss by itself. */
 const GROUP = 0.1, GROUP_MAX = 0.25;
 const AFTER_SHOT = 1.5; // extra sway right after a shot
-// The sight calms down for those who take their time, less so when they came in out of breath
-const RESTLESS = 1.3, CALM = 0.88, CALM_STRAIN = 0.16, CALM_SEC = 3.2;
+// The sight calms down for those who take their time, less so when they came in out of breath, and
+// never as much for a weak shooter: waiting helps them, but it doesn't make them a good one
+const RESTLESS = 1.3, CALM = 0.94, CALM_STRAIN = 0.16, CALM_WEAK = 1.1, CALM_SEC = 3.2;
+const GOOD_MISS = 0.1, WEAK_MISS = 0.4; // share of misses from which it is harder to calm down, and no harder after
 // After a shot, and on the mat, a fast shooter has the sight quiet again long before a slow one
 const SETTLE_SEC = 1.15, USUAL_SPEED = 70, SPEED_STEP = 45;
 const RUSH = 0.9, RUSH_SEC = 2; // whoever shoots again sooner than this has a sight that jumps about
 const LONG_HOLD = 0.05; // extra sway for every second of waiting too long...
-const LONG_AFTER = 9; // ...after this many
+const LONG_AFTER = 7; // ...after this many
 
 /** Deviation at which the share `p` of all shots is outside the target. */
 const sigma = (p: number) => 1 / Math.sqrt(-2 * Math.log(p));
@@ -66,7 +68,7 @@ export function takeRifle(plan: ShotPlan, rules: LevelRules, random = Math.rando
 }
 /** Where the sight has wandered to, on top of where the player holds it. `t`: seconds on the mat, `since`: since the last shot. */
 export function swayAt({ size, rules, pulse, settle, phase: p, plan }: Rifle, t: number, since: number): Point {
-  const calm = Math.min(RESTLESS, CALM + CALM_STRAIN * Math.max(0, plan.strain));
+  const calm = Math.min(RESTLESS, CALM + CALM_WEAK * (clamp(plan.pMiss, GOOD_MISS, WEAK_MISS) - GOOD_MISS) + CALM_STRAIN * Math.max(0, plan.strain));
   const grow = size * (calm + (RESTLESS - calm) * Math.exp(-since / (CALM_SEC * settle)) + AFTER_SHOT * Math.exp(-since / (SETTLE_SEC * settle)) + RUSH * clamp(1 - since / RUSH_SEC, 0, 1) + LONG_HOLD * clamp(since - LONG_AFTER, 0, 10)), w = 2 * Math.PI * rules.speed;
   // Slow drift, breathing up and down, and a nudge with every heartbeat
   const beat = (t * pulse / 60) % 1, nudge = Math.exp(-beat / 0.09) * (1 - Math.exp(-beat / 0.02));
