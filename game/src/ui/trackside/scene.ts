@@ -7,7 +7,7 @@ import { venue as venueOf } from "../../race/venues.ts";
 import { terrainOf } from "../../race/terrain.ts";
 import { moodOf, type Place, placeOf } from "../places.ts";
 import { scatter } from "../stage.ts";
-import { CELL, type Course, MAT_HIGH, matAlong, ROAD, TARGETS, type Vec, roundLoop } from "./course.ts";
+import { CELL, type Course, MAT_HIGH, matAlong, ROAD, TARGETS, timingAt, type Vec, roundLoop } from "./course.ts";
 import { type Color, type Glow, hex, type Light, mixed, type Painter, Shapes, Specks } from "./draw.ts";
 import { Rows } from "./figure.ts";
 import { landmarks, type Moving } from "./landmarks.ts";
@@ -324,6 +324,11 @@ export function build(paint: Painter, course: Course, look: Look, colors: string
   for (const [text, k] of [["Finish", -1], ["Start \u00b7 Finish", 1]] as const) { const { fx, fz } = at(0); poster(signs, lift(mixed(l, r, 0.24), 5.02), lift(mixed(l, r, 0.76), 5.02), 0.84, posters.words(text, "#ffffff", strong, 5.6), 0.32, [fx * k, fz * k]); }
   for (let x = -ROAD, k = 0; x < ROAD; x += 0.5, k++) for (let j = 0; j < 2; j++) { const q = at(0.35 * j - 0.2, x + 0.25).p, e = at(0.35 * j + 0.15, x + 0.25).p; boxes.add(lift(q, 0.035), lift(e, 0.035), 0.25, 0.006, (k + j) % 2 ? dark : white); }
   if (relay) swapZone(course, boxes, sticks, staff, lift);
+  // The timing line after the range: red across the track, with the light barrier and a clock beside it
+  const timing = timingAt(course), red = hex("#d8231f");
+  for (let x = -ROAD; x < ROAD; x += 1) boxes.add(lift(at(timing, x).p, 0.036), lift(at(timing, Math.min(ROAD, x + 1)).p, 0.036), 0.34, 0.007, red);
+  for (const k of [-1, 1]) { const p = at(timing, k * (ROAD + 0.35)).p; boxes.add(p, lift(p, 0.95), 0.2, 0.2, red); boxes.add(lift(p, 0.95), lift(p, 1.08), 0.24, 0.24, white); }
+  { const a = at(timing, side * (ROAD + 0.8)).p, b = at(timing, side * (ROAD + 2.6)).p, { fx, fz } = at(timing); for (const p of [a, b]) sticks.add(p, lift(p, 2.5), 0.04, 0.04, dark); for (const k of [-1, 1]) poster(signs, lift(a, 2.2), lift(b, 2.2), 0.62, posters.words("Time", "#ffffff", "#d8231f", 2.9), 0.12, [fx * k, fz * k]); }
   // Poles along the edge, closer together in the bends
   for (let s = 20; s < long - 10; s += 12) for (const way of [-1, 1]) {
     if (s > mats.from - 30 && way === side) continue;

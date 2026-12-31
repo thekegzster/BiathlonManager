@@ -27,6 +27,7 @@ import type { Result } from "../race/results.ts";
 export const SKILLS: Skill[] = ["ski", "prone", "stand"];
 export const RACE_ENERGY = -4;
 export const TIRED_BELOW = 60; // at or above this, athletes race at full speed
+export const WORN_OUT = TIRED_BELOW / 2; // below this their energy is in the red
 const MAX_SLOWDOWN = 0.04; // share of ski speed lost at zero energy
 const MAX_FORM = 6;
 

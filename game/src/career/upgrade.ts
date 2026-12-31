@@ -7,6 +7,7 @@ import { pickOne } from "../core/rng.ts";
 import { budgetLeft, COACH_JOBS, levelPrice, SPONSOR_PAY } from "./budget.ts";
 import { moreJuniorRaces } from "./calendar.ts";
 import { makeSponsors } from "./goals.ts";
+import { setWeekGoals } from "./week_goals.ts";
 import { lookAt, withPotential } from "./potential.ts";
 import { ensureRoots } from "./recruits.ts";
 import { chooseRivals } from "./rival_teams.ts";
@@ -134,6 +135,7 @@ export function upgrade(st: Career): Career {
   if (st.meta.version >= SAVE_VERSION) {
     fillMarket(st);
     rivalNations(st);
+    if (!st.offseason) setWeekGoals(st); // a week that began before there were any
     return st;
   }
   // Version 4: people with skills and contracts, a physio, a wax tech and a sponsor

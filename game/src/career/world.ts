@@ -146,7 +146,7 @@ export function startNewSeason(st: Career, goalPay: number, challengePay: number
   seasonBudgets(st, goalPay, challengePay, old, nations);
   staffSummer(st);
   closeRivals(st);
-  Object.assign(st, { skis: { today: null, past: [] }, previous_standings: st.standings, standings: {}, history: { races: [], results: {} }, goals: null, objectives: {}, season_plan: newPlan(), plans: {}, team_life: newTeamLife(), peaks: {} });
+  Object.assign(st, { skis: { today: null, past: [] }, previous_standings: st.standings, standings: {}, history: { races: [], results: {} }, goals: null, week_goals: [], objectives: {}, season_plan: newPlan(), plans: {}, trains: [], team_life: newTeamLife(), peaks: {} });
   openTeamDay(st, undecided);
   st.offseason.team!.guest = guest;
   wantAthlete(st, undecided);

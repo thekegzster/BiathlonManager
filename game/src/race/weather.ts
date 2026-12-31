@@ -7,7 +7,7 @@ import { chance, pickOne, shuffle } from "../core/rng.ts";
 import { interpolate, mean } from "../core/util.ts";
 import type { RaceType } from "../core/types.ts";
 import { FORMATS, isTeamRace } from "./formats.ts";
-import { type Engine, WIND_ODDS, WIND_STEPS } from "./simulate.ts";
+import { type Engine, WIND_STEPS, windOdds } from "./simulate.ts";
 import { PLAIN, type Terrain } from "./terrain.ts";
 import { WIND_STEP, windAt } from "./wind.ts";
 
@@ -39,7 +39,7 @@ const RIVALS_FOLLOW = 0.35; // share of other nations' athletes who start when t
 export const hasStartGroups = (raceType: string): boolean => ["SP", "IN", "SI"].includes(raceType);
 
 export function drawWeather(course: Terrain = PLAIN): Weather {
-  const steps = WIND_STEPS, odds = WIND_ODDS[course.wind];
+  const steps = WIND_STEPS, odds = windOdds(course.wind);
   // The wind of the whole day, or one that picks up or drops during the race
   const usual = pickOne(steps, odds);
   let wind = [usual, usual, usual];

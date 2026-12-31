@@ -1,9 +1,10 @@
 // Shooting and sprinting by hand, without the pictures: how the rifle moves, where a bullet goes,
 // and what a stroke does. Everything starts from what the athlete can do. The sight sways more for
 // a weak shooter, after hard skiing and right after a shot, and the four levels are set so that a
-// quick player of that level hits a little less often than the athlete would alone, and a patient one more (tools/check_shooting.ts). A
+// player of that level hits about as often as the athlete would alone, in every wind (tools/check_shooting.ts). A
 // bullet goes where the sight points, apart from the wind and sights that are off.
 import { clamp, hash, range } from "../core/util.ts";
+import { shownWind, windLevel } from "./wind.ts";
 import { CLICK, type OwnShots, RELOAD_SEC, type ShotPlan, spread, WIND_DRIFT } from "./simulate.ts";
 
 export type Level = "beginner" | "amateur" | "advanced" | "professional";
@@ -20,10 +21,10 @@ export interface LevelRules {
   beat: number;
 }
 export const LEVELS: Record<Level, LevelRules> = {
-  beginner: { label: "Beginner", sway: 0.84, speed: 0.7, calm: 1.3, wind: 0.4, beat: 0.24 },
-  amateur: { label: "Amateur", sway: 0.75, speed: 0.85, calm: 1.38, wind: 0.7, beat: 0.18 },
-  advanced: { label: "Advanced", sway: 0.81, speed: 1, calm: 1.2, wind: 1, beat: 0.13 },
-  professional: { label: "Professional", sway: 1.19, speed: 1.15, calm: 1, wind: 1, beat: 0.09 },
+  beginner: { label: "Beginner", sway: 0.73, speed: 0.7, calm: 1.3, wind: 0.4, beat: 0.24 },
+  amateur: { label: "Amateur", sway: 0.62, speed: 0.85, calm: 1.38, wind: 0.7, beat: 0.18 },
+  advanced: { label: "Advanced", sway: 0.69, speed: 1, calm: 1.2, wind: 1, beat: 0.13 },
+  professional: { label: "Professional", sway: 1.02, speed: 1.15, calm: 1, wind: 1, beat: 0.09 },
 };
 export const LEVEL_KEYS = Object.keys(LEVELS) as Level[];
 
@@ -34,7 +35,7 @@ const GROUP = 0.1, GROUP_MAX = 0.25;
 const AFTER_SHOT = 1.25; // extra sway right after a shot
 // The sight calms down a little for those who take their time, less so when they came in out of breath:
 // waiting brings some hits more, but it doesn't make anybody a better shooter than they are
-const RESTLESS = 1.3, CALM_STRAIN = 0.16, CALM_WEAK = 0.9, CALM_SEC = 3.2;
+const RESTLESS = 1.3, CALM_STRAIN = 0.16, CALM_WEAK = 0.2, CALM_SEC = 3.2;
 const GOOD_MISS = 0.05, WEAK_MISS = 0.3; // a weak shooter sways so much more that a little more calm still leaves them weak
 // After a shot, and on the mat, a fast shooter has the sight quiet again long before a slow one
 const SETTLE_SEC = 1.15, USUAL_SPEED = 70, SPEED_STEP = 45;
@@ -43,7 +44,7 @@ const LONG_HOLD = 0.05; // extra sway for every second of waiting too long...
 const LONG_AFTER = 7; // ...after this many
 
 /** Deviation at which the share `p` of all shots is outside the target. */
-const sigma = (p: number) => 1 / Math.sqrt(-2 * Math.log(p));
+export const sigma = (p: number) => 1 / Math.sqrt(-2 * Math.log(p));
 export interface Point {
   x: number;
   y: number;
@@ -81,7 +82,17 @@ export function swayAt({ size, rules, pulse, settle, phase: p, plan }: Rifle, t:
   };
 }
 /** How far from the point of aim the bullets land in this wind: the sights and the wind together. */
-export const offAt = (plan: ShotPlan, rules: Pick<LevelRules, "wind">, wind: number): Point => ({ x: rules.wind * (plan.offX + plan.drift * (wind - plan.wind)), y: rules.wind * plan.offY });
+export function offAt(plan: ShotPlan, rules: Pick<LevelRules, "wind">, wind: number): Point {
+  const all = plan.offX + plan.drift * (wind - plan.wind), { sight } = plan, most = MOST_PUSH[windLevel(shownWind(plan.wind))];
+  return { x: sight === undefined ? rules.wind * all : most * Math.tanh(rules.wind * all / most), y: rules.wind * plan.offY };
+}
+/** The push of the wind as the player sees it, from three arrows to the left (-3) to three to the right. */
+export const ARROW = 0.17;
+export const arrowsFor = (push: number): number => clamp(Math.round(push / ARROW), -3, 3);
+// The shots are pushed no further than the wind on the flag says: one arrow when it is calm, two in a breeze,
+// and three only when it is gusty. The sight sways more in the wind as well, and without a limit the athletes
+// would hit far more often alone than with the player
+const MOST_PUSH: Record<string, number> = { Calm: 0.25, Breezy: 0.42, Gusty: 0.6 };
 const GUST = 1.5; // how much more a gust does to players, who can see it coming
 /** On the mat the sights stay as they are, and every gust away from the `usual` wind of the last while pushes harder. */
 export const inGusts = (plan: ShotPlan, usual: number): ShotPlan => ({ ...plan, offX: plan.offX + (GUST - 1) * plan.drift * (plan.wind - usual), drift: GUST * plan.drift });

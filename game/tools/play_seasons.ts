@@ -15,6 +15,7 @@ import { answerMoment } from "../src/career/moments.ts";
 import { makeOffer, releaseAthlete, signProspect } from "../src/career/team_day.ts";
 import { answerGuest } from "../src/career/recruits.ts";
 import { currentAthletes } from "../src/career/training.ts";
+import { weekGoals } from "../src/career/week_goals.ts";
 import { budgetLeft, budgetTotal } from "../src/career/budget.ts";
 import { hireCoach, openJobs, termPay } from "../src/career/staff.ts";
 
@@ -54,7 +55,7 @@ for (let s = 0; s < +seasons; s++) {
     winners: new Set(solo.map((r) => r[0].fullName)).size, own_wc_wins: count(solo, (r) => r[0].nation === st.nation), own_wc_top10: count(top, (r) => r.nation === st.nation),
     own_medals: st.medals.filter((m) => m.season === st.season && m.nation === st.nation).length,
     energy: at(0), mood: at(1), all_energy: at(2), form: at(3), setback: at(4), out: at(5), growth: mean(all.map((a) => a.overall_rating)) - start.all, own_growth: mean(ownTeam(st).map((a) => a.overall_rating)) - start.own,
-    grown_base: mean(Object.values(st.devs).map((d) => d.base.ski)), moments, goals_done: count(goals, (g) => g.done) / goals.length, steady: share("steady"), good: share("good"), challenge: share("challenge"),
+    grown_base: mean(Object.values(st.devs).map((d) => d.base.ski)), moments, week_goals: count(weekGoals(st), (g) => g.done) / weekGoals(st).length, goals_done: count(goals, (g) => g.done) / goals.length, steady: share("steady"), good: share("good"), challenge: share("challenge"),
     money: budgetTotal(st), junior_races: races.filter((r) => r.series === "Junior Cup").length, standings_top: st.standings.world_cup_m[0].points, standings_30: st.standings.world_cup_m[29].points,
     prospects: st.scouting.prospects.length, starred: st.scouting.starred.length, local_races: st.scouting.races.length, tests: Object.keys(st.scouting.tests).length, looked: mean(Object.values(st.looks)),
     records: st.records.length, trust: trustNow(st, true), young_own: count(ownAthletes(st), (a) => (a.age ?? 30) <= 22),

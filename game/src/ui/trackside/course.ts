@@ -55,6 +55,8 @@ const STEP = 4, CLEAR = 8.5; // no tree this close to the track
 export const TARGETS = 50;
 export const MAT_HIGH = 0.08;
 /** Metres along the lap to the middle of a mat. Number 1 is the closest to the penalty loop. */
+/** Where the time is taken after the range: they are out of the penalty loop, and back on the track. */
+export const timingAt = ({ loop }: Pick<Course, "loop">): number => loop.s + loop.straight / 2 + 8;
 export const matAlong = ({ mats }: Course, mat: number): number => mats.from + mats.step * (MATS + 0.5 - mat);
 /** On top of a mat, or on the way up there: the snow around the mats and in the loop is higher, too. */
 export const onMat = (spot: Spot, k = 1): Spot => ({ ...spot, p: [spot.p[0], spot.p[1] + MAT_HIGH * k, spot.p[2]] });

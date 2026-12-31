@@ -95,8 +95,10 @@ const TURN_RECOVER = 0.5; // share of the used legs that comes back while the ot
 
 /** Usual wind of a day, and how often, by how sheltered the place is. */
 export const WIND_STEPS = [0, 0.25, 0.5, 0.75];
-export const WIND_ODDS = { "-1": [0.42, 0.38, 0.16, 0.04], "0": [0.25, 0.35, 0.25, 0.15], "1": [0.08, 0.27, 0.38, 0.27] };
-const WIND_MEAN = 0.365; // usual strength; at this, athletes shoot as well as their data says
+const SHELTERED = [0.5, 0.39, 0.1, 0.01], OPEN = [0.1, 0.35, 0.37, 0.18];
+/** `open`: from 0 to 1. */
+export const windOdds = (open: number): number[] => SHELTERED.map((p, i) => p + (OPEN[i] - p) * open);
+const WIND_MEAN = 0.315; // usual strength; at this, athletes shoot as well as their data says
 const WIND_MISSES = 0.9; // extra misses per unit of strength...
 const STYLE_WIND = [0.8, 1, 1.3]; // ...times this, by shooting style
 
@@ -799,6 +801,8 @@ export interface ShotPlan {
   /** Rating for shooting speed. */
   quick: number;
   spares: number;
+  /** With the player at the rifle: the part of `offX` that the sights are to blame for, and not the wind. */
+  sight?: number;
   /** The wind at any time of the race, with its gusts. */
   blows: (t: number) => number;
   /** What the athlete makes of it without the player: they look after their sights and the wind themselves. */
@@ -818,7 +822,7 @@ export function shotPlan({ events, engine }: Race, name: string, now: number, pl
   const { pMiss, offX, offY, style, now: wind, zeroed, aim } = conditions(draw, engine, i, k, event.tStart, event.legs, breathOf(turnOf(events, name, event.leg), event.lap), event.nerves!, true, player), strain = clamp(3 * (aim - 1), -1, 2);
   const more = player ? OWN_DRIFT : 1, left = conditions(draw, engine, i, k, event.tStart, event.legs, breathOf(turnOf(events, name, event.leg), event.lap), event.nerves!);
   return {
-    event, prone: FORMATS[draw.raceType].shoots[k] === "prone", pMiss: clamp(pMiss, 0.01, 0.95), offX: more * offX, offY: more * offY, wind, zeroed, drift: more * stage.scale * WIND_DRIFT, blows: (t) => gustAt(engine.wind, t),
+    event, prone: FORMATS[draw.raceType].shoots[k] === "prone", pMiss: clamp(pMiss, 0.01, 0.95), offX: more * offX, offY: more * offY, wind, zeroed, drift: more * stage.scale * WIND_DRIFT, ...player && { sight: more * (offX - stage.scale * WIND_DRIFT * (wind - zeroed)) }, blows: (t) => gustAt(engine.wind, t),
     alone: { pMiss: clamp(left.pMiss, 0.01, 0.95), offX: left.offX, offY: left.offY }, strain, fuss: draw.orders.fuss[i][k], quick: stage.quick[i], spares: FORMATS[draw.raceType].spares,
     times: stage.times[i].map((t, shot) => shotSeconds(shot, t * STYLE_TIME[style])), luck: stage.luck[i], angle: stage.angle[i],
   };

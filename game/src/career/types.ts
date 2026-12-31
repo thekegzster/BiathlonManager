@@ -261,6 +261,8 @@ export interface Moment {
   reply?: string;
   /** What came of it. */
   did?: Consequence[];
+  /** A race has been since the answer: nobody talks about it any more. */
+  over?: boolean;
   /** One part of something that goes on for weeks. */
   story?: { title: string; part: number; of: number };
   /** What they were told last time, and whether it was right. */
@@ -611,6 +613,8 @@ export interface Career {
   rebuilt?: Record<string, number>;
   /** Athletes who were given this week off. */
   plans: Record<string, Plan>;
+  /** Those the player wants to train this week, although the coach would rest them. */
+  trains?: string[];
   world: { athletes: Person[]; nations: Nation[] };
   calendar: Calendar;
   history: History;
@@ -618,6 +622,8 @@ export interface Career {
   previous_standings: Standings;
   medals: Medal[];
   goals: Goal[] | null;
+  /** What the federation wanted in each weekend of the season so far. */
+  week_goals?: Goal[];
   objectives: Record<string, Objective[]>;
   last_topics: string[];
   /** Strength of the team when the player took over. */

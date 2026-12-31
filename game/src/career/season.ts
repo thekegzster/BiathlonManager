@@ -7,7 +7,7 @@ import { firstBudgets, budgetLeft } from "./budget.ts";
 import { newCalendar, seasonWeeks, weeksToChamps } from "./calendar.ts";
 import { champsWeek, mustName } from "./champs_team.ts";
 import { nextOwnRace } from "./career_race.ts";
-import { runCoaches, runsJob, scoutWeek, squadChanges } from "./coach_jobs.ts";
+import { coachRests, runCoaches, runsJob, scoutWeek, squadChanges } from "./coach_jobs.ts";
 import { comebackStatus, restComebacks, setComebacks } from "./comebacks.ts";
 import { goalsStatus, goalStatus, makeGoals, teamStrength } from "./goals.ts";
 import { playedSeason } from "./history.ts";
@@ -33,6 +33,7 @@ import { getDev, TIRED_BELOW, trainingWeek } from "./training.ts";
 import type { Career, CheerLine, Setback, Squads, TeamLife } from "./types.ts";
 import type { Gender } from "../core/types.ts";
 import { squadNames } from "./squads.ts";
+import { setWeekGoals } from "./week_goals.ts";
 import { startNewSeason } from "./world.ts";
 
 export const SAVE_VERSION = 4;
@@ -85,8 +86,9 @@ export function startSeason(st: Career): void {
 
 /** One week later: training, moods, what the coaches do and what comes up. */
 export function nextWeek(st: Career): void {
+  for (const n of coachRests(st)) st.plans[n] = "rest";
   trainingWeek(st);
-  st.plans = {}; // a week off is only for one week
+  Object.assign(st, { plans: {}, trains: [] }); // a week off is only for one week
   rebuildWeeks(st);
   watchTeam(st);
   st.week++;
@@ -98,6 +100,7 @@ export function nextWeek(st: Career): void {
   rivalMoods(st);
   decideBid(st);
   runCoaches(st);
+  setWeekGoals(st);
   nextMoment(st);
   setComebacks(st);
   ensureScouting(st);

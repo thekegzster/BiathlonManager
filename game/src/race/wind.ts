@@ -4,6 +4,8 @@ const WIND_LEVELS: [string, number][] = [["Calm", 0], ["Breezy", 0.2], ["Gusty",
 
 /** The value of a line of weather at race time `t`. */
 export const windAt = (line: readonly number[], t: number): number => line[Math.min(line.length - 1, Math.floor(Math.max(0, t) / WIND_STEP))];
+/** As it is told to the player everywhere. */
+export const shownWind = (w: number): number => Math.round(10 * w) / 10;
 export const windLevel = (w: number): string => WIND_LEVELS.findLast(([, from]) => Math.abs(w) >= from)![0];
 
 // Between two values of the line it never stands still: it swells and drops within seconds, more so on a windy day

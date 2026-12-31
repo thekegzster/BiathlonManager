@@ -12,7 +12,10 @@ import type { Current, RaceInfo } from "../career/types.ts";
 import { athletes } from "../core/data.ts";
 import type { Athlete, Gender, RaceType, Starter } from "../core/types.ts";
 import { groupBy, mean, sortBy, top } from "../core/util.ts";
-import { isMassStart, isTeamRace } from "../race/formats.ts";
+import { FORMATS, isMassStart, isTeamRace } from "../race/formats.ts";
+import { courseOf } from "./trackside/course.ts";
+import { passKey, rangeTimes, walkers } from "./trackside/paths.ts";
+import { tracksideWorks } from "./trackside/view.ts";
 import { type Call, climbCalls, coachCalls, type FinishRun, finishRuns, leadersShooting, raceStory, sprintCalls, type Shoot, shootings, type Span, type Story } from "../race/live.ts";
 import { moveStory, type Standing } from "../race/coaching.ts";
 import { type Race, type RaceEvent, runRace, type SeedLine } from "../race/simulate.ts";
@@ -186,6 +189,8 @@ export interface Derived {
   /** Without the player's athletes on auto: what the clock slows down for. */
   watched: { events: RaceEvent[]; shoots: Shoot[] };
   shoots: Shoot[];
+  /** The race as it is seen: after the range, the time is taken when they cross the line there. */
+  seen: RaceEvent[];
   leaders: Span[];
   calls: Call[];
   runs: FinishRun[];
@@ -195,6 +200,11 @@ export interface Derived {
   /** When the last of the player's athletes is done; 0 without any. */
   ownEnd: number;
 }
+function atTheLine({ events, engine }: Race, shoots: Shoot[], wins: boolean): RaceEvent[] {
+  if (!tracksideWorks()) return events;
+  const { raceType, athletes: [one] } = engine.draws[0]!, course = courseOf(now.venue_id, FORMATS[raceType].skiKm[one.gender as Gender]), at = rangeTimes(events, walkers(events, shoots, course, raceType, wins), course);
+  return events.map((e) => { const tEnd = at.get(passKey(e)); return tEnd === undefined ? e : { ...e, tEnd }; });
+}
 const known = new WeakMap<Race, Derived>();
 export function derived(): Derived {
   const race = now.race!, found = known.get(race);
@@ -203,10 +213,11 @@ export function derived(): Derived {
   const rivals = [...groupBy(events.filter((e) => e.nation !== nation), (e) => e.id)].map(([id, own]) => ({ id, rating: mean([...new Set(own.map((e) => e.fullName))].map((n) => rating.get(n) ?? 60)) }));
   const favourites = top(rivals, wins ? 10 : 6, (r) => r.rating).map((r) => r.id);
   const watched = { events: events.filter((e) => !auto.has(e.fullName)), shoots: shoots.filter((s) => !auto.has(s.fullName)) };
+  const seen = atTheLine(race, shoots, wins);
   const out: Derived = {
-    watched, shoots, leaders: leadersShooting(watched.shoots, nation, wins), runs: finishRuns(events, nation, wins, auto), favourites,
+    watched, shoots, seen, leaders: leadersShooting(watched.shoots, nation, wins), runs: finishRuns(events, nation, wins, auto), favourites,
     calls: [...coachCalls(race, nation), ...sprintCalls(race, nation, wins), ...climbCalls(race, nation, auto)].filter((c) => !auto.has(c.name)),
-    story: sortBy([...moveStory(race, nation), ...raceStory(events, nation, favourites.slice(0, 3), wins)], (l) => l.t), end: events.reduce((m, e) => Math.max(m, e.tEnd), 0),
+    story: sortBy([...moveStory(race, nation), ...raceStory(seen, nation, favourites.slice(0, 3), wins)], (l) => l.t), end: events.reduce((m, e) => Math.max(m, e.tEnd), 0),
     ownEnd: events.reduce((m, e) => e.nation === nation ? Math.max(m, e.tEnd) : m, 0),
   };
   known.set(race, out);

@@ -3,7 +3,7 @@
 // character. Without a coach a job is the player's.
 import type { Gender } from "../core/types.ts";
 import { chance, normal, shuffle } from "../core/rng.ts";
-import { best, count, mean, sortBy, top, unique, without } from "../core/util.ts";
+import { best, count, mean, round, sortBy, top, unique, without } from "../core/util.ts";
 import { type Engine, zeroClicks } from "../race/simulate.ts";
 import { groupSize, hasStartGroups, weatherCost } from "../race/weather.ts";
 import { champsName, champsOn, juniorWeek, raceWeather, seasonWeeks, weeksToChamps } from "./calendar.ts";
@@ -19,7 +19,7 @@ import { arrangeSquads, GENDERS, IBU_READY, isJunior, ownPlaces, ownTeam, squadN
 import { teamBlock } from "./blocks.ts";
 import { draftPlan, settlePlan } from "./season_plan.ts";
 import { scoutTalked } from "./wooing.ts";
-import { TIRED_BELOW } from "./training.ts";
+import { getPlan, TIRED_BELOW, WORN_OUT } from "./training.ts";
 import type { Career, Coach, CoachJob, Current, Duty, Moment, RaceInfo, RebuildPart, Squads } from "./types.ts";
 
 export const COACH_DUTIES: Record<Duty, { label: string; coach: CoachJob }> = {
@@ -82,6 +82,19 @@ function coachTraining(st: Career): void {
     const below = champsNear(st) && first.has(a.fullName) ? coach.trait === "big" ? 84 : 74 : usual - hard, ill = a.setback && (a.out || !chance(by(TRAINS_ILL, coach)));
     if (ill || after[a.fullName] + normal(0, by(SEES_ENERGY, coach)) < below) st.plans[a.fullName] = "rest";
     else delete st.plans[a.fullName];
+  }
+}
+/**
+ * Those the coach rests this week, whoever runs the training: with their training they would be in the
+ * red after next week's races. `trains`: the player wants them to train all the same.
+ */
+export function coachRests(st: Career): string[] {
+  if (!st.staff.ski_coach || st.offseason || st.week >= seasonWeeks(st)) return [];
+  const rests = new Set<string>(), could = squadNames(st).filter((n) => !st.trains?.includes(n) && getPlan(st, n) !== "rest");
+  for (;;) {
+    const after = projectedEnergy(st, (n) => rests.has(n) ? "rest" : getPlan(st, n)), more = could.filter((n) => !rests.has(n) && round(after[n]) < WORN_OUT);
+    if (!more.length) return [...rests];
+    for (const n of more) rests.add(n); // others may have to race for them, so look again
   }
 }
 

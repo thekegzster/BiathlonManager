@@ -1,7 +1,7 @@
 // Where the bullets land, on a sheet of paper: the same picture when zeroing, before a shooting, on
 // the mat and for the coach. The arrows push the shots, and the middle is where they should be.
 import { clamp, round } from "../core/util.ts";
-import type { Point } from "../race/aiming.ts";
+import { arrowsFor, type Point } from "../race/aiming.ts";
 import { cls, type Html, html } from "./html.ts";
 
 const NEAR = 1.5, RIM = 0.14;
@@ -27,6 +27,6 @@ export const sightPad = (sheet: Html, does: (way: Way) => Html, style = ""): Htm
   html`<div class="${cls("pad", style)}">${sheet}${(Object.keys(SIGNS) as Way[]).map((way) => html`<button type="button" class="pad__${way}" aria-label="Push the shots ${way}" ${does(way)}>${SIGNS[way]}</button>`)}</div>`;
 /** Which way a gust pushes the shots now, and how much: 0 to 3 arrows. */
 export function windPush(push: number): Html {
-  const n = Math.min(3, Math.round(Math.abs(push) / 0.17)), lit = (side: number, i: number) => Math.sign(push) === side && i < n;
+  const n = Math.abs(arrowsFor(push)), lit = (side: number, i: number) => Math.sign(push) === side && i < n;
   return html`<div class="push" role="img" aria-label="${n ? `The wind pushes to the ${push < 0 ? "left" : "right"}` : "No push from the wind"}"><span>${[2, 1, 0].map((i) => html`<i class="${cls(lit(-1, i) && "is-on")}">\u25c0</i>`)}</span><b class="${cls(!n && "is-on")}"></b><span>${[0, 1, 2].map((i) => html`<i class="${cls(lit(1, i) && "is-on")}">\u25b6</i>`)}</span></div>`;
 }

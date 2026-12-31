@@ -6,6 +6,7 @@ import { comebackStatus } from "../../career/comebacks.ts";
 import { mustName } from "../../career/champs_team.ts";
 import { draftPlan, planReady } from "../../career/season_plan.ts";
 import { goalsStatus } from "../../career/goals.ts";
+import { weekGoals } from "../../career/week_goals.ts";
 import { givenObjectives } from "../../career/objectives.ts";
 import { scoutingWaits } from "../../career/scouting.ts";
 import { mail, tell } from "../../career/inbox.ts";
@@ -64,7 +65,7 @@ const lineOf = (g: { from?: string; label: string }) => `${g.from} ${g.label}`;
 let known: { career: Career; season: number; records: number; medals: number; goals: Set<string>; met: Set<string>; happy: Set<string> } | null = null;
 /** Tells about goals, challenges and records that came true since the last call. Places in the standings can still change, so those are only settled at the end of the season. */
 export function cheer(st: Career, quiet = false, more: CheerLine[] = []): void {
-  const done = goalsStatus(st).filter((g) => g.done && g.kind === "finishes"), met = givenObjectives(st).filter((g) => g.level === "challenge"), happy = [...more, ...comebackStatus(st).filter((g) => g.done)];
+  const done = [...goalsStatus(st), ...weekGoals(st)].filter((g) => g.done && g.kind === "finishes"), met = givenObjectives(st).filter((g) => g.level === "challenge"), happy = [...more, ...comebackStatus(st).filter((g) => g.done)];
   if (!quiet && known?.career === st && known.season === st.season) {
     for (const r of st.records.slice(known.records)) tell(st, { kind: "record", record: r });
     const won = st.medals.slice(known.medals).filter((m) => m.nation === st.nation);
