@@ -2246,7 +2246,6 @@ button.local__name:hover, button.local__name:focus-visible { text-decoration: un
 .stage__ask .stage__flag { grid-column: 1 / -1; justify-self: center; }
 .stage__ask .stage__flag span { margin: 0; opacity: 1; }
 .stage__zero .stage__zeroed { min-height: 22px; margin: 2px 0 8px; }
-.stage__zero .stage__zeroed.is-good { color: #6fd3a4; font-weight: 700; opacity: 1; }
 .stage__hud > .stage__flag { right: 28px; bottom: 30px; padding: 10px 14px; background: rgba(8, 12, 18, 0.72); border-radius: 8px; }
 .stage--scope .stage__hud > .stage__flag { left: 28px; right: auto; }
 .stage__leave.is-zero { top: 24px; }

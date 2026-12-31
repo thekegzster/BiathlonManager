@@ -335,7 +335,7 @@ export function shootings(events: Events, firstWins: boolean, bibs?: Record<stri
     const first = firstWins || isProne(s) ? 1 : half + 1, size = firstWins ? MATS : half;
     const bib = s.checkpointIndex === opening ? bibs?.[s.id] : undefined;
     const wish = firstWins ? (bib ? bib - 1 : nth) % MATS : sum([...s.fullName].map((c, i) => c.codePointAt(0)! * (i + 1))) % half;
-    // From their wish on to the right, then round again
+    // From their wish on to the higher numbers, then round again
     const order = Array.from({ length: size }, (_, i) => first + (wish + i) % size);
     s.mat = order.find((m) => free[m] <= s.tStart) ?? order.reduce((a, b) => free[b] < free[a] ? b : a);
     free[s.mat] = s.shootEnd + MAT_FREE;

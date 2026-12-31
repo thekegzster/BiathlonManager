@@ -22,16 +22,16 @@ export function takeFrom({ take, sec, other = 0 }: Cut, t: number, course: Cours
     // Over the infield with the full stands, the finish and the mountains behind them
     case "crane": {
       const s = course.mats.from + mix(82, 66, ease(k));
-      return { eye: up(s, side * (mix(50, 44, k) - 10 * other), mix(21, 14, ease(k))), to: up(course.mats.from + 14, side * 1, 1.5), zoom: 34 };
+      return { eye: up(s, side * (mix(50, 44, k) - 10 * other), mix(21, 14, ease(k))), to: up(course.mats.from + 22, side * 1, 1.5), zoom: 34 };
     }
     // From the stand across the range, to what is on the hills behind it
-    case "sights": return { eye: up(course.mats.from + mix(20, 27, k), -side * 13, mix(12.5, 11.5, ease(k))), to: up(course.mats.from + mix(26, 29, k), side * 60, 0.5), zoom: 58 };
+    case "sights": return { eye: up(course.mats.from + mix(28, 35, k), -side * 13, mix(12.5, 11.5, ease(k))), to: up(course.mats.from + mix(34, 37, k), side * 60, 0.5), zoom: 58 };
     // Low over the snow towards the arch, in front of the stand
     case "arrive": return { eye: up(long + 34 - 0.9 * t, side * mix(15, 12.5, k) * (1 - other / 2.4), mix(8.5, 6.2, ease(k))), to: up(loop.s + 18, -side * 1.5, 1.5), zoom: 37 };
     case "chase": return { eye: up(lead + mix(14.5, 11, ease(k)), side * mix(2.9, 1.2, k), mix(4.6, 2.1, ease(k * 1.2))), to: up(lead - 5, 0, 1), zoom: 31 };
     case "roadside": return { eye: up(lead + 21 - 2 * t, (other ? side : -side) * mix(5.6, 4.6, k), mix(2.4, 3, k)), to: up(lead - 4, side * 0.4, 1), zoom: 25 };
     // Along the line of those who shoot: from behind with the targets, or from the front with the stand
-    case "mats": { const s = mix(mats[0] - 4.5, mats[0] + 3, ease(k)); return { eye: up(s, course.mats.side - side * 5.6, 2.5), to: up(s + 9, course.mats.side + side * 12, 0.5), zoom: 40 }; }
+    case "mats": { const s = mix(mats[1] + 4.5, mats[1] - 3, ease(k)); return { eye: up(s, course.mats.side - side * 5.6, 2.5), to: up(s - 9, course.mats.side + side * 12, 0.5), zoom: 40 }; }
     case "faces": { const s = mix(mats[1] + 3.4, mats[1] + 0.4, ease(k)); return { eye: up(s, course.mats.side + side * 4.1, 1.05), to: up(s - 5, course.mats.side - side * 1.2, 0.85), zoom: 38 }; }
   }
 }

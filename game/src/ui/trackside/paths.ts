@@ -2,10 +2,10 @@
 // loop. The race only says when they pass its checkpoints; this is what happens in between.
 import { clamp, groupBy, sum } from "../../core/util.ts";
 import { FORMATS } from "../../race/formats.ts";
-import { type Shoot, RANGE_AT } from "../../race/live.ts";
+import { MATS, RANGE_AT, type Shoot } from "../../race/live.ts";
 import { LAP_PARTS, RANGE_EXIT_SEC, type RaceEvent } from "../../race/simulate.ts";
 import type { RaceType } from "../../core/types.ts";
-import { type Course, onMat, roundLoop, type Spot } from "./course.ts";
+import { type Course, matAlong, onMat, roundLoop, type Spot } from "./course.ts";
 
 /** Skiing from `s0` to `s1` (metres since their start), at a mat, doing penalty loops, or brought to a halt; `fell`: on the ground. */
 export interface Piece { fell?: boolean; t0: number; t1: number; kind: "ski" | "mat" | "loop" | "halt"; s0: number; s1: number; m0: number; m1: number; loops: number; shot?: Shoot; side: number }
@@ -53,7 +53,7 @@ export const SWAP = { ahead: 0.85, beside: 0.62, roll: 2.6, speed: 4.3 };
 const WAIT_SEC = 25, SLOTS = [-3, -1, 1, 3], QUEUE = 2.6, SWAP_AWAY = 13;
 const DOWN_SEC = 5.5; // on the mat before the first shot
 const DOWN_LEAST = 3.5, INTO_SPEED = 8; // those with a mat at the far end are quicker about it, and don't have to race there
-const IN_LEAST = 6.5; // nobody dawdles to one of the first mats: they are down a little earlier instead
+const IN_LEAST = 6.5; // nobody dawdles to one of the closest mats: they are down a little earlier instead
 const OFF_TRACK = 0.65; // how high the snow is there, next to a mat
 const LEAVE_SEC = 2.4; // up again after the last one
 const BRAKE_SEC = 3, AWAY_SEC = 4.5; // slowing down to the mat, and up to speed again from it
@@ -112,10 +112,10 @@ export function walkers(events: readonly RaceEvent[], shoots: Shoot[], course: C
         if (e.part === LAP_PARTS) late = 0;
         continue;
       }
-      const s = shot.get(`${e.fullName} ${e.startOffset} ${e.checkpointIndex}`), { from, step, side } = course.mats, mat = lap + from + step * ((s?.mat ?? 1) - 0.5), way = mat - lap - RANGE_AT * long, there = e.tStart + Math.max(3, Math.min(way / IN_LEAST - BRAKE_SEC / 2, Math.max(e.shotTimes![0] - DOWN_SEC, Math.min(e.shotTimes![0] - DOWN_LEAST, way / INTO_SPEED)))), up = e.tStart + sum(e.shotTimes!) + LEAVE_SEC;
-      // Everybody is at the range a moment early, or they would have to race to the mat to have time to brake
+      const s = shot.get(`${e.fullName} ${e.startOffset} ${e.checkpointIndex}`), { from, step, side } = course.mats, mat = lap + matAlong(course, s?.mat ?? MATS), way = mat - lap - RANGE_AT * long, there = e.tStart + Math.max(3, Math.min(way / IN_LEAST - BRAKE_SEC / 2, Math.max(e.shotTimes![0] - DOWN_SEC, Math.min(e.shotTimes![0] - DOWN_LEAST, way / INTO_SPEED)))), up = e.tStart + sum(e.shotTimes!) + LEAVE_SEC;
+      // Everybody is at the range a moment early, and earlier with a mat at the far end, or they would have to race there to have time to brake
       const gate = points[points.length - 1], before = points[points.length - 2];
-      if (before) gate.t = Math.max(gate.t - BRAKE_SEC, gate.t - 0.2 * (gate.t - before.t));
+      if (before) gate.t -= Math.min(Math.max(BRAKE_SEC, way / INTO_SPEED + BRAKE_SEC / 2 - (there - gate.t)), 0.2 * (gate.t - before.t));
       points.push({ t: there, s: mat });
       skiAll(true);
       pieces.push({ t0: there, t1: up, kind: "mat", s0: mat, s1: mat, m0: 0, m1: 0, loops: 0, shot: s ?? undefined, side });
@@ -136,7 +136,7 @@ export function walkers(events: readonly RaceEvent[], shoots: Shoot[], course: C
         points.push({ t: end, s: lap + long });
       }
       if (timeOnly || !after) continue;
-      // The mats are far apart, but in the race everybody leaves the range at the same point: those from the first mats make up for it at once, and not over half a lap
+      // The mats are far apart, but in the race everybody leaves the range at the same point: those who lay further back make up for it at once, and not over half a lap
       const at = lap + course.loop.s, middle = lap + from + 15 * step, level = at + LEVEL_AT, speed = (lap + long + reached(after) * long - middle) / (after.tEnd - e.tEnd + RANGE_EXIT_SEC - LEAVE_SEC);
       const levelAt = e.tEnd - (RANGE_EXIT_SEC - LEAVE_SEC) + (level - middle) / speed + AWAY_SEC / 2;
       if (loops) {
