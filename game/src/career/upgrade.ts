@@ -4,6 +4,7 @@ import { newcomerAge } from "../core/data.ts";
 import { lopsided } from "../core/ratings.ts";
 import { pickOne } from "../core/rng.ts";
 import { budgetLeft, COACH_JOBS, levelPrice, SPONSOR_PAY } from "./budget.ts";
+import { moreJuniorRaces } from "./calendar.ts";
 import { makeSponsors } from "./goals.ts";
 import { lookAt, withPotential } from "./potential.ts";
 import { ensureRoots } from "./recruits.ts";
@@ -118,6 +119,7 @@ export function upgrade(st: Career): Career {
   slowLooks(st);
   honestWish(st);
   nobodyHomesick(st);
+  moreJuniorRaces(st);
   if (st.scouting) {
     mendRaces(st.scouting);
     // Prospects once had no traits, and nobody asked them
