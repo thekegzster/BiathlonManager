@@ -35,7 +35,7 @@ export interface Butts {
 /** Pixels from one target to the next. */
 export const gapOf = (place: StagePlace, black: number): number => targetGap(courseOf(place.venue, place.km)) / DISC * black;
 /** Which mat is the next one to the left (-1) or right (1) for those who shoot. */
-export const matBeside = (place: StagePlace, mat: number, way: number): number => mat - way * courseOf(place.venue, place.km).side;
+export const matBeside = (place: StagePlace, mat: number, way: number): number => mat + way * courseOf(place.venue, place.km).side;
 
 export function drawButts(s: Stage, dt: number, b: Butts): void {
   const { draw: c, width: w, height: h } = s, { place, mat, x, y, black, target, prone, shots, hits } = b, gap = gapOf(place, black), states = (m: number) => m === mat ? ALL : b.states?.(m) ?? null;
@@ -45,7 +45,7 @@ export function drawButts(s: Stage, dt: number, b: Butts): void {
     const at = (right: number, up: number, out: number): Vec => [first[0] - fx * k * right + fz * k * out, first[1] + up, first[2] - fz * k * right - fx * k * out];
     return {
       camera: { eye: at(along, UP, AWAY), to: at(along - (x - w / 2) / a, (y - h / 2) / a, 0), zoom: 360 / Math.PI * Math.atan(h / 2 / a / AWAY) }, mid: at(along, 0, 0), loud: 0.3, actors: [], states,
-      flags: [-2.1 * targetGap(course), 6.1 * targetGap(course)].filter((_, i) => i ? mat - k >= 1 && mat - k <= MATS : true).map((right) => ({ foot: at(right, -0.95, 0.4), high: 0.66 })),
+      flags: [-2.1 * targetGap(course), 6.1 * targetGap(course)].filter((_, i) => i ? mat + k >= 1 && mat + k <= MATS : true).map((right) => ({ foot: at(right, -0.95, 0.4), high: 0.66 })),
     };
   });
   if (!see) {

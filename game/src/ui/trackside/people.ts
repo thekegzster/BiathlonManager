@@ -206,13 +206,33 @@ function honoured(b: Body): Bones {
     hands: [left.hand, right.hand], elbows: [left.elbow, right.elbow], grips: [left.hand, right.hand], tips: [left.hand, right.hand], butt: hip, muzzle: neck,
   };
 }
-const PETALS: Color[] = [[0.98, 0.83, 0.2], [0.97, 0.97, 0.95], [0.93, 0.42, 0.55], [0.88, 0.2, 0.22]];
-/** A bouquet, from the hand upwards. */
+const ROSES: [Color, Color][] = [[[0.86, 0.16, 0.22], [0.66, 0.08, 0.14]], [[0.97, 0.56, 0.62], [0.9, 0.38, 0.47]]], DAISY: Color = [0.98, 0.98, 0.96], HEART: Color = [0.97, 0.75, 0.16], PAPER: Color = [0.95, 0.93, 0.87], RIBBON: Color = [0.8, 0.13, 0.18];
+const LEAVES: Color[] = [[0.2, 0.42, 0.2], [0.29, 0.52, 0.25], [0.38, 0.58, 0.33]];
+/** A bouquet, from the hand upwards: roses and daisies in a dome over their leaves, wrapped in paper with a ribbon. */
 function bouquet(hand: Vec, r: Vec, ahead: Vec, seed: number, out: Shapes): void {
-  const up: Vec = [0, 1, 0], way = unit(plus(plus(up, ahead, 0.35), r, 0.15)), at = (d: number, x: number, z: number) => plus(plus(plus(hand, way, d), r, x), ahead, z);
-  out.add(at(-0.07, 0, 0), at(0.12, 0, 0), 0.022, 0.022, [0.93, 0.94, 0.9], 3.1);
-  out.add(at(0.12, 0, 0), at(0.15, 0, 0), 0.07, 0.07, [0.24, 0.47, 0.22], 1.1);
-  for (let i = 0; i < 13; i++) { const a = i * 2.4, d = 0.027 * Math.sqrt(i), p = at(0.155 + 0.045 * (1 - i / 13), d * Math.cos(a), d * Math.sin(a)); out.add(p, plus(p, way, 0.032), 0.032, 0.032, PETALS[(i + Math.floor(97 * seed)) % PETALS.length], 0.7); }
+  const way = unit(plus(plus([0, 1, 0], ahead, 0.4), r, 0.15)), u = unit(cross(way, ahead)), v = cross(u, way);
+  /** `d` along the stalks, and `x` out from the middle in the direction `a`. */
+  const at = (d: number, x = 0, a = 0): Vec => plus(plus(plus(hand, way, d), u, x * Math.cos(a)), v, x * Math.sin(a));
+  out.add(at(-0.13), at(-0.06), 0.017, 0.017, LEAVES[0], 0.9);
+  out.add(at(-0.09), at(0.1), 0.021, 0.021, PAPER, 4);
+  out.add(at(-0.012), at(0.014), 0.043, 0.043, RIBBON, 1.12);
+  for (const a of [-0.35, 0.35]) out.add(at(0, 0.042, Math.PI / 2 + a), plus(at(-0.1, 0.06, Math.PI / 2 + 1.6 * a), [0, -0.01, 0]), 0.011, 0.004, RIBBON, 0.8);
+  for (let i = 0; i < 11; i++) { const a = i * 0.571 + seed, far = 0.142 + 0.014 * (i % 3); out.add(at(0.088, 0.05, a), at(0.15 + 0.03 * (i % 2), far, a), 0.026, 0.026, LEAVES[i % 3], 0.1); }
+  // One in the middle and two rings around it
+  for (let i = 0; i < 14; i++) {
+    const ring = i === 0 ? 0 : i < 6 ? 1 : 2, a = ring === 1 ? i * 1.257 + seed : i * 0.785 + 0.3 + seed, x = [0, 0.052, 0.096][ring], p = at([0.178, 0.165, 0.128][ring], x, a), face = unit(plus(way, minus(at(0, 1, a), hand), [0, 0.45, 1][ring]));
+    if (i % 2) { // a daisy, open to all sides
+      const s = unit(cross(face, r)), w = cross(face, s);
+      for (let k = 0; k < 8; k++) { const b = k * Math.PI / 4, side = plus(plus([0, 0, 0], s, Math.cos(b)), w, Math.sin(b)); out.add(plus(p, side, 0.006), plus(plus(p, side, 0.033), face, 0.004), 0.0095, 0.0095, DAISY, 0.75); }
+      out.add(p, plus(p, face, 0.013), 0.0125, 0.0125, HEART, 0.7);
+    } else { // a rose: open petals around a darker heart
+      const [petal, deep] = ROSES[(i / 2) % 2], s = unit(cross(face, r)), w = cross(face, s);
+      out.add(plus(p, face, -0.018), p, 0.012, 0.012, LEAVES[0], 1.6);
+      for (let k = 0; k < 5; k++) { const b = k * 1.257 + i, side = plus(plus([0, 0, 0], s, Math.cos(b)), w, Math.sin(b)); out.add(plus(p, side, 0.008), plus(plus(p, side, 0.024), face, 0.011), 0.0145, 0.0145, petal, 0.9); }
+      out.add(plus(p, face, 0.004), plus(p, face, 0.014), 0.0165, 0.0165, deep, 0.8);
+      out.add(plus(p, face, 0.014), plus(p, face, 0.02), 0.008, 0.008, petal, 0.7);
+    }
+  }
 }
 /** Shooting, seen with z to the targets. The poles lie beside them. */
 function shooting(b: Body): Bones {

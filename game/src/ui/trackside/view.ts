@@ -934,7 +934,9 @@ function paintAll(): void {
   const fansAt = (b: World["blocks"][number]) => Math.hypot(b.x - eye[0], b.z - eye[2]) * sharpness, inSight = w.blocks.filter((b) => { const x = b.x - eye[0], z = b.z - eye[2], d = Math.hypot(x, z); return d < 25 || (d < Math.min(330, light.far * 1.3) && (x * ahead[0] + z * ahead[1]) / (d * len) > 0.4); });
   g.shadows(light, middle, wide, () => {
     g.fans(w.farFans, w.blocks.filter((b) => Math.hypot(b.x - middle[0], b.z - middle[2]) < wide + 12), stand);
-    g.trees(w.trees, w.squares.filter((q) => Math.hypot(q.x - middle[0], q.z - middle[2]) < wide + 105).map((q) => [q.from, q.amount]), look.trees);
+    const shady = w.squares.map((q) => ({ q, d: Math.hypot(q.x - middle[0], q.z - middle[2]) })).filter(({ d }) => d < wide + 105), sort = (near: boolean) => shady.filter(({ d }) => d < 75 === near).map(({ q }): [number, number] => [q.from, q.amount]);
+    g.trees(w.trees, sort(true), look.trees);
+    g.trees(w.farTrees, sort(false), look.trees);
     g.shapes(w.boxes, false);
     g.shapes(w.sticks, true);
     g.shapes(many, true);
@@ -942,9 +944,7 @@ function paintAll(): void {
     g.figures();
     if (blocks.count) g.shapes(cubes, false);
   });
-  g.begin(canvas!.width, canvas!.height, { eye, to: aim, zoom: zoomed, shift: aside }, light, w.peaks);
-  g.ground(w.land, !scene!.summer);
-  g.ground(w.track, !scene!.summer);
+  g.begin(canvas!.width, canvas!.height, { eye, to: aim, zoom: zoomed, shift: aside }, light);
   const seen = w.squares.flatMap((q) => { const x = q.x - eye[0], z = q.z - eye[2], d = Math.hypot(x, z); return d < 100 || (d < reach && (x * ahead[0] + z * ahead[1]) / (d * len) > (d < 170 ? 0 : 0.5)) ? [{ q, d: d * Math.tan(zoomed * Math.PI / 360) / 0.36 }] : []; });
   const which = (near: boolean) => seen.filter(({ d }) => d < 125 === near).map(({ q }): [number, number] => [q.from, q.amount]);
   g.trees(w.trees, which(true), look.trees);
@@ -955,12 +955,16 @@ function paintAll(): void {
   g.shapes(fine, true);
   g.figures();
   if (blocks.count) g.shapes(cubes, false);
-  if (poles.count) { g.refill(thin, poles); g.ghost(airy, thin, SEEN * clamp((seconds - seenAt) / 0.8, 0.02, 1)); }
   g.fans(w.fans, inSight.filter((b) => fansAt(b) < 13), stand);
   g.fans(w.farFans, inSight.filter((b) => fansAt(b) >= 13), stand);
   g.signs(w.signs, air);
   g.signs(cloths, air);
   g.shapes(round, "flat");
+  // From the front to the back: what is hidden doesn't have to be painted
+  g.ground(w.track, !scene!.summer);
+  g.ground(w.land, !scene!.summer);
+  g.beyond(w.peaks);
+  if (poles.count) { g.refill(thin, poles); g.ghost(airy, thin, SEEN * clamp((seconds - seenAt) / 0.8, 0.02, 1)); }
   g.shine(w.shine);
   g.air(specks, scene!.summer ? 0 : scene!.snow, blown, air);
 }

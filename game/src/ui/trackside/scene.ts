@@ -7,7 +7,7 @@ import { venue as venueOf } from "../../race/venues.ts";
 import { terrainOf } from "../../race/terrain.ts";
 import { moodOf, type Place, placeOf } from "../places.ts";
 import { scatter } from "../stage.ts";
-import { CELL, type Course, MAT_HIGH, ROAD, TARGETS, type Vec, roundLoop } from "./course.ts";
+import { CELL, type Course, MAT_HIGH, matAlong, ROAD, TARGETS, type Vec, roundLoop } from "./course.ts";
 import { type Color, type Glow, hex, type Light, mixed, type Painter, Shapes, Specks } from "./draw.ts";
 import { Rows } from "./figure.ts";
 import { landmarks, type Moving } from "./landmarks.ts";
@@ -63,7 +63,7 @@ export function fanFlag({ p: [x, y, z], seed, way: [fx, fz] }: Fan, t: number, s
 }
 /** Metres from one target to the next. */
 export const targetGap = (c: Course): number => Math.min(0.42, c.mats.step * 0.17);
-export const targetAt = (c: Course, mat: number, i: number): Vec => { const { p } = c.at(c.mats.from + c.mats.step * (mat - 0.5) - (i - 2) * targetGap(c) * c.side, c.mats.side + c.side * TARGETS); return [p[0], p[1] + 0.95, p[2]]; };
+export const targetAt = (c: Course, mat: number, i: number): Vec => { const { p } = c.at(matAlong(c, mat) - (i - 2) * targetGap(c) * c.side, c.mats.side + c.side * TARGETS); return [p[0], p[1] + 0.95, p[2]]; };
 
 /** What the boards say: where it is, and who pays for it. */
 function boardsOf(posters: Posters, name: string, main: string): { all: Spot4[]; colors: Color[] } {
@@ -282,7 +282,7 @@ export function build(paint: Painter, course: Course, look: Look, colors: string
   const name = venueOf(place.venue)?.name ?? "", short = name.split(/[ -]/)[0].length > 4 ? name.split(/ - | \/ |-/)[0] : name, boards = boardsOf(posters, short, strong);
   const lift = (p: Vec, y: number): Vec => [p[0], p[1] + y, p[2]];
   for (let m = 1; m <= MATS; m++) {
-    const s = mats.from + mats.step * (m - 0.5), half = 0.36 * mats.step;
+    const s = matAlong(course, m), half = 0.36 * mats.step;
     boxes.add(lift(at(s, mats.side - side * 2.15).p, MAT_HIGH - 0.03), lift(at(s, mats.side + side * 0.9).p, MAT_HIGH - 0.03), half, 0.03, hex("#23405f"));
     const t = targetAt(course, m, 2), a = targetAt(course, m, 0), b = targetAt(course, m, 4), wideMore = 0.24, out: Vec = [(b[0] - a[0]) * wideMore, 0, (b[2] - a[2]) * wideMore];
     boxes.add([a[0] - out[0], t[1], a[2] - out[2]], [b[0] + out[0], t[1], b[2] + out[2]], 0.05, 0.33, white);

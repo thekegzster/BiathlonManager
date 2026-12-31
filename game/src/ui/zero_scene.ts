@@ -102,12 +102,12 @@ export function zeroYourself(given: ShotPlan, about: { nation: string; place: St
     drawSight(c, w, h, sx, sy, size, true);
     if (flash > 0.02) { c.fillStyle = `rgba(255,248,230,${0.28 * flash})`; c.fillRect(0, 0, w, h); }
     const open = looking(), seen = shots.slice(0, Math.floor(shown / EACH)).map((p) => ({ x: p.x + push.x, y: p.y + push.y })), mid = { x: mean(shots.map((p) => p.x)), y: mean(shots.map((p) => p.y)) };
-    const wide = mean(shots.map((p) => Math.hypot(p.x - mid.x, p.y - mid.y))), all = seen.length === 5, off = Math.hypot(mid.x + push.x, mid.y + push.y);
+    const wide = mean(shots.map((p) => Math.hypot(p.x - mid.x, p.y - mid.y))), all = seen.length === 5;
     s.hud(html`<div class="stage__who">${flag(about.nation, 20)}<b>${given.event.fullName}</b><span>Zeroing \u00b7 Mat ${about.mat}</span></div>${!open && html`<button type="button" class="stage__leave is-zero" data-zero="leave">Back</button>
       <div class="stage__shots">${[0, 1, 2, 3, 4].map((i) => html`<span class="${cls("zero-round", i >= shots.length && "is-left")}"></span>`)}</div><div class="stage__flag">${windFlag(plan.zeroed, true)}</div>`}
       ${!open && !shots.length && hint("zero", "Five calm shots, all at the middle")}
       ${open && html`<div class="stage__ask"><div class="stage__zero" role="dialog" aria-label="Your group"><b>${all ? WORDS.find(([, to]) => wide < to)![0] : "\u00a0"}</b>
-        ${sightPad(paper(seen, { half: SHEET, style: cls("is-big", drag && "is-held") }), (way) => html`data-zero="${way}"`)}<span class="${cls("stage__zeroed", all && off < 0.13 && "is-good")}">${!all ? "\u00a0" : off < 0.13 ? "In the middle" : "Push the shots into the middle"}</span>
+        ${sightPad(paper(seen, { half: SHEET, style: cls("is-big", drag && "is-held") }), (way) => html`data-zero="${way}"`)}<span class="stage__zeroed">${all ? "Push the shots into the middle" : "\u00a0"}</span>
         <button type="button" class="is-main" data-zero="done">Done</button><button type="button" data-zero="again">Five more</button></div></div>`}`);
   }
 }

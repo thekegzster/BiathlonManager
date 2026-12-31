@@ -999,11 +999,11 @@ button.plan__stop:hover, button.plan__stop:focus-visible { border-color: var(--t
 .talk-list .ult-row.is-over { opacity: 0.55; }
 .ucard-page__part .ult-quote { margin: 0 0 10px; }
 .ucard-page__part .ult-choices + .btn { margin: 10px 0 8px; }
-.tryout { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; }
-.tryout__one { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
-.tryout__one .btn { margin-top: auto; }
-.tryout__in, .tryout__why { margin-top: auto; padding: 5px 0; font-size: 13px; color: var(--text-muted); }
-.tryout__in { font-weight: 700; color: #7fe0b0; }
+.ult-trial { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; }
+.ult-trial__one { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
+.ult-trial__one .btn { margin-top: auto; }
+.ult-trial__in, .ult-trial__why { margin-top: auto; padding: 5px 0; font-size: 13px; color: var(--text-muted); }
+.ult-trial__in { font-weight: 700; color: #7fe0b0; }
 .keep-spot__say, .meet__best { display: block; margin-top: 7px; text-align: center; font-size: 13px; font-weight: 700; color: #7fe0b0; }
 .keep-spot.is-leaving .ucard { opacity: 0.4; filter: grayscale(0.7); }
 .keep-spot.is-leaving .keep-spot__say { color: var(--text-muted); font-weight: 400; }
@@ -1062,7 +1062,7 @@ button.plan__stop:hover, button.plan__stop:focus-visible { border-color: var(--t
 @media (prefers-reduced-motion: reduce) { .lab-room.is-on .lab-mill__belt, .lab-heart, .lab-shot, .lab-hit { animation: none; } }
 
 .ucard-modal .modal-dialog { width: 660px; }
-.tryout-modal .modal-dialog { width: 760px; }
+.ult-trial-modal .modal-dialog { width: 760px; }
 .ucard-modal .modal-header { display: none; }
 .ucard-page { display: flex; gap: 26px; padding-top: 8px; }
 .ucard-page__about { flex: 1; min-width: 0; }
@@ -1355,13 +1355,13 @@ button.plan__stop:hover, button.plan__stop:focus-visible { border-color: var(--t
 .cup-boss { margin: 18px 0 0; font-size: 14px; text-align: center; opacity: 0.85; }
 .cup-prize { margin: 14px 0; }
 .ult-report .cup-prize { display: flex; justify-content: center; }
-.duel { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 12px; background: var(--bg-card); border-bottom: 1px solid var(--border); }
-.duel__side { display: grid; justify-items: center; gap: 2px; font-size: 13px; }
-.duel__side span { min-height: 17px; font-size: 12px; color: var(--text-muted); }
-.duel__gap { display: grid; justify-items: center; font-size: 12px; color: var(--text-muted); }
-.duel__gap b { font-size: 20px; font-variant-numeric: tabular-nums; color: var(--text); }
-.duel__gap.is-up b { color: var(--green); }
-.duel__gap.is-down b { color: var(--red); }
+.cup-live { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 12px; background: var(--bg-card); border-bottom: 1px solid var(--border); }
+.cup-live__side { display: grid; justify-items: center; gap: 2px; font-size: 13px; }
+.cup-live__side span { min-height: 17px; font-size: 12px; color: var(--text-muted); }
+.cup-live__gap { display: grid; justify-items: center; font-size: 12px; color: var(--text-muted); }
+.cup-live__gap b { font-size: 20px; font-variant-numeric: tabular-nums; color: var(--text); }
+.cup-live__gap.is-up b { color: var(--green); }
+.cup-live__gap.is-down b { color: var(--red); }
 
 /* What a course is like */
 .course-traits { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--text-muted); }
@@ -1840,9 +1840,36 @@ button.face-off__side:hover { border-color: var(--accent); }
 .marks__one.is-3 b { color: var(--green); }
 .marks__one.is-open b { color: var(--text-dim); }
 .marks__one.is-fresh { background: rgba(255,255,255,0.17); animation: brief 0.45s; }
-.scout-short__who { display: grid; flex: 1; gap: 3px; min-width: 0; }
-.scout-short__who .sheet__name { justify-self: start; max-width: 100%; white-space: normal; }
-.scout-short__more { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.scout__tabs { max-width: 1240px; margin-bottom: 18px; }
+.scout__tabs .shiny-options-group { justify-content: flex-start; gap: 28px; }
+.scout__tabs label.radio-inline { font-size: 14.5px; }
+.shorts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; align-items: start; max-width: 1240px; }
+.shorts__list { container-type: inline-size; }
+.shorts__name > :last-child { display: none; }
+@container (max-width: 470px) {
+  .shorts__name > :first-child { display: none; }
+  .shorts__name > :last-child { display: inline; }
+  .shorts .shorts__row { grid-template-columns: 20px minmax(0, 1fr) 18px 58px 86px 58px; column-gap: 6px; }
+  .shorts .scout-places { gap: 6px; }
+}
+.shorts__open { position: sticky; top: 0; max-height: calc(100vh - 110px); overflow-y: auto; }
+.shorts__row { display: grid; grid-template-columns: 24px minmax(0, 1fr) 20px 66px 90px 62px; align-items: center; gap: 0 8px; min-height: 42px; padding: 4px 8px 4px 4px; border-top: 1px solid var(--border); }
+.shorts__row > .rating { justify-self: end; }
+.shorts__row .scout-places { margin: 0; }
+.shorts__row.is-open { background: var(--bg-active); }
+.shorts__row.is-gone > :not(.scout-star) { opacity: 0.5; }
+.shorts__name { padding: 6px 0; font-size: 14px; font-weight: 600; line-height: 1.25; text-align: left; color: var(--text); background: none; border: 0; }
+.shorts__age { font-size: 13px; color: var(--text-dim); }
+.shorts__name:hover, .shorts__name:focus-visible { color: var(--accent); }
+.shorts__head { min-height: 30px; border: 0; }
+.shorts__head button { padding: 3px 0; font-size: 12.5px; text-align: left; white-space: nowrap; color: var(--text-muted); background: none; border: 0; border-bottom: 2px solid transparent; justify-self: start; }
+.shorts__head button:last-child { justify-self: end; }
+.shorts__head button:hover, .shorts__head button:focus-visible { color: var(--text); }
+.shorts__head button.is-on { font-weight: 700; color: var(--text); border-bottom-color: var(--accent); }
+.shorts h3 { display: flex; align-items: baseline; gap: 8px; margin: 14px 8px 6px; font-size: 15px; font-weight: 700; }
+.shorts h3 span { font-size: 13px; font-weight: 400; color: var(--text-dim); }
+.shorts__none { padding: 28px 0; font-size: 14px; color: var(--text-muted); }
+@media (max-width: 1000px) { .shorts { grid-template-columns: 1fr; } .shorts__open { position: static; order: -1; } }
 .day-btn:disabled { opacity: 0.55; }
 .team-day__cols { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
 @media (max-width: 1000px) { .team-day__cols { grid-template-columns: minmax(0, 1fr); } }
@@ -2007,7 +2034,7 @@ button.local__name:hover, button.local__name:focus-visible { text-decoration: un
   .is-big :is(.ath-card, .ath-line, .your-athletes-panel > .season-line) { margin: 0; background: var(--glass); border: 0; border-radius: 8px; }
   .is-big .ath-line { padding: 7px 11px; opacity: 1; color: #d5dce6; }
   .is-big .ath-line__note { color: #a9b5c4; }
-  .is-big > .race-col:nth-child(3):not(:has(.feed-item, .duel, .chase)) { display: none; }
+  .is-big > .race-col:nth-child(3):not(:has(.feed-item, .cup-live, .chase)) { display: none; }
   .is-big .ath-card.is-shooting { box-shadow: inset 0 0 0 1.5px var(--yellow); }
   .is-big > .race-col:nth-child(2) { z-index: 1; inset: 0; display: block; overflow: hidden; }
   .is-big .watch.is-track { position: absolute; inset: 0; height: auto; border: 0; }
@@ -2125,14 +2152,14 @@ button.local__name:hover, button.local__name:focus-visible { text-decoration: un
 /* Zeroing: the athletes on their mats, and under them what they shot */
 .watch.is-zeroing .place-view { position: absolute; }
 @media (min-width: 1001px) {
-  .is-big:has(.zero-room) :is(#leaderboard, .race-col:nth-child(2) > .race-col__title) { display: none; }
+  .is-big:has(.zero-room) :is(#leaderboard, .race-col:nth-child(2) > .race-col__title, .race-col:nth-child(3)) { display: none; }
   .is-big #zero_room:has(.zero-room) { inset: 0; padding: 12px; pointer-events: none; }
   .is-big .zero-room { display: flex; flex-direction: column; min-height: 100%; padding: 0; background: none; border: 0; }
   .is-big .zero-room__top { align-self: center; gap: 18px; margin: 0; padding: 8px 18px; background: var(--glass); border-radius: 8px; }
   .is-big .zero-room > * { pointer-events: auto; }
   .is-big .zero-pads { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: auto; padding-top: 170px; }
   .is-big .zero-pads > .zero-pad { flex: 0 1 172px; min-width: 146px; background: var(--glass); border-color: rgba(255, 255, 255, 0.1); }
-  .is-big .zero-room__start { align-self: center; width: min(360px, 100%); bottom: 0; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45); }
+  .is-big .zero-room__start { align-self: center; width: min(440px, 100%); bottom: 0; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45); }
 }
 
 /* An athlete's page: they ski past at the top, and who they are stands over it */
@@ -2219,7 +2246,6 @@ button.local__name:hover, button.local__name:focus-visible { text-decoration: un
 .stage__ask .stage__flag { grid-column: 1 / -1; justify-self: center; }
 .stage__ask .stage__flag span { margin: 0; opacity: 1; }
 .stage__zero .stage__zeroed { min-height: 22px; margin: 2px 0 8px; }
-.stage__zero .stage__zeroed.is-good { color: #6fd3a4; font-weight: 700; opacity: 1; }
 .stage__hud > .stage__flag { right: 28px; bottom: 30px; padding: 10px 14px; background: rgba(8, 12, 18, 0.72); border-radius: 8px; }
 .stage--scope .stage__hud > .stage__flag { left: 28px; right: auto; }
 .stage__leave.is-zero { top: 24px; }
@@ -2307,3 +2333,14 @@ button.local__name:hover, button.local__name:focus-visible { text-decoration: un
 .season-line i.is-up { color: var(--green); }
 .season-line i.is-down { color: var(--red); }
 .season-line__gap { font-variant-numeric: tabular-nums; color: var(--text-muted); }
+
+/* The save button says that it worked */
+.save-btn { transition: background-color 0.25s, border-color 0.25s, color 0.25s; }
+.save-btn > span { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.save-btn.is-saved, .save-btn.is-saved:hover { color: #fff; background: #1f7a4d; border-color: #2f9a64; }
+.save-btn.is-saved > span { animation: saved-in 0.25s ease-out; }
+.save-btn svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.save-btn path { stroke-dasharray: 16; animation: saved-tick 0.35s 0.1s ease-out backwards; }
+@keyframes saved-in { from { opacity: 0; transform: translateY(4px); } }
+@keyframes saved-tick { from { stroke-dashoffset: 16; } }
+@media (prefers-reduced-motion: reduce) { .save-btn > span, .save-btn path { animation: none !important; } }

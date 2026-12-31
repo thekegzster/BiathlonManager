@@ -71,6 +71,8 @@ export interface Camera { eye: Vec; to: Vec; /** Degrees from top to bottom. */ 
 
 /** Dots across the picture the sun takes. */
 const SHADE = 2048;
+/** How deep the world is; what is left is for the mountains and the sky. */
+const NEARER = 0.9995;
 const HEAD = "#version 300 es\nprecision highp float; precision highp sampler2DShadow;\n";
 const NOISE = `float dice(vec2 p){ p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
 float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(dice(i), dice(i + vec2(1, 0)), f.x), mix(dice(i + vec2(0, 1)), dice(i + vec2(1, 1)), f.x), f.y); }`;
@@ -103,7 +105,7 @@ float k = clamp(pos.z, 0.0, 1.0); vec2 z = size * mix(1.0, thin, k); float ends 
 n = normalize(x * nor.x / max(z.x, 0.001) + y * nor.y / max(z.y, 0.001) + d * nor.z / max(ends, 0.001) ); if (round == 0.0) n = x * nor.x + y * nor.y + d * nor.z; if (round < 0.0) n = k < 0.5 ? -d : d; c = col; gl_Position = view * vec4(p, 1.0); }`,
 // A little light around the edges lifts people off the snow and the woods
 `${HEAD}${LIGHTS} in vec3 p, n; in vec4 c; uniform float round; out vec4 o; void main(){ vec3 m = normalize(n); float e = 1.0 - max(dot(m, normalize(eye - p)), 0.0); o = done(misty(lit(c.rgb, m, p) + max(round, 0.0) * around * 0.24 * e * e, p)); }`];
-const SKY = [`${HEAD}out vec2 q; void main(){ q = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4.0 - 1.0; gl_Position = vec4(q, 0.9999, 1.0); }`,
+const SKY = [`${HEAD}out vec2 q; void main(){ q = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4.0 - 1.0; gl_Position = vec4(q, 1.0, 1.0); }`,
 `${HEAD}${NOISE} in vec2 q; out vec4 o; uniform vec3 haze, zenith, ahead, right, up, sun, direct; uniform float seed, clouds, night, polar, t;
 void main(){ vec3 d = normalize(ahead + right * q.x + up * q.y); float h = clamp(d.y * 2.4, 0.0, 1.0); vec3 c = mix(haze, zenith, pow(h, 0.62)); float s = max(dot(d, sun), 0.0);
 if (d.y > 0.0) { vec2 u = d.xz / (d.y + 0.34) * 2.4 + seed; mat2 m = mat2(0.8, 0.6, -0.6, 0.8); float b = 0.0, k = 0.5; for (int i = 0; i < 5; i++) { b += k * noise(u); u = m * u * 2.07 + 3.1; k *= 0.5; } c = mix(c, mix(vec3(0.97), haze, 0.35), smoothstep(0.44, 0.78, b) * clouds * smoothstep(0.03, 0.3, d.y)); }
@@ -307,7 +309,8 @@ export class Painter {
     this.#casting = false;
   }
   #tall = 1;
-  begin(width: number, height: number, { eye, to, zoom, shift = 0 }: Camera, light: Light, peaks: Mesh | null = null): void {
+  #behind: Record<"ahead" | "right" | "up", number[]> = { ahead: [], right: [], up: [] };
+  begin(width: number, height: number, { eye, to, zoom, shift = 0 }: Camera, light: Light): void {
     const gl = this.#gl, ahead = unit(minus(to, eye)), right = unit(cross(ahead, [0, 1, 0])), up = cross(right, ahead), t = Math.tan(zoom * Math.PI / 360), wide = width / height, near = 0.3, far = 2600;
     this.#tall = height / (2 * t);
     this.#light = light;
@@ -320,19 +323,26 @@ export class Painter {
     gl.disable(gl.BLEND);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     this.#eye = eye;
-    if (this.clear) return;
-    this.#use(this.#sky, eye);
-    this.#set(this.#sky, { zenith: light.zenith, ahead: ahead.map((x, i) => x - right[i] * shift * t * wide), right: right.map((x) => x * t * wide), up: up.map((x) => x * t), seed: light.seed, clouds: light.clouds, night: light.night, polar: light.polar, t: performance.now() / 1000 % 5000 });
-    gl.depthMask(false);
+    this.#behind = { ahead: ahead.map((x, i) => x - right[i] * shift * t * wide), right: right.map((x) => x * t * wide), up: up.map((x) => x * t) };
+    gl.depthRange(0, NEARER);
+  }
+  /** The mountains and the sky, behind everything else. They come last, and only where nothing hides them: that is a lot less work. */
+  beyond(peaks: Mesh | null): void {
+    const gl = this.#gl, light = this.#light;
+    gl.depthRange(NEARER, 1);
+    if (peaks) {
+      this.#use(this.#peaks);
+      this.#set(this.#peaks, { zenith: light.zenith, walls: light.walls, bare: light.bare, top: 1500 * light.peaks });
+      gl.bindVertexArray(peaks.array);
+      gl.drawElements(gl.TRIANGLES, peaks.count, gl.UNSIGNED_INT, 0);
+    }
+    this.#use(this.#sky);
+    this.#set(this.#sky, { ...this.#behind, zenith: light.zenith, seed: light.seed, clouds: light.clouds, night: light.night, polar: light.polar, t: performance.now() / 1000 % 5000 });
+    gl.depthFunc(gl.LEQUAL);
     gl.bindVertexArray(this.#empty);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.depthMask(true);
-    if (!peaks) return;
-    this.#use(this.#peaks);
-    this.#set(this.#peaks, { zenith: light.zenith, walls: light.walls, bare: light.bare, top: 1500 * light.peaks });
-    gl.bindVertexArray(peaks.array);
-    gl.drawElements(gl.TRIANGLES, peaks.count, gl.UNSIGNED_INT, 0);
-    gl.clear(gl.DEPTH_BUFFER_BIT); // behind everything else
+    gl.depthFunc(gl.LESS);
+    gl.depthRange(0, NEARER);
   }
   #eye: Vec = [0, 0, 0];
   #use(p: WebGLProgram, eye?: Vec): void {

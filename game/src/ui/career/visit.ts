@@ -6,7 +6,7 @@ import { canPromise, PROMISE, promise, worryOf } from "../../career/wooing.ts";
 import type { Career } from "../../career/types.ts";
 import type { Spot } from "../../career/traits.ts";
 import { clamp, formatMS, ordinal, surname, toggle, unique } from "../../core/util.ts";
-import { MATS, shootings } from "../../race/live.ts";
+import { shootings } from "../../race/live.ts";
 import { windAt } from "../../race/wind.ts";
 import { snowAt } from "../../race/weather.ts";
 import { render } from "../app.ts";
@@ -55,7 +55,7 @@ export function watchVisit(st: Career, visit: Visit): void {
   };
   const film = (reel: Reel, g: { name: string; from: number; to: number; turn: number }, views: readonly [string, string], done: () => void) => {
     const shoots = shootings(reel.events, false), beside = now.at === "test" && now.test.mate?.name;
-    if (beside) for (const s of shoots) s.mat = s.fullName === beside ? MATS - 3 : MATS - 2;
+    if (beside) for (const s of shoots) s.mat = s.fullName === beside ? 4 : 3;
     const scene = (time: number): Scene => ({
       events: reel.events, shoots, type: reel.type, venue: visit.venue, km: visit.km, day: `${st.season} ${st.week}`, time, pace: 1, running: true, nation: st.nation, follow: "", together: false, team: false, places: new Map(), bibs: new Map(), numbers: reel.engine.bibs, known: new Set(),
       snow: snowAt(reel.engine, time), wind: windAt(reel.engine.wind, time), summer: false, crowded: false, home: st.nation, own: false,

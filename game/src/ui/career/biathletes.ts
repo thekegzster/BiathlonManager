@@ -2,7 +2,7 @@
 import { seriesTitle } from "../../career/calendar.ts";
 import { countryTeams } from "../../career/career_race.ts";
 import { onTheWay } from "../../career/made.ts";
-import { careerHistory, flowerCeremonies } from "../../career/history.ts";
+import { careerHistory, flowerCeremonies, stagesOf } from "../../career/history.ts";
 import { UNHAPPY } from "../../career/mood.ts";
 import { objectivesStatus } from "../../career/objectives.ts";
 import { isUnseen } from "../../career/potential.ts";
@@ -13,7 +13,7 @@ import { currentAthletes, TIRED_BELOW } from "../../career/training.ts";
 import type { Career, Current, SeasonLine } from "../../career/types.ts";
 import type { SoloResult } from "../../race/results.ts";
 import { shootingFrom } from "../../core/ratings.ts";
-import { hash, ordinal, round } from "../../core/util.ts";
+import { hash, ordinal, round, sum } from "../../core/util.ts";
 import { venue } from "../../race/venues.ts";
 import { raceLabel } from "../../race/formats.ts";
 import { percentText, seasonStats } from "../athlete.ts";
@@ -101,12 +101,17 @@ function lastRaces(st: Career, name: string): Html | false {
   const rows = racesRun(st, name).slice(-LAST), where = new Map(st.history.races.map((r) => [r.key, venue(r.venue_id)]));
   return rows.length > 0 && html`<div class="last-races"><div class="bm-ath-season__title">Last Races</div><div class="last-races__row">${rows.map(({ key, race_type, me }) => press("open_race", key, cls("last-race", me.rank <= 3 && `is-${medalClass(me.rank)}`), html`${flag(where.get(key)?.country, 14)}<b>${ordinal(me.rank)}</b><span>${raceLabel(race_type)}</span>`, html`title="${where.get(key)?.name}"`))}</div></div>`;
 }
+/** What they missed lying down and standing, like 1+2. */
+function proneAndStanding(me: { shooting: string; total_misses: number }, type: string): string {
+  const stages = stagesOf(me.shooting, type), missed = (stance: string) => sum(stages.filter((s) => s.stance === stance).map((s) => s.misses));
+  return stages.length ? `${missed("prone")}+${missed("stand")}` : String(me.total_misses);
+}
 function raceList(st: Career, name: string): Html {
   const weeks = new Map(st.history.races.map((r) => [r.key, r.week])), rows = racesRun(st, name);
   const cells = (style: string, week: string | number, series: string, type: string, place: string, misses: string | number, gap: string, medal = "") => html`<div class="${style}"><div class="bm-ath-result__week">${week}</div><div class="bm-ath-result__series">${series}</div><div class="bm-ath-result__type">${type}</div>
     <div class="${cls("bm-ath-result__pos", medal && `bm-ath-result__pos--${medal}`)}">${place}</div><div class="bm-ath-result__miss">${misses}</div><div class="bm-ath-result__gap">${gap}</div></div>`;
   return html`<div class="bm-ath-results"><div class="bm-ath-results__header"><div class="bm-ath-results__title">Races This Season</div></div>${rows.length ? html`<div class="bm-ath-result__table">${cells("bm-ath-result__head", "Week", "Series", "Race", "Place", "Misses", "Gap")}
-    ${rows.map(({ key, series, race_type, me }) => cells("bm-ath-result__row", weeks.get(key)!, seriesTitle(series, st.season), raceLabel(race_type), ordinal(me.rank), me.total_misses, me.gap, medalClass(me.rank)))}</div>` : html`<div class="bm-ath-results__none">No races yet</div>`}</div>`;
+    ${rows.map(({ key, series, race_type, me }) => cells("bm-ath-result__row", weeks.get(key)!, seriesTitle(series, st.season), raceLabel(race_type), ordinal(me.rank), proneAndStanding(me, race_type), me.gap, medalClass(me.rank)))}</div>` : html`<div class="bm-ath-results__none">No races yet</div>`}</div>`;
 }
 function pastSeasons(st: Career, a: Current): Html | false {
   const rows = careerHistory(st, a.fullName);

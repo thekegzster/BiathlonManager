@@ -32,6 +32,10 @@ export function realStandings(season: number, series: string, g: Gender): Standi
 export const careerHistory = (st: Career, name: string): SeasonLine[] =>
   sortBy([...st.careers.filter((s) => s.fullName === name), ...realByName.get(name) ?? []], (s) => -s.season);
 
+/** What everybody did in one season. */
+export const seasonLines = (st: Career, season: number): Map<string, SeasonLine> =>
+  new Map([...REAL_SEASONS, ...st.careers].filter((s) => s.season === season).map((s) => [s.fullName, s]));
+
 /** How often they were among the best six of a race in this career, relays included: those get flowers. What came before it isn't known. */
 export const flowerCeremonies = (st: Career, name: string): number =>
   sum([...Object.values(st.past_seasons).map((s) => s.history), st.history].map((h) => count(racesOf(h), (r) => soloOf(r.results).some((x) => x.rank <= FLOWERS && x.fullName === name) || teamsOf(r.results).some((t) => t.rank <= FLOWERS && t.legs.some((l) => l.fullName === name)))));

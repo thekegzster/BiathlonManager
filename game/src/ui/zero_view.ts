@@ -5,7 +5,7 @@ import type { Athlete } from "../core/types.ts";
 import type { Html } from "./html.ts";
 import { scatter } from "./stage.ts";
 import { tableau } from "./tableau.ts";
-import type { Course, Spot, Vec } from "./trackside/course.ts";
+import { type Course, matAlong, type Spot, type Vec } from "./trackside/course.ts";
 import type { StagePlace } from "./trackside/view.ts";
 
 let at = 0, way = 1; // where the camera is by now, and which way it looks along the row
@@ -16,7 +16,7 @@ export function zeroView(place: StagePlace, who: Athlete[], numbers: Record<stri
   const names = who.map((a) => a.fullName);
   let was = 0;
   return tableau("zero_view", JSON.stringify([place.venue, place.day, names]), place, (course: Course, t, shape) => {
-    const { from, step, side } = course.mats, on = (i: number): Spot => course.at(from + step * (zeroMat(i, who.length) - 0.5), side), i = Math.max(0, names.indexOf(about() ?? "")), to = i < (who.length - 1) / 2 || who.length === 1 ? 1 : -1, k = t - was > 0 && was ? 1 - Math.exp(-2.6 * (t - was)) : 1;
+    const on = (i: number): Spot => course.at(matAlong(course, zeroMat(i, who.length)), course.mats.side), i = Math.max(0, names.indexOf(about() ?? "")), to = i < (who.length - 1) / 2 || who.length === 1 ? -1 : 1, k = t - was > 0 && was ? 1 - Math.exp(-2.6 * (t - was)) : 1;
     was = t;
     at += (i - at) * k;
     way += (to - way) * k;

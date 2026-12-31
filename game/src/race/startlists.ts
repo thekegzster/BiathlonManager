@@ -50,13 +50,17 @@ export function recentFormScore(names: string[], races: PastResults): number[] {
   return names.map((n) => seen.has(n) ? mean(seen.get(n)!) : 0.5);
 }
 
+/** What a season's places are worth, 0-1. The best of the IBU Cup are about as good as the 55th of the World Cup. */
+export const seasonWorth = (wc?: number | null, ibu?: number | null): number => Math.max(0.15, wc ? 1 - 0.5 * Math.min(1, (wc - 1) / 60) : 0, ibu ? 0.55 - 0.4 * Math.min(1, (ibu - 1) / 60) : 0);
+
 /**
- * How strong a claim athletes have to a place: 50% rating, 30% standings, 20% recent form. For
- * the IBU Cup the rating counts for 80%, so that good newcomers get their chance.
+ * How strong a claim athletes have to a place: 45% rating, 40% results, 15% recent form. For
+ * the IBU Cup the rating counts for 80%, so that good newcomers get their chance. `worth`: what
+ * their results are worth, where more is known than the standings.
  */
-export function selectionScore(from: readonly Athlete[], standings: StandingsLine[], races: PastResults, isIbu = false): number[] {
-  const [rating, place, form] = isIbu ? [0.8, 0.12, 0.08] : [0.5, 0.3, 0.2], names = from.map((a) => a.fullName);
-  const places = standingsScore(names, standings), forms = recentFormScore(names, races);
+export function selectionScore(from: readonly Athlete[], standings: StandingsLine[], races: PastResults, isIbu = false, worth?: (name: string) => number): number[] {
+  const [rating, place, form] = isIbu ? [0.8, 0.12, 0.08] : [0.45, 0.4, 0.15], names = from.map((a) => a.fullName);
+  const places = worth ? names.map(worth) : standingsScore(names, standings), forms = recentFormScore(names, races);
   return from.map((a, i) => rating * ratingScore(a.overall_rating) + place * places[i] + form * forms[i]);
 }
 
@@ -71,6 +75,9 @@ export interface FieldOptions {
   playerWorldCup?: string[];
   /** Athletes who already raced in the other series this week. */
   busy?: string[];
+  /** What their results are worth, and how lucky they are with the choice this week: the same for both series. */
+  worth?: (name: string) => number;
+  luck?: (name: string) => number;
 }
 const person = ({ fullName, nation, gender }: Person): Person => ({ fullName, nation, gender });
 
@@ -79,14 +86,16 @@ const person = ({ fullName, nation, gender }: Person): Person => ({ fullName, na
  * IBU Cup fields leave out each nation's World Cup athletes.
  */
 export function buildField(from: readonly Athlete[], spots: Nation[], gender: Gender, options: FieldOptions = {}): Person[] {
-  const { standings = [], races = [], cap = Infinity, isIbu = false, playerNation = "", playerWorldCup = [], busy = [] } = options;
-  const free = from.filter((a) => a.gender === gender && !busy.includes(a.fullName)), scores = selectionScore(free, standings, races, isIbu);
-  const byNation = groupBy(free.map((a, i) => ({ a, score: scores[i] })), (x) => x.a.nation);
+  const { standings = [], races = [], cap = Infinity, isIbu = false, playerNation = "", playerWorldCup = [], busy = [], worth, luck = () => normal(0, 0.04) } = options;
+  const own = from.filter((a) => a.gender === gender);
+  const ranked = (all: Athlete[], ibu: boolean) => { const scores = selectionScore(all, standings, races, ibu, worth); return groupBy(sortBy(all.map((a, i) => ({ a, score: scores[i] + luck(a.fullName) })), (x) => -x.score).map((x) => x.a), (a) => a.nation); };
+  const byNation = ranked(own.filter((a) => !busy.includes(a.fullName)), isIbu), first = isIbu ? ranked(own, false) : null;
   return spots.filter((n) => n.gender === gender).flatMap((n) => {
-    let pool = sortBy((byNation.get(n.nat) ?? []).map((x) => ({ a: x.a, score: x.score + normal(0, 0.04) })), (x) => -x.score).map((x) => x.a);
+    let pool = byNation.get(n.nat) ?? [];
     if (isIbu) {
       if (n.nat === playerNation) pool = pool.filter((a) => !playerWorldCup.includes(a.fullName));
-      else if (!busy.length) pool = pool.slice(n.wc_spots);
+      // Their best race the World Cup
+      else { const best = new Set((first!.get(n.nat) ?? []).slice(0, n.wc_spots)); pool = pool.filter((a) => !best.has(a)); }
     }
     return pool.slice(0, Math.min(isIbu ? n.spots : n.wc_spots, cap)).map(person);
   });

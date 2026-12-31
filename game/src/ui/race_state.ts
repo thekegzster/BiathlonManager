@@ -75,8 +75,10 @@ export interface RaceNow {
   clicks: Map<string, Clicks>;
   /** Whose sights are open on their card. */
   sights: string;
-  /** Whose rifle the player zeroed, and where the shots are on the paper. */
+  /** Whose rifle is zeroed, and where the shots are on the paper. */
   zeroed: Map<string, { x: number; y: number }[]>;
+  /** How far a coach set their sights for the wind to come. */
+  leaned: Map<string, number>;
   /** Whom the player watches through the scope when they shoot on their own. */
   scope: Set<string>;
   /** The player's athletes who do everything themselves. */
@@ -103,7 +105,7 @@ export interface RaceNow {
 }
 const empty = (): RaceNow => ({
   career: null, league: null, race_type: "IN", gender: "M", venue_id: "OST", nation: "", roster: [], seed: null, picks: null, race: null, tab: "Setup", view: "race",
-  time: 0, running: false, speed: "auto", pace: 1, answered: new Set(), calls: [], taken: new Map(), byHand: [], climbed: new Set(), wishes: new Map(), clicks: new Map(), sights: "", zeroed: new Map(), auto: new Set(), scope: new Set(), given: new Map(), standing: new Map(), chases: new Map(), moments: null, follow: "", viewer: "",
+  time: 0, running: false, speed: "auto", pace: 1, answered: new Set(), calls: [], taken: new Map(), byHand: [], climbed: new Set(), wishes: new Map(), clicks: new Map(), sights: "", zeroed: new Map(), leaned: new Map(), auto: new Set(), scope: new Set(), given: new Map(), standing: new Map(), chases: new Map(), moments: null, follow: "", viewer: "",
   drawer: false, drawerTab: "startlist", over: null, checkpoint: "live", focus: { k: 1, name: "" }, focusSince: -Infinity,
 });
 export let now: RaceNow = empty();
@@ -190,6 +192,8 @@ export interface Derived {
   favourites: string[];
   story: Story[];
   end: number;
+  /** When the last of the player's athletes is done; 0 without any. */
+  ownEnd: number;
 }
 const known = new WeakMap<Race, Derived>();
 export function derived(): Derived {
@@ -203,6 +207,7 @@ export function derived(): Derived {
     watched, shoots, leaders: leadersShooting(watched.shoots, nation, wins), runs: finishRuns(events, nation, wins, auto), favourites,
     calls: [...coachCalls(race, nation), ...sprintCalls(race, nation, wins), ...climbCalls(race, nation, auto)].filter((c) => !auto.has(c.name)),
     story: sortBy([...moveStory(race, nation), ...raceStory(events, nation, favourites.slice(0, 3), wins)], (l) => l.t), end: events.reduce((m, e) => Math.max(m, e.tEnd), 0),
+    ownEnd: events.reduce((m, e) => e.nation === nation ? Math.max(m, e.tEnd) : m, 0),
   };
   known.set(race, out);
   return out;
