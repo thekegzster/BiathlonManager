@@ -716,8 +716,8 @@ function duelPanel(): Html | false {
   const foe = now.league?.against;
   if (!foe) return false;
   const here = livePlaces(events(), now.time), of = (n: string) => here.find((p) => p.id === n), own = of(now.nation), them = of(foe), gap = own && them ? them.gap - own.gap : null;
-  const side = (n: string) => html`<div class="${cls("duel__side", n === now.nation && "is-mine")}">${flag(n, 34)}<b>${n}</b><span>${of(n) ? ordinal(of(n)!.place) : ""}</span></div>`;
-  return html`<div class="duel">${side(now.nation)}<div class="${cls("duel__gap", gap !== null && (gap > 0 ? "is-up" : gap < 0 && "is-down"))}">${gap === null ? "v" : html`<b>${Math.abs(gap) < 60 ? `${Math.abs(gap).toFixed(1)} s` : formatMS(Math.abs(gap))}</b><span>${gap >= 0 ? "ahead" : "behind"}</span>`}</div>${side(foe)}</div>`;
+  const side = (n: string) => html`<div class="${cls("cup-live__side", n === now.nation && "is-mine")}">${flag(n, 34)}<b>${n}</b><span>${of(n) ? ordinal(of(n)!.place) : ""}</span></div>`;
+  return html`<div class="cup-live">${side(now.nation)}<div class="${cls("cup-live__gap", gap !== null && (gap > 0 ? "is-up" : gap < 0 && "is-down"))}">${gap === null ? "v" : html`<b>${Math.abs(gap) < 60 ? `${Math.abs(gap).toFixed(1)} s` : formatMS(Math.abs(gap))}</b><span>${gap >= 0 ? "ahead" : "behind"}</span>`}</div>${side(foe)}</div>`;
 }
 function chasePanel(): Html | false {
   const all = chasesNow();

@@ -29,10 +29,10 @@ export function squad(st: Ultimate): Html {
 /** Three who want to race for the club: whoever is good enough can stay. */
 function trial(st: Ultimate): Html {
   const t = trialNow(st), joined = !!t?.names.some((n) => st.cards[n].club === st.me);
-  return dialog("Tryout", html`<div class="tryout">${t?.names.map((n) => {
+  return dialog("Tryout", html`<div class="ult-trial">${t?.names.map((n) => {
     const here = st.cards[n].club === st.me, why = here ? null : cantSign(st, n, 1);
-    return html`<div class="${cls("tryout__one", here && "is-in")}" data-key="${n}">${athleteCard(st, n)}<b>${n}</b>${here ? html`<span class="tryout__in">On your team</span>` : why ? html`<span class="tryout__why">${why}</span>` : button(html`Add for ${money(wageDeal(askOf(st, n), 1))} a weekend`, "trial_sign", "bm-btn--sm bm-btn--primary", html`data-name="${n}"`)}</div>`;
-  })}</div>`, button(joined ? "Done" : "Take nobody", "trial_done", joined ? "bm-btn--primary" : "bm-btn--ghost"), "menu-modal tryout-modal")();
+    return html`<div class="${cls("ult-trial__one", here && "is-in")}" data-key="${n}">${athleteCard(st, n)}<b>${n}</b>${here ? html`<span class="ult-trial__in">On your team</span>` : why ? html`<span class="ult-trial__why">${why}</span>` : button(html`Add for ${money(wageDeal(askOf(st, n), 1))} a weekend`, "trial_sign", "bm-btn--sm bm-btn--primary", html`data-name="${n}"`)}</div>`;
+  })}</div>`, button(joined ? "Done" : "Take nobody", "trial_done", joined ? "bm-btn--primary" : "bm-btn--ghost"), "menu-modal ult-trial-modal")();
 }
 on({
   ult_tryout: change((st, { gender }) => {
