@@ -8,7 +8,7 @@
 import { athletes as real, nationSpots } from "../core/data.ts";
 import type { Gender, Nation } from "../core/types.ts";
 import { count, sortBy, sum, unique, without } from "../core/util.ts";
-import { IBU_SPOTS } from "../race/startlists.ts";
+import { IBU_SPOTS, JUNIOR_AGE, worldCupTeam } from "../race/startlists.ts";
 import { teamLevels } from "./budget.ts";
 import { JUNIOR, weeksToChamps } from "./calendar.ts";
 import { knownRating } from "./potential.ts";
@@ -20,7 +20,6 @@ export const SQUADS: Record<Squad, string> = { wc: "World Cup", ibu: "IBU Cup", 
 export const SQUAD_KEYS = Object.keys(SQUADS) as Squad[];
 export const GENDERS: Gender[] = ["M", "W"];
 export const IBU_READY = 60; // a rating that beats a good part of an IBU Cup field
-const JUNIOR_AGE = 23;
 export const JUNIOR_SPOTS = 4;
 export const CHAMPS_SPOTS = 4;
 const EXTRA_JUNIORS = 3; // junior places of the player on top of the others
@@ -146,10 +145,11 @@ export function skipsForChamps(st: Career, athletes: Current[]): Set<string> {
 export function juniorTeams(st: Career, athletes: readonly Person[], g: Gender): string[] {
   const place = new Map<string, number>(), taken = new Map<string, number>(), spots = new Map(st.world.nations.filter((n) => n.gender === g).map((n) => [n.nat, n]));
   const out: string[] = [];
-  for (const a of sortBy(athletes.filter((a) => a.gender === g && a.nation !== st.nation), (a) => -a.overall_rating)) {
-    const own = spots.get(a.nation), nth = (place.get(a.nation) ?? 0) + 1, after = nth - (own?.wc_spots ?? 0);
+  const able = sortBy(athletes.filter((a) => a.gender === g && a.nation !== st.nation), (a) => -a.overall_rating), racing = new Set([...spots.values()].flatMap((n) => worldCupTeam(able.filter((a) => a.nation === n.nat), n.wc_spots)));
+  for (const a of able) {
+    const own = spots.get(a.nation), nth = (place.get(a.nation) ?? 0) + 1, after = nth - (own?.wc_spots ?? 0), senior = racing.has(a);
     place.set(a.nation, nth);
-    if (!isJunior(a) || after <= 0 || !(after > Math.min(own?.spots ?? 0, IBU_SPOTS) || a.overall_rating < IBU_READY)) continue;
+    if (!isJunior(a) || senior || !(after > Math.min(own?.spots ?? 0, IBU_SPOTS) || a.overall_rating < IBU_READY)) continue;
     const n = (taken.get(a.nation) ?? 0) + 1;
     taken.set(a.nation, n);
     if (n <= JUNIOR_SPOTS) out.push(a.fullName);

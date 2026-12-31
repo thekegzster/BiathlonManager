@@ -9,7 +9,7 @@ import { fieldCap, isMassStart, isTeamRace, relayLegs } from "../race/formats.ts
 import { computeResults, type Result, type SoloResult, sprintTop60 } from "../race/results.ts";
 import { type Race, type RaceEvent, runRace, type SeedLine } from "../race/simulate.ts";
 import {
-  buildField, buildRelayStartlist, IBU_SPOTS, massStartField, type PastResults, pursuitRoster, seasonWorth, seedStartlist, selectionScore, setRelayTeam, worldCupAthletes,
+  buildField, buildRelayStartlist, IBU_SPOTS, massStartField, type PastResults, pursuitRoster, seasonWorth, seedStartlist, selectionScore, setRelayTeam, worldCupAthletes, worldCupTeam,
 } from "../race/startlists.ts";
 import { applyVenue } from "../race/venues.ts";
 import { settleGroups, useStartGroups } from "../race/weather.ts";
@@ -220,10 +220,11 @@ export function countryTeams(st: Career, nation: string): CountryAthlete[] {
     // Best claims first, up to the number of places among the healthy
     const choose = (series: string, n: number, taken: string[]) => {
       const free = pool.filter((a) => !taken.includes(a.fullName)), scores = selectionScore(free, bothTables(standings, g), races, series === "IBU Cup", worth), there = started(series);
-      const order = sortBy(free.map((a, i) => ({ a, score: scores[i] })), (x) => there.includes(x.a.fullName) ? 0 : 1, (x) => -x.score - luck(x.a.fullName)).map((x) => x.a), out: string[] = [];
+      const order = sortBy(free.map((a, i) => ({ a, score: scores[i] })), (x) => there.includes(x.a.fullName) ? 0 : 1, (x) => -x.score - luck(x.a.fullName)).map((x) => x.a), ready = new Set(series === "World Cup" ? worldCupTeam(order, Infinity) : order), out: string[] = [];
       let healthy = 0;
       for (const a of order) {
         if (healthy >= n) break;
+        if (!ready.has(a) && !there.includes(a.fullName)) continue;
         out.push(a.fullName);
         if (!a.out) healthy++;
       }
@@ -279,7 +280,7 @@ export function careerStartlist(st: Career, info: RaceInfo, picks: Pick[], seed:
   }
   const field = buildField(athletes, nations, g, {
     standings: bothTables(all, g), races: pastResults(st), cap: info.series === "World Cup" ? Infinity : isIbu ? IBU_SPOTS : CHAMPS_SPOTS,
-    isIbu, playerNation: nation, playerWorldCup: st.squads[g].wc, busy, worth: worthOf(st, g), luck: luckOf(st),
+    isIbu, anybody: info.series === CHAMPS, playerNation: nation, playerWorldCup: st.squads[g].wc, busy, worth: worthOf(st, g), luck: luckOf(st),
   }).filter((p) => p.nation !== nation);
   return inGroups(seedStartlist([...field, ...picks], type, { standings, athletes: st.world.athletes }));
 }

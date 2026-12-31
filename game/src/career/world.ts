@@ -11,6 +11,7 @@ import { MOOD_START, moodRetirement, newTeamLife } from "./mood.ts";
 import { newPeaks } from "./peaks.ts";
 import { newPlan } from "./season_plan.ts";
 import { growAge, growthShare, lateBloom, lookAt, markUnseen, raisedPotential, withinReach } from "./potential.ts";
+import { fillFields } from "../race/startlists.ts";
 import { SUMMER_WEEKS, rebuildWeeks } from "./rebuild.ts";
 import { ensureRoots, findGuest, findInvite } from "./recruits.ts";
 import { closeRivals, rivalTeams, wantAthlete } from "./rival_teams.ts";
@@ -40,13 +41,13 @@ export function updateNations(nations: Nation[], athletes: Person[], standings: 
     const spots = same.map((n) => n.spots).sort((a, b) => b - a);
     sortBy(same, (n) => -strength.get(n)!).forEach((n, i) => earned.set(n, spots[i]));
   }
-  return nations.map((n) => {
+  return fillFields(nations.map((n) => {
     const spots = Math.max(n.spots - 1, Math.min(n.spots + 1, earned.get(n)!)), good = count(team(n), (a) => a.overall_rating >= WORLD_CUP_MIN_RATING);
     const promoted = bestOverall(standings, "ibu_cup", n) <= PROMOTION_PLACE, kept = n.wc_spots === 1 && bestOverall(standings, "world_cup", n) <= KEEP_PLACE;
     // Those with two or more have one last season to defend it. A single place becomes two once there is a second athlete for it
     const wc_spots = n.wc_spots >= 2 ? good >= 1 ? spots : 1 : kept && good >= 2 ? 2 : promoted || kept ? 1 : 0;
     return { nat: n.nat, gender: n.gender, spots, wc_spots };
-  });
+  }), athletes);
 }
 
 /** The best 60, and as many as there were real athletes. */

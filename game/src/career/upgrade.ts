@@ -4,6 +4,7 @@ import { meetProspects, mendRaces } from "./scouting.ts";
 import { newcomerAge } from "../core/data.ts";
 import { lopsided } from "../core/ratings.ts";
 import { pickOne } from "../core/rng.ts";
+import { fillFields } from "../race/startlists.ts";
 import { budgetLeft, COACH_JOBS, levelPrice, SPONSOR_PAY } from "./budget.ts";
 import { moreJuniorRaces } from "./calendar.ts";
 import { makeSponsors } from "./goals.ts";
@@ -105,8 +106,16 @@ function fairOverall(st: Career): void {
   st.fair_overall = true;
 }
 
+/** World Cup fields were once smaller. */
+function fullFields(st: Career): void {
+  if (st.full_fields) return;
+  st.world.nations = fillFields(st.world.nations, st.world.athletes);
+  st.full_fields = true;
+}
+
 export function upgrade(st: Career): Career {
   fairOverall(st);
+  fullFields(st);
   st.rivals ??= {};
   st.inbox ??= [];
   st.plans ??= {};

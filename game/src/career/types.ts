@@ -646,6 +646,8 @@ export interface Career {
   slow_looks?: boolean;
   /** Missing in careers from when a weak side didn't count more in the overall rating; see lopsided(). */
   fair_overall?: boolean;
+  /** The bigger World Cup fields. */
+  full_fields?: boolean;
   /** Athletes who joined as juniors, with the races they have started since. */
   unseen: Record<string, number>;
   /** Second nationality, by athlete. */
