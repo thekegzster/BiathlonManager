@@ -29,7 +29,7 @@ import { hq } from "./hq.ts";
 import { scouting } from "./scouting.ts";
 import { ceremony, homecoming, nextScene, openingScene } from "./champs.ts";
 import { nav, openTab, type Tab } from "./shared.ts";
-import { staff, staffWaits } from "./staff.ts";
+import { remindPupils, staff, staffWaits } from "./staff.ts";
 import { results, standings } from "./tables.ts";
 import { myTeam, training } from "./team.ts";
 import { prepareRace } from "./team_select.ts";
@@ -168,6 +168,8 @@ const advance = then(async (st) => {
       openTab("Staff");
       return notify(`Nobody yet: ${open.map((j) => DEPARTMENTS[j]).join(", ")}`, "warning", 6);
     }
+    const free = remindPupils(st);
+    if (free) { app.modal = free; return; }
     if (!st.season_plan.set) {
       if (runsJob(st, "training")) draftPlan(st);
       else if (!planDone(st)) { app.modal = remindPlan(st); return; }

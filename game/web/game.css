@@ -189,8 +189,12 @@ select.form-control option { background: var(--bg-panel); color: var(--text); }
 .pupils { padding: 11px 0 14px; border-top: 1px solid var(--border); }
 .pupils__head { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 9px; font-size: 13px; color: var(--text-muted); }
 .attention.is-full { color: var(--green); }
-.attention.is-less { color: var(--yellow); }
-.attention.is-thin { color: var(--red); }
+.attention.is-less { color: color-mix(in srgb, var(--green) 45%, var(--yellow)); }
+.attention.is-thin, .attention.is-open { color: var(--yellow); }
+.free-coaches { display: grid; gap: 10px; margin-top: 14px; }
+.free-coaches > div { display: flex; align-items: center; gap: 12px; }
+.free-coaches > div > span:first-of-type { flex: 1; display: grid; gap: 1px; }
+.free-coaches i { font-style: normal; font-size: 13px; color: var(--text-muted); }
 .pupils__places { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .pupil, .pupil-choice { display: flex; align-items: center; gap: 7px; min-width: 0; font-size: 13px; text-align: left; color: var(--text); background: var(--bg-panel); border: 1px solid var(--border-light); border-radius: 6px; }
 .pupil { height: 38px; padding: 0 8px 0 5px; }
@@ -198,8 +202,8 @@ select.form-control option { background: var(--bg-panel); color: var(--text); }
 .pupil .mood, .pupil-choice .mood { flex: none; width: 18px; height: 18px; }
 .pupil__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pupil.is-empty { justify-content: center; font-size: 17px; color: var(--text-dim); background: none; border-style: dashed; }
-.pupil.is-empty.is-less { border-color: color-mix(in srgb, var(--yellow) 45%, transparent); }
-.pupil.is-empty.is-thin { border-color: color-mix(in srgb, var(--red) 45%, transparent); }
+.pupil.is-empty.is-less { border-color: color-mix(in srgb, var(--green) 25%, transparent); }
+.pupil.is-empty.is-thin { border-color: color-mix(in srgb, var(--yellow) 30%, transparent); }
 .pupil:hover, .pupil:focus-visible, .pupil-choice:hover:enabled, .pupil-choice:focus-visible, .pupil.is-empty:hover { border-color: var(--accent); }
 .pupil-modal .modal-dialog { width: min(800px, calc(100vw - 24px)); }
 .pupil-list { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; max-height: 60vh; overflow-y: auto; }

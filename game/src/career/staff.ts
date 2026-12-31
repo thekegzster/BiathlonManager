@@ -47,7 +47,7 @@ const FORMER = 0.45; // chance for a former athlete among those who want a job
 const WANTS_TO_STAY = 0.4; // chance that someone who stops wants to work for the team
 const OLD = 64;
 /** Athletes one coach works with in person: up to four get their full attention, and with every step after that there is less for each. */
-export const ATTENTION = [{ upTo: 4, share: 1, label: "Full attention" }, { upTo: 6, share: 0.75, label: "A little less for each" }, { upTo: 8, share: 0.4, label: "Stretched thin" }];
+export const ATTENTION = [{ upTo: 4, share: 1, label: "Exceptional" }, { upTo: 6, share: 0.75, label: "Very strong" }, { upTo: 8, share: 0.4, label: "Good" }];
 export const PUPILS = ATTENTION.at(-1)!.upTo;
 const CLOSE_GAIN = [0.1, 0.32]; // faster progress with their full attention: without any bond, and more with the best
 
@@ -96,6 +96,11 @@ export function pupilsOf(st: Career, job: PupilJob): string[] {
   return names?.filter((n) => team.includes(n)) ?? [];
 }
 export const attention = (pupils: number) => ATTENTION.find((a) => pupils <= a.upTo) ?? ATTENTION.at(-1)!;
+/** Coaches who could still take somebody on with nothing lost for the others, and how many they have. */
+export function freeCoaches(st: Career): { job: PupilJob; coach: Coach; has: number; of: number }[] {
+  const of = Math.min(ATTENTION[0].upTo, count(squadNames(st), (n) => !(n in st.unseen)));
+  return (["ski_coach", "shooting_coach"] as const).flatMap((job) => { const coach = st.staff[job], has = pupilsOf(st, job).length; return coach && has < of ? [{ job, coach, has, of }] : []; });
+}
 /** Starts or stops working with someone in person. */
 export function setPupil(st: Career, job: PupilJob, name: string): void {
   const now = pupilsOf(st, job);

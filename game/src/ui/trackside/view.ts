@@ -286,7 +286,7 @@ function run(t: number): void {
   if (!canvas?.isConnected || !scene || broken || acting) { frame = 0; return; }
   frame = requestAnimationFrame(run);
   if (flight && !flight.show && (t - last < 30 || (still && !jump))) return; // calm enough for half the pictures
-  const dt = Math.min(0.1, (t - last) / 1000);
+  const dt = clamp((t - last) / 1000, 0, 0.1); // the first frame may be from before it began
   keepUp(t - last);
   last = t;
   seconds += dt;
