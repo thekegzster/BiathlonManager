@@ -26,7 +26,7 @@ import { ensureRoots, skierWaits } from "./recruits.ts";
 import { ensureScouting, newScouting, scoutingWaits } from "./scouting.ts";
 import { noSquads, settleSquads } from "./squads.ts";
 import { newSummer, skipSummer } from "./summer.ts";
-import { ensureStaff, openMarket } from "./staff.ts";
+import { openMarket, syncLevels } from "./staff.ts";
 import { seasonGlobes } from "./standings.ts";
 import { closeTeamDay, firstJuniors, teamReady } from "./team_day.ts";
 import { getDev, TIRED_BELOW, trainingWeek } from "./training.ts";
@@ -52,9 +52,7 @@ export function newCareer(saveName: string, playerName: string, nation: string):
   };
   firstBudgets(st);
   newPeaks(st);
-  st.season--; // they were hired before the player came
-  ensureStaff(st);
-  st.season++;
+  syncLevels(st); // nobody works for the team yet: that is up to the player
   openMarket(st);
   firstJuniors(st);
   ensureScouting(st);

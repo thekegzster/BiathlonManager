@@ -12,6 +12,7 @@ import { fitName, flag, moodFace, overallBadge, setbackChip } from "../parts.ts"
 import { playMoments } from "../race.ts";
 import { newRace } from "../race_state.ts";
 import { change, press, shortName } from "./shared.ts";
+import { nobodyYet } from "./staff.ts";
 
 const SCENES: Record<string, Html> = {
   peaks: html`<path fill="#33507d" d="M0 90 L60 30 L95 62 L150 12 L215 70 L250 42 L320 90Z"/><path fill="#dfe8f5" d="M150 12 L172 32 L160 30 L151 38 L142 29 L130 30Z M60 30 L74 43 L62 41 L50 40Z M250 42 L262 51 L240 50Z"/><path fill="#223a5e" d="M0 90 L0 72 L80 58 L170 78 L250 64 L320 76 L320 90Z"/>`,
@@ -103,7 +104,7 @@ function toTheRace(g: Gender): boolean {
 on({
   camp_send: change((st, i, { name }) => sendTo(st, name, +i)),
   camp_fill: change((st) => fillCamps(st)),
-  camp_end: change((st) => endStop(st)),
+  camp_end: change((st) => { if (!nobodyYet(st)) endStop(st); }),
   roller_pick: change((st, name) => pickRacer(st, name)),
   summer_sim: change((st, g) => simulateSummerRace(st, g as Gender)),
   /** Over to the race screens. */
@@ -111,5 +112,5 @@ on({
   summer_moments({ value }) { if (toTheRace(value as Gender)) playMoments(); },
   loop_done: change((st) => leaveLoop(st)),
   summer_done: change((st) => leaveSummer(st)),
-  summer_skip: change((st) => skipSummer(st)),
+  summer_skip: change((st) => { if (!nobodyYet(st)) skipSummer(st); }),
 });

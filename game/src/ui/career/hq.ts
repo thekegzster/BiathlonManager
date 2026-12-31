@@ -8,6 +8,7 @@ import { comebackStatus } from "../../career/comebacks.ts";
 import { eventGoals, goalsStatus, goalStatus } from "../../career/goals.ts";
 import { isHost } from "../../career/hosting.ts";
 import { onWarning, TRUST_STAR, TRUST_WARN, trustNow } from "../../career/job.ts";
+import { trustWord } from "../../career/memory.ts";
 import { answerMoment } from "../../career/moments.ts";
 import { awayNow, getMood, moodWord } from "../../career/mood.ts";
 import { isUnseen } from "../../career/potential.ts";
@@ -19,7 +20,7 @@ import type { CalendarRace, Career, CheerLine, Current, Series } from "../../car
 import { KEEP_PLACE, PROMOTION_PLACE } from "../../career/world.ts";
 import { getPlan, TIRED_BELOW } from "../../career/training.ts";
 import type { Gender } from "../../core/types.ts";
-import { count, groupBy, ordinal, round, sortBy, unique } from "../../core/util.ts";
+import { count, groupBy, ordinal, range, round, sortBy, unique } from "../../core/util.ts";
 import { raceLabel, raceTitle } from "../../race/formats.ts";
 import { venue } from "../../race/venues.ts";
 import { on } from "../app.ts";
@@ -95,15 +96,16 @@ function programme(st: Career, races: CalendarRace[], coming: boolean): Html {
 
 // ---- Moments -----------------------------------------------------------------
 
+const trust = (st: Career, name: string): Html | false => { const t = trustWord(st, name); return t !== null && html`<span class="${cls("hq-moment__trust", `is-${t}`)}">${t === "trusts" ? "Trusts you" : "Doubts you"}</span>`; };
 /** An athlete, or a coach, with something to say, the player's two answers, then their reaction. */
 function moment(st: Career): Html | false {
   const m = st.team_life.moment;
   if (!m || !st.world.athletes.some((a) => a.fullName === m.who && a.nation === st.nation)) return false;
   const coach = m.coach && st.staff[m.coach], name = (n: string, style = "") => html`${athlete(n, `hq-moment__name ${style}`, [n])}${peekDot(n)}${moodFace(getMood(st, n))}`;
-  return html`<section class="${cls("hq-moment", m.reply && "is-answered")}" aria-live="polite">${picture({ face: m.who })}<div class="hq-moment__talk">
+  return html`<section class="${cls("hq-moment", m.reply && "is-answered")}" aria-live="polite">${m.story && html`<div class="hq-moment__story"><b>${m.story.title}</b><span role="img" aria-label="Part ${m.story.part} of ${m.story.of}">${range(m.story.of, 1).map((i) => html`<i class="${cls(i <= m.story!.part && "is-done")}"></i>`)}</span></div>`}${picture({ face: m.who })}<div class="hq-moment__talk">
       ${coach && html`<div class="hq-moment__who is-coach">${flag(coach.nation, 13)}<span>${coach.name}</span><span class="coach__trait">${DEPARTMENTS[m.coach!]}</span></div>`}
-      <div class="hq-moment__who">${name(m.who)}${m.other && name(m.other, "is-other")}</div><div class="hq-moment__text">\u201c${m.reply ?? m.text}\u201d</div></div>
-    ${m.reply ? html`<div class="hq-moment__came"><div class="hq-moment__answer">${m.answer}</div>${m.did && effects(st, m.did, m.who)}</div>` : html`<div class="hq-moment__options">${m.options!.map((o, i) => press("moment_answer", i, "hq-moment__option", html`<b>${o.label}</b>${effects(st, o.effects, m.who)}`))}</div>`}</section>`;
+      <div class="hq-moment__who">${name(m.who)}${m.other && name(m.other, "is-other")}${!coach && trust(st, m.who)}</div>${m.last && !m.reply && html`<div class="${cls("hq-moment__last", m.last.right ? "is-right" : "is-wrong")}">Last time: \u201c${m.last.said}\u201d</div>`}<div class="hq-moment__text">\u201c${m.reply ?? m.text}\u201d</div></div>
+    ${m.reply ? html`<div class="hq-moment__came">${m.answer && html`<div class="hq-moment__answer">${m.answer}</div>`}${m.did && effects(st, m.did, m.who)}</div>` : html`<div class="hq-moment__options">${m.options!.map((o, i) => press("moment_answer", i, "hq-moment__option", html`<b>${o.label}</b>${effects(st, o.effects, m.who)}`))}</div>`}</section>`;
 }
 on({ moment_answer: change((st, i) => answerMoment(st, +i)) });
 

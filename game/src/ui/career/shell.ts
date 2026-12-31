@@ -8,9 +8,7 @@ import { draftPlan, planReady } from "../../career/season_plan.ts";
 import { goalsStatus } from "../../career/goals.ts";
 import { givenObjectives } from "../../career/objectives.ts";
 import { scoutingWaits } from "../../career/scouting.ts";
-import { openJobs } from "../../career/staff.ts";
 import { mail, tell } from "../../career/inbox.ts";
-import { DEPARTMENTS } from "../../career/budget.ts";
 import { inSummer } from "../../career/summer.ts";
 import { type Before, inPreseason, needsPlayer, nextWeek, passWeeks, rememberWeek, seasonOver, startSeason, stopsAdvance, weekNews } from "../../career/season.ts";
 import type { CalendarRace, Career, CheerLine, RaceInfo, Series } from "../../career/types.ts";
@@ -29,7 +27,7 @@ import { hq } from "./hq.ts";
 import { scouting } from "./scouting.ts";
 import { ceremony, homecoming, nextScene, openingScene } from "./champs.ts";
 import { nav, openTab, type Tab } from "./shared.ts";
-import { remindPupils, staff, staffWaits } from "./staff.ts";
+import { nobodyYet, remindPupils, staff, staffWaits } from "./staff.ts";
 import { results, standings } from "./tables.ts";
 import { myTeam, training } from "./team.ts";
 import { prepareRace } from "./team_select.ts";
@@ -62,7 +60,6 @@ afterRender(() => {
 
 // ---- News --------------------------------------------------------------------
 
-let warned = "";
 const lineOf = (g: { from?: string; label: string }) => `${g.from} ${g.label}`;
 let known: { career: Career; season: number; records: number; medals: number; goals: Set<string>; met: Set<string>; happy: Set<string> } | null = null;
 /** Tells about goals, challenges and records that came true since the last call. Places in the standings can still change, so those are only settled at the end of the season. */
@@ -161,18 +158,15 @@ const advance = then(async (st) => {
       openTab("Staff");
       return notify("Your coach is waiting for an answer.", "warning");
     }
-    // Open jobs can stay open, but not by accident
-    const open = openJobs(st), key = `${st.meta.save_name} ${st.season} ${open}`;
-    if (open.length && warned !== key) {
-      warned = key;
-      openTab("Staff");
-      return notify(`Nobody yet: ${open.map((j) => DEPARTMENTS[j]).join(", ")}`, "warning", 6);
+    if (nobodyYet(st)) return;
+    // What they train comes first: it decides which coach they can work with
+    if (!st.season_plan.set) {
+      if (runsJob(st, "training")) draftPlan(st);
+      else if (!planDone(st)) { app.modal = remindPlan(st); return; }
     }
     const free = remindPupils(st);
     if (free) { app.modal = free; return; }
     if (!st.season_plan.set) {
-      if (runsJob(st, "training")) draftPlan(st);
-      else if (!planDone(st)) { app.modal = remindPlan(st); return; }
       openTab("Training");
       app.modal = askPlan(st);
       return;

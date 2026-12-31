@@ -25,8 +25,9 @@ const st = newCareer("check", "Test", nation);
 const lines: Record<string, number>[] = [];
 for (let s = 0; s < +seasons; s++) {
   // The best coach there is money for, for every open job
-  for (const job of openJobs(st)) {
-    const best = [...st.offseason?.coaches[job] ?? []].filter((c) => termPay(c, 2) <= budgetLeft(st)).sort((a, b) => b.level - a.level)[0];
+  for (const [i, job] of openJobs(st).entries()) {
+    const share = Math.ceil(budgetLeft(st) / (openJobs(st).length || 1) + (i ? 0 : 1));
+    const best = [...st.offseason?.coaches[job] ?? []].filter((c) => termPay(c, 2) <= Math.min(share, budgetLeft(st))).sort((a, b) => b.level - a.level)[0];
     if (best) hireCoach(st, job, best.name, 2);
   }
   startSeason(st);
