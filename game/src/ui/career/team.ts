@@ -1,6 +1,7 @@
 // My Team: the four squads, to be dragged around. Training: the season plan, and what every athlete
 // works on; plan_setup.ts asks for it first.
 import { projectedEnergy } from "../../career/career_race.ts";
+import { coachRests } from "../../career/coach_jobs.ts";
 import { knownRating } from "../../career/potential.ts";
 import { GENDERS, moveTo, ownPlaces, ownTeam, SQUAD_KEYS, squadNames, SQUADS } from "../../career/squads.ts";
 import { PLANS } from "../../career/blocks.ts";
@@ -8,7 +9,7 @@ import { FOCUS, focusOf } from "../../career/season_plan.ts";
 import { getPlan, mustRest } from "../../career/training.ts";
 import type { Career, Current, Squad } from "../../career/types.ts";
 import type { Gender } from "../../core/types.ts";
-import { round, sortBy } from "../../core/util.ts";
+import { round, sortBy, without } from "../../core/util.ts";
 import { career, on } from "../app.ts";
 import { draggable } from "../drag.ts";
 import { cls, type Html, html } from "../html.ts";
@@ -56,18 +57,18 @@ draggable({
 
 const focusTag = (st: Career, name: string) => { const f = focusOf(st, name); return html`<div class="tr-focus__tag"><i class="tr-dot is-${f}"></i>${FOCUS[f]}</div>`; };
 /** This week, and a week off for those who could train. */
-function weekCell(st: Career, a: Current): Html {
-  const plan = getPlan(st, a.fullName), off = a.fullName in st.plans, must = mustRest(st, a.fullName);
-  return html`<div class="tr-week"><span class="tr-week__now is-${plan}">${must ? a.setback ? "Not fit" : "Too tired" : PLANS[plan].label}</span>${must || (plan === "rest" && !off) ? html`<span></span>` : press("training_rest", a.fullName, cls("tr-rest", off && "is-picked"), off ? "Resting" : "Give rest", html`aria-pressed="${String(off)}" aria-label="A week of rest for ${a.fullName}"`)}</div>`;
+function weekCell(st: Career, a: Current, byCoach: boolean): Html {
+  const plan = byCoach ? "rest" : getPlan(st, a.fullName), off = byCoach || a.fullName in st.plans, must = mustRest(st, a.fullName);
+  return html`<div class="tr-week"><span class="tr-week__now is-${plan}">${must ? a.setback ? "Not fit" : "Too tired" : byCoach ? "Coach: rest" : PLANS[plan].label}</span>${must || (plan === "rest" && !off) ? html`<span></span>` : press("training_rest", a.fullName, cls("tr-rest", off && "is-picked"), off ? "Resting" : "Give rest", html`aria-pressed="${String(off)}" aria-label="A week of rest for ${a.fullName}"`)}</div>`;
 }
 export function training(st: Career): Html {
   const setup = planSetup(st);
   if (setup) return setup;
-  const projected = projectedEnergy(st), team = sortBy(ownTeam(st), (a) => -knownRating(st, a)), racing = !st.offseason, open = planOpen(st), kind = !racing && "tr-row--tag";
+  const rests = coachRests(st), projected = projectedEnergy(st, (n) => rests.includes(n) ? "rest" : getPlan(st, n)), team = sortBy(ownTeam(st), (a) => -knownRating(st, a)), racing = !st.offseason, open = planOpen(st), kind = !racing && "tr-row--tag";
   const row = (a: Current) => {
     const after = round(projected[a.fullName] ?? a.energy);
     return html`<div class="${cls("tr-row", kind, a.out && "is-out")}"><div class="tr-name">${moodFace(a.mood)}<span class="tr-open" role="button" tabindex="0" data-do="athlete" data-name="${a.fullName}">${fitName(a.fullName)}</span>${peekDot(a.fullName)}${setbackChip(a.setback)}${rebuildOf(st, a.fullName) && html`<span class="tr-rebuild">Rebuilding</span>`}</div><div class="tr-num">${overallBadge(st, a.fullName, a.overall_rating)}</div>
-      ${racing && html`<div class="tr-energy"><span class="tr-energy__now" style="color:${energyColor(a.energy)}">${round(a.energy)}</span><span class="tr-energy__after" style="color:${energyColor(after)}">\u2192 ${after}</span></div>`}${open ? press("setup_athlete", a.fullName, "tr-focus__again", focusTag(st, a.fullName), html`aria-label="Change what ${a.fullName} works on"`) : focusTag(st, a.fullName)}${racing && weekCell(st, a)}</div>`;
+      ${racing && html`<div class="tr-energy"><span class="tr-energy__now" style="color:${energyColor(a.energy)}">${round(a.energy)}</span><span class="tr-energy__after" style="color:${energyColor(after)}">\u2192 ${after}</span></div>`}${open ? press("setup_athlete", a.fullName, "tr-focus__again", focusTag(st, a.fullName), html`aria-label="Change what ${a.fullName} works on"`) : focusTag(st, a.fullName)}${racing && weekCell(st, a, rests.includes(a.fullName))}</div>`;
   };
   const squad = (g: Gender, key: Squad) => {
     const rows = team.filter((a) => st.squads[g][key].includes(a.fullName));
@@ -77,7 +78,13 @@ export function training(st: Career): Html {
 }
 on({
   training_rest: change((st, name) => {
-    if (name in st.plans) delete st.plans[name];
-    else st.plans[name] = "rest";
+    const trains = without(st.trains ?? [], name);
+    if (name in st.plans || coachRests(st).includes(name)) {
+      delete st.plans[name];
+      st.trains = [...trains, name];
+    } else {
+      st.plans[name] = "rest";
+      st.trains = trains;
+    }
   }),
 });

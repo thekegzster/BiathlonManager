@@ -1,6 +1,6 @@
 // The race from beside the track, as on television: the real loop with its climbs, everyone where
 // they really are, and a camera that cuts between them. The race itself knows nothing about it.
-import { clamp, hash, sortBy, surname } from "../../core/util.ts";
+import { clamp, formatMS, hash, sortBy, surname } from "../../core/util.ts";
 import { aimedAt, checkpointName, firedBy, leaderboardAt, MATS, type Place, type Shoot, targetStates } from "../../race/live.ts";
 import { PACE_NAME } from "../../race/pace.ts";
 import type { RaceEvent } from "../../race/simulate.ts";
@@ -8,12 +8,14 @@ import type { TurningPoint } from "../../race/turning_point.ts";
 import type { RaceType } from "../../core/types.ts";
 import { PRONE_RING } from "../parts.ts";
 import { flagColors, flagFile } from "../theme.ts";
-import { type Course, courseOf, onMat, type Spot, type Vec } from "./course.ts";
+import { type Course, courseOf, onMat, type Spot, timingAt, type Vec } from "./course.ts";
 import { type Camera, type Color, hex, Painter, project, Shapes, Specks } from "./draw.ts";
 import { Figures } from "./figure.ts";
 import { moving } from "./landmarks.ts";
 import { byMat, ease, clearOf, driveAt, type Now, orderOnTrack, sinceThere, whereIs, type Walker, walkers } from "./paths.ts";
 import { biathlete, type Body, cadence, type Touch } from "./people.ts";
+import { makeRoom } from "./roomy.ts";
+import { startCamera, startLanes } from "./gates.ts";
 import { type Honours, honoursCamera, honoursEnd, placesOf, theStand } from "./podium.ts";
 import { build, type Fan, fanFlag, fans, type Look, lookOf, POLE, targetAt, targetGap, type World } from "./scene.ts";
 import { type Cut, front, type Take, takeFrom } from "./show.ts";
@@ -36,6 +38,8 @@ export interface Scene {
   follow: string;
   /** They come to the range to shoot for the player: the picture may not be behind. */
   coming?: boolean;
+  /** The same events, with the time after a shooting taken at the timing line. */
+  seen?: readonly RaceEvent[];
   /** Everyone goes at once, or behind each other: gaps on the track count. */
   together: boolean;
   /** Labels are nations. */
@@ -57,15 +61,19 @@ export interface Scene {
   ghost?: { id: string; of: string; events: readonly RaceEvent[]; label: string } | null;
   /** The camera stays at one place instead of going along with somebody. */
   post?: "range" | "finish" | null;
+  /** A pursuit: until when it is about the start, where they go one after the other. */
+  starts?: number;
 }
 
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
-type Shot = "behind" | "front" | "beside" | "low" | "post" | "sky" | "mat" | "face" | "loop" | "round" | "plate" | "line" | "swap" | "home";
-const HOLD = { behind: 11, front: 10, beside: 10, low: 8, post: 14, sky: 10, mat: 9, face: 8, loop: 12, round: 12, plate: 9, line: 9, swap: 20, home: 30 };
+type Shot = "behind" | "front" | "beside" | "low" | "post" | "sky" | "mat" | "face" | "loop" | "round" | "plate" | "line" | "swap" | "clock" | "home";
+const HOLD = { behind: 11, front: 10, beside: 10, low: 8, post: 14, sky: 10, mat: 9, face: 8, loop: 12, round: 12, plate: 9, line: 9, swap: 20, clock: 40, home: 30 };
 /** Shots that only fit one place. */
-const PLACE = (f: Now): readonly Shot[] | null => f.pose !== "ski" ? ["mat", "face", "plate"] : f.piece?.kind === "loop" ? ["loop", "round"] : swapping(f.walker) ? ["swap", "swap"] : null, SPECIAL: readonly Shot[] = ["mat", "face", "loop", "round", "plate", "line", "swap"];
+const PLACE = (f: Now): readonly Shot[] | null => f.pose !== "ski" ? ["mat", "face", "plate"] : f.piece?.kind === "loop" ? ["loop", "round"] : swapping(f.walker) ? ["swap", "swap"] : leaving(f.walker) ? ["clock", "clock"] : null, SPECIAL: readonly Shot[] = ["mat", "face", "loop", "round", "plate", "line", "swap", "clock"];
 /** A handover, from when the one who comes in is close until the next one is away. */
 const swapping = ({ from, to, start, end }: Walker): boolean => !film && ((!!to && clock > end - 5.2) || (!!from && clock < start + 2.3));
+/** Their way from the mat to the timing line, and just over it. */
+const leaving = (w: Walker): boolean => !film && !!w.pieces.some((p) => p.kind === "mat" && p.t1 + 0.8 < clock && p.t1 > clock - 150) && !!scene?.seen?.some((e) => e.fullName === w.name && e.checkpointType === "SHOOT" && !e.isFinish && !e.lapped && e.tStart < clock && e.tEnd > clock - 1.8);
 /** Coming to the finish line, or just over it: watched from in front, and then round them as they let it run. */
 const finishing = ({ to, end }: Walker): boolean => !film && !to && clock > end - 9;
 // When the race runs faster than this, the picture doesn't: it shows a while of real skiing, and
@@ -266,7 +274,7 @@ export function updateTrackside(box: HTMLElement, next: Scene, flying = false): 
   if ((next.post ?? null) !== (scene?.post ?? null)) [jump, focus, cut] = [true, "", 0];
   if (settle(box, next) || acting) { [focus, jump, clock, acting] = ["", true, next.time, false]; stroke.clear(); }
   if (peopleOf !== next.events) {
-    people = walkers(next.events, next.shoots, world!.course, next.type, next.together && next.type !== "PU");
+    people = walkers(next.events, next.shoots, world!.course, next.type, next.together);
     peopleOf = next.events;
     women = new Set(next.events.filter((e) => e.gender === "W").map((e) => e.fullName));
   }
@@ -381,8 +389,10 @@ function whom(out: Now[]): string {
   if (over?.to && clock > over.end + 0.05 && !film) return over.to.name;
   if (follow && there.has(follow)) return follow;
   const going = out.filter((o) => clock >= o.walker.start && !(o.walker.to && clock > o.walker.end)), mine = (going.length ? going : out).filter((o) => o.walker.nation === nation && clock <= o.walker.end + 4), all = mine.length ? mine : out.filter((o) => clock <= o.walker.end + 4);
-  const urgent = (o: Now) => o.pose !== "ski" || o.piece?.kind === "halt" || o.walker.end - clock < 14 ? 0 : o.piece?.kind === "loop" ? 0.5 : 1, rank = (o: Now) => placeOf(o.walker) ?? 99;
   const now = all.find((o) => o.walker.name === focus);
+  // They are seen until their time is taken
+  if (now && now.pose === "ski" && leaving(now.walker)) return focus;
+  const urgent = (o: Now) => o.pose !== "ski" || o.piece?.kind === "halt" || o.walker.end - clock < 14 ? 0 : o.piece?.kind === "loop" ? 0.5 : 1, rank = (o: Now) => placeOf(o.walker) ?? 99;
   const [best] = sortBy(all, urgent, (o) => o.pose !== "ski" ? -(o.shot?.tStart ?? 0) : rank(o));
   if (now && (seconds - since < 12 || !best) && (urgent(now) === 0 || !best || urgent(best) >= urgent(now))) return focus;
   return best?.walker.name ?? out[0]?.walker.name ?? "";
@@ -432,6 +442,8 @@ function camera(f: Now, course: Course): Camera {
       const { p } = course.at(post, 5 * way), d = Math.hypot(p[0] - x, p[2] - z);
       return { eye: [p[0], p[1] + 2, p[2]], to: [x, y + 1, z], zoom: clamp(430 / (d + 3), 9, 44) };
     }
+    // Behind the timing line and above it, looking back to whoever comes: the line lies in the middle, in front of them
+    case "clock": { const { p } = course.at(timingAt(course) + 16, -targets * 4.4), line = course.at(timingAt(course)).p, d = Math.hypot(p[0] - x, p[2] - z); return { eye: [p[0], p[1] + 3.9, p[2]], to: [mix(x, line[0], 0.86), mix(y + 0.9, line[1], 0.86), mix(z, line[2], 0.86)], zoom: clamp(16 + d / 6, 19, 28) }; }
     case "mat": return { eye: at(-2.7, course.mats.side - targets * 4.9, 2), to: at(0.5, course.mats.side + targets * 6, 0.35), zoom: 38 };
     case "face": return { eye: at(2.7, course.mats.side + targets * 3.1, f.pose === "prone" ? 0.75 : 1.35), to: at(-0.1, course.mats.side - targets * 0.35, f.pose === "prone" ? 0.32 : 1.05), zoom: 38 };
     case "sky": {
@@ -484,6 +496,8 @@ function crossed({ eye: a, to: b }: Camera, course: Course): boolean {
   return course.trees.some(({ p, high }) => { const x = p[0] - a[0], z = p[2] - a[2], on = (x * dx + z * dz) / l; return on > 0 && on < 30 && p[1] + high > a[1] - 0.2 * on && Math.abs(x * dz - z * dx) / l < 1.5 + 0.55 * on; });
 }
 
+/** It is about the start of a pursuit now, and from where it was seen last. */
+let atGates = false, gateCut = -1, roomAt = 0;
 function picture(dt: number): void {
   const { course } = world!, s = scene!, sharp = Math.min(2, devicePixelRatio || 1), w = canvas!.clientWidth, h = canvas!.clientHeight;
   if (!w || !h) return;
@@ -493,6 +507,8 @@ function picture(dt: number): void {
   line = s.together && clock > first + SETTLED ? orderOnTrack(people, clock, course, s.team) : [];
   order = new Map(line.map((w, i) => [s.team ? w.nation : w.name, i + 1]));
   const out = people.flatMap((p) => whereIs(p, clock, course, s.together && s.type !== "PU" ? 60 : 6) ?? []), who = whom(out);
+  makeRoom(out, clock, course, jump || Math.abs(clock - roomAt) > 2 ? Infinity : Math.max(0, clock - roomAt));
+  roomAt = clock;
   if (who !== focus) {
     // From the one who came in to the next: the picture goes on
     if (shot === "home" && !fade) hold(0.8);
@@ -500,7 +516,13 @@ function picture(dt: number): void {
     [focus, since] = [who, seconds];
     if (!same) cut = 0;
   }
-  const f = flight || s.post ? null : out.find((o) => o.walker.name === focus) ?? null;
+  const gates = !flight && !film && !honours && !s.post && !s.follow && s.pace <= CALM && clock < (s.starts ?? 0);
+  if (gates !== atGates) {
+    // Over to those who are out there, or back
+    if (!fade) hold(0.9);
+    [atGates, jump, cut, began] = [gates, true, 0, seconds];
+  }
+  const f = flight || s.post || gates ? null : out.find((o) => o.walker.name === focus) ?? null;
   // Cut when it is time, when they have gone past, or when something else begins
   if (f) {
     if (film && shot !== filmed(film)) {
@@ -538,6 +560,15 @@ function picture(dt: number): void {
   }
 
   aside = 0;
+  if (gates) {
+    const c = startCamera(clock, course), k = jump || c.cut !== gateCut ? 1 : 1 - Math.exp(-3 * dt);
+    if (c.cut !== gateCut && !jump && !fade) hold(0.5);
+    gateCut = c.cut;
+    eye = eye.map((v, i) => v + (c.eye[i] - v) * k) as Vec;
+    aim = aim.map((v, i) => v + (c.to[i] - v) * k) as Vec;
+    zoomed += (c.zoom * (w < 1.2 * h ? 1.25 : 1) - zoomed) * k;
+    jump = false;
+  }
   if (s.post) {
     const c = postCamera(s.post, out, course, dt, w / h), k = jump ? 1 : 1 - Math.exp(-1.6 * dt);
     eye = eye.map((v, i) => v + (c.eye[i] - v) * k) as Vec;
@@ -571,6 +602,7 @@ function picture(dt: number): void {
   airy.clear();
   paint!.prints.next();
   const print = (value: number, nation: string) => paint!.prints.cell(value, nation);
+  if (s.starts && !flight && !honours && !film) startLanes(clock, people, course, blocks);
   if (honours) {
     theStand(honours, course, blocks, sticks, banners, paint!.posters);
     for (const { name, nation, spot, flowers, seed } of placesOf(honours, course)) {
@@ -581,7 +613,8 @@ function picture(dt: number): void {
   for (const o of out) {
     const { walker: a, spot } = o;
     if (away(spot.p) > 240) continue;
-    if (f && away(spot.p) < (shot === "swap" ? 3.2 : 2.6) && a !== f.walker && a !== f.walker.from && a !== f.walker.to) continue; // right in front of the camera
+    if (f && away(spot.p) < (shot === "swap" ? 3.2 : 2.6) && a !== f.walker && a !== f.walker.from && a !== f.walker.to) continue;
+    if (gates && away(spot.p) < 2.2) continue; // right in front of the camera
     const how = manner(o, dt), own = ownOf(a.id), pulse = cadence(o.speed, how.up, how.free, own) * (1 + 0.17 * how.drive), beat = (stroke.get(a.id) ?? a.lane * 2) + dt * (o.speed > 0.5 ? pulse * Math.min(1.35, rate) : 0);
     stroke.set(a.id, beat);
     const [suit, trim] = suitOf(a.nation), number = s.numbers?.[a.name] ?? s.numbers?.[a.nation] ?? 0, close = away(spot.p) * sharpness < 13, moving = going.get(a.id) ?? 0, mat = byMat(a, clock), wanted = mat !== "in" && (o.speed > 0.8 || mat === "out") ? 1 : 0;
@@ -804,19 +837,36 @@ function passing(f: Now | null): void {
   if (f?.piece?.kind === "loop") { card!.classList.remove("is-on"); [passer, passedAt] = [name, from]; return; }
   if ((name !== passer && f?.walker.from?.name !== passer) || seconds > until) card!.classList.remove("is-on");
   [passer, passedAt] = [name, clock];
+  if (f && toTheLine(f)) return;
   if (!f || from >= clock) return;
-  const at = (e: RaceEvent) => e.isFinish && f.walker.to ? f.walker.end : e.tEnd, e = scene!.events.filter((e) => e.fullName === name && !e.lapped && at(e) > Math.max(from, clock - 60) && at(e) <= clock).at(-1);
+  const at = (e: RaceEvent) => e.isFinish && f.walker.to ? f.walker.end : e.tEnd, all = scene!.seen ?? scene!.events, e = all.filter((e) => e.fullName === name && !e.lapped && at(e) > Math.max(from, clock - 60) && at(e) <= clock).at(-1);
   if (!e) return;
-  const board = leaderboardAt(scene!.events, e.checkpointIndex, e.tEnd), mine = board.find((l) => l.fullName === name || (scene!.team && l.nation === e.nation));
+  const board = leaderboardAt(all, e.checkpointIndex, e.tEnd), mine = board.find((l) => l.fullName === name || (scene!.team && l.nation === e.nation));
   if (!mine) return;
-  const last = mine.place % 10, th = mine.place % 100 > 10 && mine.place % 100 < 14 ? "th" : ["th", "st", "nd", "rd"][last] ?? "th", part = (tag: string, text: string, kind = "") => { const el = document.createElement(tag); el.textContent = text; el.className = kind; return el; };
-  const place = part("b", String(mine.place)), where = part("div", ""), time = mine.gap < 60 ? mine.gap.toFixed(1) : `${Math.floor(mine.gap / 60)}:${(mine.gap % 60).toFixed(1).padStart(4, "0")}`;
-  place.append(part("sup", th));
-  where.append(part("span", f.walker.to && e.isFinish ? `Hands over to ${surname(f.walker.to.name)}` : checkpointName(scene!.events, e.checkpointIndex).replace(/^Leg \d+ \u00b7 /, "")), part("strong", mine.place === 1 ? "In the lead" : `+${time}`));
-  card!.replaceChildren(place, where);
-  card!.classList.toggle("is-first", mine.place === 1);
-  card!.classList.add("is-on");
+  tell(mine.place, mine.gap, f.walker.to && e.isFinish ? `Hands over to ${surname(f.walker.to.name)}` : checkpointName(scene!.events, e.checkpointIndex).replace(/^Leg \d+ \u00b7 /, ""));
   until = seconds + 5;
+}
+/** From the mat to the timing line the time runs on: their place, and how far behind the best time they are. */
+let ranAt = -9;
+function toTheLine({ walker: w, pose }: Now): boolean {
+  const all = scene!.seen, e = pose === "ski" ? all?.find((e) => e.fullName === w.name && e.checkpointType === "SHOOT" && !e.isFinish && !e.lapped && e.tStart < clock && e.tEnd > clock) : undefined;
+  if (!e || !w.pieces.some((p) => p.kind === "mat" && p.t0 > e.tStart - 1 && p.t1 <= clock)) return false;
+  if (Math.abs(seconds - ranAt) < 0.1 && card!.classList.contains("is-running")) return true;
+  ranAt = seconds;
+  const time = e.raceTime - (e.tEnd - clock), there = all!.filter((o) => o.checkpointIndex === e.checkpointIndex && !o.lapped && o.tEnd <= clock).map((o) => o.raceTime), best = Math.min(...there);
+  tell(there.filter((t) => t < time).length + 1, there.length ? time - best : null, "To the timing line", true);
+  until = seconds + 1;
+  return true;
+}
+function tell(rank: number, gap: number | null, what: string, running = false): void {
+  const last = rank % 10, th = rank % 100 > 10 && rank % 100 < 14 ? "th" : ["th", "st", "nd", "rd"][last] ?? "th", part = (tag: string, text: string, kind = "") => { const el = document.createElement(tag); el.textContent = text; el.className = kind; return el; };
+  const place = part("b", String(rank)), where = part("div", ""), g = Math.floor(10 * Math.abs(gap ?? 0) + 0.5) / 10, time = g < 60 ? g.toFixed(1) : `${Math.floor(g / 60)}:${(g % 60).toFixed(1).padStart(4, "0")}`;
+  place.append(part("sup", th));
+  where.append(part("span", what), part("strong", gap === null ? "First through" : rank > 1 ? `+${time}` : running ? `\u2212${time}` : "In the lead"));
+  card!.replaceChildren(place, where);
+  card!.classList.toggle("is-first", rank === 1);
+  card!.classList.toggle("is-running", running);
+  card!.classList.add("is-on");
 }
 let watched: Vec = [0, 0, 0], aside = 0;
 /** Uphill step, tuck, or no poles. They stay with one of them until the slope is clearly another, and change over in half a second. */
@@ -1006,10 +1056,10 @@ function names(out: Now[], f: Now | null, w: number, h: number, sharp: number, d
   let shown = 0;
   for (const { o, top } of sortBy(near, (n) => rank(n.o), (n) => n.top.away)) {
     if ((o.walker.from && clock < o.walker.start && o.walker !== f?.walker.to) || (o.walker.to && clock > o.walker.end + 0.3 && o !== f)) continue;
-    if (top.away > 190 || (rank(o) === 3 && top.away > (s.post ? 75 : 45)) || ++shown > (s.post ? 8 : 4)) continue;
+    if (top.away > 190 || (rank(o) === 3 && top.away > (s.post || atGates ? 75 : 45)) || ++shown > (s.post || atGates ? 8 : 4)) continue;
     // Side by side only the one it is about has a place when they started at different times: it says nothing about who is in front there
     const { walker: a } = o, place = s.together || o === f ? placeOf(a) : undefined, mine = f && placeOf(f.walker), ahead = place !== undefined && mine != null && place < mine;
-    const gap = f && o !== f && s.together && !montage && place !== undefined && mine != null && a.leg === f.walker.leg ? ahead ? sinceThere(a, f.s, clock, world!.course) : sinceThere(f.walker, o.s, clock, world!.course) : null, by = gap !== null && gap < 60 ? `${ahead ? "+" : "\u2212"}${gap.toFixed(1)}` : "";
+    const gap = f && o !== f && s.together && !montage && place !== undefined && mine != null && a.leg === f.walker.leg ? ahead ? sinceThere(a, f.s, clock, world!.course) : sinceThere(f.walker, o.s, clock, world!.course) : null, by = a.gate && clock < a.start ? formatMS(Math.ceil(a.start - clock)) : gap !== null && gap < 60 ? `${ahead ? "+" : "\u2212"}${gap.toFixed(1)}` : "";
     const pair = f && (a === f.walker.to || a === f.walker.from || (a === f.walker && swapping(a))), name = s.team && !pair ? a.nation : surname(a.name), text = `${(clock >= a.start && place) || ""} ${name}`.trim(), wide = 30 + c.measureText(text).width + (by ? 8 + c.measureText(by).width : 0), x = clamp(top.x * w - wide / 2, 4, w - wide - 4);
     let y = Math.max(13, top.y * h - 13), tries = 0;
     while (taken.some((t) => Math.abs(t.y - y) < 20 && x < t.x + t.w + 4 && t.x < x + wide + 4) && tries++ < 5) y -= 21;

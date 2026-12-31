@@ -3,7 +3,7 @@ import { courseTraits } from "../course.ts";
 import { DEPARTMENTS } from "../../career/budget.ts";
 import { CHAMPS, champsName, champsOn, eventName, JUNIOR, raceInfo, raceKey, seasonWeeks, SERIES, weeksToChamps } from "../../career/calendar.ts";
 import { nextOwnRace } from "../../career/career_race.ts";
-import { canSkip } from "../../career/coach_jobs.ts";
+import { canSkip, coachRests } from "../../career/coach_jobs.ts";
 import { comebackStatus } from "../../career/comebacks.ts";
 import { eventGoals, goalsStatus, goalStatus } from "../../career/goals.ts";
 import { isHost } from "../../career/hosting.ts";
@@ -17,6 +17,7 @@ import { inPreseason } from "../../career/season.ts";
 import { GENDERS, ownSpots, ownTeam, SQUAD_KEYS, squadNames, SQUADS } from "../../career/squads.ts";
 import { juniorStandings, medalTable, racesOf, seasonMedals } from "../../career/standings.ts";
 import type { CalendarRace, Career, CheerLine, Current, Series } from "../../career/types.ts";
+import { weekGoals } from "../../career/week_goals.ts";
 import { KEEP_PLACE, PROMOTION_PLACE } from "../../career/world.ts";
 import { getPlan, TIRED_BELOW } from "../../career/training.ts";
 import type { Gender } from "../../core/types.ts";
@@ -69,7 +70,7 @@ function event(st: Career, races: CalendarRace[], main: Html | null, coming: boo
   const [info] = races, title = (eventName(info, st.season) ?? `${info.series} ${info.round}`) + (coming && !inPreseason(st) ? ", next week" : "");
   return html`<div class="${cls("hq-event", !main && "hq-event--second")}"><div class="hq-event__place"><div class="hq-event__venue">${info.venue}</div>
       <div class="hq-event__name"><span>${flag(info.country, main ? 15 : 12)}${title}</span>${main && countdown(st, info.series)}${main && !coming && info.series !== CHAMPS && st.season_plan.peaks.includes(info.week) && html`<span class="hq-event__peak">Focus weekend</span>`}${main && !inPreseason(st) && blockNow(st)}${main && isHost(st, info) && html`<span class="hq-event__peak is-home">Your World Cup</span>`}</div>${main && courseTraits(info.venue_id)}
-      ${main}${eventGoals(st, info.series, info.round).map((g) => goalLine(g))}</div>${programme(st, races, coming)}</div>`;
+      ${main}${[...weekGoals(st).filter((g) => g.series === info.series && g.round === info.round), ...eventGoals(st, info.series, info.round)].map((g) => goalLine(g))}</div>${programme(st, races, coming)}</div>`;
 }
 /** The way to the championships, or the medals won there so far. */
 function countdown(st: Career, series: Series): Html | false {
@@ -100,7 +101,7 @@ const trust = (st: Career, name: string): Html | false => { const t = trustWord(
 /** An athlete, or a coach, with something to say, the player's two answers, then their reaction. */
 function moment(st: Career): Html | false {
   const m = st.team_life.moment;
-  if (!m || !st.world.athletes.some((a) => a.fullName === m.who && a.nation === st.nation)) return false;
+  if (!m || m.over || !st.world.athletes.some((a) => a.fullName === m.who && a.nation === st.nation)) return false;
   const coach = m.coach && st.staff[m.coach], name = (n: string, style = "") => html`${athlete(n, `hq-moment__name ${style}`, [n])}${peekDot(n)}${moodFace(getMood(st, n))}`;
   return html`<section class="${cls("hq-moment", m.reply && "is-answered")}" aria-live="polite">${m.story && html`<div class="hq-moment__story"><b>${m.story.title}</b><span role="img" aria-label="Part ${m.story.part} of ${m.story.of}">${range(m.story.of, 1).map((i) => html`<i class="${cls(i <= m.story!.part && "is-done")}"></i>`)}</span></div>`}${picture({ face: m.who })}<div class="hq-moment__talk">
       ${coach && html`<div class="hq-moment__who is-coach">${flag(coach.nation, 13)}<span>${coach.name}</span><span class="coach__trait">${DEPARTMENTS[m.coach!]}</span></div>`}
@@ -122,8 +123,8 @@ function racedBy(st: Career): Map<string, { rank: number; race: string; text: st
   return out;
 }
 /** What there is to know about somebody this week, the most urgent first. */
-function news(st: Career, a: Current, away: boolean): [tone: string, text: string][] {
-  const own = st.devs[a.fullName]?.form, form = own ? (own.ski * 2 + own.prone + own.stand) / 4 : 0, resting = getPlan(st, a.fullName) === "rest", word = moodWord(a.mood), part = rebuildOf(st, a.fullName), out: [string, string][] = [];
+function news(st: Career, a: Current, away: boolean, rests: string[]): [tone: string, text: string][] {
+  const own = st.devs[a.fullName]?.form, form = own ? (own.ski * 2 + own.prone + own.stand) / 4 : 0, resting = rests.includes(a.fullName) || getPlan(st, a.fullName) === "rest", word = moodWord(a.mood), part = rebuildOf(st, a.fullName), out: [string, string][] = [];
   if (a.setback) out.push([a.setback.level === 3 ? "bad" : "warn", `${a.setback.name}, ${numberOf(a.setback.weeks, "week")}`]);
   if (away) out.push(["warn", "Away this week"]);
   if (a.energy < TIRED_BELOW) out.push([a.energy < TIRED_BELOW / 2 ? "bad" : "warn", `${a.energy < TIRED_BELOW / 2 ? "Worn out" : "Tired"}${resting && !a.setback ? ", resting" : ""}`]);
@@ -133,14 +134,14 @@ function news(st: Career, a: Current, away: boolean): [tone: string, text: strin
   return out;
 }
 function squad(st: Career): Html {
-  const team = new Map(ownTeam(st).map((a) => [a.fullName, a])), gone = awayNow(st);
+  const team = new Map(ownTeam(st).map((a) => [a.fullName, a])), gone = awayNow(st), rests = coachRests(st);
   if (!squadNames(st).length) return html`<div class="hq-none">Pick your squad in My Team</div>`;
   const raced = racedBy(st), tables = new Map(GENDERS.flatMap((g) => SQUAD_KEYS.map((key) => {
     const low = g.toLowerCase(), all = key === "wc" ? st.standings[`world_cup_${low}`] : key === "ibu" ? st.standings[`ibu_cup_${low}`] : key === "junior" ? juniorStandings(st, g) : [];
     return [`${g} ${key}`, new Map((all ?? []).filter((x) => x.points > 0).map((x, i) => [x.fullName, i + 1]))] as const;
   })));
   const row = (name: string, place: number | undefined, first: boolean) => {
-    const a = team.get(name)!, photo = headshot(name), races = raced.get(name) ?? [], energy = round(a.energy), [main, more] = news(st, a, gone.includes(name)), best = first && sortBy(races, (r) => r.rank)[0];
+    const a = team.get(name)!, photo = headshot(name), races = raced.get(name) ?? [], energy = round(a.energy), [main, more] = news(st, a, gone.includes(name), rests), best = first && sortBy(races, (r) => r.rank)[0];
     return athlete(name, cls("hq-man", first && "is-first"), [
       html`<span class="hq-man__face">${photo ? html`<img src="${photo}" alt="" loading="lazy">` : person(a, "hq-man__bust")}</span>`,
       html`<span class="hq-man__who"><span class="hq-man__name"><b>${name}</b>${peekDot(name)}</span><span class="hq-man__line"><span class="hq-man__news">${main ? html`<em class="is-${main[0]}">${main[1]}</em>` : html`<em>Ready</em>`}${more && html`<em class="is-${more[0]}">${more[1]}</em>`}${place && html`<span>${ordinal(place)} overall</span>`}</span>${races.length > 0 && html`<span class="hq-man__races">${races.slice(-LATEST).map((r) => html`<span class="${cls("hq-man__place", r.rank <= 3 && `is-${medalClass(r.rank)}`)}" title="${r.text}">${r.rank}</span>`)}</span>`}</span>

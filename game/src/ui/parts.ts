@@ -173,11 +173,13 @@ export const textTabs = (options: readonly string[], chosen: string, action: str
 export const tabs = (options: readonly string[], chosen: string, action: string): Html =>
   html`<ul class="nav nav-tabs">${options.map((o) => html`<li class="${o === chosen && "active"}"><a role="button" tabindex="0" data-do="${action}" data-tab="${o}">${o}</a></li>`)}</ul>`;
 
-/** Where to look for a name: a text box with a list of what fits. What is typed belongs to the caller. */
-export function searchBox(action: string, placeholder: string, typed: string, choices: { name: string; label?: Html | string }[], open = typed !== ""): Html {
+/** A name with the parts that were typed standing out. */
+const marked = (name: string, words: string[]): Html => html`${name.split(new RegExp(`(${words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`, "i")).map((part, i) => i % 2 ? html`<mark>${part}</mark>` : part)}`;
+/** Where to look for an athlete: a text box with a list of who fits. What is typed belongs to the caller. */
+export function searchBox(action: string, placeholder: string, typed: string, choices: { name: string; nation: string }[], open = typed !== ""): Html {
   const words = typed.toLowerCase().split(/\s+/).filter(Boolean), found = open ? choices.filter((c) => { const name = c.name.toLowerCase(); return words.every((w) => name.includes(w)); }).slice(0, 12) : [];
   return html`<div class="search"><input type="text" class="form-control" placeholder="${placeholder}" value="${typed}" data-input="${action}_type" autocomplete="off" spellcheck="false">
-    ${found.length > 0 && html`<div class="selectize-dropdown">${found.map((c) => html`<div class="option" role="button" tabindex="0" data-do="${action}" data-name="${c.name}">${c.label ?? c.name}</div>`)}</div>`}</div>`;
+    ${found.length > 0 && html`<div class="selectize-dropdown">${found.map((c) => html`<div class="option" role="button" tabindex="0" data-do="${action}" data-name="${c.name}">${flag(c.nation, 18)}<span class="search__name">${marked(c.name, words)}</span><span class="search__nation">${countryName(c.nation)}</span></div>`)}</div>`}</div>`;
 }
 
 /** A plain table. `rows`: cells, with what belongs to the row. */

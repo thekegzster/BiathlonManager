@@ -31,7 +31,7 @@ export function biathletes(st: Career): Html {
   if (look.career !== st) Object.assign(look, { career: st, country: st.nation, typed: "" });
   const a = nav.athlete && st.world.athletes.find((x) => x.fullName === nav.athlete);
   return html`<div class="bm-biathletes">${a && html`<div><button type="button" class="btn bm-btn bm-btn--sm" id="biathlete_back" data-do="athlete_back">\u2190 ${nav.back ?? "Teams"}</button></div>`}
-    <div class="bm-biathletes__search">${searchBox("find_athlete", "Search any athlete by name...", look.typed, look.typed ? st.world.athletes.map((x) => ({ name: x.fullName, label: `${x.nation} ${x.fullName}` })) : [])}</div>
+    <div class="bm-biathletes__search">${searchBox("find_athlete", "Search any athlete by name...", look.typed, look.typed ? st.world.athletes.map((x) => ({ name: x.fullName, nation: x.nation })) : [])}</div>
     ${a ? html`<div data-key="${a.fullName}">${profile(st, currentAthletes(st, [a])[0])}</div>` : html`<div class="countries"><span class="no-profile" hidden></span><div class="bm-nation-list" id="country_list">${nationButtons(racing(st), "country_pick", look.country)}</div><div data-key="${look.country}">${country(st)}</div></div>`}</div>`;
 }
 on({

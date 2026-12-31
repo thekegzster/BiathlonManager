@@ -79,7 +79,7 @@ type Shown = Partial<Goal> & Partial<Status> & { from: string; label: string };
 const now = (goal: Partial<Status>) => html`<span class="goal__now">${goal.done ? html`<span aria-label="Reached">\u2713</span>` : goal.missed ? html`<span aria-label="Missed">\u2715</span>` : goal.now}</span>`;
 /** Who wants it, what, and how far it is. Without pay it is about how an athlete feels. */
 export const goalLine = (goal: Shown, style = ""): Html => html`<div class="${cls("goal", goal.done ? "is-done" : goal.missed && "is-missed", goal.must && "is-must", style)}">${picture(goal)}
-  <div class="goal__text"><div class="goal__from">${goal.from}</div><div class="goal__label">${goal.label}</div></div>${now(goal)}${goal.pay === undefined ? moodFace(90) : goal.pay > 0 && coins(goal.pay, true)}</div>`;
+  <div class="goal__text"><div class="goal__from">${goal.from}</div><div class="goal__label">${goal.label}</div></div>${now(goal)}${goal.pay === undefined ? moodFace(90) : goal.pay > 0 ? coins(goal.pay, true) : !goal.must && html`<span class="goal__trust">Trust</span>`}</div>`;
 export const objectiveLine = (goal: Objective & Partial<Status>, who = false): Html => html`<div class="${cls("objective", `is-${goal.level}`, goal.done && "is-done")}">${who && picture(goal)}
   <div class="goal__text">${who && html`<div class="goal__from">${goal.from}</div>`}<div class="goal__label">${goal.label}</div></div>${now({ done: goal.done, now: goal.now })}${goal.pay > 0 && coins(goal.pay, true)}</div>`;
 /** On the page of an athlete who is unhappy: why, and what would help. */

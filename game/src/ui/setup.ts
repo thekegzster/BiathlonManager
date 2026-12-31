@@ -214,7 +214,7 @@ function placeBanner(): Html | false {
 const choices = (from: [string, string][], chosen: string) => from.map(([value, label]) => html`<option value="${value}" ${value === chosen && html`selected`}>${label}</option>`);
 export function setupTab(): Html {
   const there = new Set(now.roster.map((s) => s.fullName));
-  const opponents = () => sortBy(eligible().filter((a) => a.nation !== now.nation && !there.has(a.fullName)), (a) => a.nation, (a) => a.fullName).map((a) => ({ name: `${a.fullName}`, label: `${a.nation} ${a.fullName}` }));
+  const opponents = () => sortBy(eligible().filter((a) => a.nation !== now.nation && !there.has(a.fullName)), (a) => a.nation, (a) => a.fullName).map((a) => ({ name: a.fullName, nation: a.nation }));
   return html`<div class="setup-shell"><div class="setup-sidebar-panel">
       ${isQuick() && html`<div class="setup-team">${flag(now.nation, 22)}<div class="setup-team__name">${now.gender === "X" ? now.nation : teamName(now.gender, now.nation)}</div>${button("Change", "change_team", "bm-btn--sm")}</div>
         <h4>Race Type</h4><div class="form-group"><select class="form-control" data-change="quick_type">${choices(typesFor(now.nation, quick.gender).map((t) => [t, RACE_LABELS[t]]), quick.type)}</select></div>

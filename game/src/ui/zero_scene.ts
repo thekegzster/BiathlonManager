@@ -24,7 +24,7 @@ export interface Zeroed {
 }
 /** `done`: with nothing when they stop before the five shots. */
 export function zeroYourself(given: ShotPlan, about: { nation: string; place: StagePlace; mat: number }, done: (zeroed: Zeroed | null) => void): void {
-  const level = LEVELS[settings.level], plan = { ...given, strain: 0, offX: given.offX - given.drift * (given.wind - given.zeroed) }, holds = aimHold(true);
+  const level = LEVELS[settings.level], plan = { ...given, strain: 0, sight: undefined, offX: given.offX - given.drift * (given.wind - given.zeroed) }, holds = aimHold(true);
   const rifle = { ...takeRifle(plan, level), pulse: PULSE };
   rifle.size *= CALM;
   let shots: Point[] = [], since = -SETTLE, kick = 0, flash = 0, shown = 0, push: Point = { x: 0, y: 0 }, moved: Point = { x: 0, y: 0 }, at: Point = { x: 9, y: 9 }, drag: { x: number; y: number; from: Point; size: number } | null = null;

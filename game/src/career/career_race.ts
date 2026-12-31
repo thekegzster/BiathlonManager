@@ -317,6 +317,8 @@ export function recordRace(st: Career, results: Result[], info: RaceInfo, starte
   st.history.races.push({ ...raceInfo(info), week: st.week, key });
   st.history.results[key] = results;
   if (book) noteRecords(st, book);
+  const { moment } = st.team_life;
+  if (moment?.reply !== undefined && results.some((r) => r.nation === st.nation)) moment.over = true;
   settleObjectives(st, starters);
   noteSkis(st, info, results.some((r) => r.nation === st.nation));
   return raceMakes(st, events);

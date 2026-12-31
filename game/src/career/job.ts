@@ -21,6 +21,7 @@ import { nextSeason } from "./season.ts";
 import { GENDERS, noSquads, settleSquads } from "./squads.ts";
 import { countsForNations, medalTable, pointsFor, racesOf, seasonGlobes, seasonMedals, soloOf } from "./standings.ts";
 import type { Career, Goal, Job, JobOffer, SeasonRecord, Talks } from "./types.ts";
+import { weekGoals, weekGoalTrust } from "./week_goals.ts";
 import { bestOverall, KEEP_PLACE, PROMOTION_PLACE } from "./world.ts";
 
 export const TRUST_START = 55;
@@ -44,6 +45,8 @@ export function trustLines(st: Career, final = false): { label: string; change: 
     const home = g.from === "Home fans";
     return { label: g.label, change: g.must ? g.done ? 16 : -60 : g.done ? home ? 16 : 12 : (home ? -5 : -4) - (strict ? 2 : 0) };
   });
+  const weeks = weekGoals(st).filter((g) => g.done || g.missed);
+  if (weeks.length) lines.push({ label: `${count(weeks, (g) => g.done)} of ${weeks.length} weekend goals`, change: weekGoalTrust(weeks) });
   if (hoped !== undefined && st.calendar.championships && (final || weeksToChamps(st) < -1)) {
     const won = medalTable(seasonMedals(st).filter((m) => m.nation === st.nation))[0]?.total ?? 0;
     lines.push({ label: `${won === 0 ? "No medals" : numberOf(won, "medal")} at the ${champs}`, change: clamp(2 * (won - hoped), -8, 8) });
@@ -168,7 +171,7 @@ export function signContract(st: Career, choice: { stay: number } | { go: string
 /** Takes over another nation between two seasons. The old team stays in the world. */
 function moveTo(st: Career, nation: string): void {
   for (const r of st.rebuilds ?? []) stopRebuild(st, r.name);
-  Object.assign(st, { nation, squads: { M: noSquads(), W: noSquads() }, blocks: {}, plans: {}, scouting: newScouting(), staff: {}, pupils: {}, bonds: {}, sponsor: null, first_strength: null, last_topics: [] });
+  Object.assign(st, { nation, squads: { M: noSquads(), W: noSquads() }, blocks: {}, plans: {}, trains: [], scouting: newScouting(), staff: {}, pupils: {}, bonds: {}, sponsor: null, first_strength: null, last_topics: [] });
   st.money.saved = 0;
   // Their goals were never followed, so they had an average season
   const { goals, challenges } = rivalPay(st, nation);

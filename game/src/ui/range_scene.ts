@@ -5,7 +5,8 @@ import { aloneShot, bullet, isHit, LEVELS, offAt, inGusts, type Point, swayAt, t
 import { aimedAt, type Shoot, targetStates } from "../race/live.ts";
 import { MIN_SHOT_SEC, type OwnShots, RELOAD_SEC, type ShotPlan } from "../race/simulate.ts";
 import { cls, html } from "./html.ts";
-import { DOTS, flag, nervesStyle, nervesWord, PRONE_RING, spareRounds, sparesLeft } from "./parts.ts";
+import { DOTS, flag, nervesStyle, nervesWord, PRONE_RING, spareRounds, sparesLeft, windFlag } from "./parts.ts";
+import { shownWind } from "../race/wind.ts";
 import { drawButts, gapOf, matBeside } from "./range_view.ts";
 import { drawReload, lowered, RELOAD_SOUNDS, ROUND_TAKEN } from "./reload.ts";
 import { crowded } from "./race_state.ts";
@@ -236,11 +237,11 @@ export function shootYourself(given: ShotPlan, about: About, done: (shots: OwnSh
       <div class="stage__shots">${[0, 1, 2, 3, 4].map((i) => {
         const mine = aimedAt(hits).flatMap((t, k) => t === i ? [hits[k]] : []);
         return html`<span class="${mine.includes(true) ? DOTS.hit : mine.length ? DOTS.miss : DOTS.pending}"></span>`;
-      })}${plan.spares > 0 && spareRounds(sparesLeft(hits.length) - (!finished && hits.length >= 5 && reload() >= ROUND_TAKEN ? 1 : 0))}</div>${ready && !finished && html`<div class="stage__push">${push()}</div>`}
+      })}${plan.spares > 0 && spareRounds(sparesLeft(hits.length) - (!finished && hits.length >= 5 && reload() >= ROUND_TAKEN ? 1 : 0))}</div>${ready && !finished && html`<div class="stage__push">${push()}${windFlag(shownWind(given.wind))}</div>`}
       ${beside.map((e) => e && race >= e.tStart && html`<div class="${cls("stage__rival", matBeside(about.place, about.mat, 1) > about.mat === e.mat > about.mat ? "is-right" : "is-left", race > e.shootEnd + 1 && "is-gone")}">${flag(e.nation, 20)}<b>${surname(e.fullName)}</b><div>${targetStates(e, race).map((t) => html`<span class="${DOTS[t]}"></span>`)}</div></div>`)}
       ${ready && live < 0.6 && !hits.length && hint("aim", "The arrows show where your shots are pushed. Aim to the other side")}${finished > 0 && html`<div class="stage__result"><b>${missed === 0 ? "Clean" : `${5 - missed} / 5`}</b><span>${total.toFixed(1)} s</span></div>`}
       ${ready && !finished && !asking && html`<button type="button" class="stage__leave" data-range="ask">Let them ${hits.length ? "finish" : "shoot"}</button>`}
-      ${!ready && html`<div class="stage__go"><b>${prone ? "Prone" : "Standing"} shooting</b>${push()}<span>Click to start</span><button type="button" data-range="leave">Let them shoot</button></div>`}
+      ${!ready && html`<div class="stage__go"><b>${prone ? "Prone" : "Standing"} shooting</b>${push()}${windFlag(shownWind(given.wind))}<span>Click to start</span><button type="button" data-range="leave">Let them shoot</button></div>`}
       ${asking && html`<div class="stage__ask"><div role="alertdialog" aria-label="Are you sure?"><b>Are you sure?</b><span>${surname(event.fullName)} takes ${hits.length ? "the shots that are left" : "all the shots"}.</span>
         <button type="button" class="is-main" data-range="stay">Keep shooting</button><button type="button" data-range="leave">Let them ${hits.length ? "finish" : "shoot"}</button></div></div>`}`);
   }
