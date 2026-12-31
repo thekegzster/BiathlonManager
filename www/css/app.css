@@ -2462,7 +2462,6 @@ button.sheet__name:hover { color: var(--accent); }
 .tryout__row--head { font-size: 12px; font-weight: 600; color: var(--text-dim); }
 .tryout__row.is-prospect { font-weight: 700; color: var(--text); }
 .scout .hq-section h2 { margin: 0 0 8px; font-size: 16px; font-weight: 700; color: var(--text); }
-.scout-short { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid var(--border); }
 .scout-short__region { flex: 1; font-size: 13px; color: var(--text-dim); }
 .scout-places { display: inline-flex; gap: 8px; margin-left: auto; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--text-dim); }
 .scout-place.is-top { font-weight: 700; color: var(--text); }
