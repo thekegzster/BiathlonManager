@@ -314,5 +314,5 @@ export function holdTryout(st: Career, name: string): void {
   triedOut(st, name);
   // A day with somebody shows more than ten races
   const known = s.notes[name] ??= { traits: [] };
-  known.traits = unique([...known.traits, ...(a.traits ?? []).filter(() => chance(TRYOUT_SHOWS))]);
+  known.traits = unique([...known.traits, ...((a as Prospect).traits ?? []).filter(() => chance(TRYOUT_SHOWS))]);
 }

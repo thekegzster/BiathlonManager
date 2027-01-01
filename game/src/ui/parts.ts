@@ -1,7 +1,6 @@
 // Small pieces that many screens use.
 import type { Career, Person, Setback } from "../career/types.ts";
 import { isUnseen, potentialRange, unseenRange } from "../career/potential.ts";
-import type { Step } from "../career/made.ts";
 import { TRAITS } from "../career/traits.ts";
 import type { TraitId } from "../career/types.ts";
 import { experienceOf } from "../career/experience.ts";
@@ -125,10 +124,8 @@ export function moodFace(mood: number): Html {
     <path d="M6.4 ${n(12.8 - bend / 3)} Q10 ${n(12.8 + bend)} 13.6 ${n(12.8 - bend / 3)}"/></svg>`;
 }
 
-/** What stands out about somebody, as far as anyone has noticed; the one they have mastered in gold. */
-export const traitChips = (traits: readonly TraitId[], gold?: TraitId): Html => html`<span class="traits">${traits.map((t) => html`<span class="${cls("trait", t === gold ? "is-gold" : TRAITS[t].good ? "is-good" : "is-bad")}" title="${TRAITS[t].does}">${TRAITS[t].label}</span>`)}</span>`;
-/** On the way to one, to gold, or out of a bad one: how many races have counted. */
-export const madeSoFar = (s: Step): Html => html`<span class="made-step">${s.lost ? html`<span class="trait is-bad">${TRAITS[s.kind === "calm" ? "shaky" : s.kind].label}</span>` : html`<span class="${cls("trait", s.gold ? "is-gold" : "trait--soon", s.done && !s.gold && "is-good")}">${TRAITS[s.kind].label}</span>`}<b>${s.done ? "\u2713" : `${s.points} / ${s.of}`}</b></span>`;
+/** What stands out about somebody, as far as anyone has noticed. */
+export const traitChips = (traits: TraitId[]): Html => html`<span class="traits">${traits.map((t) => html`<span class="${cls("trait", TRAITS[t].good ? "is-good" : "is-bad")}" title="${TRAITS[t].does}">${TRAITS[t].label}</span>`)}</span>`;
 
 // ---- Shooting and weather ----------------------------------------------------
 

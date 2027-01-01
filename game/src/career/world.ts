@@ -13,7 +13,6 @@ import { newPlan } from "./season_plan.ts";
 import { growAge, growthShare, lateBloom, lookAt, markUnseen, raisedPotential, withinReach } from "./potential.ts";
 import { fillFields, worldCupTeam } from "../race/startlists.ts";
 import { SUMMER_WEEKS, rebuildWeeks } from "./rebuild.ts";
-import { fadeMade } from "./made.ts";
 import { ensureRoots, findGuest, findInvite } from "./recruits.ts";
 import { rivalTeams, wantAthlete } from "./rival_teams.ts";
 import { growProspects, leaveSport, nameProspects, shiftRatings } from "./scouting.ts";
@@ -107,7 +106,6 @@ function summerPoints(a: Person, skill: Skill): number {
 /** Everything that happens between two seasons. The news for the off-season screen is stored in `offseason`. */
 export function startNewSeason(st: Career, goalPay: number, challengePay: number): void {
   ensureRoots(st);
-  fadeMade(st);
   const { nation } = st, before = st.world.athletes, devs = new Map(before.map((a) => [a.fullName, getDev(st, a.fullName)])), names = before.map((a) => a.fullName);
 
   // The season's changes become permanent, plus a summer of training and ageing

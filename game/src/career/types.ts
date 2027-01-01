@@ -33,19 +33,16 @@ export type Levels = Record<Department, number>;
  * An athlete in a career. `potential`: about the best overall rating they can reach. `late`: years
  * they are behind because they came to the sport late. `guess`: how wrong scouts are about them.
  */
-export type TraitId = "calm" | "shaky" | "climber" | "flat" | "weather" | "fighter" | "tireless" | "learner" | "lazy" | "finisher" | "engine";
+export type TraitId = "calm" | "shaky" | "climber" | "flat" | "weather" | "fighter" | "tireless" | "learner" | "lazy";
 export interface Person extends Athlete {
   potential: number;
   late: number;
   guess: number;
-  traits?: TraitId[];
-  /** The one of them they have mastered. */
-  gold?: TraitId;
-  /** How far racing has brought them towards others; see made.ts. */
-  made?: { points: Partial<Record<TraitId, number>> };
 }
 export interface Prospect extends Person {
   region: string;
+  /** For the scouts to notice; nobody has them once they are on a team. */
+  traits?: TraitId[];
 }
 
 export interface Setback {
@@ -318,7 +315,6 @@ export type News =
   | { kind: "spots"; lines: SpotNews[] }
   | { kind: "aim"; goal: Objective }
   | { kind: "word" | "skier"; who: string; text: string; did?: Consequence[] }
-  | { kind: "made"; who: string; trait: TraitId; lost: boolean; gold?: boolean; text: string }
   | { kind: "hurt"; lines: [string, string[]][] }
   | { kind: "stars"; who: { fullName: string; nation: string; setback: Setback }[] }
   | { kind: "squads"; coach: string; up: string[]; rest: string[] }
