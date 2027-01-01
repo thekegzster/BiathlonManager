@@ -2672,11 +2672,6 @@ button.sheet__name:hover { color: var(--accent); }
 .course .wind svg { position: static; width: 50px; height: 20px; }
 .course .wind path { fill: currentColor; }
 
-.feeling { font-size: 12px; font-style: italic; color: var(--text-muted); }
-.feeling--strong { color: var(--green); }
-.feeling--heavy { color: var(--yellow); }
-.feeling--empty { color: var(--red); }
-.ath-card .feeling { margin: 2px 0 4px; }
 .call__note { font-weight: 800; color: var(--tier-gold); }
 
 /* Startlist and athlete details */
