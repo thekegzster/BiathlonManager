@@ -16,7 +16,7 @@ import { FORMATS, isMassStart, isTeamRace } from "../race/formats.ts";
 import { courseOf } from "./trackside/course.ts";
 import { passKey, rangeTimes, walkers } from "./trackside/paths.ts";
 import { tracksideWorks } from "./trackside/view.ts";
-import { type Call, climbCalls, coachCalls, type FinishRun, finishRuns, leadersShooting, raceStory, sprintCalls, type Shoot, shootings, type Span, type Story } from "../race/live.ts";
+import { type Call, climbCalls, coachCalls, type FinishRun, finishRuns, leadersShooting, leavingRange, raceStory, sprintCalls, type Shoot, shootings, type Span, type Story } from "../race/live.ts";
 import { moveStory, type Standing } from "../race/coaching.ts";
 import { type Race, type RaceEvent, runRace, type SeedLine } from "../race/simulate.ts";
 import { computeResults, type Result } from "../race/results.ts";
@@ -192,7 +192,8 @@ export interface Derived {
   shoots: Shoot[];
   /** The race as it is seen: after the range, the time is taken when they cross the line there. */
   seen: RaceEvent[];
-  leaders: Span[];
+  /** The leaders on the range, and the player's athletes on their way out of it. */
+  slowFor: Span[];
   calls: Call[];
   runs: FinishRun[];
   favourites: string[];
@@ -216,7 +217,7 @@ export function derived(): Derived {
   const watched = { events: events.filter((e) => !auto.has(e.fullName)), shoots: shoots.filter((s) => !auto.has(s.fullName)) };
   const seen = atTheLine(race, shoots, wins);
   const out: Derived = {
-    watched, shoots, seen, leaders: leadersShooting(watched.shoots, nation, wins), runs: finishRuns(events, nation, wins, auto), favourites,
+    watched, shoots, seen, slowFor: [...leadersShooting(watched.shoots, nation, wins), ...leavingRange(watched.shoots, seen, nation, FORMATS[race.engine.draws[0]!.raceType].penalty <= 30)], runs: finishRuns(events, nation, wins, auto), favourites,
     calls: [...coachCalls(race, nation), ...sprintCalls(race, nation, wins), ...climbCalls(race, nation, auto)].filter((c) => !auto.has(c.name)),
     story: sortBy([...moveStory(race, nation), ...raceStory(seen, nation, favourites.slice(0, 3), wins)], (l) => l.t), end: events.reduce((m, e) => Math.max(m, e.tEnd), 0),
     ownEnd: events.reduce((m, e) => e.nation === nation ? Math.max(m, e.tEnd) : m, 0),

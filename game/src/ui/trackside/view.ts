@@ -73,7 +73,7 @@ const PLACE = (f: Now): readonly Shot[] | null => f.pose !== "ski" ? ["mat", "fa
 /** A handover, from when the one who comes in is close until the next one is away. */
 const swapping = ({ from, to, start, end }: Walker): boolean => !film && ((!!to && clock > end - 5.2) || (!!from && clock < start + 2.3));
 /** Their way from the mat to the timing line, and just over it. */
-const leaving = (w: Walker): boolean => !film && !!w.pieces.some((p) => p.kind === "mat" && p.t1 + 0.8 < clock && p.t1 > clock - 150) && !!scene?.seen?.some((e) => e.fullName === w.name && e.checkpointType === "SHOOT" && !e.isFinish && !e.lapped && e.tStart < clock && e.tEnd > clock - 1.8);
+const leaving = (w: Walker, after = 0.8): boolean => !film && !!w.pieces.some((p) => p.kind === "mat" && p.t1 + after <= clock && p.t1 > clock - 150) && !!scene?.seen?.some((e) => e.fullName === w.name && e.checkpointType === "SHOOT" && !e.isFinish && !e.lapped && e.tStart < clock && e.tEnd > clock - 1.8);
 /** Coming to the finish line, or just over it: watched from in front, and then round them as they let it run. */
 const finishing = ({ to, end }: Walker): boolean => !film && !to && clock > end - 9;
 // When the race runs faster than this, the picture doesn't: it shows a while of real skiing, and
@@ -110,7 +110,7 @@ export function tracksideWorks(): boolean {
   return !broken;
 }
 /** A short piece of the race once more, slowly. */
-interface Film extends TurningPoint { to: number; slow: number; done: () => void; /** From where it is filmed until `at`, and from then on. */ views?: [Shot, Shot] }
+interface Film extends TurningPoint { to: number; slow: number; done: () => void; /** It stands still while this is true. */ held?: () => boolean; /** From where it is filmed until `at`, and from then on. */ views?: [Shot, Shot] }
 let film: Film | null = null;
 export function filmAgain(box: HTMLElement, point: TurningPoint, sceneAt: (time: number) => Scene, done: () => void): void {
   const [before, after] = { sprint: [3.9, 0.9], pass: [4.4, 2.6], shot: [2.3, 2.3] }[point.kind], set = (at: number) => updateTrackside(box, { ...sceneAt(at), time: at - before, running: true, pace: 1, follow: point.name, places: new Map() });
@@ -131,12 +131,12 @@ export function filmAgain(box: HTMLElement, point: TurningPoint, sceneAt: (time:
   if (!frame) { last = performance.now(); frame = requestAnimationFrame(run); }
 }
 /** A few seconds of somebody at their real speed: from one side, and from `turn` on from another. */
-export function filmGlimpse(box: HTMLElement, sceneAt: (time: number) => Scene, g: { name: string; from: number; to: number; turn: number; first: Shot; second: Shot }, done: () => void): void {
-  if (film) hold(0.45);
+export function filmGlimpse(box: HTMLElement, sceneAt: (time: number) => Scene, g: { name: string; from: number; to: number; turn: number; first: Shot; second: Shot; held?: () => boolean }, done: () => void): void {
+  if (film || (scene && canvas?.parentElement === box)) hold(0.45);
   film = null;
   release();
   updateTrackside(box, { ...sceneAt(g.from), time: g.from, follow: g.name });
-  film = { kind: "sprint", name: g.name, other: "", at: g.turn, to: g.to, slow: 1, done, views: [g.first, g.second] };
+  film = { kind: "sprint", name: g.name, other: "", at: g.turn, to: g.to, slow: 1, done, held: g.held, views: [g.first, g.second] };
   [clock, focus, cut, jump] = [g.from, "", 0, true];
   bits = [];
   if (!frame) { last = performance.now(); frame = requestAnimationFrame(run); }
@@ -169,7 +169,7 @@ export function chasedBy(): number | null {
   return them >= me ? sinceThere(g, me, clock, world.course) : -(sinceThere(w, them, clock, world.course) ?? 0);
 }
 /** Who is on the picture now. */
-export const inPicture = (): string => focus;
+export const inPicture = (): string => focus || (film?.name ?? "");
 /** Places as the picture shows them, by name or in a relay by nation, when the first across the line wins. In the first metres nobody has one. */
 let order = new Map<string, number>(), line: Walker[] = [];
 const SETTLED = 15; // seconds
@@ -307,8 +307,8 @@ function run(t: number): void {
     return picture(dt);
   }
   if (film) {
-    clock += dt * film.slow;
-    rate = film.slow;
+    rate = film.held?.() ? 0 : film.slow;
+    clock += dt * rate;
     if (film.views) unveil(dt);
     if (clock >= film.to) film.done();
     else picture(dt);
@@ -390,8 +390,9 @@ function whom(out: Now[]): string {
   if (follow && there.has(follow)) return follow;
   const going = out.filter((o) => clock >= o.walker.start && !(o.walker.to && clock > o.walker.end)), mine = (going.length ? going : out).filter((o) => o.walker.nation === nation && clock <= o.walker.end + 4), all = mine.length ? mine : out.filter((o) => clock <= o.walker.end + 4);
   const now = all.find((o) => o.walker.name === focus);
-  // They are seen until their time is taken
-  if (now && now.pose === "ski" && leaving(now.walker)) return focus;
+  // They are seen until their time is taken, also when the picture comes back from the player's own shooting
+  const off = now ?? mine.find((o) => o.pose === "ski" && leaving(o.walker, 0));
+  if (off && off.pose === "ski" && leaving(off.walker, 0)) return off.walker.name;
   const urgent = (o: Now) => o.pose !== "ski" || o.piece?.kind === "halt" || o.walker.end - clock < 14 ? 0 : o.piece?.kind === "loop" ? 0.5 : 1, rank = (o: Now) => placeOf(o.walker) ?? 99;
   const [best] = sortBy(all, urgent, (o) => o.pose !== "ski" ? -(o.shot?.tStart ?? 0) : rank(o));
   if (now && (seconds - since < 12 || !best) && (urgent(now) === 0 || !best || urgent(best) >= urgent(now))) return focus;

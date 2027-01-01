@@ -56,8 +56,8 @@ import { zeroMat, zeroView } from "./zero_view.ts";
 import { play } from "./sound.ts";
 import { sprintYourself } from "./sprint_scene.ts";
 import { stageOpen } from "./stage.ts";
-import { aheadOf, chasedBy, filmClock, inPicture, type Scene, seenPlace, type StagePlace, tracksideWorks, updateTrackside } from "./trackside/view.ts";
-import { arrival, flowers, replay } from "./replay.ts";
+import { aheadOf, chasedBy, filmClock, filmGlimpse, inPicture, type Scene, seenPlace, type StagePlace, stopFilm, tracksideWorks, updateTrackside } from "./trackside/view.ts";
+import { flowers, replay } from "./replay.ts";
 import { dayHere, placeHere } from "./places.ts";
 import { type TurningPoint, turningPoint } from "../race/turning_point.ts";
 import { crowdShots, crowdWatches, type HomeRace } from "../race/home_crowd.ts";
@@ -70,6 +70,9 @@ const isProne = (e: { checkpointLabel: string }) => e.checkpointLabel.includes("
 
 setInterval(() => {
   if (!now.running || !now.race || stageOpen()) return;
+  // The race waits until they are on the mat
+  if (coming?.isConnected) return;
+  stopComing();
   const d = derived(), big = now.moments?.at;
   const last = d.end + (!big && !now.over && settings.big && tracksideWorks() && d.ownEnd > d.end - GLIDE_SEC ? GLIDE_SEC : 0);
   let stop = last;
@@ -78,7 +81,7 @@ setInterval(() => {
     stop = overAt(big);
   } else if (now.time >= d.end - 0.01) now.pace = 1;
   else if (now.speed === "auto") {
-    const auto = autoSpeed(d.watched.events, d.watched.shoots, now.nation, d.leaders, now.time, now.over === "finish" ? d.runs : undefined, !now.over && FORMATS[now.race.engine.draws[0]!.raceType].penalty <= 30);
+    const auto = autoSpeed(d.watched.events, d.watched.shoots, now.nation, d.slowFor, now.time, now.over === "finish" ? d.runs : undefined, !now.over && FORMATS[now.race.engine.draws[0]!.raceType].penalty <= 30);
     // They all go one after the other in a pursuit: worth seeing
     const starts = now.follow ? 0 : startsUntil();
     now.pace = now.time < starts ? Math.min(START_PACE, auto.speed) : auto.speed;
@@ -114,7 +117,7 @@ setInterval(() => {
   }
   if (first && (late || settledAt(first) <= then) && (!due || due.at > settledAt(first))) {
     const shoot = now.taken.has(first.fullName) ? atTheMat : watchTheirs;
-    return tracksideWorks() && (late || now.time >= settledAt(first)) ? comeIn(first, shoot) : shoot(first);
+    return tracksideWorks() && !(came.key === key && came.race === now.race!.engine.wind) && (late || now.time >= settledAt(first)) ? comeIn(first, key) : shoot(first);
   }
   // The climb or the sprint it is about
   if (big && big.kind !== "shoot" && !now.moments!.played && settings[big.kind] && then >= big.at) {
@@ -156,12 +159,21 @@ const arriving = (): RaceEvent[] => {
   const scope = now.moments ? 0 : now.scope.size;
   return now.taken.size || scope ? sortBy(events().filter((e) => now.taken.has(e.fullName) ? now.taken.get(e.fullName) === e.checkpointIndex : scope > 0 && now.scope.has(e.fullName) && e.checkpointType === "SHOOT" && !e.lapped && settledAt(e) > now.time && byThemselves(e.fullName)), settledAt) : [];
 };
-/** They came in while the player shot for somebody else: that is seen now. */
-function comeIn(e: RaceEvent, then: (e: RaceEvent) => void): void {
-  const at = settledAt(e), down = downOf(e);
-  now.running = false;
+/** Where somebody is seen coming in who did so while the player shot for somebody else, and who that was last. */
+let coming: HTMLElement | null = null, came = { key: "", race: null as unknown };
+const trackBox = () => document.getElementById(now.over ? "post_view" : "trackside");
+function comeIn(e: RaceEvent, key: string): void {
+  const down = downOf(e), box = trackBox();
+  came = { key, race: now.race!.engine.wind };
+  if (!box) return;
+  coming = box;
+  filmGlimpse(box, sceneAt, { name: e.fullName, from: down - COMING_SEC, turn: down - 1.5, to: Math.min(settledAt(e), down + 4) + 0.2, first: "front", second: "mat", held: () => !now.running }, stopComing);
   render();
-  arrival(e.fullName, sceneAt, down - COMING_SEC, down - 1.5, Math.min(at, down + 4) + 0.2, () => then(e));
+}
+function stopComing(): void {
+  if (!coming) return;
+  coming = null;
+  stopFilm();
 }
 const homeRace = (): HomeRace => ({ events: events(), shoots: derived().shoots, country: hostCountry(), rating: (name) => findAthlete(name)?.overall_rating ?? 0 });
 let called = 0; // when the crowd last reacted
@@ -304,10 +316,13 @@ function onToTheNext(): void {
 /** When they are done at the range; minutes added to their time are no longer spent there. */
 const offRange = (e: RaceEvent): number => { const { penalty } = FORMATS[now.race!.engine.draws[0]!.raceType]; return e.checkpointType === "SHOOT" && penalty > 30 ? e.tEnd - penalty * e.misses! : e.tEnd; };
 const UP_AGAIN = 5; // seconds after the last shot, before anyone is in the penalty loop
+/** Misses cost minutes here, so nobody goes round the penalty loop. */
+const extraMinutes = () => FORMATS[now.race!.engine.draws[0]!.raceType].penalty > 30;
 /** Until when it goes on, with what the player has done in it. Nobody has to watch the penalty loops. */
 function overAt(m: BigMoment): number {
-  const e = m.kind !== "climb" && events().find((e) => e.fullName === m.name && e.checkpointIndex === m.checkpoint);
-  return Math.min(derived().end, !e ? m.to : e.misses ? e.tStart + sum(e.shotTimes!) + UP_AGAIN : 4 + e.tEnd);
+  // After clean shooting they are seen to cross the timing line
+  const e = m.kind !== "climb" && derived().seen.find((e) => e.fullName === m.name && e.checkpointIndex === m.checkpoint);
+  return Math.min(derived().end, !e ? m.to : e.misses && !(extraMinutes() && tracksideWorks()) ? e.tStart + sum(e.shotTimes!) + UP_AGAIN : 4 + e.tEnd);
 }
 /** The athletes race by themselves, and the player is there when it counts. */
 export function playMoments(): void {
@@ -344,6 +359,7 @@ on({
 });
 /** `again`: with the moment that decided it, for those who watched from beside the track. */
 function finish(again = true): void {
+  stopComing();
   now.running = false;
   inMoments = !!now.moments;
   now.moments = null;
@@ -1073,8 +1089,9 @@ function watching(map: Html): Html {
       ${more && html`<span>${more.text}</span>${Math.abs(more.climb) >= 3 && html`<i class="${more.climb > 0 ? "is-up" : "is-down"}">${more.climb > 0 ? "\u25b2" : "\u25bc"} ${Math.abs(more.climb)}%</i>`}`}</div>`}</div>`;
 }
 function filmTrack(): void {
-  const box = document.getElementById(now.over ? "post_view" : "trackside");
-  if (box && (now.over ? tracksideWorks() : true)) updateTrackside(box, { ...sceneAt(now.time), post: now.over });
+  const box = trackBox();
+  if (coming && coming !== box) stopComing();
+  if (box && !coming && (now.over ? tracksideWorks() : true)) updateTrackside(box, { ...sceneAt(now.time), post: now.over });
 }
 /** The place as it is at that time of the race. */
 const placeAt = (time: number): StagePlace => {
