@@ -27,8 +27,9 @@ export function preseason(st: Career): Html {
     return html`<div class="junior"><div class="junior__name">${j.fullName}${j.age !== null && html`<span class="junior__age">${j.age}</span>`}${a && peekDot(j.fullName)}</div>
       ${a && !isUnseen(st, j.fullName) && mainSkills(a)}${overallBadge(st, j.fullName, j.overall_rating)}</div>`;
   });
+  const places = news.places ?? [], moves = news.moves.filter((m) => m.nation !== st.nation || !places.some((p) => p.gender === m.gender));
   return html`<div class="preseason">${hostPanel(st)}${planLink(st)}<div class="season-grid"><div>${staffLink(st)}${rivalPanel(st)}${panel("New Athletes", juniors.length ? juniors : nobody())}</div>
-    <div>${goals}${news.moves.length > 0 && panel("World Cup Spots", news.moves.map((m) => line(m.nation, `${m.nation} ${m.gender === "M" ? "men" : "women"}`, html`<span class="move is-${m.up ? "up" : "down"}">${m.up ? "\u2191 World Cup" : "\u2193 IBU Cup"}</span>`, m.nation === st.nation)))}
+    <div>${goals}${places.length + moves.length > 0 && panel("World Cup Spots", places.map((p) => line(st.nation, `${st.nation} ${p.gender === "M" ? "men" : "women"}`, html`${p.now !== p.was && html`<span class="move is-${p.now > p.was ? "up" : "down"}">${p.was} \u2192 </span>`}<b>${p.now}</b>`, true)), moves.map((m) => line(m.nation, `${m.nation} ${m.gender === "M" ? "men" : "women"}`, html`<span class="move is-${m.up ? "up" : "down"}">${m.up ? "\u2191 World Cup" : "\u2193 IBU Cup"}</span>`, m.nation === st.nation)))}
       ${panel("Retired From Your Team", aged(news.retired))}${panel("Retired Stars", aged(news.stars.slice(0, 8)))}</div></div></div>`;
 }
 /** The challenges of the World Cup team, or of the best there are. */

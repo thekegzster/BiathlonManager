@@ -16,15 +16,16 @@ const WORLD_CUP_READY = 60; // juniors who are rated lower develop in the IBU Cu
 /** Whom a nation sends to the World Cup: the first of `pool`, but no juniors who aren't ready for it. `rated`: without the form of the day. */
 export const worldCupTeam = <T extends Athlete & { rated?: number }>(pool: readonly T[], spots: number): T[] =>
   pool.filter((a) => (a.age ?? 27) > JUNIOR_AGE || Math.round(a.rated ?? a.overall_rating) >= WORLD_CUP_READY).slice(0, spots);
-const FULL_FIELD = 95, MOST_SPOTS = 5; // six places have to be earned
-/** Where a field isn't full, nations get one place more: those with three or four first, and of them who leaves the best athletes at home. */
-export function fillFields(nations: Nation[], athletes: readonly Athlete[]): Nation[] {
+const FULL_FIELD = 95, MOST_SPOTS = 5; // the sixth goes to the best of the Nations Cup
+/** Where a field isn't full, nations get one place more: those with three or four first, and of them the most
+ * successful (`points`), or whoever leaves the best athletes at home. */
+export function fillFields(nations: Nation[], athletes: readonly Athlete[], points: (n: Nation) => number = () => 0): Nation[] {
   const out = nations.map((n) => ({ ...n })), teams = new Map(out.map((n) => [n, sortBy(athletes.filter((a) => a.nation === n.nat && a.gender === n.gender), (a) => -a.overall_rating)]));
   for (const same of groupBy(out, (n) => n.gender).values()) {
     const left = (n: Nation) => teams.get(n)![n.wc_spots]?.overall_rating ?? 0;
     const given = new Set<Nation>();
     for (let size = sum(same.map((n) => worldCupTeam(teams.get(n)!, n.wc_spots).length)); size < FULL_FIELD; size++) {
-      const next = sortBy(same.filter((n) => !given.has(n) && n.wc_spots > 1 && n.wc_spots < MOST_SPOTS && left(n) >= WORLD_CUP_READY), (n) => n.wc_spots > 2 ? 0 : 1, (n) => -left(n))[0];
+      const next = sortBy(same.filter((n) => !given.has(n) && n.wc_spots > 1 && n.wc_spots < MOST_SPOTS && left(n) >= WORLD_CUP_READY), (n) => n.wc_spots > 2 ? 0 : 1, (n) => -points(n), (n) => -left(n))[0];
       if (!next) break;
       given.add(next);
       next.wc_spots++;

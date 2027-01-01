@@ -2432,7 +2432,11 @@ button.zero-pad__do:disabled { opacity: 0.4; cursor: default; }
 .st-list { font-size: 14px; font-variant-numeric: tabular-nums; }
 .st-row { display: grid; grid-template-columns: 52px minmax(0, 1fr) 70px 70px 84px 84px; align-items: center; min-height: 42px; padding: 0 16px 0 0; color: var(--text-muted); border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
 .has-recent .st-row { grid-template-columns: 52px minmax(0, 1fr) 176px 70px 70px 84px 84px; }
-.is-nations .st-row { grid-template-columns: 52px minmax(0, 1fr) repeat(6, 84px); }
+.is-nations .st-row { grid-template-columns: 52px minmax(0, 1fr) repeat(5, 78px) 190px; }
+.st-row > .st-row__spots { display: grid; grid-template-columns: 74px 92px; justify-content: end; }
+.st-row__spots > span { position: relative; padding-right: 16px; }
+.st-row__spots b { color: var(--text); }
+.st-row__spots .move { position: absolute; right: 0; font-style: normal; }
 .st-row > :nth-child(n+3) { text-align: right; }
 .st-row > b { color: var(--text); font-weight: 700; }
 .st-row--head { min-height: 34px; font-size: 12px; color: var(--text-dim); }
@@ -2455,5 +2459,5 @@ button.zero-pad__do:disabled { opacity: 0.4; cursor: default; }
 .st-row.is-line { position: relative; border-bottom: 2px solid var(--green); }
 .st-row.is-line + .st-row { margin-top: 23px; }
 .st-row.is-line::after { content: attr(data-line); position: absolute; right: 0; bottom: -23px; z-index: 1; padding: 2px 12px 3px; font-size: 11px; font-weight: 700; color: #05130d; background: var(--green); border-radius: 0 0 4px 4px; }
-@media (max-width: 1180px) { .st-top__face { width: 84px; height: 96px; } .has-recent .st-row { grid-template-columns: 46px minmax(0, 1fr) 176px 60px 54px 70px 74px; } .st-top__place { font-size: 34px; } }
+@media (max-width: 1180px) { .st-top__face { width: 84px; height: 96px; } .st-top__flag { margin-right: 14px; } .st-top__flag img { width: 54px; height: auto; } .has-recent .st-row { grid-template-columns: 46px minmax(0, 1fr) 176px 60px 54px 70px 74px; } .st-top__place { font-size: 34px; } }
 @media (max-width: 900px) { .st-top__face, .st-row__recent, .has-recent .st-row--head > span:nth-child(3) { display: none; } .st-row.st-row > .st-row__recent { display: none; } .has-recent .st-row { grid-template-columns: 40px minmax(0, 1fr) 54px 50px 64px 70px; } .st-row { padding-right: 8px; } }

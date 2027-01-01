@@ -512,6 +512,8 @@ export interface OffSeason {
   summer?: Summer;
   first?: boolean;
   moves: { nation: string; gender: Gender; up: boolean }[];
+  /** World Cup places of the player's nation, last season and now. */
+  places?: { gender: Gender; was: number; now: number }[];
   retired: NewsAthlete[];
   stars: NewsAthlete[];
   juniors: NewsAthlete[];
