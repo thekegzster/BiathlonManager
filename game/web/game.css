@@ -491,7 +491,7 @@ select.form-control option { background: var(--bg-panel); color: var(--text); }
   .is-shoot .call__options { flex: 1; flex-wrap: wrap; }
   .is-shoot .call-btn { flex: 1; }
 }
-.call__name .peek-btn, .bm-athpick__name .peek-btn, .junior__name .peek-btn { margin-left: 8px; vertical-align: 1px; }
+.call__name .peek-btn, .junior__name .peek-btn { margin-left: 8px; vertical-align: 1px; }
 .tr-row .tr-name { display: flex; flex-wrap: wrap; align-items: center; row-gap: 3px; }
 .tr-name > * { flex: none; }
 .tr-open { max-width: calc(100% - 66px); overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
@@ -779,16 +779,6 @@ button.plan__stop:hover, button.plan__stop:focus-visible { border-color: var(--t
 .own-strip__points { font-size: 12px; color: var(--text-muted); }
 
 /* Last races on an athlete's page */
-.last-races { margin-top: 18px; }
-.last-races .bm-ath-season__title { margin-bottom: 10px; }
-.last-races__row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
-.last-race { display: grid; justify-items: center; gap: 5px; min-width: 0; padding: 10px 4px 9px; color: var(--text); background: rgba(255, 255, 255, 0.04); border: 1px solid transparent; border-radius: var(--radius); }
-.last-race:hover, .last-race:focus-visible { border-color: var(--accent); }
-.last-race b { font-size: 18px; font-weight: 800; line-height: 1; }
-.last-race.is-gold b { color: var(--tier-gold); }
-.last-race.is-silver b { color: var(--tier-silver); }
-.last-race.is-bronze b { color: var(--tier-bronze); }
-.last-race span { font-size: 11px; color: var(--text-muted); }
 .scout-panel .hq-section { margin-top: 18px; }
 
 /* ---- Races in summer: grass and asphalt instead of snow ---- */
@@ -1540,7 +1530,7 @@ button.plan__stop:hover, button.plan__stop:focus-visible { border-color: var(--t
 .auction__sold .is-mine { font-weight: 700; background: color-mix(in srgb, var(--accent) 14%, transparent); }
 
 /* Leg by leg against the other club of a duel */
-.face-off { display: grid; grid-template-columns: 56px repeat(var(--legs), minmax(0, 1fr)); gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--border); }
+.face-off { display: grid; flex: none; grid-template-columns: 56px repeat(var(--legs), minmax(0, 1fr)); gap: 8px; }
 .face-off__clubs { display: grid; justify-items: center; align-content: space-around; }
 .face-off__clubs i { font-size: 12px; color: var(--text-muted); }
 .face-off__leg { display: grid; grid-template-rows: 1fr 1fr; gap: 6px; }
@@ -2307,10 +2297,6 @@ button.local__name:hover, button.local__name:focus-visible { text-decoration: un
   .podium-plate > div > b { font-size: 13px; }
   .ath-history :is(th, td) { padding-inline: 4px; }
   .ath-history .is-first { padding-left: 12px; }
-  .bm-teamselect__split-col .just-whole { display: none; }
-  .bm-teamselect__split-col .just-short { display: inline; }
-  .bm-teamselect__split-col .bm-athpick--row { gap: 6px; padding-inline: 10px; }
-  .bm-teamselect__split-col .bm-athpick__right { gap: 8px; }
   .lane { padding: 4px 4px 6px; }
   .lane__top { gap: 4px; }
   .lane__top em { font-size: 11px; }
@@ -2750,3 +2736,10 @@ button.zero-pad__do:disabled { opacity: 0.4; cursor: default; }
 .ath-race.is-bronze b { color: var(--tier-bronze); }
 .ath-race__more { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; font-variant-numeric: tabular-nums; color: var(--text-muted); }
 @media (max-width: 760px) { .ath-stop { grid-template-columns: 1fr; gap: 8px; } }
+.bye-line { display: flex; align-items: center; gap: 9px; padding: 6px 0; font-size: 14px; font-weight: 600; }
+.bye-line > :last-child { margin-left: auto; font-size: 12.5px; font-weight: 500; color: var(--text-muted); white-space: nowrap; }
+/* Nothing to read there before the first of them comes past */
+.race-col:has(> #leaderboard .is-waiting) > :is(#leaderboard, .race-col__title--split) { display: none; }
+.board__head .board__nerves { font-size: inherit; }
+.lineup__main.is-alone { grid-template-columns: minmax(0, 1fr); }
+@container (max-width: 440px) { .board__name { gap: 3px; font-size: 12.5px; letter-spacing: -0.03em; } .board__name > .flag { display: none; } .board__name > .just-whole { overflow-wrap: anywhere; } }

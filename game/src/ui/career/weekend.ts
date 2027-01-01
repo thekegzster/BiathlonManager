@@ -6,7 +6,7 @@ import { groupBy, ordinal, sortBy, surname } from "../../core/util.ts";
 import { isTeamRace, raceLabel, raceTitle } from "../../race/formats.ts";
 import { venue } from "../../race/venues.ts";
 import { addScreen, career, go, on } from "../app.ts";
-import { farewellCard } from "../farewell.ts";
+import { farewellCard, farewellLine } from "../farewell.ts";
 import { cls, type Html, html } from "../html.ts";
 import { fitName, flag, medalClass } from "../parts.ts";
 import { nameWithPeek } from "../peek.ts";
@@ -46,6 +46,7 @@ addScreen("weekend", () => {
   const levels = sortBy([...groupBy(w.races, (r) => r.series)], ([, rs]) => order(rs[0])), [series, races] = levels.find(([, rs]) => rs.some((r) => ownBest(st, r))) ?? levels[0];
   const others = levels.filter(([s]) => s !== series).flatMap(([, rs]) => { const [b] = sortBy(rs.flatMap((r) => ownBest(st, r) ?? []), (b) => b.rank); return b ? [b.race] : []; });
   const on = w.races.find((r) => r.key === picked) ?? (w.best && w.best.rank <= 3 ? w.best.race : races.filter((r) => !isTeamRace(r.race_type)).at(-1) ?? races[0]);
+  const ours = w.farewells.filter((n) => st.world.athletes.some((a) => a.fullName === n && a.nation === st.nation)), rest = w.farewells.filter((n) => !ours.includes(n));
   const met = w.met.slice(0, Math.max(1, GOALS - w.goals.length)), { best } = w;
   const moved = (g: Weekend["goals"][number]) => goalLine(!g.done && !g.missed && /\d/.test(g.was) && g.now && g.was !== g.now ? { ...g, now: `${g.was.replace(/ \/ .*/, "")} \u2192 ${g.now}` } : g);
   return html`<div class="mode-shell"><div class="season-topbar"><div class="bm-h1">${venue(races[0].venue_id)?.name ?? ""}<span class="wkd__sub">${seriesTitle(series, st.season)}</span></div><button type="button" class="bm-btn bm-btn--primary" data-do="weekend_done">Continue \u2192</button></div>
@@ -55,7 +56,8 @@ addScreen("weekend", () => {
         ${w.leaders.length > 0 && panel("Yellow bibs", html`${w.leaders.map((l) => leaderLine(st, l))}`)}
         ${w.spots.length > 0 && panel("World Cup spots", html`${w.spots.map((s) => html`<div class="${cls("wkd-spot", s.nation === st.nation && "is-mine")}">${flag(s.nation, 14)}<div><b>${nameWithPeek(s.who)}</b>${s.won && html`<span>${s.won}</span>`}</div><span class="spot-chip is-${s.state}">${SPOT[s.state]}</span></div>`)}`)}
         ${w.goals.length + met.length > 0 && panel("Your goals", html`${w.goals.slice(0, GOALS).map(moved)}${met.map((g) => objectiveLine({ ...g, done: true }, true))}`)}
-        ${w.farewells.map((n) => farewellCard(st, n))}</div></div></div></div>`;
+        ${ours.map((n) => farewellCard(st, n))}
+        ${rest.length > 0 && panel("Last races", html`${rest.map((n) => farewellLine(st, n))}`)}</div></div></div></div>`;
 });
 on({
   weekend_race({ value }) { picked = value; },

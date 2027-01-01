@@ -6,12 +6,12 @@
 //   relays, relay_podiums            World Cup and championships
 //   champs_starts, junior_starts     only of seasons played here
 //   gold, silver, bronze             at championships, relays included
-//   prone, stand                     hit rates
+//   prone, stand                     hit rates, in relays too
 import { athlete } from "../core/data.ts";
 import type { Gender, RaceType } from "../core/types.ts";
 import { count, groupBy, round, sortBy, sum, unique } from "../core/util.ts";
 import { FORMATS } from "../race/formats.ts";
-import type { SoloResult } from "../race/results.ts";
+import type { LegResult, Result, SoloResult } from "../race/results.ts";
 import realSeasons from "../../data/seasons.json" with { type: "json" };
 import { CHAMPS, JUNIOR } from "./calendar.ts";
 import { isUnseen } from "./potential.ts";
@@ -45,6 +45,18 @@ const FLOWERS = 6;
 export const stagesOf = (shooting: string, type: string) =>
   shooting === "" ? [] : shooting.split("+").map((m, i) => ({ misses: +m, stance: FORMATS[type as RaceType].shoots[i % FORMATS[type as RaceType].shoots.length] }));
 
+/** Hits and shots of somebody in a race, stage by stage, spare rounds of relays included. `nation`: whose team they were in. */
+export function shotsIn(results: Result[], type: string, name: string, nation?: string): { stance: string; hits: number; shots: number }[] {
+  const me = soloOf(results).find((r) => r.fullName === name);
+  if (me) return stagesOf(me.shooting, type).map(({ misses, stance }) => ({ stance, hits: 5 - misses, shots: 5 }));
+  return teamsOf(results).filter((t) => !nation || t.nation === nation).flatMap((t) => legShots(t.legs.filter((l) => l.fullName === name), type));
+}
+/** In a relay: "penalties+spare rounds" for every stage of their legs. */
+function legShots(legs: LegResult[], type: string) {
+  const { shoots } = FORMATS[type as RaceType];
+  return legs.flatMap((l) => l.shooting.split("  ").filter(Boolean)).map((s, i) => { const [loops, spare] = s.split("+").map(Number); return { stance: shoots[i % shoots.length], hits: 5 - loops, shots: 5 + spare }; });
+}
+
 let running: { st: Career; races: number; week: number; lines: Map<string, SeasonLine> } | null = null;
 /** Their seasons with the one that is going on, as far as it has got. */
 export function allSeasons(st: Career, name: string): SeasonLine[] {
@@ -60,6 +72,11 @@ export function allSeasons(st: Career, name: string): SeasonLine[] {
 export function playedSeason(st: Career): SeasonLine[] {
   type Line = SoloResult & { series: string; race_type: string; gender: string };
   const races = racesOf(st.history), solo = races.flatMap((r) => soloOf(r.results).map((x): Line => ({ ...x, series: r.series, race_type: r.race_type, gender: r.gender })));
+  const inRelays = new Map<string, ReturnType<typeof legShots>>(), nationOf = new Map<string, string>();
+  for (const r of races) for (const t of teamsOf(r.results)) for (const [n, legs] of groupBy(t.legs, (l) => l.fullName)) {
+    inRelays.set(n, [...inRelays.get(n) ?? [], ...legShots(legs, r.race_type)]);
+    nationOf.set(n, t.nation);
+  }
   const byName = groupBy(solo, (r) => r.fullName), relays = new Map<string, number[]>(), medals = groupBy(seasonMedals(st), (m) => m.fullName);
   for (const r of races.filter((r) => countsForNations(r.series))) {
     for (const team of teamsOf(r.results)) for (const n of unique(team.legs.map((l) => l.fullName))) relays.set(n, [...relays.get(n) ?? [], team.rank]);
@@ -69,8 +86,9 @@ export function playedSeason(st: Career): SeasonLine[] {
   for (const own of byName.values()) for (const s of ["World Cup", "IBU Cup"]) points.set(s + own[0].gender, [...points.get(s + own[0].gender) ?? [], pointsOf(own, s)]);
   const rated = new Map(currentAthletes(st, st.world.athletes).filter((a) => !isUnseen(st, a.fullName)).map((a) => [a.fullName, a]));
 
-  return [...byName].map(([fullName, own]) => {
-    const line: SeasonLine = { fullName, season: st.season, nation: own[0].nation };
+  return unique([...byName.keys(), ...inRelays.keys()]).map((fullName) => {
+    const own = byName.get(fullName) ?? [];
+    const line: SeasonLine = { fullName, season: st.season, nation: own[0]?.nation ?? nationOf.get(fullName)! };
     for (const [series, prefix] of [["World Cup", "wc_"], ["IBU Cup", "ibu_"]]) {
       const ranks = own.filter((r) => r.series === series).map((r) => r.rank);
       if (!ranks.length) continue;
@@ -84,12 +102,12 @@ export function playedSeason(st: Career): SeasonLine[] {
       const n = count(own, (r) => r.series === series);
       if (n) line[what] = n;
     }
-    const ran = relays.get(fullName), won = medals.get(fullName), a = rated.get(fullName), stages = own.flatMap((r) => stagesOf(r.shooting, r.race_type));
+    const ran = relays.get(fullName), won = medals.get(fullName), a = rated.get(fullName), stages = [...own.flatMap((r) => stagesOf(r.shooting, r.race_type)).map((s) => ({ stance: s.stance, hits: 5 - s.misses, shots: 5 })), ...inRelays.get(fullName) ?? []];
     if (ran) Object.assign(line, { relays: ran.length, relay_podiums: count(ran, (r) => r <= 3) });
     if (won) ["gold", "silver", "bronze"].forEach((m, i) => { line[m] = count(won, (x) => x.rank === i + 1); });
     for (const s of ["prone", "stand"]) {
       const here = stages.filter((x) => x.stance === s);
-      if (here.length) line[s] = 1 - sum(here.map((x) => x.misses)) / here.length / 5;
+      if (here.length) line[s] = sum(here.map((x) => x.hits)) / sum(here.map((x) => x.shots));
     }
     if (a) Object.assign(line, { overall: round(a.overall_rating), ski: round(a.ski_rating), shooting: round(a.shoot_accuracy_rating) });
     return line;

@@ -355,6 +355,8 @@ function run(t: number): void {
 // The camera at the line: first only the picture, then the line of the first one, and then the second's with what is between them
 const PHOTO_SEC = 6.2, PHOTO_LINES = [1.7, 2.9];
 let photo: { of: Photo; t: number; /** How far the two are moved so that their front foot is where their time says. */ by: number[] } | null = null, taken: unknown = null;
+/** Whether the camera there has told who was first. */
+export const photoTold = (race: unknown): boolean => photo?.of.race === race ? photo!.t > PHOTO_LINES[1] : taken === race;
 /** The race waits for it. */
 export const photoOn = (): boolean => !!photo && !acting && !film && !!canvas?.isConnected;
 function endPhoto(): void {
