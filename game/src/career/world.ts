@@ -11,7 +11,7 @@ import { MOOD_START, moodRetirement, newTeamLife } from "./mood.ts";
 import { newPeaks } from "./peaks.ts";
 import { newPlan } from "./season_plan.ts";
 import { growAge, growthShare, lateBloom, lookAt, markUnseen, raisedPotential, withinReach } from "./potential.ts";
-import { fillFields } from "../race/startlists.ts";
+import { fillFields, worldCupTeam } from "../race/startlists.ts";
 import { SUMMER_WEEKS, rebuildWeeks } from "./rebuild.ts";
 import { ensureRoots, findGuest, findInvite } from "./recruits.ts";
 import { closeRivals, rivalTeams, wantAthlete } from "./rival_teams.ts";
@@ -47,13 +47,21 @@ export function updateNations(nations: Nation[], athletes: Person[], standings: 
     order.forEach((n, i) => earned.set(n, spots[i]));
     leaders.add(order[0]);
   }
-  return fillFields(nations.map((n) => {
+  return secondPlaces(fillFields(nations.map((n) => {
     const spots = leaders.has(n) ? LEADER_SPOTS : Math.min(LEADER_SPOTS - 1, Math.max(n.spots - 1, Math.min(n.spots + 1, earned.get(n)!))), good = count(team(n), (a) => a.overall_rating >= WORLD_CUP_MIN_RATING);
     const promoted = bestOverall(standings, "ibu_cup", n) <= PROMOTION_PLACE, placed = bestOverall(standings, "world_cup", n) <= KEEP_PLACE, kept = n.wc_spots === 1 && placed;
     // Those with two or more have one last season to defend it. A single place becomes two once there is a second athlete for it
     const wc_spots = n.wc_spots >= 2 ? placed ? spots : 1 : kept && good >= 2 ? 2 : promoted || kept ? 1 : 0;
     return { nat: n.nat, gender: n.gender, spots, wc_spots };
-  }), athletes, points);
+  }), athletes, points), team, points, (n) => lines.get(n.nat)?.points ?? 0);
+}
+/** Of the nations with a single place, the better half by points can send a second athlete. The weakest of those with five has one less for it; level on points, the one that is behind in the Nations Cup (`whole`). */
+function secondPlaces(nations: Nation[], team: (n: Nation) => Person[], points: (n: Nation) => number, whole: (n: Nation) => number): Nation[] {
+  const more = new Set([...groupBy(nations.filter((n) => n.wc_spots === 1), (n) => n.gender).values()].flatMap((ones) =>
+    top(ones.filter((n) => worldCupTeam(team(n), 2).length === 2), Math.ceil(ones.length / 2), points)));
+  const [less] = more.size ? sortBy(nations.filter((n) => n.wc_spots === LEADER_SPOTS - 1), points, whole) : [];
+  const give = (n: Nation, wc_spots: number, spots: number): Nation => ({ ...n, wc_spots, spots });
+  return nations.map((n) => more.has(n) ? give(n, 2, Math.max(2, n.spots)) : n === less ? give(n, n.wc_spots - 1, n.wc_spots - 1) : n);
 }
 /** What the nations would get for the next season if this one ended now. */
 export const placesNext = (st: Career): Nation[] => updateNations(st.world.nations, st.world.athletes, st.standings, nationsCup(st.history));

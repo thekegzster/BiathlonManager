@@ -101,7 +101,7 @@ const SAID = {
 const PACE = ["fading", "a bit slower", "same speed", "skiing strongly", "flying"];
 const TIRED = -0.05, FRESH = 0.1;
 /** Their own race: they look after their legs, and use what is left once the shooting is done. */
-export const ownPace = (spare: number, lap: number, laps: number): string => spare < TIRED ? "Save" : spare > FRESH && lap === laps ? "Push" : "Steady";
+export const ownPace = (spare: number, lap: number, laps: number): string => lap === laps ? spare > FRESH ? "Push" : "Steady" : spare < TIRED ? "Save" : "Steady";
 
 /** Who the coach can send them with. `spare`: see athleteFeeling(). `rival`: who they want to beat; `globe`: for a globe, not for old times' sake. */
 export function situation(events: Events, name: string, t: number, firstWins: boolean, kind: Call["kind"] = "pace", target = "", spare = 0, rival = "", globe = false): Situation {
@@ -165,7 +165,8 @@ function around(events: Events, name: string, t: number, firstWins: boolean, kin
 
   const front = nearby.filter((x) => x.ahead >= 0 && worth(x)), group = front.filter((x) => x.ahead <= GROUP_GAP), nearest = last(group); // farthest first
   const next = last(front.filter((x) => x.ahead > GROUP_GAP && x.ahead <= CATCH_RANGE)), behind = nearby.find((x) => x.ahead < 0 && x.ahead >= -WAIT_RANGE && worth(x, spare < 0 ? -0.02 : 0.002));
-  const wait = behind && follow(behind.ahead >= -GROUP_GAP ? "Let" : "Wait for", "Wait for", behind);
+  // On the last lap nobody takes it easier any more
+  const wait = lap < laps && behind && follow(behind.ahead >= -GROUP_GAP ? "Let" : "Wait for", "Wait for", behind);
   if (wait && behind.ahead >= -GROUP_GAP) wait.label += " lead";
 
   if (kind === "strain" || kind === "chase" || kind === "caught") {
