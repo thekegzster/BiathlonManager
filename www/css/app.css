@@ -2908,10 +2908,6 @@ button.sheet__name:hover { color: var(--accent); }
 .bm-teamselect table.dataTable tbody tr.selected td { background: color-mix(in srgb, var(--nation) 32%, transparent) !important; box-shadow: inset 3px 0 var(--accent) !important; border-color: var(--border) !important; }
 .bm-teamselect .skill-chip b { min-width: 24px; font-size: 13px; }
 
-.ath-cup { display: flex; align-items: baseline; gap: 16px; font-size: 14px; }
-.ath-cup__name { flex: 1; font-weight: 600; }
-.ath-cup__note { color: var(--text-muted); }
-.ath-cup b { min-width: 48px; font-size: 18px; text-align: right; }
 .race-col__title .shiny-html-output { display: flex; align-items: center; gap: 6px; }
 /* Six in two even rows */
 .zero-pads:has(> :nth-child(6):last-child) { grid-template-columns: repeat(3, 1fr); }

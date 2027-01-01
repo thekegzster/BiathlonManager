@@ -6,7 +6,7 @@ import { goalsStatus, goalStatus, seasonSoFar } from "../../career/goals.ts";
 import { askForMore, seasonVerdict, signContract, stayTerms, TRUST_STAR, trustLines, trustNow } from "../../career/job.ts";
 import { getMood } from "../../career/mood.ts";
 import { objectivesStatus } from "../../career/objectives.ts";
-import { isUnseen, knownRating } from "../../career/potential.ts";
+import { isUnseen, unknownLast } from "../../career/potential.ts";
 import { answerGuest } from "../../career/recruits.ts";
 import { answerWanted, wentOver } from "../../career/rival_teams.ts";
 import { scoutTryouts, seenResults } from "../../career/scouting.ts";
@@ -162,7 +162,7 @@ function wantedCard(st: Career): Html | false {
 }
 function teamDay(st: Career): Html {
   const team = st.offseason!.team!, s = st.scouting, g = view.gender, results = seenResults(s), stops = team.leaving.filter((l) => l.answer === "no" || l.answer === "go").map((l) => l.fullName), undecided = [...team.leaving, ...team.wanted ? [team.wanted] : []].filter((l) => !l.answer).map((l) => l.fullName), over = team.wanted?.answer ? wentOver(st)?.fullName : undefined;
-  const own = sortBy(ownAthletes(st).filter((a) => a.gender === g), (a) => -knownRating(st, a)), seen = new Set([...results.map((r) => r.fullName), ...Object.keys(s.tests)]);
+  const own = unknownLast(st, ownAthletes(st).filter((a) => a.gender === g)), seen = new Set([...results.map((r) => r.fullName), ...Object.keys(s.tests)]);
   // The shortlist first, then by how they usually finished
   const usual = (name: string) => { const r = results.filter((x) => x.fullName === name); return r.length ? mean(r.map((x) => x.rank / x.starters)) : Infinity; };
   const known = sortBy(s.prospects.filter((p) => p.gender === g && seen.has(p.fullName)), (p) => s.starred.includes(p.fullName) ? 0 : 1, (p) => usual(p.fullName));

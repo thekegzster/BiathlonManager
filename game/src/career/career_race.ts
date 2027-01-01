@@ -22,7 +22,7 @@ import { raceComebacks } from "./comebacks.ts";
 import { raceMakes, type Step } from "./made.ts";
 import { awayNow, raceMoods, relayPromise } from "./mood.ts";
 import { settleObjectives } from "./objectives.ts";
-import { knownRating } from "./potential.ts";
+import { unknownLast } from "./potential.ts";
 import { raceRivals, type Wish } from "./rivals.ts";
 import { noteRecords, recordBook } from "./records.ts";
 import { CHAMPS_SPOTS, champsSpots, GENDERS, isJunior, JUNIOR_SPOTS, juniorTeams, ownAthletes, ownSpots, ownTeam, skipsForChamps, squadFor, squadNames, squadOf } from "./squads.ts";
@@ -241,7 +241,7 @@ export function countryTeams(st: Career, nation: string): CountryAthlete[] {
       return pool.filter((a) => names.includes(a.fullName)).map((a) => ({ ...a, squad, place: table.find((s) => s.fullName === a.fullName)?.rank ?? null }));
     });
   });
-  return sortBy(rows, (a) => -knownRating(st, a));
+  return unknownLast(st, rows);
 }
 
 /** The startlist that is out already, as long as everybody of the player's on it can race. */

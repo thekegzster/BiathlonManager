@@ -1,4 +1,5 @@
 // The summer: two camps a month, who goes where, the Loop One Festival and the team scrimmage.
+import { unknownLast } from "../../career/potential.ts";
 import { CAMPS, canGo, chosen, endStop, eventNow, fillCamps, leaveLoop, leaveSummer, MONTHS, pickRacer, PICKS, sendTo, simulateSummerRace, skipSummer, stillToRace, summerRace, summerTeam, type SummerEvent } from "../../career/summer.ts";
 import { GENDERS } from "../../career/squads.ts";
 import { TIRED_BELOW } from "../../career/training.ts";
@@ -52,7 +53,7 @@ function camp(st: Career, s: Summer, i: number, team: Map<string, Current>): Htm
 }
 function home(st: Career, s: Summer, g: typeof GENDERS[number]): Html {
   const sent = s.sent.flat(), stop = s.stops[s.stop];
-  return html`<div><h3>${g === "M" ? "Men" : "Women"}</h3>${summerTeam(st, g).filter((a) => !sent.includes(a.fullName)).map((a) => {
+  return html`<div><h3>${g === "M" ? "Men" : "Women"}</h3>${unknownLast(st, summerTeam(st, g)).filter((a) => !sent.includes(a.fullName)).map((a) => {
     const name = a.fullName, wish = s.wish?.name === name && s.wish;
     const go = (i: number, sign: string) => html`<button type="button" class="${cls("camp-go", wish && wish.camp === i && "is-wish")}" data-do="camp_send" data-value="${i}" data-name="${name}" ${(!canGo(a, stop[i].kind) || s.sent[i].length >= stop[i].places) && html`disabled`} aria-label="${name}: ${CAMPS[stop[i].kind].label}">${sign}</button>`;
     const notes = s.notes[name] ?? [], been = notes.some((n) => n.camp);
@@ -78,7 +79,7 @@ export function summer(st: Career): Html {
 function eventSide(st: Career, s: Summer, event: SummerEvent, g: Gender): Html {
   const raced = (event === "loop" ? s.loop!.race : s.race ?? []).find((r) => r.gender === g), title = g === "M" ? "Men" : "Women";
   if (raced) return race(st, raced, title);
-  const picks = chosen(st, s), team = summerTeam(st, g), n = team.filter((a) => picks.includes(a.fullName)).length, max = PICKS[event];
+  const picks = chosen(st, s), team = unknownLast(st, summerTeam(st, g)), n = team.filter((a) => picks.includes(a.fullName)).length, max = PICKS[event];
   return html`<section class="season-panel"><div class="season-panel__title roller__head">${title}<span>${event === "scrimmage" && "You coach "}${n} / ${max}</span></div>
     ${team.length > 0 && html`<div class="roller__go">${press("summer_sim", g, "bm-btn", "Simulate")}${press("summer_moments", g, "bm-btn", "Big Moments", !n ? html`disabled` : html``)}${press("summer_race", g, "bm-btn bm-btn--primary", "Full Race \u2192", !n ? html`disabled` : html``)}</div>`}${team.map((a) => {
       const name = a.fullName, on = picks.includes(name), off = !on && (!!a.setback || n >= max), notes = s.notes[name] ?? [];

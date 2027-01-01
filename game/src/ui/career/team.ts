@@ -2,14 +2,14 @@
 // works on; plan_setup.ts asks for it first.
 import { projectedEnergy } from "../../career/career_race.ts";
 import { coachRests } from "../../career/coach_jobs.ts";
-import { knownRating } from "../../career/potential.ts";
+import { unknownLast } from "../../career/potential.ts";
 import { GENDERS, moveTo, ownPlaces, ownTeam, SQUAD_KEYS, squadNames, SQUADS } from "../../career/squads.ts";
 import { PLANS } from "../../career/blocks.ts";
 import { FOCUS, focusOf } from "../../career/season_plan.ts";
 import { getPlan, mustRest } from "../../career/training.ts";
 import type { Career, Current, Squad } from "../../career/types.ts";
 import type { Gender } from "../../core/types.ts";
-import { round, sortBy, without } from "../../core/util.ts";
+import { round, without } from "../../core/util.ts";
 import { career, on } from "../app.ts";
 import { draggable } from "../drag.ts";
 import { cls, type Html, html } from "../html.ts";
@@ -64,7 +64,7 @@ function weekCell(st: Career, a: Current, byCoach: boolean): Html {
 export function training(st: Career): Html {
   const setup = planSetup(st);
   if (setup) return setup;
-  const rests = coachRests(st), projected = projectedEnergy(st, (n) => rests.includes(n) ? "rest" : getPlan(st, n)), team = sortBy(ownTeam(st), (a) => -knownRating(st, a)), racing = !st.offseason, open = planOpen(st), kind = !racing && "tr-row--tag";
+  const rests = coachRests(st), projected = projectedEnergy(st, (n) => rests.includes(n) ? "rest" : getPlan(st, n)), team = unknownLast(st, ownTeam(st)), racing = !st.offseason, open = planOpen(st), kind = !racing && "tr-row--tag";
   const row = (a: Current) => {
     const after = round(projected[a.fullName] ?? a.energy);
     return html`<div class="${cls("tr-row", kind, a.out && "is-out")}"><div class="tr-name">${moodFace(a.mood)}<span class="tr-open" role="button" tabindex="0" data-do="athlete" data-name="${a.fullName}">${fitName(a.fullName)}</span>${peekDot(a.fullName)}${setbackChip(a.setback)}${rebuildOf(st, a.fullName) && html`<span class="tr-rebuild">Rebuilding</span>`}</div><div class="tr-num">${overallBadge(st, a.fullName, a.overall_rating)}</div>

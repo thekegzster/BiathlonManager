@@ -2482,3 +2482,32 @@ button.zero-pad__do:disabled { opacity: 0.4; cursor: default; }
 .own-result__parts dt { margin-bottom: 1px; font-size: 11.5px; font-weight: 400; color: var(--text-dim); }
 .own-result__parts dd { margin: 0; font-size: 13.5px; font-weight: 700; color: var(--text); white-space: nowrap; }
 .own-result__parts dd span { margin-left: 6px; font-size: 12px; font-weight: 400; color: var(--text-muted); }
+
+/* ---- The season on the page of an athlete ---------------------------------------------- */
+.ath-cup { display: flex; align-items: center; gap: 14px; }
+.ath-cup > b { min-width: 58px; font-size: 30px; font-weight: 800; line-height: 1; }
+.ath-cup > b.is-gold { color: var(--tier-gold); }
+.ath-cup > b.is-silver { color: var(--tier-silver); }
+.ath-cup > b.is-bronze { color: var(--tier-bronze); }
+.ath-cup__name { flex: 1; display: grid; font-size: 14px; font-weight: 700; }
+.ath-cup__name span, .ath-cup__n { font-size: 11.5px; font-weight: 400; color: var(--text-muted); }
+.ath-cup__n { display: grid; justify-items: center; min-width: 44px; }
+.ath-cup__n b { font-size: 17px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
+.season-chart { flex: 1; display: flex; flex-direction: column; gap: 14px; min-height: 230px; padding: 12px 6px 0 30px; }
+.season-chart__plot { position: relative; flex: 1; }
+.season-chart__line { position: absolute; left: 0; right: 0; border-top: 1px solid rgba(255, 255, 255, 0.07); }
+.season-chart__line span { position: absolute; right: calc(100% + 9px); top: -8px; font-size: 11px; line-height: 16px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.season-chart__week { position: absolute; top: 0; bottom: -30px; border-left: 1px solid rgba(255, 255, 255, 0.05); }
+.season-chart svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.season-chart polyline { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; opacity: 0.45; vector-effect: non-scaling-stroke; }
+.season-chart__dot { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; padding: 0; background: var(--accent); border: 2px solid var(--bg-panel); border-radius: 50%; cursor: pointer; }
+.season-chart__dot.is-gold { background: var(--tier-gold); }
+.season-chart__dot.is-silver { background: var(--tier-silver); }
+.season-chart__dot.is-bronze { background: var(--tier-bronze); }
+.season-chart__dot span { position: absolute; left: 50%; bottom: 12px; display: none; padding: 1px 6px; font-size: 12px; font-weight: 700; color: var(--text); background: var(--bg-card); border-radius: 4px; transform: translateX(-50%); }
+.season-chart__dot:is(:hover, :focus-visible) { z-index: 2; transform: scale(1.3); }
+.season-chart__dot:is(:hover, :focus-visible) span { display: block; }
+.season-chart__stops { display: flex; }
+.season-chart__stops > span { flex: 1; display: flex; justify-content: center; min-height: 13px; }
+.season-chart__stops > .is-open { opacity: 0.5; }
+.objective .fx-rows { margin-top: 4px; }

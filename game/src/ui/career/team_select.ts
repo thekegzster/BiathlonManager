@@ -4,7 +4,7 @@ import { courseTraits } from "../course.ts";
 import { ensureWeather, eventTitle, raceKey, raceWeather } from "../../career/calendar.ts";
 import { autoPicks, careerPools, careerStartlist, listOut, type Pools, recordRace, simulateCareerRace } from "../../career/career_race.ts";
 import { coachGroups, readsSky, runsJob } from "../../career/coach_jobs.ts";
-import { isUnseen } from "../../career/potential.ts";
+import { isUnseen, unknownLast } from "../../career/potential.ts";
 import type { Career, Current, Entry, RaceInfo } from "../../career/types.ts";
 import type { Gender } from "../../core/types.ts";
 import { round, toggle, unique } from "../../core/util.ts";
@@ -83,7 +83,7 @@ addScreen("team_select", () => {
     <div style="flex:1; overflow:hidden; padding:16px; display:flex; flex-direction:column;"><div class="bm-teamselect">
       <div class="${cls("bm-teamselect__raceinfo", view && "has-view")}">${view}<div class="bm-teamselect__raceinfo-flag">${flag(v.country, 28)}</div><div class="bm-teamselect__raceinfo-text"><div class="bm-teamselect__raceinfo-venue">${v.name}</div><div class="bm-teamselect__raceinfo-meta">${eventTitle(info, st.season)}  \u2022  ${title}</div>${courseTraits(v.venue_id)}</div></div>
       ${weather && html`<div>${hasStartGroups(info.race_type) ? html`${!now!.list && jobSwitch(st, "groups", true)}${forecast(weather, groups(st))}` : forecast(weather, null)}</div>`}
-      <div class="bm-teamselect__top"><div class="bm-teamselect__hint">${hint(info, all[0].cap)}</div><div class="bm-teamselect__count">${now!.list ? "The startlist is out" : total}</div></div>
+      <div class="bm-teamselect__top"><div class="bm-teamselect__hint">${hint(info, all[0].cap)}</div>${!now!.list && html`<div class="bm-teamselect__count">${total}</div>`}</div>
       ${all.length > 1 ? html`<div class="bm-teamselect__split">${all.map((p) => html`<div class="bm-teamselect__split-col"><div class="bm-teamselect__split-label">${p.g === "W" ? "\u2640 Women" : "\u2642 Men"}</div>${list(st, p.g, p.athletes)}</div>`)}</div>`
         : html`<div class="bm-teamselect__table">${list(st, all[0].g, all[0].athletes)}</div>`}</div></div></div>`;
 });
@@ -100,7 +100,7 @@ function hint(info: RaceInfo, cap: number): Html | string {
 function list(st: Career, g: Gender, athletes: Current[]): Html {
   const { event, home, host } = stakesOf(now!.info), counts = event > 0 || isTeamRace(now!.info.race_type) || (home > 0 && host === st.nation); // where nerves matter most
   const picks = now!.picks[g], relay = isTeamRace(now!.info.race_type) && now!.info.race_type !== "SMX";
-  return html`<div class="dataTables_wrapper"><table class="dataTable"><tbody>${athletes.map((a) => {
+  return html`<div class="dataTables_wrapper"><table class="dataTable"><tbody>${unknownLast(st, athletes).map((a) => {
     const at = picks.indexOf(a.fullName);
     return html`<tr class="${at >= 0 && "selected"}" data-key="${a.fullName}" data-do="team_pick" data-gender="${g}" data-name="${a.fullName}"><td class="bm-teamselect-col"><div class="bm-athpick bm-athpick--row"><div class="bm-athpick__left"><div class="bm-athpick__name">${relay && at >= 0 && html`<span class="pill pill-bib">${at + 1}</span> `}<span class="just-whole">${a.fullName}</span><span class="just-short">${fitName(a.fullName, 16)}</span>${formArrow(a.form)}${setbackChip(a.setback)}${peekDot(a.fullName)}</div></div>
       <div class="bm-athpick__right">${counts && html`<span class="skill-chip experience">${experienceOfAthlete(st, a.fullName)}</span>`}<span class="skill-chip">Energy <b style="color:${energyColor(a.energy)};">${round(a.energy)}</b></span>${!isUnseen(st, a.fullName) && mainSkills(a)}${overallBadge(st, a.fullName, a.overall_rating)}</div></div></td></tr>`;

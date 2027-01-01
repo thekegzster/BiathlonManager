@@ -661,6 +661,7 @@ export interface Career {
   fair_overall?: boolean;
   /** The bigger World Cup fields. */
   full_fields?: boolean;
+  hard_objectives?: boolean;
   /** Races of this week the player has looked at, by key. */
   entries?: Record<string, Entry>;
   /** Athletes who joined as juniors, with the races they have started since. */

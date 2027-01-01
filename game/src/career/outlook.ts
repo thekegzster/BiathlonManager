@@ -61,10 +61,10 @@ function ranksOf(values: readonly number[]): number[] {
 
 /** Who races where if every nation enters its best, in the order of their ratings. The player's nation (`own`) may send anybody. */
 export function outlookField<T extends Athlete>(athletes: readonly T[], nations: Nation[], series: string, own = ""): T[] {
-  const spots = new Map(nations.map((n) => [n.nat + n.gender, n.wc_spots])), fields = new Set<T>();
+  const nationOf = new Map(nations.map((n) => [n.nat + n.gender, n])), fields = new Set<T>();
   for (const [team, all] of groupBy(athletes, (a) => a.nation + a.gender)) {
-    const best = sortBy(all, (a) => -a.overall_rating), places = spots.get(team) ?? 0, wc = all[0].nation === own ? places : worldCupTeam(best, places).length;
-    const [from, to] = series === "World Cup" ? [0, wc] : series === "IBU Cup" ? [wc, wc + IBU_SPOTS] : [0, Math.max(2, Math.min(CHAMPS_SPOTS, places))];
+    const best = sortBy(all, (a) => -a.overall_rating), { wc_spots: places, spots } = nationOf.get(team) ?? { wc_spots: 0, spots: 0 }, wc = all[0].nation === own ? places : worldCupTeam(best, places).length;
+    const [from, to] = series === "World Cup" ? [0, wc] : series === "IBU Cup" ? [wc, wc + (all[0].nation === own ? IBU_SPOTS : Math.min(IBU_SPOTS, spots))] : [0, Math.max(2, Math.min(CHAMPS_SPOTS, places))];
     for (const a of best.slice(from, to)) fields.add(a);
   }
   return athletes.filter((a) => fields.has(a));

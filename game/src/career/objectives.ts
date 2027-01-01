@@ -1,7 +1,7 @@
 // What the player's athletes want from their season. Everyone has three objectives: a likely one, a
 // good one, and a challenge that would be a very special season. They come from seasonOutlook()
 // like the team's goals, and from the athlete's own past seasons. Every one reached cheers the
-// athlete up. A challenge also earns the team money.
+// athlete up. The first two also make them a little better for good, a challenge earns the team money.
 import { pickOne } from "../core/rng.ts";
 import { count, groupBy, PLACE_LADDER, range, sortBy, sum, unique } from "../core/util.ts";
 import { CHAMPS, champsName, JUNIOR } from "./calendar.ts";
@@ -11,22 +11,32 @@ import { careerHistory } from "./history.ts";
 import { changeMood } from "./mood.ts";
 import type { Season } from "./outlook.ts";
 import { ownAthletes } from "./squads.ts";
-import type { Career, Goal, Objective, ObjectiveLevel, Person, SeasonLine, Status } from "./types.ts";
+import { getDev } from "./training.ts";
+import type { Career, Consequence, Goal, Objective, ObjectiveLevel, Person, SeasonLine, Skill, Status } from "./types.ts";
 
 interface Level {
   level: ObjectiveLevel;
   aim: number;
   low: number;
   high: number;
+  /** At least so many places, so that it takes more than a good week. */
+  few: number;
   mood: number;
+  /** Rating points for good. */
+  skill: number;
   pay: number;
 }
 export const OBJECTIVES: Level[] = [
-  { level: "steady", aim: 0.7, low: 0.55, high: 0.88, mood: 6, pay: 0 },
-  { level: "good", aim: 0.42, low: 0.28, high: 0.55, mood: 12, pay: 0 },
-  { level: "challenge", aim: 0.16, low: 0.08, high: 0.27, mood: 28, pay: 1 },
+  { level: "steady", aim: 0.5, low: 0.38, high: 0.62, few: 5, mood: 10, skill: 0.4, pay: 0 },
+  { level: "good", aim: 0.28, low: 0.18, high: 0.38, few: 4, mood: 12, skill: 0.7, pay: 0 },
+  { level: "challenge", aim: 0.13, low: 0.06, high: 0.2, few: 1, mood: 28, skill: 0, pay: 1 },
 ];
 const levelOf = (level: ObjectiveLevel) => OBJECTIVES.find((o) => o.level === level)!;
+/** What reaching it does for the athlete. */
+export function objectiveReward({ level, topic, names }: Objective): Consequence[] {
+  const { mood, skill } = levelOf(level), name = names!;
+  return [{ do: "mood", name, by: mood }, ...skill ? [{ do: "base" as const, name, skills: (topic === "shooting" ? ["prone", "stand"] : ["ski"]) as Skill[], by: skill }] : []];
+}
 const SHOT_LADDER = range(19).map((i) => 60 + 2 * i);
 const PLACES = PLACE_LADDER.filter((p) => p !== 2);
 
@@ -88,19 +98,22 @@ const objective = (name: string, level: ObjectiveLevel, goal: Omit<Goal, "from" 
   { ...goal, level, from: name, face: name, names: [name], pay: levelOf(level).pay, given: false }
 );
 
-/** Three objectives for one athlete, each on another topic if possible. */
-function athleteObjectives(name: string, mine: Season, past: SeasonLine[], champs: string, nation: string, age: number): Objective[] {
+/** Three objectives for one athlete, each on another topic if possible. `kept`: those that stay as they are. */
+function athleteObjectives(name: string, mine: Season, past: SeasonLine[], champs: string, nation: string, age: number, kept: Objective[]): Objective[] {
   const fits = objectiveIdeas(mine, past, champs, age).flatMap((idea) => {
     const values = goalValues(idea.goal, mine, nation);
     return idea.targets.map((target) => ({ idea, target, chance: chanceOf(idea.goal.kind, target, values), topic: idea.goal.topic, own: idea.own?.(target) ?? false }));
   });
   // The hardest first, so that it gets the best choice
-  const chosen: Objective[] = [];
-  for (const { level, aim, low, high } of [...OBJECTIVES].reverse()) {
-    const left = fits.filter((f) => !chosen.some((c) => c.topic === f.topic));
+  const chosen = [...kept];
+  for (const { level, aim, low, high, few } of [...OBJECTIVES].reverse()) {
+    if (chosen.some((c) => c.level === level)) continue;
+    // Without a miss it takes half as many
+    const enough = ({ idea: { goal }, target }: typeof fits[number]) => goal.kind !== "finishes" || goal.topic === "champs" || target >= (goal.clean ? few / 2 : few);
+    const left = fits.filter((f) => enough(f) && !chosen.some((c) => c.topic === f.topic));
     let open = left.filter((f) => f.chance >= low && f.chance <= high);
     // Nothing that hard or easy: whatever comes closest
-    if (!open.length) open = left.filter((f) => f.chance > 0.02 && f.chance < 0.92 && Math.abs(f.chance - aim) < 0.3);
+    if (!open.length) open = left.filter((f) => f.chance > 0.02 && Math.abs(f.chance - aim) < 0.25);
     if (!open.length) continue;
     const pick = pickOne(open, open.map((f) => Math.exp(-6 * Math.abs(f.chance - aim)) * (f.own ? 5 : 1) * (level === "challenge" && f.topic === "shooting" ? 0.15 : 1) /
       count(open, (x) => x.topic === f.topic)));
@@ -116,17 +129,20 @@ function reserveObjectives(st: Career, a: Person, past: SeasonLine[]): Objective
   const goal = (level: ObjectiveLevel, finish: number | null, n = 1) => objective(a.fullName, level, {
     topic: "results", kind: "finishes", series, finish, target: n, chance: levelOf(level).aim, label: finish === null ? `${n} ${series} races` : `${several(n, resultName(finish))} in the ${series}`,
   });
-  return [junior ? goal("steady", step(1.3)) : goal("steady", null, 3), goal("good", step(junior ? 0.9 : 0.7)), goal("challenge", step(junior ? 0.42 : 0.3), junior ? 1 : 2)];
+  return [junior ? goal("steady", step(1), 4) : goal("steady", null, 8), goal("good", step(0.7), 3), goal("challenge", step(junior ? 0.42 : 0.3), junior ? 1 : 2)];
 }
 
-export function makeObjectives(st: Career, outlook: Season): void {
+/** `keep`: the objectives that stay, for a season that has begun. */
+export function makeObjectives(st: Career, outlook: Season, keep: (o: Objective) => boolean = () => false): void {
   const finishes = groupBy(outlook.finishes, (f) => f.fullName), overall = groupBy(outlook.overall, (o) => o.fullName), champs = champsName(st.season);
+  const before = st.objectives;
   st.objectives = Object.fromEntries(ownAthletes(st).map((a) => {
-    const name = a.fullName, past = careerHistory(st, name), own = finishes.get(name), reserve = () => reserveObjectives(st, a, past);
-    if (!own) return [name, reserve()];
-    const goals = athleteObjectives(name, { ...outlook, finishes: own, overall: overall.get(name) ?? [] }, past, champs, st.nation, a.age ?? 27);
+    const name = a.fullName, past = careerHistory(st, name), own = finishes.get(name), kept = (before[name] ?? []).filter(keep), reserve = () => [...kept, ...reserveObjectives(st, a, past).filter((r) => !kept.some((k) => k.level === r.level))];
+    const inOrder = (all: Objective[]) => sortBy(all, (g) => OBJECTIVES.findIndex((o) => o.level === g.level));
+    if (!own) return [name, inOrder(reserve())];
+    const goals = athleteObjectives(name, { ...outlook, finishes: own, overall: overall.get(name) ?? [] }, past, champs, st.nation, a.age ?? 27, kept);
     const all = goals.length === 3 ? goals : [...goals, ...reserve().filter((r) => !goals.some((g) => g.level === r.level))];
-    return [name, sortBy(all, (g) => OBJECTIVES.findIndex((o) => o.level === g.level))];
+    return [name, inOrder(all)];
   }));
 }
 
@@ -159,7 +175,10 @@ export function settleObjectives(st: Career, who = Object.keys(st.objectives), f
       const goal = st.objectives[name][i];
       if (goal.given || !status.done || !(final || goal.kind === "finishes")) return;
       goal.given = true;
-      changeMood(st, name, levelOf(goal.level).mood);
+      for (const e of objectiveReward(goal)) {
+        if (e.do === "mood") changeMood(st, name, e.by);
+        else if (e.do === "base") for (const s of e.skills) getDev(st, name).base[s] += e.by;
+      }
     });
   }
 }
