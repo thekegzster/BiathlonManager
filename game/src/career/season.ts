@@ -23,6 +23,7 @@ import { watchTeam, withPotential } from "./potential.ts";
 import { chooseRivals, rivalMoods } from "./rival_teams.ts";
 import { rebuildWeeks } from "./rebuild.ts";
 import { summerRivals, weeklyRivals } from "./rivals.ts";
+import { ensureTraits } from "./made.ts";
 import { ensureRoots, skierWaits } from "./recruits.ts";
 import { ensureScouting, newScouting, scoutingWaits } from "./scouting.ts";
 import { noSquads, settleSquads } from "./squads.ts";
@@ -59,6 +60,7 @@ export function newCareer(saveName: string, playerName: string, nation: string):
   firstJuniors(st);
   ensureScouting(st);
   ensureRoots(st);
+  ensureTraits(st);
   settleSquads(st);
   st.job = newJob(st);
   st.first_strength = teamStrength(st);
@@ -93,6 +95,7 @@ export function nextWeek(st: Career): void {
   rebuildWeeks(st);
   watchTeam(st);
   st.week++;
+  ensureTraits(st);
   worldCupChances(st);
   champsWeek(st);
   restComebacks(st);
@@ -184,6 +187,7 @@ export function nextSeason(st: Career): void {
   delete st.job.challenge_pay;
   delete st.job.hoped;
   startNewSeason(st, goal_pay, challenge_pay);
+  ensureTraits(st);
 }
 /** Team day is done: goals for the new season, and the preseason begins. */
 export function leaveTeamDay(st: Career): boolean {
@@ -191,6 +195,7 @@ export function leaveTeamDay(st: Career): boolean {
   closeTeamDay(st);
   ensureScouting(st);
   ensureRoots(st);
+  ensureTraits(st);
   st.first_strength ??= teamStrength(st);
   makeGoals(st);
   chooseRivals(st);

@@ -5,7 +5,7 @@
 //   - energy (0-100): spent on training and racing, restored by rest
 //   - now and then an illness or injury
 // Nothing here is explained on screen; players find out by playing.
-import { traitCost, traitGain, traitKnack, traitPoints } from "./traits.ts";
+import { roughRace, traitCost, traitGain, traitKnack, traitPoints } from "./traits.ts";
 import type { Athlete } from "../core/types.ts";
 import { chance, exponential, normal, pickOne, random, uniform } from "../core/rng.ts";
 import { overallAfter, quicker } from "../core/ratings.ts";
@@ -170,9 +170,9 @@ export const availableAthletes = (st: Career): (Current & { rated: number })[] =
 
 /** Race field with every athlete at their current level, on the skis their nation has prepared. In summer they are on roller skis, the same for all. */
 export function raceField(st: Career, info: RaceInfo): Athlete[] {
-  const peak = dayForm(st), skis = info.series !== "Summer" ? prepareSkis(st, info) : new Map<string, number>();
+  const peak = dayForm(st), skis = info.series !== "Summer" ? prepareSkis(st, info) : new Map<string, number>(), rough = roughRace(st, info);
   return st.world.athletes.map((a) => {
-    const d = st.devs[a.fullName] ?? newDev(), extra = peak(a.nation), trait = traitPoints(st, a, info);
+    const d = st.devs[a.fullName] ?? newDev(), extra = peak(a.nation), trait = traitPoints(a, info, rough);
     // Racing while ill usually costs something, but now and then it doesn't
     const cost = !d.setback || chance(0.25) ? 0 : d.setback.cost * uniform(0.5, 1.3);
     const points = skills((s) => d.base[s] + d.form[s] + extra + trait[s === "ski" ? "ski" : "shoot"] - cost * (s === "ski" ? 1 : 0.5));

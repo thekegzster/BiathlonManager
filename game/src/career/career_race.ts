@@ -347,7 +347,7 @@ export function recordRace(st: Career, results: Result[], info: RaceInfo, starte
   if (moment?.reply !== undefined && results.some((r) => r.nation === st.nation)) moment.over = true;
   settleObjectives(st, starters);
   noteSkis(st, info, results.some((r) => r.nation === st.nation));
-  return raceMakes(st, events);
+  return raceMakes(st, events, info);
 }
 
 /** Does the player have anyone for this race? `open`: could they, if everyone qualifies? */

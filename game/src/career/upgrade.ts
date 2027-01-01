@@ -10,6 +10,7 @@ import { moreJuniorRaces } from "./calendar.ts";
 import { makeSponsors } from "./goals.ts";
 import { setWeekGoals } from "./week_goals.ts";
 import { lookAt, withPotential } from "./potential.ts";
+import { ensureTraits } from "./made.ts";
 import { ensureRoots } from "./recruits.ts";
 import { chooseRivals } from "./rival_teams.ts";
 import { seasonOutlook } from "./outlook.ts";
@@ -140,6 +141,7 @@ export function upgrade(st: Career): Career {
   slowLooks(st);
   honestWish(st);
   nobodyHomesick(st);
+  ensureTraits(st);
   moreJuniorRaces(st);
   easeObjectives(st);
   seasonShooting(st);

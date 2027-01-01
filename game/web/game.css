@@ -2333,7 +2333,6 @@ button.local__name:hover, button.local__name:focus-visible { text-decoration: un
 }
 
 /* What racing makes of them */
-.ath-made { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
 .trait--soon { display: inline-flex; align-items: center; gap: 7px; color: var(--text-muted); background: none; box-shadow: inset 0 0 0 1px var(--border-light); }
 .trait--soon.is-good { box-shadow: none; }
 .trait--soon i { display: inline-flex; gap: 3px; }
@@ -2664,3 +2663,31 @@ button.zero-pad__do:disabled { opacity: 0.4; cursor: default; }
 .goal.is-spot .goal__from { font-weight: 400; color: var(--muted); }
 .goal.is-spot .goal__label { font-weight: 700; }
 .objective.is-spot { border-color: var(--yellow); }
+
+/* Traits */
+.trait.is-gold { color: #2b2005; background: #e9bd4f; }
+.made-step { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; white-space: nowrap; }
+.ath-trait { display: grid; grid-template-columns: 132px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 9px 0; border-top: 1px solid var(--border); font-size: 14px; }
+.ath-trait .trait { justify-self: start; }
+.ath-trait.is-soon { color: var(--text-muted); }
+.ath-trait__way { color: var(--text-muted); white-space: nowrap; }
+.ath-trait__way b { color: var(--text); }
+.mt-tabs { margin-bottom: 16px; }
+.tt-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 36px; }
+.tt h3 { margin: 0; font-size: 17px; }
+.tt-head { display: flex; align-items: baseline; justify-content: space-between; padding-bottom: 8px; font-size: 13px; color: var(--text-muted); }
+.tt-head h3 { color: var(--text); }
+.tt-row { display: grid; grid-template-columns: 36px minmax(0, 180px) minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 52px; padding: 6px 0; border-top: 1px solid var(--border); }
+.tt-name { display: flex; align-items: center; gap: 7px; min-width: 0; font-weight: 650; }
+.tt-name [data-do] { cursor: pointer; }
+.tt-name [data-do]:hover { text-decoration: underline; }
+.tt-all { margin-top: 34px; }
+.tt-all h3 { padding-bottom: 8px; }
+.tt-all .ath-trait { grid-template-columns: 132px minmax(0, 1fr) minmax(0, 1fr) 72px; }
+.tt-how { color: var(--text-muted); }
+.tt-all b { font-weight: 600; text-align: right; }
+.board__name .traits { gap: 4px; }
+.board__name .trait { padding: 0 6px; font-size: 11.5px; }
+@media (max-width: 1150px) { .tt-cols { grid-template-columns: 1fr; gap: 26px; } }
+.mt-tabs .shiny-options-group { justify-content: flex-start; gap: 28px; }
+@media (max-width: 1250px) { .board.has-groups .board__name:has(.traits) { flex-wrap: wrap; row-gap: 2px; } .board.has-groups .board__name .traits { flex-basis: 100%; } }

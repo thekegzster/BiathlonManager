@@ -1,5 +1,5 @@
 // The live race: the clock, the map, the coaching calls, the standings and the results.
-import { PLAIN, SOFT_SLOW } from "../race/terrain.ts";
+import { PLAIN, SOFT_SLOW, terrainOf } from "../race/terrain.ts";
 import { raceKey } from "../career/calendar.ts";
 import { asItStands, onCourseFor, type Stands } from "../career/as_it_stands.ts";
 import { chaseLines, liveTable, stakes } from "../career/chase.ts";
@@ -866,12 +866,17 @@ function seasonLine(): Html | false {
   stood = { race: now.race, at, line };
   return line;
 }
-/** What racing has made of them, when it counts: on the last lap, or in a group that is too fast for others. */
+const MOST_STEPS = 5;
+/** Their trait at the moment it counts: on the last lap, up a hilly course, or in a group that is too fast for others. */
 function atTheirBest(name: string): Html | false {
-  const e = events().find((e) => e.fullName === name && e.tStart <= now.time && e.tEnd > now.time), has = (findAthlete(name) as { traits?: TraitId[] } | undefined)?.traits;
+  const e = events().find((e) => e.fullName === name && e.tStart <= now.time && e.tEnd > now.time), me = findAthlete(name) as { traits?: TraitId[]; gold?: TraitId } | undefined, has = me?.traits;
   if (!now.career || !has || !e || e.alone === null) return false;
-  const what = has.includes("finisher") && e.lap === e.laps ? "finisher" : has.includes("engine") && !e.attacked && e.alone > 1.005 * e.segmentSeconds ? "engine" : null;
-  return !!what && traitChips([what]);
+  const what = has.includes("finisher") && e.lap === e.laps ? "finisher" : has.includes("engine") && !e.attacked && e.alone > 1.005 * e.segmentSeconds ? "engine" : has.includes("climber") && steep(e.part) ? "climber" : null;
+  return !!what && traitChips([what], me!.gold);
+}
+function steep(part: number): boolean {
+  const { hills, climb } = terrainOf(now.venue_id);
+  return hills === 1 && part === climb.part;
 }
 const nervesTag = ({ nerves }: TeamRow) => { const word = nervesWord(nerves); return word && html`<span class="nerves ${nervesStyle(nerves)}"><svg viewBox="0 0 24 22"><path d="M12 21 C3 14 1 10 1 6.5 A5.5 5.5 0 0 1 12 5 A5.5 5.5 0 0 1 23 6.5 C23 10 21 14 12 21 Z"/></svg>${word}</span>`; };
 /** How far the rival is ahead or behind, now or at the last checkpoint both have passed. */
@@ -1195,7 +1200,7 @@ on({
     if (inSummer()) storeSummerRace(career(), now.career.gender as Gender, results() as SoloResult[]);
     else {
       const steps = recordRace(career(), results(), now.career, unique(events().map((e) => e.fullName)), new Map([...now.wishes].filter(([n]) => !globeFoe(n))), events());
-      if (steps.length) notify(html`<div class="made-steps">${steps.map((s) => html`<div><span>${s.name}</span>${madeSoFar(s.kind, s.points, s.done)}</div>`)}</div>`, "message", 8);
+      if (steps.length) notify(html`<div class="made-steps">${steps.slice(0, MOST_STEPS).map((s) => html`<div><span>${s.name}</span>${madeSoFar(s)}</div>`)}</div>`, "message", 8);
     }
     for (const [name, r] of Object.entries(career().rivals)) if (!inSummer() && r.last?.key === raceKey(now.career)) notify(duel(career(), name, r), "message", 8);
     noteCareerShots(career(), now.byHand);

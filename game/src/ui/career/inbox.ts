@@ -22,7 +22,7 @@ function content(st: Career, m: Mail): Html {
   const list = (title: string, lines: Html[]) => html`<div class="mail__text"><div class="mail__who">${title}</div><div class="mail__lines">${lines}</div></div>`;
   switch (m.kind) {
     case "word": return says(m.who, st.world.athletes.some((a) => a.fullName === m.who && a.nation === st.nation) ? peekDot(m.who) : "", m.text, m.did);
-    case "made": return says(m.who, html`${peekDot(m.who)}<span class="${cls("made-chip", m.lost && "is-over")}">${traitChips([m.trait])}</span>`, m.text);
+    case "made": return says(m.who, html`${peekDot(m.who)}<span class="${cls("made-chip", m.lost && "is-over")}">${traitChips([m.trait], m.gold ? m.trait : undefined)}</span>`, m.text);
     case "skier": return says(m.who, html`<span>Cross-country skier</span>`, m.text);
     case "hurt": return list("Your team", m.lines.map(([what, who]) => html`<div><b>${what}</b> ${who.join(", ")}</div>`));
     case "stars": return list("Out", m.who.map((a) => html`<div>${flag(a.nation, 12)} ${a.fullName} ${setbackChip(a.setback)}</div>`));

@@ -13,12 +13,13 @@ import { round, without } from "../../core/util.ts";
 import { career, notify, on } from "../app.ts";
 import { draggable } from "../drag.ts";
 import { cls, type Html, html } from "../html.ts";
-import { energyColor, faceOf, fitName, moodFace, overallBadge, setbackChip } from "../parts.ts";
+import { energyColor, faceOf, fitName, moodFace, overallBadge, setbackChip, textTabs } from "../parts.ts";
 import { peekDot } from "../peek.ts";
 import { save } from "../saves.ts";
 import { planOpen, seasonPlan } from "./blocks.ts";
 import { planSetup } from "./plan_setup.ts";
 import { rebuildOf, rebuildPanel } from "./rebuild.ts";
+import { teamTraits } from "./traits.ts";
 import { change, coachStrip, jobSwitch, numberOf, press } from "./shared.ts";
 
 // ---- Squads ------------------------------------------------------------------
@@ -29,7 +30,10 @@ const cardName = (name: string) => { const at = name.lastIndexOf(" "); return ht
 const card = (st: Career, a: Current) => html`<div class="rank-list-item" data-key="${a.fullName}" data-name="${a.fullName}"><div class="mt-card" data-name="${a.fullName}" tabindex="0" role="button" aria-label="${a.fullName}" data-do="athlete">
   <div class="mt-card__top"><span class="mt-card__photo">${faceOf(a, "mt-card__face")}</span><div class="mt-card__name">${cardName(a.fullName)}</div><div class="mt-card__side">${overallBadge(st, a.fullName, a.overall_rating)}<span>${peekDot(a.fullName)}${moodFace(a.mood)}</span></div></div>
   ${a.setback && html`<div class="mt-ill mt-ill--${a.setback.level}"><span>${a.setback.name}</span><span>${numberOf(a.setback.weeks, "week")}</span></div>`}</div></div>`;
-export function myTeam(st: Career): Html {
+const TABS = ["Squads", "Traits"], view = { tab: TABS[0] };
+on({ team_tab(_, el) { view.tab = (el as HTMLInputElement).value; } });
+export const myTeam = (st: Career): Html => html`${textTabs(TABS, view.tab, "team_tab", "mt-tabs")}${view.tab === "Traits" ? teamTraits(st) : squads(st)}`;
+function squads(st: Career): Html {
   const team = new Map(ownTeam(st).map((a) => [a.fullName, a]));
   return html`<div>${jobSwitch(st, "squads", true)}<div class="mt-assign"><div class="mt-assign__grid">${GENDERS.map((g) => {
     const places = ownPlaces(st, g);

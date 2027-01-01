@@ -38,10 +38,11 @@ export interface Person extends Athlete {
   potential: number;
   late: number;
   guess: number;
-  /** Only those a scout could find. */
   traits?: TraitId[];
-  /** What racing makes of them; see made.ts. */
-  made?: { points: Partial<Record<TraitId, number>>; got: TraitId[] };
+  /** The one of them they have mastered. */
+  gold?: TraitId;
+  /** How far racing has brought them towards others; see made.ts. */
+  made?: { points: Partial<Record<TraitId, number>> };
 }
 export interface Prospect extends Person {
   region: string;
@@ -317,7 +318,7 @@ export type News =
   | { kind: "spots"; lines: SpotNews[] }
   | { kind: "aim"; goal: Objective }
   | { kind: "word" | "skier"; who: string; text: string; did?: Consequence[] }
-  | { kind: "made"; who: string; trait: TraitId; lost: boolean; text: string }
+  | { kind: "made"; who: string; trait: TraitId; lost: boolean; gold?: boolean; text: string }
   | { kind: "hurt"; lines: [string, string[]][] }
   | { kind: "stars"; who: { fullName: string; nation: string; setback: Setback }[] }
   | { kind: "squads"; coach: string; up: string[]; rest: string[] }
