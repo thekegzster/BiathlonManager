@@ -1195,6 +1195,8 @@ export function aheadOf(): { text: string; climb: number } | null {
   if (w.onePole && clock > w.onePole[0] && clock < w.onePole[1]) return { text: "With one pole", climb: 0 };
   if (w.from && clock < w.start + 6) return { text: `Takes over from ${surname(w.from.name)}`, climb: 0 };
   if (w.to && clock > w.end - 5) return { text: `Hands over to ${surname(w.to.name)}`, climb: 0 };
+  // Home: nothing lies ahead of them any more
+  if (clock > w.end) return { text: "", climb: 0 };
   const lastLap = w.pieces[w.pieces.length - 1].s1 - o.s < long;
   const text = s < climb.from ? `${to(climb.from)} m to the big climb` : s < climb.to ? "On the big climb" : lastLap ? `${to(long)} m to the ${w.to ? "handover" : "line"}` : s < mats.from ? `${to(mats.from)} m to the range` : "";
   return { text, climb: Math.round(grade) };
