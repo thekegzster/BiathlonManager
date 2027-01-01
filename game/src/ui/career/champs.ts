@@ -14,7 +14,7 @@ import { groupBy, hash, range, round, sortBy, toggle } from "../../core/util.ts"
 import { raceTitle } from "../../race/formats.ts";
 import { app, dialog, on } from "../app.ts";
 import { cls, type Html, html, raw } from "../html.ts";
-import { energyColor, experienceOfAthlete, flag, formArrow, mainSkills, moodFace, overallBadge, setbackChip } from "../parts.ts";
+import { energyColor, experienceOfAthlete, flag, formChip, mainSkills, moodFace, overallBadge, setbackChip } from "../parts.ts";
 import { nameWithPeek, peekDot } from "../peek.ts";
 import { podium } from "../results.ts";
 import { play } from "../sound.ts";
@@ -35,8 +35,8 @@ export function nomination(st: Career): Html | false {
     const picked = view.team[g], full = picked.length >= places;
     const row = (a: Current) => {
       const on = picked.includes(a.fullName);
-      return html`<button type="button" class="${cls("name-row", on && "is-picked")}" data-key="${a.fullName}" data-do="champs_pick" data-value="${a.fullName}" data-gender="${g}" aria-pressed="${String(on)}" ${full && !on && html`disabled`}><i class="name-row__mark"></i>${moodFace(a.mood)}<span class="name-row__name">${a.fullName}</span>${peekDot(a.fullName)}${formArrow(a.form)}${setbackChip(a.setback)}
-        <span class="name-row__right"><span class="experience">${experienceOfAthlete(st, a.fullName)}</span><span style="color:${energyColor(a.energy)}">${round(a.energy)}</span>${!(a.fullName in st.unseen) && mainSkills(a)}${overallBadge(st, a.fullName, a.overall_rating)}</span></button>`;
+      return html`<button type="button" class="${cls("name-row", on && "is-picked")}" data-key="${a.fullName}" data-do="champs_pick" data-value="${a.fullName}" data-gender="${g}" aria-pressed="${String(on)}" ${full && !on && html`disabled`}><i class="name-row__mark"></i>${moodFace(a.mood)}<span class="name-row__name">${a.fullName}</span>${peekDot(a.fullName)}${setbackChip(a.setback)}
+        <span class="name-row__right">${formChip(a.form)}<span class="experience">${experienceOfAthlete(st, a.fullName)}</span><span style="color:${energyColor(a.energy)}">${round(a.energy)}</span>${!(a.fullName in st.unseen) && mainSkills(a)}${overallBadge(st, a.fullName, a.overall_rating)}</span></button>`;
     };
     return places > 0 && html`<div><h3>${g === "M" ? "Men" : "Women"}<span class="${cls(full && "is-full")}">${picked.length} / ${places}</span></h3>${unknownLast(st, all.slice(0, places + SHOWN), () => 0).map(row)}</div>`;
   };
@@ -83,7 +83,7 @@ on({
 export function openingScene(st: Career): void {
   const { country, name } = st.calendar.championships!, now = champsTeam(st), team = now && ownTeam(st).filter((a) => now.team[a.gender].includes(a.fullName));
   waiting.push({ sound: "bells", draw: scene(html`<div class="champs-modal">${flag(country, 54)}<div class="champs-modal__name">${champsName(st.season)} ${st.season}</div><div class="champs-modal__venue">${name}</div>
-    ${now && team && html`<div class="scene__team"><div class="scene__label">After ${PREPS[now.prep].label.toLowerCase()}</div>${sortBy(unknownLast(st, team), (a) => a.gender).map((a) => html`<div>${moodFace(a.mood)}<span>${a.fullName}</span>${formArrow(a.form)}${setbackChip(a.setback)}<b style="color:${energyColor(a.energy)}">${round(a.energy)}</b></div>`)}</div>`}
+    ${now && team && html`<div class="scene__team"><div class="scene__label">After ${PREPS[now.prep].label.toLowerCase()}</div>${sortBy(unknownLast(st, team), (a) => a.gender).map((a) => html`<div>${moodFace(a.mood)}<span>${a.fullName}</span>${setbackChip(a.setback)}${formChip(a.form)}<b style="color:${energyColor(a.energy)}">${round(a.energy)}</b></div>`)}</div>`}
     ${eventGoals(st, CHAMPS).map((g) => goalLine(g))}</div>`, "") });
 }
 /** `medals`: new ones of the player's nation. The best gets the stage. */

@@ -491,7 +491,7 @@ select.form-control option { background: var(--bg-panel); color: var(--text); }
   .is-shoot .call__options { flex: 1; flex-wrap: wrap; }
   .is-shoot .call-btn { flex: 1; }
 }
-.call__name .peek-btn, .bm-athpick__name .peek-btn, .junior__name .peek-btn { margin-left: 8px; vertical-align: 1px; }
+.call__name .peek-btn, .junior__name .peek-btn { margin-left: 8px; vertical-align: 1px; }
 .tr-row .tr-name { display: flex; flex-wrap: wrap; align-items: center; row-gap: 3px; }
 .tr-name > * { flex: none; }
 .tr-open { max-width: calc(100% - 66px); overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
@@ -530,7 +530,7 @@ select.form-control option { background: var(--bg-panel); color: var(--text); }
 .hq .mail__btn:hover, .hq .mail__btn:focus-visible { background: rgba(255, 255, 255, 0.15); border-color: rgba(255, 255, 255, 0.4); }
 .hq .mail__btn.is-main { color: var(--bg-darkest); background: var(--text); border-color: var(--text); }
 .mail-list__all { display: flex; justify-content: flex-end; padding: 6px 0 8px; border-top: 1px solid var(--border); }
-.tr-row { grid-template-columns: minmax(150px, 1fr) 46px 84px 130px 190px; gap: 14px; }
+.tr-row { grid-template-columns: minmax(140px, 1fr) 46px 40px 84px 122px 190px; gap: 12px; }
 .tr-row--tag { grid-template-columns: minmax(150px, 1fr) 46px 150px; }
 .training { max-width: 1500px; margin-top: 18px; container-type: inline-size; }
 .training__cols { display: grid; gap: 22px; }
@@ -540,7 +540,7 @@ select.form-control option { background: var(--bg-panel); color: var(--text); }
 @container (min-width: 720px) { .training__cols { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 /* Without room for it all in one line, what they work on goes under the name */
 @container (max-width: 660px) {
-  .tr-row:not(.tr-row--tag) { grid-template-columns: minmax(0, 1fr) 36px 68px 80px; gap: 2px 10px; }
+  .tr-row:not(.tr-row--tag) { grid-template-columns: minmax(0, 1fr) 32px 32px 62px 70px; gap: 2px 5px; padding-inline: 10px; }
   .tr-row:not(.tr-row--tag) > :not(.tr-name):not(.tr-focus__tag):not(.tr-focus__again) { grid-row: 1 / span 2; }
   .tr-row:not(.tr-row--tag) > .tr-focus__tag, .tr-row:not(.tr-row--tag) > .tr-focus__again { grid-area: 2 / 1; font-size: 12px; }
   .tr-row--head:not(.tr-row--tag) > .tr-name { grid-row: 1 / span 2; }
@@ -548,7 +548,11 @@ select.form-control option { background: var(--bg-panel); color: var(--text); }
   .training .tr-week { flex-direction: column; justify-content: center; gap: 3px; font-size: 12px; }
   .training .tr-week .tr-rest { padding: 2px 0; }
   .tr-week > span:empty { display: none; }
-  .training .tr-energy { gap: 5px; }
+  .training .tr-energy { gap: 3px; }
+  .training .tr-rest { width: 70px; }
+  .tr-row .tr-name { font-size: 13.5px; }
+  .tr-name .mood { margin-right: 5px; }
+  .tr-name .peek-btn { margin: 0 0 0 4px; }
 }
 @container (max-width: 460px) { .tr-row--tag { grid-template-columns: minmax(0, 1fr) 40px 118px; gap: 10px; } }
 
@@ -567,6 +571,10 @@ select.form-control option { background: var(--bg-panel); color: var(--text); }
 .name-row.is-picked .name-row__mark::before { content: ""; width: 9px; height: 5px; margin-top: -2px; border: solid #0d1220; border-width: 0 0 2px 2px; transform: rotate(-45deg); }
 .name-row__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .name-row__right { display: flex; align-items: center; gap: 12px; margin-left: auto; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+/* The name comes first: the i next to it has the rest */
+div:has(> .name-row) { container-type: inline-size; }
+@container (max-width: 580px) { .name-row__right .skill-chips { display: none; } }
+@container (max-width: 420px) { .name-row__right .experience { display: none; } }
 .host__options .prep { display: grid; gap: 3px; align-content: start; padding: 12px 16px; text-align: left; }
 .prep b { font-size: 15px; }
 .prep span { font-size: 13px; color: var(--text-muted); }
@@ -779,16 +787,6 @@ button.plan__stop:hover, button.plan__stop:focus-visible { border-color: var(--t
 .own-strip__points { font-size: 12px; color: var(--text-muted); }
 
 /* Last races on an athlete's page */
-.last-races { margin-top: 18px; }
-.last-races .bm-ath-season__title { margin-bottom: 10px; }
-.last-races__row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
-.last-race { display: grid; justify-items: center; gap: 5px; min-width: 0; padding: 10px 4px 9px; color: var(--text); background: rgba(255, 255, 255, 0.04); border: 1px solid transparent; border-radius: var(--radius); }
-.last-race:hover, .last-race:focus-visible { border-color: var(--accent); }
-.last-race b { font-size: 18px; font-weight: 800; line-height: 1; }
-.last-race.is-gold b { color: var(--tier-gold); }
-.last-race.is-silver b { color: var(--tier-silver); }
-.last-race.is-bronze b { color: var(--tier-bronze); }
-.last-race span { font-size: 11px; color: var(--text-muted); }
 .scout-panel .hq-section { margin-top: 18px; }
 
 /* ---- Races in summer: grass and asphalt instead of snow ---- */
@@ -1540,7 +1538,7 @@ button.plan__stop:hover, button.plan__stop:focus-visible { border-color: var(--t
 .auction__sold .is-mine { font-weight: 700; background: color-mix(in srgb, var(--accent) 14%, transparent); }
 
 /* Leg by leg against the other club of a duel */
-.face-off { display: grid; grid-template-columns: 56px repeat(var(--legs), minmax(0, 1fr)); gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--border); }
+.face-off { display: grid; flex: none; grid-template-columns: 56px repeat(var(--legs), minmax(0, 1fr)); gap: 8px; }
 .face-off__clubs { display: grid; justify-items: center; align-content: space-around; }
 .face-off__clubs i { font-size: 12px; color: var(--text-muted); }
 .face-off__leg { display: grid; grid-template-rows: 1fr 1fr; gap: 6px; }
@@ -2307,10 +2305,6 @@ button.local__name:hover, button.local__name:focus-visible { text-decoration: un
   .podium-plate > div > b { font-size: 13px; }
   .ath-history :is(th, td) { padding-inline: 4px; }
   .ath-history .is-first { padding-left: 12px; }
-  .bm-teamselect__split-col .just-whole { display: none; }
-  .bm-teamselect__split-col .just-short { display: inline; }
-  .bm-teamselect__split-col .bm-athpick--row { gap: 6px; padding-inline: 10px; }
-  .bm-teamselect__split-col .bm-athpick__right { gap: 8px; }
   .lane { padding: 4px 4px 6px; }
   .lane__top { gap: 4px; }
   .lane__top em { font-size: 11px; }
@@ -2529,10 +2523,10 @@ button.zero-pad__do:disabled { opacity: 0.4; cursor: default; }
 .lineup__main { display: grid; flex: 1; grid-template-columns: minmax(0, 1fr) 290px; gap: 14px; min-height: 0; }
 .lineup__boards { display: grid; grid-template-rows: minmax(0, 1fr); gap: 14px; min-height: 0; }
 .lineup__boards.is-split { grid-template-columns: 1fr 1fr; }
-.board { --cols: minmax(0, 1fr) 58px 48px 52px 58px; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-lg); container-type: inline-size; }
-.board.has-nerves { --cols: minmax(0, 1fr) 80px 58px 48px 52px 58px; }
-.board.has-groups { --cols: minmax(0, 1fr) 58px 48px 52px 58px repeat(3, minmax(84px, 112px)); }
-.board.has-groups.has-nerves { --cols: minmax(0, 1fr) 80px 58px 48px 52px 58px repeat(3, minmax(84px, 112px)); }
+.board { --cols: minmax(0, 1fr) var(--form,) 58px 48px 52px 58px; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-lg); container-type: inline-size; }
+.board.has-nerves { --cols: minmax(0, 1fr) 80px var(--form,) 58px 48px 52px 58px; }
+.board.has-groups { --cols: minmax(0, 1fr) var(--form,) 58px 48px 52px 58px repeat(3, minmax(84px, 112px)); }
+.board.has-groups.has-nerves { --cols: minmax(0, 1fr) 80px var(--form,) 58px 48px 52px 58px repeat(3, minmax(84px, 112px)); }
 .board__head, .board__row { display: grid; grid-template-columns: var(--cols); align-items: center; gap: 0 6px; padding: 0 14px; text-align: center; }
 .board__head { flex: none; align-items: end; padding-block: 11px 9px; font-size: 12px; color: var(--text-muted); border-bottom: 1px solid var(--border); scrollbar-gutter: stable; overflow: hidden; }
 .board__title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; text-align: left; }
@@ -2574,12 +2568,14 @@ button.zero-pad__do:disabled { opacity: 0.4; cursor: default; }
 .favs__row.is-far { margin-top: 8px; }
 @container (max-width: 920px) {
   .has-groups .board__nerves { display: none; }
-  .board.has-groups .board__head, .board.has-groups .board__row { grid-template-columns: minmax(0, 1fr) 50px 42px 46px 54px repeat(3, minmax(58px, 84px)); gap: 0 4px; }
+  .has-groups .board__title .duty--alone { gap: 4px; font-size: 12px; }
+  .has-groups .board__title .duty--alone button { padding-inline: 8px; }
+  .board.has-groups .board__head, .board.has-groups .board__row { grid-template-columns: minmax(0, 1fr) var(--form,) 50px 42px 46px 54px repeat(3, minmax(58px, 84px)); gap: 0 4px; }
 }
 @container (max-width: 620px) {
   .board__nerves { display: none; }
-  .board .board__head, .board .board__row { grid-template-columns: minmax(0, 1fr) 46px 40px 44px 50px; gap: 0 3px; padding-inline: 10px; }
-  .board.has-groups .board__head, .board.has-groups .board__row { grid-template-columns: minmax(0, 1fr) 46px 40px 44px 50px repeat(3, minmax(58px, 72px)); }
+  .board .board__head, .board .board__row { grid-template-columns: minmax(0, 1fr) var(--form,) 46px 40px 44px 50px; gap: 0 3px; padding-inline: 10px; }
+  .board.has-groups .board__head, .board.has-groups .board__row { grid-template-columns: minmax(0, 1fr) var(--form,) 46px 40px 44px 50px repeat(3, minmax(58px, 72px)); }
   .board__face { display: none; }
 }
 @media (max-height: 760px) { .lineup .bm-teamselect__raceinfo { padding-block: 10px; } .board__row { min-height: 46px; } .board__face { width: 32px; height: 32px; } .favs__row { min-height: 45px; } }
@@ -2750,3 +2746,31 @@ button.zero-pad__do:disabled { opacity: 0.4; cursor: default; }
 .ath-race.is-bronze b { color: var(--tier-bronze); }
 .ath-race__more { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; font-variant-numeric: tabular-nums; color: var(--text-muted); }
 @media (max-width: 760px) { .ath-stop { grid-template-columns: 1fr; gap: 8px; } }
+.bye-line { display: flex; align-items: center; gap: 9px; padding: 6px 0; font-size: 14px; font-weight: 600; }
+.bye-line > :last-child { margin-left: auto; font-size: 12.5px; font-weight: 500; color: var(--text-muted); white-space: nowrap; }
+/* Nothing to read there before the first of them comes past */
+.race-col:has(> #leaderboard .is-waiting) > :is(#leaderboard, .race-col__title--split) { display: none; }
+.board__head .board__nerves { font-size: inherit; }
+.lineup__main.is-alone { grid-template-columns: minmax(0, 1fr); }
+@container (max-width: 440px) { .board__name { gap: 3px; font-size: 12.5px; letter-spacing: -0.03em; } .board__name > .flag { display: none; } .board__name > .just-whole { overflow-wrap: anywhere; } }
+.st-sort { padding: 6px 0; font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+.st-sort::after { content: "\2193"; margin-left: 4px; opacity: 0; }
+.st-sort:is(:hover, :focus-visible) { color: var(--text); }
+.st-sort:is(:hover, :focus-visible)::after { opacity: 0.45; }
+.st-sort[aria-pressed="true"] { font-weight: 700; color: var(--text); }
+.st-sort[aria-pressed="true"]::after { opacity: 1; }
+.board.has-form { --form: 46px; }
+@container (max-width: 920px) { .has-form :is(.board__head, .board__row) { --form: 36px; } }
+.tr-form { font-weight: 700; }
+.form-chip b { font-size: 13px; }
+.hq-man__form { flex: none; width: 30px; font-size: 15px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
+.hq-squad__form { width: 32px; text-align: center; }
+:is(.bm-athrow__name, .relay-card__name) .form-chip { margin-left: 8px; }
+.relay-card__name:has(.form-chip) { display: flex; flex-wrap: wrap; align-items: center; }
+.relay-card__name .form-chip { margin-left: auto; }
+.favs__bib { flex: none; width: 26px; padding: 2px 0; font-size: 14px; font-weight: 800; color: #14181d; background: #f3f5f7; border-radius: 4px; text-align: center; font-variant-numeric: tabular-nums; }
+/* Who races where this week */
+.week-teams { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 28px; margin-top: 14px; }
+.week-teams h4 { margin: 10px 0 2px; font-size: 13px; font-weight: 600; color: var(--text-muted); }
+.week-teams__name { display: flex; align-items: center; gap: 8px; padding: 4px 0; font-weight: 600; }
+.week-teams__name > * { flex: none; white-space: nowrap; }

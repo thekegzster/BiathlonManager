@@ -54,9 +54,10 @@ import { zeroMat, zeroView } from "./zero_view.ts";
 import { play } from "./sound.ts";
 import { sprintYourself } from "./sprint_scene.ts";
 import { stageOpen } from "./stage.ts";
-import { aheadOf, chasedBy, filmClock, filmGlimpse, inPicture, type Photo, photoOn, type Scene, seenPlace, type StagePlace, stopFilm, tracksideWorks, updateTrackside } from "./trackside/view.ts";
+import { aheadOf, chasedBy, filmClock, filmGlimpse, inPicture, type Photo, photoOn, photoTold, type Scene, seenPlace, type StagePlace, stopFilm, tracksideWorks, updateTrackside } from "./trackside/view.ts";
 import { flowers, replay } from "./replay.ts";
 import { dayHere, placeHere } from "./places.ts";
+import { decides } from "../race/deciding.ts";
 import { type TurningPoint, turningPoint } from "../race/turning_point.ts";
 import { crowdShots, crowdWatches, type HomeRace } from "../race/home_crowd.ts";
 
@@ -69,7 +70,14 @@ const isProne = (e: { checkpointLabel: string }) => e.checkpointLabel.includes("
 setInterval(() => {
   if (!now.running || !now.race || stageOpen()) return;
   // The race waits until they are on the mat, or until the camera at the line has told two of them apart
-  if (coming?.isConnected || photoOn()) return;
+  if (coming?.isConnected) return;
+  if (photoOn()) {
+    // What the standings have kept back
+    const out = !levelNow();
+    if (out !== told) render();
+    told = out;
+    return;
+  }
   stopComing();
   const d = derived(), big = now.moments?.at;
   const last = d.end + (!big && !now.over && tracksideWorks() && d.ownEnd > d.end - GLIDE_SEC ? GLIDE_SEC : 0);
@@ -191,6 +199,12 @@ function photoDue(): Photo | null {
   }
   return close.photo;
 }
+/** The two nobody can tell apart yet: until the picture is out they are level everywhere. */
+function levelNow(): Photo["pair"] | null {
+  const p = photoDue();
+  return p && tracksideWorks() && now.pace <= 2 && now.time > p.at - 2 && now.time < p.at + 3 && !photoTold(p.race) ? p.pair : null;
+}
+let told = true;
 /** Who races for the last time in this one, and who waits for them. Whoever can still make it into the next race of the weekend does not. */
 let byes: { race: unknown; all: NonNullable<Scene["byes"]> } | null = null;
 function lastRaces(): NonNullable<Scene["byes"]> {
@@ -277,7 +291,7 @@ function atTheMat(e: RaceEvent): void {
   now.running = false;
   render();
   const plan = shotPlan(now.race!, name, at)!, race = homeRace();
-  shootYourself(plan, { nation: now.nation, place: placeAt(at), home: atHome(), passed: now.time - at,
+  shootYourself(plan, { nation: now.nation, place: placeAt(at), home: atHome(), passed: now.time - at, decides: decides(events(), plan.event, firstWins()),
     ...matOf(plan.event), watched: (t) => crowdWatches(race, t, name) === name, others: (from, to) => crowdShots(race, from, to, name).map((s) => s.hit) }, (shots, hits) => {
     if (hits.length) {
       const shot = { name, prone: plan.prone, hits };
@@ -301,7 +315,7 @@ function watchTheirs(e: RaceEvent): void {
   now.running = false;
   render();
   const plan = shotPlan(now.race!, name, at, false)!, race = homeRace();
-  atTheScope(plan, { nation: now.nation, place: placeAt(at), home: atHome(), mat: matOf(plan.event).mat,
+  atTheScope(plan, { nation: now.nation, place: placeAt(at), home: atHome(), mat: matOf(plan.event).mat, decides: decides(events(), plan.event, firstWins()),
     watched: (t) => crowdWatches(race, t, name) === name, others: (from, to) => crowdShots(race, from, to, name).map((s) => s.hit) }, now.auto.has(name), (own) => {
     now.race = orderAthlete(now.race!, name, { own }, at);
     now.time = Math.max(now.time, at + sum(own.times));
@@ -639,7 +653,9 @@ on({
     const team = coached(), i = team.indexOf(name);
     if (!zeroing() || i < 0) return;
     turned = name;
-    zeroYourself(shotPlan(now.race!, name, 0)!, { nation: now.nation, place: placeAt(0), mat: zeroMat(i, team.length) }, (zeroed) => {
+    const plan = shotPlan(now.race!, name, 0);
+    if (!plan) { shootForCoach(name); fireOn(); return; }
+    zeroYourself(plan, { nation: now.nation, place: placeAt(0), mat: zeroMat(i, team.length) }, (zeroed) => {
       if (zeroed) {
         const { shots, ...clicks } = zeroed;
         // What a coach had set for the wind goes: this is the player's zero now
@@ -663,12 +679,7 @@ on({
   /** Those who aren't zeroed yet shoot, and a coach sets their sights. The player can still push the shots, or do any of them again. */
   zero_coach() {
     if (!zeroing()) return;
-    for (const name of coached().filter((n) => !now.zeroed.has(n))) {
-      byCoach(name);
-      const plan = shotPlan(now.race!, name, 0)!, at = offAt(plan, LEVELS[settings.level], plan.zeroed), wide = CALM_GROUP * sigma(plan.pMiss);
-      now.zeroed.set(name, range(5).map(() => ({ x: at.x + normal(0, wide), y: at.y + normal(0, wide) })));
-      firing.set(name, 0);
-    }
+    for (const name of coached().filter((n) => !now.zeroed.has(n))) shootForCoach(name);
     fireOn();
   },
 });
@@ -709,6 +720,14 @@ const beforeStart = () => !!now.race && now.time === 0 && !now.running && !now.c
 const coachZeroes = () => !settings.zero || (!!now.career && runsJob(career(), "sights"));
 /** The shooting coach of a career sets the sights as well as they can. Without one the athletes do it themselves. */
 const zeroCoach = () => now.career ? jobCoach(career(), "sights") : undefined;
+/** They shoot, and a coach sets their sights. */
+function shootForCoach(name: string): void {
+  byCoach(name);
+  // As it stands a relay may be over for them before they ever shoot
+  const plan = shotPlan(now.race!, name, 0), at = plan ? offAt(plan, LEVELS[settings.level], plan.zeroed) : { x: 0, y: 0 }, wide = CALM_GROUP * sigma(plan?.pMiss ?? 0.2);
+  now.zeroed.set(name, range(5).map(() => ({ x: at.x + normal(0, wide), y: at.y + normal(0, wide) })));
+  firing.set(name, 0);
+}
 function byCoach(name: string): void {
   const clicks: { clickX: number; clickY: number; turn?: number } = zeroCoach() ? coachClicks(career(), now.race!.engine, name, forecastFor(name)) : zeroClicks(now.race!.engine, name);
   now.race = orderAthlete(now.race!, name, clicks, 0);
@@ -830,9 +849,12 @@ interface TeamRow {
 /** Place and gap of these athletes: where they are now if the first across the line wins, otherwise at the last checkpoint they passed. */
 function placesNow(names: string[], t = now.time): Map<string, Place> {
   const out = new Map(latestPlaces(events(), names, t).map((p) => [p.fullName, p]));
-  if (firstWins()) for (const p of livePlaces(events(), t)) if (names.includes(p.fullName)) out.set(p.fullName, p);
+  const on = firstWins() ? livePlaces(events(), t) : []; // whoever has handed over keeps the place they did it in
+  for (const p of on) if (names.includes(p.fullName)) out.set(p.fullName, p);
   // Beside the picture the same places as on it
-  if (firstWins() && tracksideWorks()) for (const [n, p] of out) { const place = seenPlace(isTeam() ? p.id : n); if (place) out.set(n, { ...p, place, gap: place === 1 ? 0 : Math.max(0.1, p.gap) }); }
+  if (firstWins() && tracksideWorks()) for (const [n, p] of out) { if (!on.includes(p)) continue; const place = seenPlace(isTeam() ? p.id : n); if (place) out.set(n, { ...p, place, gap: place === 1 ? 0 : Math.max(0.1, p.gap) }); }
+  const two = levelNow(), both = two ? livePlaces(events(), t).filter((p) => two.some((x) => x.name === p.fullName)) : [];
+  if (two && both.length) for (const { name } of two) if (out.has(name)) out.set(name, { ...out.get(name)!, place: two[0].place, gap: Math.min(...both.map((p) => p.gap)) });
   return out;
 }
 /** Whoever has finished is still on the course until they are seen to cross the line. */
@@ -1015,17 +1037,20 @@ interface Standing { id: string; who: string; nation: string; place: number; nam
 const boardAt = () => now.checkpoint === "live" ? now.focus.k : now.checkpoint;
 /** "Live" where the first across the line wins: the order on the course right now. It is worked out once a second, so that it can be read. */
 const onCourse = () => now.checkpoint === "live" && firstWins();
-let order: { race: unknown; at: number; time: number; title: string; rows: Standing[] } | null = null;
+let order: { race: unknown; level: unknown; at: number; time: number; title: string; rows: Standing[] } | null = null;
 function courseOrder(): { title: string; rows: Standing[] } {
   const t = seenTime(), at = performance.now();
-  if (order?.race === now.race && (order.time === t || (at - order.at < 1000 && t >= order.time))) return order;
+  const level = levelNow();
+  if (order?.race === now.race && order.level === level && (order.time === t || (at - order.at < 1000 && t >= order.time))) return order;
   const ev = derived().seen, here = livePlaces(events(), t), all = sortBy(here, (p) => seenPlace(isTeam() ? p.id : p.fullName) ?? p.place), lead = all[0], on = groupBy(ev.filter((e) => e.tStart <= t), (e) => e.id), last = Math.max(...ev.map((e) => e.checkpointIndex));
   const rows = all.map((p, i): Standing => {
     const own = on.get(p.id)!, e = own.findLast((e) => e.fullName === p.fullName) ?? own.at(-1)!, home = own.some((e) => e.checkpointIndex === last && e.tEnd <= t);
     return { id: p.id, who: p.fullName, nation: e.nation, place: i + 1, name: isTeam() ? p.id : p.fullName, runner: isTeam() ? surname(p.fullName) : undefined, shots: shotsOf(p.id, last, t), home, gap: i === 0 ? "" : !home && e.checkpointType === "SHOOT" && e.tEnd > t ? "Range" : `+${formatMS(Math.max(0, p.gap))}` };
   });
+  const two = rows.filter((r) => level?.some((x) => x.name === r.who));
+  if (two.length === 2 && Math.abs(rows.indexOf(two[0]) - rows.indexOf(two[1])) === 1) rows.splice(rows.indexOf(two[0]), 2, ...sortBy(two, (r) => surname(r.who)).map((r) => ({ ...r, place: two[0].place, gap: two[0].gap })));
   const e = lead && on.get(lead.id)?.at(-1), title = !e ? "" : rows[0].home ? "Finish" : `${e.leg === undefined ? "" : `Leg ${e.leg} \u00b7 `}Lap ${e.lap} of ${e.laps}`;
-  order = { race: now.race, at, time: t, title, rows };
+  order = { race: now.race, level, at, time: t, title, rows };
   return order;
 }
 /** How they shot until then: every shooting, or in relays penalty loops and spare rounds. */
@@ -1043,6 +1068,7 @@ function checkpointOrder(k: number): Standing[] {
 }
 function leaderboard(): Html {
   const k = boardAt(), rows = onCourse() ? courseOrder().rows : checkpointOrder(k), ev = events(), t = seenTime(), last = Math.max(...ev.map((e) => e.checkpointIndex)), nationOf = new Map(ev.map((e) => [e.id, e.nation]));
+  if (!rows.length && now.checkpoint === "live") return html`<div class="board-live__none is-waiting"></div>`;
   if (!rows.length) return html`<div class="board-live__none">${isTeam() ? "No teams yet" : "No athletes yet"}</div>`;
   // The lapped come last
   const gone = onCourse() || k === last ? [...lappedBy(ev, t)].filter((id) => !rows.some((r) => r.id === id)) : [], twice = groupBy(rows, (r) => surname(r.name)), star = rows.find((r) => r.who === now.focus.name) ?? rows.find((r) => r.nation === now.nation);

@@ -126,6 +126,8 @@ export interface Entry {
   reads: boolean;
   /** The startlist, once it was seen: it stays as it is. */
   list?: { roster: Starter[]; groups: [string, number][] };
+  /** Relays: who the others send, and the bibs. */
+  teams?: Starter[];
 }
 export interface RaceInfo {
   series: Series;
@@ -669,6 +671,8 @@ export interface Career {
   hard_objectives?: boolean;
   /** Races of this week the player has looked at, by key. */
   entries?: Record<string, Entry>;
+  /** The week the player has confirmed the squads for. */
+  teams_set?: string;
   /** Athletes who joined as juniors, with the races they have started since. */
   unseen: Record<string, number>;
   /** Second nationality, by athlete. */

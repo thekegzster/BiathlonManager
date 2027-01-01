@@ -1,14 +1,12 @@
 // The athlete page of the race screens: the race so far, their season and ratings.
 import { isUnseen } from "../career/potential.ts";
-import { flowerCeremonies, stagesOf } from "../career/history.ts";
+import { shotsIn } from "../career/history.ts";
 import type { Career } from "../career/types.ts";
 import { athletes } from "../core/data.ts";
 import type { Athlete } from "../core/types.ts";
 import { clamp, count, formatMS, mean, ordinal, round, sortBy } from "../core/util.ts";
-import { FORMATS } from "../race/formats.ts";
-import type { RaceType } from "../core/types.ts";
 import { checkpointName } from "../race/live.ts";
-import type { SoloResult, TeamResult } from "../race/results.ts";
+import type { SoloResult } from "../race/results.ts";
 import type { RaceEvent } from "../race/simulate.ts";
 import { ultimateStats } from "../ultimate/stats.ts";
 import { app } from "./app.ts";
@@ -32,21 +30,10 @@ export function seasonStats(st: Career | null, a: Athlete): { ski: number | null
   const hits = { prone: 0, stand: 0 }, shots = { prone: 0, stand: 0 }, ski: number[] = [];
   for (const { race_type, results: race } of [...st.history.races.map((r) => ({ race_type: r.race_type, results: st.history.results[r.key] })), ...fresh ? [fresh] : []]) {
     const me = (race as SoloResult[]).find((r) => r.fullName === a.fullName);
-    if (me) {
-      if (me.ski_seconds != null) ski.push(mean((race as SoloResult[]).filter((r) => r !== me).map((r) => (r.ski_seconds ?? Infinity) > me.ski_seconds! ? 1 : 0)));
-      for (const { misses, stance } of stagesOf(me.shooting, race_type)) {
-        hits[stance] += 5 - misses;
-        shots[stance] += 5;
-      }
-    } else if (race[0] && "legs" in race[0]) {
-      // In a relay: "penalties+spare rounds" for every stage of their legs
-      const stages = (race as TeamResult[]).filter((t) => t.nation === a.nation).flatMap((t) => t.legs.filter((l) => l.fullName === a.fullName)).flatMap((l) => l.shooting.split("  ").filter(Boolean));
-      const { shoots } = FORMATS[race_type as RaceType];
-      stages.forEach((s, i) => {
-        const [misses, spare] = s.split("+").map(Number), stance = shoots[i % shoots.length];
-        hits[stance] += 5 - misses;
-        shots[stance] += 5 + spare;
-      });
+    if (me?.ski_seconds != null) ski.push(mean((race as SoloResult[]).filter((r) => r !== me).map((r) => (r.ski_seconds ?? Infinity) > me.ski_seconds! ? 1 : 0)));
+    for (const s of shotsIn(race, race_type, a.fullName, a.nation)) {
+      hits[s.stance as "prone"] += s.hits;
+      shots[s.stance as "prone"] += s.shots;
     }
   }
   const share = (s: "prone" | "stand") => shots[s] ? hits[s] / shots[s] : null;
@@ -77,6 +64,6 @@ export function athletePanel(a: Athlete, st: Career | null, events: RaceEvent[] 
     ${passed.length > 0 && html`<div class="ath-part"><h4>This race</h4>${passed.map((p) => html`<div class="ath-row"><span class="ath-row__name">${p.name}</span>${p.misses !== null && html`<span class="ath-row__note">${missesText(p.misses)}</span>`}
       <span class="ath-row__note">${p.place === 1 ? "Leader" : `+${formatMS(p.gap)}`}</span><span class="ath-row__place">${ordinal(p.place)}</span></div>`)}</div>`}
     <div class="ath-part"><h4>This season</h4>${standing("world_cup", "World Cup overall")}${standing("ibu_cup", "IBU Cup overall")}
-      <div class="sp-medals">${tile(stats.ski === null ? "\u2013" : ordinal(stats.ski), "Ski Percentile")}${tile(percentText(stats.prone), "Prone")}${tile(percentText(stats.stand), "Standing")}</div>${st && html`<div class="ath-row"><span class="ath-row__name">Flower ceremonies in their career</span><span class="ath-row__place">${flowerCeremonies(st, a.fullName)}</span></div>`}${byHandLine(st, a.fullName)}</div>
+      <div class="sp-medals">${tile(stats.ski === null ? "\u2013" : ordinal(stats.ski), "Ski Percentile")}${tile(percentText(stats.prone), "Prone")}${tile(percentText(stats.stand), "Standing")}</div>${byHandLine(st, a.fullName)}</div>
     <div class="ath-part"><h4>Ratings</h4>${skillRatings(a, false, !st || !isUnseen(st, a.fullName), skiToday(a))}</div></div>`;
 }

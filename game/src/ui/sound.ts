@@ -137,22 +137,33 @@ const SOUNDS = {
   /** Somebody waits for the coach. */
   call() { tone(587, 0.07, 0.9); tone(880, 0.05, 1.2, 0.14); },
   bells() { for (let i = 0; i < 5; i++) tone(640 + 90 * (i % 3), 0.03, 0.22, i * 0.17 + 0.05 * Math.random(), 620, "triangle"); },
+  /** Somebody skis past: the ski on the snow, the poles, and how they breathe. */
+  ski() { burst("bandpass", 1350 + 500 * Math.random(), 0.3, 0.26, 0, 0.08); burst("highpass", 4200, 0.04, 0.2, 0.03, 0.08); },
+  pole() { burst("highpass", 2700, 0.11, 0.03); burst("lowpass", 260, 0.3, 0.05); },
+  puff() { burst("bandpass", 780, 0.2, 0.24, 0, 0.07); burst("bandpass", 1700, 0.05, 0.18, 0, 0.06); },
+  /** The same on wheels and tarmac. */
+  wheels() { burst("bandpass", 480 + 120 * Math.random(), 0.34, 0.28, 0, 0.08); },
+  tip() { tone(3100, 0.025, 0.03); burst("highpass", 3400, 0.06, 0.02); },
+  cowbell() {
+    const own = 520 + 380 * Math.random(), beat = 0.12 + 0.06 * Math.random();
+    for (let i = 0, n = 3 + Math.floor(4 * Math.random()); i < n; i++) for (const [by, loud, sec] of [[1, 0.05, 0.16], [1.51, 0.035, 0.11], [2.74, 0.016, 0.06]]) tone(own * by, loud * (0.7 + 0.3 * Math.random()), sec, i * beat + 0.02 * Math.random(), own * by * 0.99, "triangle");
+  },
   iron() { burst("highpass", 3200, 0.05, 1.1, 0, 0.3); },
 };
 export type Sound = keyof typeof SOUNDS;
 /** Long sounds don't pile up on themselves. */
 const PAUSE: Partial<Record<Sound, number>> = { cheer: 1.5, call: 0.5, bells: 0.8 }, heard: Partial<Record<Sound, number>> = {};
-/** `loud`: against the usual, for things further away. */
-export function play(name: Sound, loud = 1): void {
+/** `loud`: against the usual, for things further away. `side`: from the left (-1) to the right (1). */
+export function play(name: Sound, loud = 1, side = 0): void {
   if (volume <= 0 || !audio()) return;
   const now = ctx!.currentTime;
   if (now - (heard[name] ?? -9) < (PAUSE[name] ?? 0)) return;
   heard[name] = now;
   target = out!;
-  if (loud !== 1) {
+  if (loud !== 1 || side) {
     const far = ctx!.createGain();
     far.gain.value = loud;
-    far.connect(out!);
+    if (side) { const pan = ctx!.createStereoPanner(); pan.pan.value = side; far.connect(pan).connect(out!); } else far.connect(out!);
     target = far;
   }
   SOUNDS[name]();

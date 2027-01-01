@@ -5,6 +5,7 @@ import { windAt } from "../race/wind.ts";
 import { atHome, crowded, now, racing } from "./race_state.ts";
 import { type Audio, audio, crackle, loop, play } from "./sound.ts";
 import { stageOpen } from "./stage.ts";
+import { isQuiet } from "./trackside/hearing.ts";
 
 // Chords that follow each other in any order, as notes of a piano (60 is the middle C)
 const CHORDS = [[38, 57, 61, 64, 66], [35, 54, 57, 61, 62], [43, 55, 59, 62, 66], [40, 55, 59, 62, 66], [42, 57, 61, 64, 69], [45, 57, 59, 62, 64]];
@@ -85,7 +86,7 @@ function listen(): void {
   if (!stage) compose(a, !race);
   const range = race && now.running && now.race!.events.some((e) => e.nation === now.nation && e.tStart <= now.time && e.tEnd > now.time && (e.checkpointType === "SHOOT" || (e.isFinish && e.tEnd - now.time < 25)));
   surround("wind", 380, race ? 0.012 + 0.03 * Math.abs(windAt(now.race!.engine.wind, now.time)) : 0);
-  surround("crowd", 680, race && crowded() ? (range ? 0.03 : 0.01) * (atHome() ? 2 : 1) : 0);
+  surround("crowd", 680, race && crowded() ? (isQuiet() ? 0.002 : range ? 0.03 : 0.01) * (atHome() ? 2 : 1) : 0);
   if (cabin) crackle();
 }
 setInterval(listen, 500);

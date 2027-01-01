@@ -167,6 +167,9 @@ export const availableAthletes = (st: Career): (Current & { rated: number })[] =
   currentAthletes(st, st.world.athletes).filter((a) => !a.out)
     .map((a) => ({ ...a, rated: a.overall_rating, overall_rating: a.overall_rating + a.form - 8 * tiredness(a.energy) - 1.5 * (a.setback?.cost ?? 0) }));
 
+/** Strong form carries them a little further than it says. */
+const STRONG_FORM = 1.2, CARRIES = 0.25;
+const carried = (form: number) => form + CARRIES * Math.max(0, form - STRONG_FORM);
 /** Race field with every athlete at their current level, on the skis their nation has prepared. In summer they are on roller skis, the same for all. */
 export function raceField(st: Career, info: RaceInfo): Athlete[] {
   const peak = dayForm(st), skis = info.series !== "Summer" ? prepareSkis(st, info) : new Map<string, number>();
@@ -174,7 +177,7 @@ export function raceField(st: Career, info: RaceInfo): Athlete[] {
     const d = st.devs[a.fullName] ?? newDev(), extra = peak(a.nation);
     // Racing while ill usually costs something, but now and then it doesn't
     const cost = !d.setback || chance(0.25) ? 0 : d.setback.cost * uniform(0.5, 1.3);
-    const points = skills((s) => d.base[s] + d.form[s] + extra - cost * (s === "ski" ? 1 : 0.5));
+    const points = skills((s) => d.base[s] + carried(d.form[s] + extra) - cost * (s === "ski" ? 1 : 0.5));
     return {
       ...a, skiSpeedKPH: a.skiSpeedKPH * (1 + points.ski * SPEED_PER_POINT + (skis.get(a.nation) ?? 0)) * (1 - tiredness(d.energy) * MAX_SLOWDOWN),
       prone: clamp(a.prone + points.prone * HIT_PER_POINT, 0, 1), stand: clamp(a.stand + points.stand * HIT_PER_POINT, 0, 1),

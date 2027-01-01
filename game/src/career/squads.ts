@@ -10,7 +10,7 @@ import type { Gender, Nation } from "../core/types.ts";
 import { count, sortBy, sum, unique, without } from "../core/util.ts";
 import { IBU_SPOTS, JUNIOR_AGE, worldCupTeam } from "../race/startlists.ts";
 import { teamLevels } from "./budget.ts";
-import { JUNIOR, weeksToChamps } from "./calendar.ts";
+import { JUNIOR, nextPendingRace, weeksToChamps } from "./calendar.ts";
 import { knownRating } from "./potential.ts";
 import { currentAthletes } from "./training.ts";
 import type { Career, Current, Person, Squad, Squads } from "./types.ts";
@@ -93,6 +93,12 @@ export function settleSquads(st: Career): void {
   }
 }
 
+const thisWeek = (st: Career) => `${st.season} ${st.week}`;
+export const teamsConfirmed = (st: Career): boolean => st.teams_set === thisWeek(st) || st.history.races.some((r) => r.week === st.week);
+export const confirmTeams = (st: Career): void => { st.teams_set = thisWeek(st); };
+/** From the first race of a week to its last one nobody changes squads. */
+export const teamsLocked = (st: Career): boolean => !st.offseason && teamsConfirmed(st) && !!nextPendingRace(st);
+
 /**
  * An athlete goes to another squad, in front of `before` or to its end. In a full squad they
  * change places with their new neighbour; where they can't go, nothing changes.
@@ -100,7 +106,7 @@ export function settleSquads(st: Career): void {
 export function moveTo(st: Career, g: Gender, name: string, to: Squad, before: string | null = null): boolean {
   const squads = st.squads[g], places = ownPlaces(st, g), young = ownAthletes(st).filter(isJunior).map((a) => a.fullName);
   const from = SQUAD_KEYS.find((k) => squads[k].includes(name));
-  if (!from || (to === "junior" && !young.includes(name)) || (trialOf(st, g) && from !== to && (from === "wc" || to === "wc"))) return false;
+  if (!from || (from !== to && teamsLocked(st)) || (to === "junior" && !young.includes(name)) || (trialOf(st, g) && from !== to && (from === "wc" || to === "wc"))) return false;
   const next = { ...squads, [from]: without(squads[from], name) } as Squads, at = before ? next[to].indexOf(before) : -1, spot = at < 0 ? next[to].length : at;
   if (from !== to && next[to].length >= places[to]) {
     // The one below, or above if there is none

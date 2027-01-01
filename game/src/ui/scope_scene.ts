@@ -9,6 +9,7 @@ import { cls, html } from "./html.ts";
 import { DOTS, flag, spareRounds, sparesLeft, windFlag } from "./parts.ts";
 import { crowded } from "./race_state.ts";
 import type { About } from "./range_scene.ts";
+import { lastShotNext } from "../race/deciding.ts";
 import { loop, play } from "./sound.ts";
 import { hint, hintSeen, openStage, type Stage } from "./stage.ts";
 
@@ -39,8 +40,16 @@ export function atTheScope(plan: ShotPlan, about: About, alone: boolean, done: (
     done(w.shots);
   }
 
+  let hushed = false;
   openStage("scope", (s, dt) => {
     since += dt;
+    // The crowd goes quiet before the shot that decides
+    const quiet = !!about.decides && !doneShooting(w) && lastShotNext(hits(), plan.spares > 0);
+    if (quiet !== hushed) {
+      hushed = quiet;
+      murmur?.(quiet ? 0.05 : 1.5);
+      if (!quiet && crowded() && !about.watched?.(clock)) play(hits().at(-1) ? "cheer" : "groan", 0.5);
+    }
     said.left -= dt;
     if (!finished) {
       clock += dt;

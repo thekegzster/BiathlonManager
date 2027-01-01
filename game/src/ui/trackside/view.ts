@@ -3,10 +3,13 @@
 import { clamp, formatMS, hash, sortBy, surname } from "../../core/util.ts";
 import { aimedAt, checkpointName, firedBy, leaderboardAt, MATS, type Place, type Shoot, targetStates } from "../../race/live.ts";
 import { PACE_NAME } from "../../race/pace.ts";
+import { decides, lastShotNext } from "../../race/deciding.ts";
+import { isTeamRace } from "../../race/formats.ts";
 import type { RaceEvent } from "../../race/simulate.ts";
 import type { TurningPoint } from "../../race/turning_point.ts";
 import type { RaceType } from "../../core/types.ts";
 import { PRONE_RING } from "../parts.ts";
+import { play } from "../sound.ts";
 import { flagColors, flagFile } from "../theme.ts";
 import { type Course, courseOf, onMat, type Spot, timingAt, type Vec } from "./course.ts";
 import { type Camera, type Color, hex, Painter, project, Shapes, Specks } from "./draw.ts";
@@ -14,6 +17,7 @@ import { Figures } from "./figure.ts";
 import { moving } from "./landmarks.ts";
 import { byMat, ease, clearOf, driveAt, type Now, orderOnTrack, sinceThere, tiredAt, whereIs, type Walker, walkers } from "./paths.ts";
 import { biathlete, type Body, cadence, type Touch } from "./people.ts";
+import { listen, type Skier } from "./hearing.ts";
 import { makeRoom } from "./roomy.ts";
 import { startCamera, startLanes } from "./gates.ts";
 import { type Honours, honoursCamera, honoursEnd, placesOf, theStand } from "./podium.ts";
@@ -355,6 +359,8 @@ function run(t: number): void {
 // The camera at the line: first only the picture, then the line of the first one, and then the second's with what is between them
 const PHOTO_SEC = 6.2, PHOTO_LINES = [1.7, 2.9];
 let photo: { of: Photo; t: number; /** How far the two are moved so that their front foot is where their time says. */ by: number[] } | null = null, taken: unknown = null;
+/** Whether the camera there has told who was first. */
+export const photoTold = (race: unknown): boolean => photo?.of.race === race ? photo!.t > PHOTO_LINES[1] : taken === race;
 /** The race waits for it. */
 export const photoOn = (): boolean => !!photo && !acting && !film && !!canvas?.isConnected;
 function endPhoto(): void {
@@ -596,6 +602,8 @@ function picture(dt: number): void {
       shot = next(f, course);
       cut = HOLD[shot] || 1;
       post = f.s + clamp(8 * f.speed, 34, 74);
+      // Not in the arch or the clock at the timing line, nor with the clock in front of it
+      for (const at of [0, timingAt(course)]) { const d = (post - at + course.long / 2) % course.long - course.long / 2; if (d > -3 && d < 14) post -= d + 3; }
       // Another place if there are trees in the way now or in a moment; right behind them it is always free
       const later = { ...f, s: f.s + 15, spot: course.at(f.s + 15, f.side) }, clear = () => !hidden(camera(f, course), course) && !hidden(camera(later, course), course);
       for (let i = 0; i < 5 && shot !== "home" && !PLACE(f) && !clear(); i++) { shot = next(f, course); if (i === 4) shot = "behind"; }
@@ -683,12 +691,15 @@ function picture(dt: number): void {
     }
   }
   const feet: (number | null)[] = [null, null], lines = photo ? photo.of.pair.map((p) => p.name) : [];
+  // The sound goes with the picture only at the real speed of the race
+  const real = s.running && s.pace === 1 && !film && !flight && !honours && !photo && !jump, skiers: Skier[] = [], ahead = Math.hypot(aim[0] - eye[0], aim[2] - eye[2]) || 1;
   for (const o of out) {
     const { walker: a } = o, nth = lines.indexOf(a.name), by = nth < 0 ? 0 : photo!.by[nth], spot: Spot = by ? { ...o.spot, p: [o.spot.p[0] + o.spot.fx * by, o.spot.p[1], o.spot.p[2] + o.spot.fz * by] } : o.spot;
     if (away(spot.p) > 240) continue;
     if (f && !photo && away(spot.p) < (shot === "swap" ? 3.2 : 2.6) && a !== f.walker && a !== f.walker.from && a !== f.walker.to) continue;
     if (gates && away(spot.p) < 2.2) continue; // right in front of the camera
     const how = manner(o, dt), own = ownOf(a.id), pulse = cadence(o.speed, how.up, how.free, own) * (1 + 0.17 * how.drive), beat = (stroke.get(a.id) ?? a.lane * 2) + dt * (o.speed > 0.5 ? pulse * Math.min(1.35, rate) : 0);
+    if (real && o.pose === "ski") { const d = Math.hypot(away(spot.p), eye[1] - spot.p[1]); skiers.push({ id: a.id, from: stroke.get(a.id) ?? beat, to: beat, speed: o.speed, ...how, away: d, side: clamp(0.8 * ((spot.p[2] - eye[2]) * (aim[0] - eye[0]) - (spot.p[0] - eye[0]) * (aim[2] - eye[2])) / ahead / (d || 1), -0.8, 0.8) }); }
     stroke.set(a.id, beat);
     const [suit, trim] = suitOf(a.nation), number = s.numbers?.[a.name] ?? s.numbers?.[a.nation] ?? 0, close = away(spot.p) * sharpness < 13, moving = going.get(a.id) ?? 0, mat = byMat(a, clock), wanted = mat !== "in" && (o.speed > 0.8 || mat === "out") ? 1 : 0;
     going.set(a.id, moving + (wanted - moving) * Math.min(1, dt * 2.5 * Math.max(1, rate)));
@@ -735,6 +746,7 @@ function picture(dt: number): void {
   cheering += (loud - cheering) * (jump ? 1 : Math.min(1, 1.5 * dt));
   around(dt * (film?.slow ?? 1), away);
   watched = f ? f.spot.p : aim;
+  if (real) listen(skiers, f?.walker.id ?? "", cheering * nearStands(), holdsBreath(away(course.at(course.mats.from).p) < 200), s.summer, dt);
   paintAll();
   if (flight) return;
   if (photo) {
@@ -746,6 +758,25 @@ function picture(dt: number): void {
   if (there) ghostName(there, w, h);
   penalty(f);
   passing(f);
+}
+/** How close the camera is to the crowd. */
+let stands = 0, standsAt = -1;
+function nearStands(): number {
+  if (Math.abs(seconds - standsAt) > 0.5) [stands, standsAt] = [clamp(1.15 - Math.min(Infinity, ...world!.blocks.map((b) => Math.hypot(b.x - eye[0], b.z - eye[2]))) / 75, 0, 1), seconds];
+  return stands;
+}
+/** Somebody has one shot left that the race may hang on: nobody makes a sound until it is gone. */
+const deciders = new WeakMap<readonly RaceEvent[], Shoot[]>();
+let waiting: Shoot | null = null;
+function holdsBreath(here: boolean): boolean {
+  const { shoots, events, together, type, nation, home, crowded } = scene!;
+  if (!here || !crowded) { waiting = null; return false; }
+  if (!deciders.has(events)) deciders.set(events, shoots.filter((x) => decides(events, x, together)));
+  const fired = (x: Shoot) => x.shotHits!.slice(0, firedBy(x, clock)), now = deciders.get(events)!.find((x) => x.tStart <= clock && clock < x.shootEnd && lastShotNext(fired(x), isTeamRace(type)));
+  // It has just gone; what the home crowd does at its own comes from the race
+  if (waiting && waiting !== now && waiting.nation !== home && clock - waiting.shootEnd < 1 && clock >= waiting.tStart) play(fired(waiting).at(-1) ? "cheer" : "groan", waiting.nation === nation ? 0.6 : 0.4);
+  waiting = now ?? null;
+  return !!now;
 }
 /** What moves around them: flags in the crowd, the wind, and snow in the air. */
 function around(dt: number, away: (p: Vec) => number): void {

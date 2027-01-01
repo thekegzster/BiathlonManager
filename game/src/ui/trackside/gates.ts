@@ -25,7 +25,7 @@ export function startCamera(clock: number, { at, side }: Course): Camera & { cut
   const cut = Math.floor(clock / SHOT_SEC), k = ease(clock / SHOT_SEC - cut), mix = (a: number, b: number) => a + (b - a) * k, up = (s: number, x: number, y: number): Vec => { const { p } = at(s, x); return [p[0], p[1] + y, p[2]]; };
   switch (cut % 3) {
     // In front of them, under the arch
-    case 0: return { cut, eye: up(mix(15, 12), side * mix(2.8, 1.2), mix(2.9, 2.5)), to: up(-6, 0, 0.9), zoom: 34 };
+    case 0: return { cut, eye: up(mix(15, 12), side * mix(2.8, 1.2), mix(2.9, 2.5)), to: up(-6, 0, 2.1), zoom: 34 };
     // Low at the edge of the track, close to those who push off
     case 1: return { cut, eye: up(mix(10.5, 8.5), side * mix(4.7, 4.4), mix(1.5, 1.8)), to: up(-6, -side * 0.8, 1), zoom: 40 };
     // From behind, out onto the course

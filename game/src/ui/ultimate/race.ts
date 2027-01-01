@@ -3,20 +3,21 @@ import { clubView } from "../place_view.ts";
 import { courseTraits } from "../course.ts";
 import type { Gender, RaceType } from "../../core/types.ts";
 import { placeFor } from "../tableau.ts";
-import { round, toggle, unique } from "../../core/util.ts";
+import { mean, round, sortBy, toggle, unique } from "../../core/util.ts";
+import { shootingRating } from "../../core/ratings.ts";
 import { raceTitle } from "../../race/formats.ts";
 import { computeResults, type Result } from "../../race/results.ts";
 import type { RaceEvent } from "../../race/simulate.ts";
 import { venue } from "../../race/venues.ts";
 import { baseOf, bestFirst, cardOf, chemistryOf, clubOf, isHot, mine, squadOf } from "../../ultimate/cards.ts";
 import { SQUAD } from "../../ultimate/clubs.ts";
-import { cupOf, duelOf, groupOf, inKnockout, other, type Slot, stageOf, winsIn } from "../../ultimate/cup.ts";
+import { cupOf, duelOf, fieldOf, groupOf, inKnockout, other, type Slot, stageOf, winsIn } from "../../ultimate/cup.ts";
 import { finishRace, hostOf, legsFor, nextSlot, setupRace, simulate, usualPicks } from "../../ultimate/season.ts";
 import { sheetFor } from "../../ultimate/sheets.ts";
 import type { Ultimate } from "../../ultimate/types.ts";
 import { addScreen, app, dialog, go, notify, on, ultimate } from "../app.ts";
 import { cls, type Html, html } from "../html.ts";
-import { button, energyColor, flag, mainSkills, ratingBadge } from "../parts.ts";
+import { button, energyColor, faceOf, fitName, flag, ratingBadge } from "../parts.ts";
 import { peekDot } from "../peek.ts";
 import { afterLeagueRace, playMoments, screen } from "../race.ts";
 import { newRace, now as raceNow } from "../race_state.ts";
@@ -63,14 +64,28 @@ const about = (st: Ultimate) => {
 const setupNow = (st: Ultimate, picks: string[]) => { const s = setupRace(st, mine(st).league, race!.slot, picks); return st.entry?.roster ? { ...s, roster: structuredClone(st.entry.roster) } : s; };
 const pickedOf = (st: Ultimate, g: Gender) => race!.picks.filter((n) => baseOf(st, n).gender === g);
 
-function list(st: Ultimate, g: Gender): Html {
-  const { slot } = race!, chem = chemistryOf(st, st.me), picks = pickedOf(st, g), relay = slot.type !== "SMX";
-  const all = bestFirst(st, squadOf(st, st.me, g));
-  return html`<div class="dataTables_wrapper"><table class="dataTable"><tbody>${all.map((n) => {
-    const at = picks.indexOf(n), a = cardOf(st, n), { energy } = st.cards[n];
-    return html`<tr class="${at >= 0 && "selected"}" data-key="${n}" data-do="ult_pick" data-name="${n}"><td class="bm-teamselect-col"><div class="bm-athpick bm-athpick--row"><div class="bm-athpick__left"><div class="bm-athpick__name">${relay && at >= 0 && html`<span class="pill pill-bib">${at + 1}</span> `}${flag(a.nation, 12)} ${n} ${isHot(st, n) && html`<span class="ult-row__hot">In form</span>`}${peekDot(n)}</div></div>
-      <div class="bm-athpick__right">${chemistryDots(chem.get(n)!)}<span class="skill-chip">Energy <b style="color:${energyColor(energy)};">${round(energy)}</b></span>${mainSkills(a)}${ratingBadge(a.overall_rating)}</div></div></td></tr>`;
-  })}</tbody></table></div>`;
+/** The team to choose from, with the leg they run. */
+function board(st: Ultimate, g: Gender, cap: number, split: boolean): Html {
+  const chem = chemistryOf(st, st.me), picks = pickedOf(st, g), relay = race!.slot.type !== "SMX";
+  return html`<section class="board has-nerves"><div class="board__head"><div class="board__title">${split && html`<b>${g === "W" ? "Women" : "Men"}</b>`}${!st.entry?.roster && html`<b class="${picks.length === cap ? "is-full" : ""}">${picks.length} / ${cap}</b>`}${(relay || moving) && html`<span>${moving ? "Now the one to swap with" : "In running order"}</span>`}</div>
+      <span class="board__nerves">Chemistry</span><span>Energy</span><span>Ski</span><span>Shoot</span><span>Overall</span></div>
+    <div class="board__rows">${bestFirst(st, squadOf(st, st.me, g)).map((n) => {
+      const at = picks.indexOf(n), a = cardOf(st, n), { energy } = st.cards[n];
+      return html`<div class="${cls("board__row", at >= 0 && "is-in")}" data-key="${n}"><div class="board__who" data-do="ult_pick" data-name="${n}"><button type="button" class="board__mark" aria-pressed="${at >= 0 ? "true" : "false"}" aria-label="${n}">${at >= 0 && (relay ? at + 1 : "\u2713")}</button>${faceOf(a, "board__face")}
+          <div class="board__name">${flag(a.nation, 13)}<span class="just-whole">${n}</span><span class="just-short">${fitName(n, 16)}</span>${isHot(st, n) && html`<span class="ult-row__hot">In form</span>`}${peekDot(n)}</div></div>
+        <span class="board__nerves">${chemistryDots(chem.get(n)!)}</span><b class="board__energy" style="color:${energyColor(energy)};">${round(energy)}</b><span>${ratingBadge(a.ski_rating)}</span><span>${ratingBadge(shootingRating(a))}</span><span class="board__overall">${ratingBadge(a.overall_rating)}</span></div>`;
+    })}</div></section>`;
+}
+const FAVOURITES = 6;
+/** The strongest clubs in the race by the teams they usually send, and where the player's is. In a duel only the other club matters. */
+function favourites(st: Ultimate): Html | false {
+  const clubs = fieldOf(st, mine(st).league, race!.slot);
+  if (duelOf(st, st.me)) return false;
+  const order = sortBy(clubs.flatMap((code) => {
+    const names = code === st.me ? race!.picks : usualPicks(st, race!.slot, code);
+    return names.length ? [{ code, rating: mean(names.map((n) => cardOf(st, n).overall_rating)) }] : [];
+  }), (c) => -c.rating).map((c, i) => ({ ...c, place: i + 1 }));
+  return html`<aside class="favs"><h3>Favorites</h3>${order.filter((c) => c.place <= FAVOURITES || c.code === st.me).map((c) => html`<div class="${cls("favs__row", c.code === st.me && "is-mine", c.place > FAVOURITES && "is-far")}" data-key="${c.code}"><span class="favs__place">${c.place}</span>${flag(c.code, 30)}<div class="favs__who"><span>${clubOf(st, c.code).name}</span></div>${ratingBadge(c.rating)}</div>`)}</aside>`;
 }
 /** Leg by leg against the other club, as far as anybody knows. */
 function facing(st: Ultimate): Html | false {
@@ -93,11 +108,10 @@ function tellChange(st: Ultimate): void {
 addScreen("ult_team", () => {
   const st = ultimate(), { slot, done } = race!, { venue: v, title, host } = about(st), legs = legsFor(slot);
   if (done) return html`<div class="mode-shell">${resultsScreen({ race_type: slot.type, gender: slot.gender, venue_id: v.venue_id, nation: st.me, place: placeFor(v.venue_id, slot.type as RaceType, slot.gender, v.venue_id, v.country, host?.code === st.me) }, done.results, done.events, html`<button type="button" class="bm-btn bm-btn--primary" data-do="ult_seen">Continue \u2192</button>`)}</div>`;
-  const view = clubView(v.venue_id, slot.type, slot.gender, v.country), top = (action: string, label: string, style = "") => html`<button type="button" class="btn bm-topbtn ${style}" data-do="${action}">${label}</button>`;
+  const favs = favourites(st), view = clubView(v.venue_id, slot.type, slot.gender, v.country), top = (action: string, label: string, style = "") => html`<button type="button" class="btn bm-topbtn ${style}" data-do="${action}">${label}</button>`;
   return html`<div class="mode-shell"><div class="mode-topbar"><div class="mode-topbar__left">${top("ult_home", "\u2190 Back")}</div><div class="mode-topbar__center"><div class="bm-topbar__title">${v.name}  \u2014  ${title}</div></div><div class="mode-topbar__right">${top("ult_simulate", "Simulate")}${top("ult_moments", "Big Moments")}${top("ult_full", "Full Race \u2192", "is-main is-go")}${settingsButton()}</div></div>
-    <div style="flex:1; overflow:hidden; padding:16px; display:flex; flex-direction:column;"><div class="bm-teamselect"><div class="${cls("bm-teamselect__raceinfo", view && "has-view")}">${view}<div class="bm-teamselect__raceinfo-flag">${flag(host?.code ?? v.country, 34)}</div><div class="bm-teamselect__raceinfo-text"><div class="bm-teamselect__raceinfo-venue">${v.name}</div><div class="bm-teamselect__raceinfo-meta">${host && (host.code === st.me ? "Your own fans are here" : `Home of ${host.name}`)}</div>${courseTraits(v.venue_id)}</div></div>
-      ${facing(st)}<div class="bm-teamselect__top"><div class="bm-teamselect__hint">${moving ? "Now the one to swap with" : "In running order"}</div>${!st.entry?.roster && html`<div class="bm-teamselect__count">${legs.map(([g, n]) => `${pickedOf(st, g).length} / ${n}`).join("  +  ")}</div>`}</div>
-      ${legs.length > 1 ? html`<div class="bm-teamselect__split">${legs.map(([g]) => html`<div class="bm-teamselect__split-col"><div class="bm-teamselect__split-label">${g === "W" ? "Women" : "Men"}</div>${list(st, g)}</div>`)}</div>` : html`<div class="bm-teamselect__table">${list(st, legs[0][0])}</div>`}</div></div></div>`;
+    <div class="lineup"><div class="${cls("bm-teamselect__raceinfo", view && "has-view")}">${view}<div class="bm-teamselect__raceinfo-flag">${flag(host?.code ?? v.country, 34)}</div><div class="bm-teamselect__raceinfo-text"><div class="bm-teamselect__raceinfo-venue">${v.name}</div><div class="bm-teamselect__raceinfo-meta">${host && (host.code === st.me ? "Your own fans are here" : `Home of ${host.name}`)}</div>${courseTraits(v.venue_id)}</div></div>
+      ${facing(st)}<div class="${cls("lineup__main", !favs && "is-alone")}"><div class="${cls("lineup__boards", legs.length > 1 && "is-split")}">${legs.map(([g, n]) => board(st, g, n, legs.length > 1))}</div>${favs}</div></div></div>`;
 });
 addScreen("ult_race", () => screen(html`<div class="mode-topbar__left"></div><div class="mode-topbar__center"><div class="bm-topbar__title">${venue(raceNow.venue_id)!.name} \u2014 ${raceTitle(raceNow.race_type, raceNow.gender)}</div></div>
   <div class="mode-topbar__right"><button type="button" class="btn bm-topbtn is-main" data-do="ult_exit">Exit Race</button>${settingsButton()}</div>`));

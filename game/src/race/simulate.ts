@@ -38,8 +38,8 @@ export function shotSeconds(shot: number, seconds: number): number {
 
 // How much ski speed changes from race to race. Each athlete's own spread is scaled down,
 // then capped: a few have extreme spreads from only a handful of races.
-const RACE_DAY_SCALE = 0.8;
-const RACE_DAY_MAX_SD = 0.6; // km/h
+const RACE_DAY_SCALE = 0.68;
+const RACE_DAY_MAX_SD = 0.51; // km/h
 
 // ---- Orders ------------------------------------------------------------------
 
@@ -81,7 +81,7 @@ const STYLE_MISSES = [0.8, 1, 1.27];
 const STYLE_TIME = [1.15, 1, 0.87];
 
 export const LEGS_USED = 0.65; // share of the legs a steady race takes...
-const LEGS_SD = 0.1; // ...which differs per athlete and day...
+const LEGS_SD = 0.085; // ...which differs per athlete and day...
 const LEGS_COST = 4; // ...and costs so many percent of the time on skis
 const LEGS_LOW = 0.3; // below this, they shake on the range
 const LEGS_KEEP = 0.2; // a good race ends with about this much
@@ -645,12 +645,17 @@ export interface PlanPart extends Effect {
   need: number;
 }
 
+/** Nothing changes in the way they ski this part of the lap. Worked out once more, with the others already on their way, it would take them to the front. */
+function goesOn({ engine }: Race, e: RaceEvent, { tactic, pole }: Order): boolean {
+  const draw = engine.draws[(e.leg ?? 1) - 1]!, i = draw.athletes.findIndex((a) => a.fullName === e.fullName), at = LAP_PARTS * (e.lap - 1) + e.part - 1;
+  return !pole && (tactic === undefined || (tactic === "Steady" && !draw.orders.given[i][at] && !draw.orders.speed[i][at]));
+}
 /** Gives an athlete orders at race time `now` and works the race out again. */
 export function orderAthlete(race: Race, name: string, given: Order, now: number, chain = true): Race {
   const { events } = race, engine: Engine = { ...race.engine, draws: [...race.engine.draws], troubles: settled(race.engine.troubles ?? [], events, now), kept: { ...race.engine.kept } };
   // The others notice when they get to the next split, except for those dropped on the climb
   for (const e of events) {
-    if (!e.cost || e.tStart > now || e.lapped || (e.fullName === name && e.tEnd > now)) continue;
+    if (!e.cost || e.tStart > now || e.lapped || (e.fullName === name && e.tEnd > now && !goesOn(race, e, given))) continue;
     const dropped = e.tEnd > now && given.climb?.dropped.includes(e.fullName);
     if (dropped || !engine.kept![keptAs(e.fullName, (e.leg ?? 1) - 1, LAP_PARTS * (e.lap - 1) + e.part - 1)]) keep(engine, e, usualOf(e) + (dropped ? DROP_SEC : 0));
   }
