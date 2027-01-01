@@ -37,7 +37,7 @@ export interface Walker {
   /** From when to when they have only one pole. */
   onePole?: [number, number];
   /** How hard they ski until when: from -1 (recovering) to 1 (attacking). */
-  drives: { to: number; drive: number }[];
+  drives: { to: number; drive: number; /** How much of their legs is gone by then. */ gone: number }[];
 }
 export interface Now {
   walker: Walker;
@@ -168,7 +168,9 @@ export function walkers(events: readonly RaceEvent[], shoots: Shoot[], course: C
       points.push({ t: levelAt, s: level });
     }
     if (points.length > 1) skiAll();
-    return { id, name: fullName, nation, pieces, start: startOffset + later, end, leg: own[0].leg ?? 0, home: own[own.length - 1].checkpointIndex === line, lane: ((index * 2) % 5 - 2) * LANE, row: rows && (own[0].leg ?? 1) === 1 ? Math.floor(index / 5) : 0, slot: 0, queue: [], dodge: [0, 0], onePole, drives: own.flatMap((e) => e.effort === null ? [] : [{ to: e.tEnd, drive: clamp(e.effort / ALL_OUT, -1, 1) }]) };
+    const parts = own.filter((e) => e.effort !== null).length;
+    let gone = 0;
+    return { id, name: fullName, nation, pieces, start: startOffset + later, end, leg: own[0].leg ?? 0, home: own[own.length - 1].checkpointIndex === line, lane: ((index * 2) % 5 - 2) * LANE, row: rows && (own[0].leg ?? 1) === 1 ? Math.floor(index / 5) : 0, slot: 0, queue: [], dodge: [0, 0], onePole, drives: own.flatMap((e) => { if (e.effort === null) return []; gone += (1 + (e.cost?.drain ?? 0)) / parts; return [{ to: e.tEnd, drive: clamp(e.effort / ALL_OUT, -1, 1), gone }]; }) };
   });
   for (const leg of groupBy(all.filter((w) => w.leg > 1), (w) => w.leg).values()) {
     leg.sort((a, b) => a.start - b.start).forEach((w, i) => {
@@ -305,6 +307,8 @@ export function byMat(w: Walker, t: number): "in" | "out" | null {
   return w.pieces[i + 1]?.kind === "mat" && p.t1 - t < 1.7 ? "in" : w.pieces[i - 1]?.kind === "mat" && t - p.t0 < 0.7 * AWAY_SEC ? "out" : null;
 }
 /** How hard they ski at `t`; as usual on the range. */
+/** From 0 to 1: it shows from the middle of their race on, and goes away after the line. */
+export const tiredAt = (w: Walker, t: number): number => { const i = w.drives.findIndex((d) => t < d.to), d = w.drives[i]; if (!d) return 0; const a = w.drives[i - 1], k = a ? (t - a.to) / (d.to - a.to) : 1; return clamp(1.7 * ((a?.gone ?? 0) * (1 - k) + d.gone * k - 0.42), 0, 1); };
 export const driveAt = (w: Walker, t: number): number => w.drives.find((d) => t < d.to)?.drive ?? 0;
 /** When they are past the penalty loop at `s`, those who have to go round it as well when they are out of it; undefined if they never get there. */
 export function clearOf(w: Walker, s: number, course: Course): number | undefined {

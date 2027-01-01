@@ -67,11 +67,6 @@ export function askPlan(st: Career): () => Html {
       ${row("Athletes", FOCUSES.map((f) => { const n = count(names, (x) => focusOf(st, x) === f); return n > 0 && html`<b><i class="tr-dot is-${f}"></i>${FOCUS[f]} ${n}</b>`; }))}<p>It stays like this for the whole season.</p></div>`,
     html`<button type="button" class="btn bm-btn bm-btn--ghost" data-do="modal_close">Change it</button>${press("plan_confirm", "", "btn bm-btn bm-btn--primary", st.offseason ? "Confirm and start" : "Confirm")}`);
 }
-/** What the team is working on, at the top of HQ. */
-export function blockNow(st: Career): Html {
-  const now = teamBlock(st);
-  return html`<button type="button" class="${cls("hq-block", `is-${now}`)}" data-do="career_tab" data-tab="Training"><span>Training</span>${phase(now)}</button>`;
-}
 /** In the preseason at HQ: what has been picked so far. */
 export function planLink(st: Career): Html {
   const { peaks, easy } = st.season_plan, stops = weekends(st), at = (label: string, w?: Weekend) => html`<span class="plan-link__pick">${label}<b>${w ? html`${flag(w.race.country, 14)}${placeOf(st, w)}` : "\u2013"}</b></span>`, chosen = stops.filter((w) => peaks.includes(w.week));

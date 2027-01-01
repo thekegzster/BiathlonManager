@@ -38,6 +38,9 @@ export const squadPlaces = (level: number, wcSpots: number): Places => (
 );
 const total = (p: Places) => sum(Object.values(p));
 
+export const ownNation = (st: Career, g: Gender): Nation | undefined => st.world.nations.find((n) => n.nat === st.nation && n.gender === g);
+/** Whose World Cup place it is while it has to be defended: nobody else's. */
+export const trialOf = (st: Career, g: Gender): string | undefined => { const n = ownNation(st, g); return n?.trial && n.holder; };
 export const ownSpots = (st: Career, g: Gender): number => nationSpots(st.nation, g, st.world.nations);
 export function ownPlaces(st: Career, g: Gender): Places {
   const p = squadPlaces(teamLevels(st).squad, ownSpots(st, g));
@@ -97,7 +100,7 @@ export function settleSquads(st: Career): void {
 export function moveTo(st: Career, g: Gender, name: string, to: Squad, before: string | null = null): boolean {
   const squads = st.squads[g], places = ownPlaces(st, g), young = ownAthletes(st).filter(isJunior).map((a) => a.fullName);
   const from = SQUAD_KEYS.find((k) => squads[k].includes(name));
-  if (!from || (to === "junior" && !young.includes(name))) return false;
+  if (!from || (to === "junior" && !young.includes(name)) || (trialOf(st, g) && from !== to && (from === "wc" || to === "wc"))) return false;
   const next = { ...squads, [from]: without(squads[from], name) } as Squads, at = before ? next[to].indexOf(before) : -1, spot = at < 0 ? next[to].length : at;
   if (from !== to && next[to].length >= places[to]) {
     // The one below, or above if there is none
@@ -145,7 +148,7 @@ export function skipsForChamps(st: Career, athletes: Current[]): Set<string> {
 export function juniorTeams(st: Career, athletes: readonly Person[], g: Gender): string[] {
   const place = new Map<string, number>(), taken = new Map<string, number>(), spots = new Map(st.world.nations.filter((n) => n.gender === g).map((n) => [n.nat, n]));
   const out: string[] = [];
-  const able = sortBy(athletes.filter((a) => a.gender === g && a.nation !== st.nation), (a) => -a.overall_rating), racing = new Set([...spots.values()].flatMap((n) => worldCupTeam(able.filter((a) => a.nation === n.nat), n.wc_spots)));
+  const able = sortBy(athletes.filter((a) => a.gender === g && a.nation !== st.nation), (a) => -a.overall_rating), racing = new Set([...spots.values()].flatMap((n) => worldCupTeam(able.filter((a) => a.nation === n.nat), n.wc_spots, n.holder)));
   for (const a of able) {
     const own = spots.get(a.nation), nth = (place.get(a.nation) ?? 0) + 1, after = nth - (own?.wc_spots ?? 0), senior = racing.has(a);
     place.set(a.nation, nth);

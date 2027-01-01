@@ -134,16 +134,16 @@ export function sprintYourself(f: Finish, done: (gain: number) => void): void {
   }
   function hudOf(stage: Stage, left: number): void {
     const gain = over ? gained(s) : ahead(), me = mine(gain), place = placeWith(gain), z = strokeZones(s), next = s.side === "left" ? "right" : "left", share = (x: number) => `${(100 * clamp(x / SPAN, 0, 1)).toFixed(1)}%`;
-    const gaps = f.rivals.map((r) => ({ r, by: leads(r, me) })).sort((a, b) => Math.abs(a.by) - Math.abs(b.by)), front = gaps.find((x) => x.by > 0), back = gaps.find((x) => x.by <= 0), tucked = shelter(), last = canLunge(s);
+    const gaps = f.rivals.map((r) => ({ r, by: leads(r, me) })).sort((a, b) => Math.abs(a.by) - Math.abs(b.by)), front = gaps.find((x) => x.by > 0), back = gaps.find((x) => x.by <= 0), tucked = shelter(), last = canLunge(s), tight = over > 0 && f.together && gaps.length > 0 && Math.abs(gaps[0].by) < 0.1;
     const rival = (x: typeof gaps[number] | undefined, sign: string): Html | false => !!x && Math.abs(x.by) < 60 && html`<div class="sprint-rival">${flag(x.r.nation, 15)}<span>${x.r.name}</span><b>${sign}${Math.abs(x.by).toFixed(1)}</b></div>`;
     const key = (side: "left" | "right", sign: string) => html`<span class="${cls("sprint-key", next === side && ready >= 0 && "is-next")}">${sign}</span>`;
     stage.hud(html`<div class="stage__who">${flag(f.nation, 20)}<b>${f.name}</b><span>${Math.round(left)} m</span></div><div class="stage__clock">${formatTenths(Math.max(0, over ? me : f.raceTime - f.seconds + s.time))}</div>
-      <div class="sprint-gaps">${f.pale && ghostGap(f.pale.name, leads(f.pale, me))}${rival(front, "+")}<div class="sprint-place">${ordinal(place)}</div>${rival(back, "\u2212")}</div>
+      <div class="sprint-gaps">${f.pale && ghostGap(f.pale.name, leads(f.pale, me))}${rival(front, "+")}${!tight && html`<div class="sprint-place">${ordinal(place)}</div>`}${rival(back, "\u2212")}</div>
       ${!over && html`<div class="sprint-beat">${key("left", "\u2190")}<div class="${cls("sprint-bar", s.last && s.since < 0.22 && `was-${s.last}`)}"><i class="is-fast" style="left:${share(z.fast)};right:calc(100% - ${share(z.steady)})"></i><i class="is-steady" style="left:${share(z.steady)};right:calc(100% - ${share(z.late)})"></i>
         <u style="left:${share(ready < 0 ? 0 : strokeAt(s))}"></u></div>${key("right", "\u2192")}<div class="${cls("sprint-power", s.power < 0.2 && "is-low")}"><span>Legs</span><div><i style="width:${(100 * s.power).toFixed(0)}%"></i></div></div>
         <div class="sprint-more"><button type="button" class="${cls("sprint-kick", (last || !s.kicked) && ready >= 0 && "is-ready", last && "is-lunge")}" tabindex="-1">${last ? "Lunge" : s.blown ? "Empty" : s.kicked ? "All in" : "Kick"}</button><span>${tucked && !s.kicked && `Behind ${tucked.name}`}</span></div></div>`}
       ${ready < 0 && hint("sprint_kick", "Left and right on the beat. Space to kick when your legs can make it to the line, and again at the line to lunge")}
-      ${over > 0 && html`<div class="stage__result"><b>${ordinal(place)}</b>${f.together && gaps.length > 0 && Math.abs(gaps[0].by) < 0.1 && html`<span>Photo finish</span>`}</div>`}
+      ${over > 0 && html`<div class="stage__result"><b>${tight ? "Photo finish" : ordinal(place)}</b></div>`}
       ${!over && !s.kicked && html`<button type="button" class="stage__leave">Let them ski</button>`}`);
   }
 }

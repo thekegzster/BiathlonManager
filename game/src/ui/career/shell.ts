@@ -11,6 +11,7 @@ import { givenObjectives } from "../../career/objectives.ts";
 import { scoutingWaits } from "../../career/scouting.ts";
 import { mail, tell } from "../../career/inbox.ts";
 import { inSummer } from "../../career/summer.ts";
+import { weekendWaits } from "../../career/weekend.ts";
 import { type Before, inPreseason, needsPlayer, nextWeek, passWeeks, rememberWeek, seasonOver, startSeason, stopsAdvance, weekNews } from "../../career/season.ts";
 import type { CalendarRace, Career, CheerLine, RaceInfo, Series } from "../../career/types.ts";
 import { raceTitle } from "../../race/formats.ts";
@@ -31,6 +32,7 @@ import { nav, openTab, type Tab } from "./shared.ts";
 import { nobodyYet, remindPupils, staff, staffWaits } from "./staff.ts";
 import { results, standings } from "./tables.ts";
 import { myTeam, training } from "./team.ts";
+import { lookBack } from "./weekend.ts";
 import { prepareRace } from "./team_select.ts";
 import { trophies } from "./trophies.ts";
 
@@ -179,6 +181,7 @@ const advance = then(async (st) => {
   const own = nextOwnRace(st);
   if (own) return await startRace(st, own);
   await runRaces(st);
+  if (weekendWaits(st)) return lookBack(st, advance);
   if (seasonOver(st)) return go("season");
   if (nameFirst(st)) return;
   await moveOn(st, stopsAdvance);
@@ -211,6 +214,7 @@ on({
     if (!nextPendingRace(st)) return notify("No races left this week.", "message", 2);
     await runRaces(st);
     openTab("HQ");
+    if (weekendWaits(st)) lookBack(st, seen);
   }),
   own_race: (data) => then(async (st) => {
     const info = nextOwnRace(st, [data.value as Series]);
@@ -234,10 +238,18 @@ on({
     if (race) prepareRace(raceInfo(race));
   },
 });
+/** Back at HQ after a weekend: what else there is to see comes now. */
+function seen(): void {
+  openTab("HQ");
+  nextScene();
+  save();
+}
 afterRace(() => {
+  const st = career();
   openTab("HQ");
   go("career");
-  cheer(career());
+  cheer(st);
+  if (weekendWaits(st)) return lookBack(st, seen);
   nextScene();
   save();
 });

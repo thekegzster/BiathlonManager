@@ -115,7 +115,7 @@ export { forNews };
 export function closeTeamDay(st: Career): void {
   const off = st.offseason!, team = off.team;
   if (!team || !teamReady(st)) return;
-  const signed = sortBy(st.scouting.prospects.filter((p) => team.signed.includes(p.fullName)), (p) => p.gender, (p) => p.fullName).map(({ region: _, ...p }): Person => p);
+  const signed = sortBy(st.scouting.prospects.filter((p) => team.signed.includes(p.fullName)), (p) => p.gender, (p) => p.fullName).map(({ region: _, traits: __, ...p }): Person => p);
   const keep = new Set(nextTeam(st).map((a) => a.fullName)), own = ownAthletes(st), over = wentOver(st), gone = own.filter((a) => !keep.has(a.fullName) && a.fullName !== over?.fullName), guest = welcomed(st);
   const squads = { M: nextSquads(st, "M"), W: nextSquads(st, "W") }, moved = [...guest ? [guest] : [], ...over ? [over] : []], out = new Set([...gone, ...moved].map((a) => a.fullName));
 

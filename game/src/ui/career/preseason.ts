@@ -19,7 +19,7 @@ import { logo } from "./staff.ts";
 export function preseason(st: Career): Html {
   const news = st.offseason!, goals = html`${panel("Goals", (st.goals ?? []).map((g) => goalLine(g)))}${challenges(st)}`;
   // A new career has no news yet
-  if (news.first) return html`<div class="preseason">${hostPanel(st)}${planLink(st)}<div class="season-grid"><div>${staffLink(st)}</div><div>${goals}</div></div></div>`;
+  if (news.first) return html`<div class="preseason">${hostPanel(st)}${planLink(st)}<div class="season-grid"><div>${staffLink(st)}${rivalPanel(st)}</div><div>${goals}</div></div></div>`;
   const famed = new Set(hallOfFame(st).map((h) => h.fullName)), all = new Map(st.world.athletes.map((a) => [a.fullName, a]));
   const aged = (who: NewsAthlete[]) => who.length ? who.map((a) => line(a.nation, famed.has(a.fullName) ? html`${a.fullName}<span class="globe-chip">Hall of Fame</span>` : a.fullName, `${a.age === null ? "" : `age ${a.age} \u00b7 `}${round(a.overall_rating)}`)) : nobody();
   const juniors = news.juniors.map((j) => {

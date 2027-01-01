@@ -18,7 +18,8 @@ import { GENDERS, ownSpots, ownTeam, SQUAD_KEYS, squadNames, SQUADS } from "../.
 import { juniorStandings, medalTable, racesOf, seasonMedals } from "../../career/standings.ts";
 import type { CalendarRace, Career, CheerLine, Current, Series } from "../../career/types.ts";
 import { weekGoals } from "../../career/week_goals.ts";
-import { KEEP_PLACE, PROMOTION_PLACE } from "../../career/world.ts";
+import { trialGoal } from "../../career/chances.ts";
+import { spotLine } from "../../career/world.ts";
 import { getPlan, TIRED_BELOW } from "../../career/training.ts";
 import type { Gender } from "../../core/types.ts";
 import { count, groupBy, ordinal, range, round, sortBy, unique } from "../../core/util.ts";
@@ -29,7 +30,6 @@ import { cls, type Html, html } from "../html.ts";
 import { person, energyColor, flag, headshot, medalClass, moodFace, withInitials } from "../parts.ts";
 import { nameWithPeek, peekDot } from "../peek.ts";
 import { duel } from "../rivals.ts";
-import { blockNow } from "./blocks.ts";
 import { favouritesNow, nomination } from "./champs.ts";
 import { effects } from "./effects.ts";
 import { canJump } from "./jump.ts";
@@ -69,8 +69,8 @@ function week(st: Career): Html {
 function event(st: Career, races: CalendarRace[], main: Html | null, coming: boolean): Html {
   const [info] = races, title = (eventName(info, st.season) ?? `${info.series} ${info.round}`) + (coming && !inPreseason(st) ? ", next week" : "");
   return html`<div class="${cls("hq-event", !main && "hq-event--second")}"><div class="hq-event__place"><div class="hq-event__venue">${info.venue}</div>
-      <div class="hq-event__name"><span>${flag(info.country, main ? 15 : 12)}${title}</span>${main && countdown(st, info.series)}${main && !coming && info.series !== CHAMPS && st.season_plan.peaks.includes(info.week) && html`<span class="hq-event__peak">Focus weekend</span>`}${main && !inPreseason(st) && blockNow(st)}${main && isHost(st, info) && html`<span class="hq-event__peak is-home">Your World Cup</span>`}</div>${main && courseTraits(info.venue_id)}
-      ${main}${[...weekGoals(st).filter((g) => g.series === info.series && g.round === info.round), ...eventGoals(st, info.series, info.round)].map((g) => goalLine(g))}</div>${programme(st, races, coming)}</div>`;
+      <div class="hq-event__name"><span>${flag(info.country, main ? 15 : 12)}${title}</span>${main && countdown(st, info.series)}${main && !coming && info.series !== CHAMPS && st.season_plan.peaks.includes(info.week) && html`<span class="hq-event__peak">Focus weekend</span>`}${main && isHost(st, info) && html`<span class="hq-event__peak is-home">Your World Cup</span>`}</div>${main && courseTraits(info.venue_id)}
+      ${main}${info.series === "World Cup" && !coming && GENDERS.map((g) => { const goal = trialGoal(st, g); return goal && goalLine({ ...goal, pay: 0, must: true }, "is-spot"); })}${[...weekGoals(st).filter((g) => g.series === info.series && g.round === info.round), ...eventGoals(st, info.series, info.round)].map((g) => goalLine(g))}</div>${programme(st, races, coming)}</div>`;
 }
 /** The way to the championships, or the medals won there so far. */
 function countdown(st: Career, series: Series): Html | false {
@@ -114,11 +114,11 @@ on({ moment_answer: change((st, i) => answerMoment(st, +i)) });
 
 const LATEST = 3; // races of an athlete on their line
 /** This season's own races of everybody, oldest first. */
-function racedBy(st: Career): Map<string, { rank: number; race: string; text: string }[]> {
-  const out = new Map<string, { rank: number; race: string; text: string }[]>();
+function racedBy(st: Career): Map<string, { rank: number; key: string; text: string }[]> {
+  const out = new Map<string, { rank: number; key: string; text: string }[]>();
   for (const r of sortBy(st.history.races, (r) => r.week)) for (const x of st.history.results[r.key] ?? []) {
     if (!("fullName" in x) || x.nation !== st.nation) continue;
-    out.set(x.fullName, [...out.get(x.fullName) ?? [], { rank: x.rank, race: raceLabel(r.race_type), text: `${raceLabel(r.race_type)}, ${venue(r.venue_id)?.name ?? ""}` }]);
+    out.set(x.fullName, [...out.get(x.fullName) ?? [], { rank: x.rank, key: r.key, text: `${raceLabel(r.race_type)}, ${venue(r.venue_id)?.name ?? ""}` }]);
   }
   return out;
 }
@@ -141,11 +141,10 @@ function squad(st: Career): Html {
     return [`${g} ${key}`, new Map((all ?? []).filter((x) => x.points > 0).map((x, i) => [x.fullName, i + 1]))] as const;
   })));
   const row = (name: string, place: number | undefined, first: boolean) => {
-    const a = team.get(name)!, photo = headshot(name), races = raced.get(name) ?? [], energy = round(a.energy), [main, more] = news(st, a, gone.includes(name), rests), best = first && sortBy(races, (r) => r.rank)[0];
+    const a = team.get(name)!, photo = headshot(name), races = raced.get(name) ?? [], energy = round(a.energy), [main, more] = news(st, a, gone.includes(name), rests);
     return athlete(name, cls("hq-man", first && "is-first"), [
       html`<span class="hq-man__face">${photo ? html`<img src="${photo}" alt="" loading="lazy">` : person(a, "hq-man__bust")}</span>`,
-      html`<span class="hq-man__who"><span class="hq-man__name"><b>${name}</b>${peekDot(name)}</span><span class="hq-man__line"><span class="hq-man__news">${main ? html`<em class="is-${main[0]}">${main[1]}</em>` : html`<em>Ready</em>`}${more && html`<em class="is-${more[0]}">${more[1]}</em>`}${place && html`<span>${ordinal(place)} overall</span>`}</span>${races.length > 0 && html`<span class="hq-man__races">${races.slice(-LATEST).map((r) => html`<span class="${cls("hq-man__place", r.rank <= 3 && `is-${medalClass(r.rank)}`)}" title="${r.text}">${r.rank}</span>`)}</span>`}</span>
-        ${best && html`<span class="hq-man__best">Best ${ordinal(best.rank)}<span>${best.race}</span></span>`}</span>`,
+      html`<span class="hq-man__who"><span class="hq-man__name"><b>${name}</b>${peekDot(name)}</span><span class="hq-man__line"><span class="hq-man__news">${main ? html`<em class="is-${main[0]}">${main[1]}</em>` : html`<em>Ready</em>`}${more && html`<em class="is-${more[0]}">${more[1]}</em>`}${place && html`<span>${ordinal(place)} overall</span>`}</span>${races.length > 0 && html`<span class="hq-man__races">${races.slice(-LATEST).map((r) => html`<span class="${cls("hq-man__place", r.rank <= 3 && `is-${medalClass(r.rank)}`)}" role="link" tabindex="0" data-do="open_race" data-value="${r.key}" title="${r.text}">${r.rank}</span>`)}</span>`}</span></span>`,
       html`<span class="hq-man__energy" style="--full:${energy}%;--tone:${energyColor(energy)}" role="img" aria-label="Energy ${energy}"><b>${energy}</b></span>`]);
   };
   return html`<div class="hq-squad__cols">${GENDERS.map((g) => {
@@ -182,9 +181,9 @@ function standings(st: Career): Html | false {
   // Teams without World Cup places follow the IBU Cup, and the line they have to reach
   const LABEL = { world_cup: "World Cup", ibu_cup: "IBU Cup" }, series = (g: Gender) => ownSpots(st, g) > 0 ? "world_cup" : "ibu_cup", both = series("M") === series("W");
   const cols = GENDERS.flatMap((g) => {
-    const all = st.standings[`${series(g)}_${g.toLowerCase()}`] ?? [], own = all.findIndex((s) => s.nation === st.nation && s.points > 0), spots = ownSpots(st, g);
+    const all = st.standings[`${series(g)}_${g.toLowerCase()}`] ?? [], own = all.findIndex((s) => s.nation === st.nation && s.points > 0);
     if (!all.length) return [];
-    const limit = spots === 0 ? PROMOTION_PLACE : spots === 1 ? KEEP_PLACE : null, title = g === "M" ? "Men" : "Women";
+    const limit = spotLine(st, g, LABEL[series(g)]), title = g === "M" ? "Men" : "Women";
     return [html`<div><h3>${title}${!both && `, ${LABEL[series(g)]}`}</h3>${all.filter((_, i) => i < 5 || i === own).map((s) => athlete(s.fullName, cls("hq-line", s.nation === st.nation && "is-mine"), [html`<span class="hq-line__place">${s.rank}</span>`, flag(s.nation, 12),
       html`<span class="hq-line__name">${withInitials(s.fullName, 12)}</span>`, html`<span class="hq-line__right">${s.points}</span>`]))}${limit && html`<div class="hq-spot"><span>World Cup spot</span><span>Top ${limit}</span></div>`}</div>`];
   });

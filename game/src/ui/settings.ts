@@ -16,8 +16,6 @@ export const settings = {
   zero: true,
   sprint: true,
   climb: true,
-  /** The view beside the track fills the screen, with everything else on top. */
-  big: true,
   /** The flower ceremony after a race with one of the player's athletes in the best six. */
   flowers: true,
   sound: 2,
@@ -26,7 +24,7 @@ export const settings = {
 try { Object.assign(settings, JSON.parse(localStorage.getItem(KEY) ?? "{}")); } catch { /* the usual ones, then */ }
 if (!(settings.level in LEVELS)) settings.level = "amateur";
 setVolume(settings.sound / 3, settings.music / 3);
-export const keepSettings = (): void => localStorage.setItem(KEY, JSON.stringify(settings));
+const keepSettings = (): void => localStorage.setItem(KEY, JSON.stringify(settings));
 
 function choice<K extends keyof typeof settings>(label: string, what: K, options: [typeof settings[K], string][]): Html {
   return html`<div class="setting" role="group" aria-label="${label}"><span class="setting__label">${label}</span><div class="setting__options">${options.map(([value, text]) => html`<button type="button" class="${cls("setting__option", settings[what] === value && "is-picked")}"

@@ -1,5 +1,7 @@
 // The race being set up or run, shared by the screens of the quick race and of a career.
-import { stakesOf, steadyIn } from "../career/experience.ts";
+import { isUnseen } from "../career/potential.ts";
+import { skiOnTheDay } from "../core/ratings.ts";
+import { experienceOf, stakesOf } from "../career/experience.ts";
 import { terrainOf } from "../race/terrain.ts";
 import { raceField } from "../career/training.ts";
 import { currentAthletes } from "../career/training.ts";
@@ -11,14 +13,14 @@ import { leaderBibs } from "../career/standings.ts";
 import type { Current, RaceInfo } from "../career/types.ts";
 import { athletes } from "../core/data.ts";
 import type { Athlete, Gender, RaceType, Starter } from "../core/types.ts";
-import { groupBy, mean, sortBy, top } from "../core/util.ts";
+import { groupBy, mean, round, sortBy, top } from "../core/util.ts";
 import { FORMATS, isMassStart, isTeamRace } from "../race/formats.ts";
 import { courseOf } from "./trackside/course.ts";
 import { passKey, rangeTimes, walkers } from "./trackside/paths.ts";
 import { tracksideWorks } from "./trackside/view.ts";
 import { type Call, climbCalls, coachCalls, type FinishRun, finishRuns, leadersShooting, leavingRange, raceStory, sprintCalls, type Shoot, shootings, type Span, type Story } from "../race/live.ts";
 import { moveStory, type Standing } from "../race/coaching.ts";
-import { type Race, type RaceEvent, runRace, type SeedLine } from "../race/simulate.ts";
+import { formToday, type Race, type RaceEvent, runRace, type SeedLine } from "../race/simulate.ts";
 import { computeResults, type Result } from "../race/results.ts";
 import type { BigMoment } from "../race/big_moments.ts";
 import type { Goal } from "../race/pace.ts";
@@ -230,6 +232,12 @@ export function justRaced(): { race_type: string; results: Result[] } | null {
   if (!now.race || isQuick() || inSummer() || now.time < derived().end) return null;
   return { race_type: now.race_type, results: computeResults(now.race, now.race_type, isPursuit()) };
 }
+/** The skiing rating somebody of the player's team has in the condition of this race day; null if it is the usual one, or nobody can know. */
+export function skiToday(a: Athlete): number | null {
+  if (!racing() || now.roster.find((s) => s.fullName === a.fullName)?.nation !== now.nation || (now.career && isUnseen(career(), a.fullName))) return null;
+  const today = round(skiOnTheDay(a.ski_rating, formToday(now.race!, a.fullName)));
+  return today === round(a.ski_rating) ? null : today;
+}
 /** Who wears a leader's bib in this race. */
 export const bibs = () => now.league && !isTeam() ? now.league.bibs : now.career && !isTeam() && !inSummer() ? leaderBibs(career(), now.career) : null;
 
@@ -240,7 +248,7 @@ export function startRace(): void {
   const field = now.career ? raceField(career(), now.career).map((a) => ({ ...a, nation: as.get(a.fullName) ?? a.nation })) : now.league?.field ?? athletes;
   loadRace(runRace(applyVenue(field, now.venue_id), now.race_type as RaceType, now.roster, {
     seed: now.seed, coached: now.nation, weather: inSummer() ? withoutSnow(drawWeather()) : now.career ? raceWeather(career(), now.career) : null, course: terrainOf(now.venue_id),
-    ...now.career && { stakes: stakesOf(now.career), experience: steadyIn(career()) },
+    ...now.career && { stakes: stakesOf(now.career), experience: experienceOf(career()) },
   }));
   now.tab = "Race";
 }

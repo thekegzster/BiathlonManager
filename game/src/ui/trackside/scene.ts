@@ -15,7 +15,7 @@ import { mountains } from "./peaks.ts";
 import { FAN, type Posters, Signs, type Spot4 } from "./stadium.ts";
 
 /** `way`: where they look; `calm`: they are at work. */
-export interface Fan { p: Vec; seed: number; coat: Color; flag: boolean; way: [x: number, z: number]; calm?: boolean }
+export interface Fan { p: Vec; seed: number; coat: Color; flag: boolean; way: [x: number, z: number]; calm?: boolean; /** They call something to everybody who comes past. */ calls?: boolean }
 export interface Look { place: Place; light: Light; summer: boolean; /** Brown hills, and snow only where they made it. */ dry: boolean; trees: { dark: Color; light: Color; frost: Color; load: number } }
 
 const unit = (v: Vec): Vec => { const l = Math.hypot(...v); return v.map((x) => x / l) as Vec; };
@@ -24,7 +24,7 @@ export function lookOf(venue: string, day: string, snow: number, summer: boolean
   const turn = 6.28 * hash(`${venue} sun`), mood = moodOf(venue, day, snow);
   const sun = unit([Math.cos(turn), mood === "late" ? 0.27 : 0.62, Math.sin(turn)]);
   const own = placeOf(venue), place = { peaks: own.peaks ?? [0.09, 0.17, 0.25][terrainOf(venue).hills + 1], walls: own.walls ?? 0, bare: summer ? 1 : own.dry ? 0.75 : 0, seed: Math.floor(90 * hash(`${venue} peaks`)), night: 0, polar: 0 };
-  const light: Light = own.night ? { ...place, sun: unit([Math.cos(turn), 1.5, Math.sin(turn)]), direct: [0.62, 0.61, 0.56], around: [0.36, 0.44, 0.6], haze: hex("#16233a"), zenith: hex("#060b18"), far: snow >= 0.3 ? 230 : 420, shadow: 0.8, peaks: 0, clouds: 0, night: 1, polar: own.polar && snow < 0.3 ? hash(`${day} polar`) ** 0.7 : 0 }
+  const light: Light = own.night ? { ...place, sun: unit([Math.cos(turn), 1.5, Math.sin(turn)]), direct: [0.6, 0.57, 0.5], around: [0.38, 0.45, 0.57], haze: hex("#1e2f4d"), zenith: hex("#070d1d"), far: snow >= 0.3 ? 230 : 420, shadow: 0.8, peaks: 0, clouds: 0, night: 1, polar: own.polar && snow < 0.3 ? hash(`${day} polar`) ** 0.7 : 0 }
     : own.fog ? { ...place, sun: unit([Math.cos(turn), 1.6, Math.sin(turn)]), direct: [0.14, 0.14, 0.13], around: [0.77, 0.8, 0.84], haze: hex("#cdd4db"), zenith: hex("#b4bec8"), far: own.fog * (0.75 + 0.5 * hash(`${venue} ${day} fog`)), shadow: 0.4, peaks: 0, clouds: 0 }
     : mood === "dusk" ? { ...place, sun: unit([Math.cos(turn), 1.5, Math.sin(turn)]), direct: [0.5, 0.47, 0.42], around: [0.56, 0.52, 0.68], haze: hex("#c99aa0"), zenith: hex("#38467a"), far: 900, shadow: 0.75, clouds: 0.7, night: 0.5 }
     : mood === "bright" ? { ...place, sun, direct: [0.58, 0.54, 0.44], around: [0.6, 0.69, 0.84], haze: hex("#d9e8f5"), zenith: hex("#2f78c4"), far: 900, shadow: 0.96, clouds: 0.25 }
@@ -210,6 +210,8 @@ function grandstand(course: Course, look: Look, name: string, country: string, p
 /** Everything that never moves. */
 export interface World {
   course: Course;
+  /** Where the photographers hold their cameras. */
+  snaps: Vec[];
   land: ReturnType<Painter["mesh"]>;
   peaks: ReturnType<Painter["mesh"]> | null;
   track: ReturnType<Painter["mesh"]>;
@@ -241,10 +243,39 @@ function crowdOf(paint: Painter, all: Fan[]): Pick<World, "fans" | "farFans" | "
   for (const [k, own] of groups) {
     const [x, z] = k.split(" ").map(Number);
     blocks.push({ from: list.count, amount: own.length, x: (x + 0.5) * BLOCK, z: (z + 0.5) * BLOCK });
-    for (const f of own) list.add(...f.p, f.seed, ...f.coat, ...f.way, f.calm ? 0 : 1);
+    for (const f of own) list.add(...f.p, f.seed, ...f.coat, ...f.way, f.calls ? 0.7 : f.calm ? 0 : 1);
   }
   const values = list.data.slice(0, list.count * FAN);
   return { fans: paint.many("fan", values), farFans: paint.many("farFan", values), blocks };
+}
+const BARK: Color = [0.72, 0.7, 0.66], TWIG: Color = [0.25, 0.19, 0.18];
+/** A birch without its leaves. Says that no fir stands there. */
+function birch({ p: [x, y, z], high, seed }: Course["trees"][number], sticks: Shapes): false {
+  const tall = Math.min(9, 0.72 * high), at = (h: number, out = 0, a = 0): Vec => [x + out * Math.cos(a) + 0.03 * h * Math.sin(9 * seed), y + h, z + out * Math.sin(a)];
+  sticks.add(at(0), at(tall), 0.1, 0.1, BARK, 0.2);
+  for (let i = 0; i < 9; i++) {
+    const h = tall * (0.3 + 0.066 * i), a = 2.4 * i + 9 * seed, far = (1.9 - 0.15 * i) * (0.8 + 0.4 * scatter(i + 50 * seed)), tip = at(h + 1.15 * far, far, a), mid = at(h + 0.5 * far, 0.55 * far, a);
+    sticks.add(at(h), mid, 0.032, 0.032, TWIG, 0.7);
+    sticks.add(mid, tip, 0.022, 0.022, TWIG, 0.3);
+    sticks.add(mid, at(h + 0.95 * far, far * 0.9, a + 0.55), 0.016, 0.016, TWIG, 0.3);
+  }
+  return false;
+}
+/** Out on the course: coaches who call the gaps, with their list in the hand, and photographers. */
+function alongTheWay({ at, long, climb, mats, side }: Course, staff: Fan[], boxes: Shapes, sticks: Shapes, snaps: Vec[], dark: Color): void {
+  const stand = (s: number, x: number, seed: number, coat: Color, calls: boolean) => { const { p, fx, fz } = at(s, x), k = x > 0 ? 1 : -1, l = Math.hypot(1, 0.5), way: [number, number] = [(fz * k - 0.5 * fx) / l, (-fx * k - 0.5 * fz) / l]; staff.push({ p, seed, coat, flag: false, way, calm: true, calls }); return (out: number, up: number, to = 0): Vec => [p[0] + way[0] * out - way[1] * to, p[1] + up, p[2] + way[1] * out + way[0] * to]; };
+  for (const [i, s] of [climb.from - 9, climb.from - 6.5, climb.to + 7, climb.to + 9.5, 0.22 * long, 0.22 * long + 2.3, 0.5 * long, 0.5 * long + 2.6, 0.5 * long + 4.4].entries()) {
+    if (s > mats.from - 34) continue;
+    const on = stand(s, (i < 4 ? side : i % 2 ? 1 : -1) * (ROAD + 1.25), 300 + i, hex(COACHES[(3 * i + 1) % COACHES.length]), true);
+    boxes.add(on(0.24, 1.02, -0.1), on(0.24, 1.02, 0.1), 0.02, 0.13, [0.9, 0.92, 0.95]);
+  }
+  for (const [i, [s, k]] of ([[9, 1], [10.6, 1], [11, -1], [climb.to - 3, side], [0.35 * long, -side], [mats.from - 30, -side]] as const).entries()) {
+    const on = stand(s, k * (ROAD + 1.1), 340 + i, [0.16, 0.18, 0.22], false), eye = on(0.34, 1.47);
+    boxes.add(on(0.23, 1.47, -0.075), on(0.23, 1.47, 0.075), 0.05, 0.055, dark);
+    sticks.add(on(0.28, 1.47), on(i % 2 ? 0.62 : 0.5, 1.45), 0.05, 0.05, i % 2 ? [0.86, 0.87, 0.88] : dark, 1.15);
+    if (i % 2) sticks.add(on(0.5, 0), on(0.5, 1.42), 0.018, 0.018, dark);
+    snaps.push(eye);
+  }
 }
 const SQUARE = 110;
 const EARTH = hex("#a08a68"), GRASS = hex("#b9a67e");
@@ -277,7 +308,7 @@ export function build(paint: Painter, course: Course, look: Look, colors: string
   strip(24, (i) => (x) => at(wayIn[0] + (wayIn[1] - wayIn[0]) * i / 24, side * (ROAD - 0.6) + x * side).p, [[0, 0.03], [0.05, 0.05, 1], [5.9, 0.05, 1], [6, 0.03]], verts.length / 11, 3);
 
   // Boards, targets, mats, the arch and the stand
-  const boxes = new Shapes(), sticks = new Shapes(), signs = new Signs(), staff: Fan[] = [], white: Color = [0.93, 0.95, 0.97], dark: Color = [0.14, 0.17, 0.21], strong = colors.find((c) => { const [r, g, b] = hex(c); return r + g + b < 1.95 && Math.max(r, g, b) > 0.3; }) ?? "#1d3f73", first = hex(strong), { posters } = paint;
+  const boxes = new Shapes(), sticks = new Shapes(), signs = new Signs(), staff: Fan[] = [], snaps: Vec[] = [], white: Color = [0.93, 0.95, 0.97], dark: Color = [0.14, 0.17, 0.21], strong = colors.find((c) => { const [r, g, b] = hex(c); return r + g + b < 1.95 && Math.max(r, g, b) > 0.3; }) ?? "#1d3f73", first = hex(strong), { posters } = paint;
   posters.clear();
   const name = venueOf(place.venue)?.name ?? "", short = name.split(/[ -]/)[0].length > 4 ? name.split(/ - | \/ |-/)[0] : name, boards = boardsOf(posters, short, strong);
   const lift = (p: Vec, y: number): Vec => [p[0], p[1] + y, p[2]];
@@ -315,6 +346,7 @@ export function build(paint: Painter, course: Course, look: Look, colors: string
       for (const [a, o] of [[-0.28, -0.18], [0.28, -0.18], [0, 0.3]]) sticks.add(foot(a, o, 0), foot(0, 0, 1.36), 0.016, 0.016, dark);
       sticks.add(foot(0, -0.2, 1.4), foot(0, 0.2, 1.42), 0.045, 0.06, [0.2, 0.23, 0.27]);
     }
+    alongTheWay(course, staff, boxes, sticks, snaps, dark);
     grandstand(course, look, short, home, posters, strong, boxes, sticks, signs, summer);
   }
   penaltyArea(course, boxes, sticks, signs, boards, staff, lift);
@@ -344,7 +376,8 @@ export function build(paint: Painter, course: Course, look: Look, colors: string
 
   // The trees by square, so that only those in sight are drawn
   const groups = new Map<string, typeof course.trees>();
-  const trees = course.trees.filter((t) => t.seed < open && !inTheWay(t.p));
+  let birches = 0;
+  const trees = course.trees.filter((t) => t.seed < open && !inTheWay(t.p)).filter((t, i) => summer || look.place.frosty || i % 9 || t.away > 30 || birches++ > 26 || birch(t, sticks));
   for (const t of trees) { const k = `${Math.floor(t.p[0] / SQUARE)} ${Math.floor(t.p[2] / SQUARE)}`; groups.set(k, [...groups.get(k) ?? [], t]); }
   const list = new Float32Array(trees.length * 5), squares: World["squares"] = [];
   let k = 0;
@@ -355,5 +388,5 @@ export function build(paint: Painter, course: Course, look: Look, colors: string
   }
   const shine = new Specks();
   for (const l of lamps) shine.add([l.p[0], l.p[1] + l.high, l.p[2]], l.high * 0.36, 0.42);
-  return { course, shine, live, flags: poles, glow: lamps.length ? paint.lamps(...pools(course, [...lamps, ...lit.map((l) => ({ ...l, high: 0, bright: 0.85 }))])) : null, peaks: hills && paint.mesh(hills.values, hills.corners), land: paint.mesh(land, corners), track: paint.mesh(new Float32Array(verts), new Uint32Array(index)), trees: paint.many("tree", list), farTrees: paint.many("farTree", list), squares, boxes: paint.many("box", boxes.data.slice(0, boxes.count * 13)), sticks: paint.many("stick", sticks.data.slice(0, sticks.count * 13)), signs: paint.many("sign", signs.data.slice(0, signs.count * signs.each)), ...crowdOf(paint, [...place.crowd, ...staff]) };
+  return { course, snaps, shine, live, flags: poles, glow: lamps.length ? paint.lamps(...pools(course, [...lamps, ...lit.map((l) => ({ ...l, high: 0, bright: 0.85 }))])) : null, peaks: hills && paint.mesh(hills.values, hills.corners), land: paint.mesh(land, corners), track: paint.mesh(new Float32Array(verts), new Uint32Array(index)), trees: paint.many("tree", list), farTrees: paint.many("farTree", list), squares, boxes: paint.many("box", boxes.data.slice(0, boxes.count * 13)), sticks: paint.many("stick", sticks.data.slice(0, sticks.count * 13)), signs: paint.many("sign", signs.data.slice(0, signs.count * signs.each)), ...crowdOf(paint, [...place.crowd, ...staff]) };
 }

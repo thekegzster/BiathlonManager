@@ -136,7 +136,7 @@ export function seasonBudgets(st: Career, goals: number, challenges: number, bef
   const income = Object.fromEntries(unique(now.map((n) => n.nat)).map((nation) => [nation, seasonIncome(now, nation, {
     ...(nation === st.nation ? { goals, challenges, sponsor: sponsorBonus(st.sponsor), rivals: rivalBonus(st) } : rivalPay(st, nation)),
     medals: medals.find((m) => m.nation === nation)?.total, globes: count(globes, (g) => g.nation === nation), juniors: count(young, (n) => n === nation),
-    movedUp: count(now, (n) => n.nat === nation && n.wc_spots > 0 && before.find((b) => b.nat === nation && b.gender === n.gender)?.wc_spots === 0),
+    movedUp: count(now, (n) => { const was = before.find((b) => b.nat === nation && b.gender === n.gender); return n.nat === nation && n.wc_spots > 0 && (was?.wc_spots === 0 || !!was?.holds); }),
   })]));
   if (st.job.extra > 0) income[st.nation].Contract = st.job.extra;
   Object.assign(income[st.nation], hostIncome(st));

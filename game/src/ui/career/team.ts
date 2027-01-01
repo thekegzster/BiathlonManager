@@ -3,14 +3,14 @@
 import { projectedEnergy } from "../../career/career_race.ts";
 import { coachRests } from "../../career/coach_jobs.ts";
 import { unknownLast } from "../../career/potential.ts";
-import { GENDERS, moveTo, ownPlaces, ownTeam, SQUAD_KEYS, squadNames, SQUADS } from "../../career/squads.ts";
+import { GENDERS, moveTo, ownPlaces, ownTeam, SQUAD_KEYS, squadKeyOf, squadNames, SQUADS, trialOf } from "../../career/squads.ts";
 import { PLANS } from "../../career/blocks.ts";
 import { FOCUS, focusOf } from "../../career/season_plan.ts";
 import { getPlan, mustRest } from "../../career/training.ts";
 import type { Career, Current, Squad } from "../../career/types.ts";
 import type { Gender } from "../../core/types.ts";
 import { round, without } from "../../core/util.ts";
-import { career, on } from "../app.ts";
+import { career, notify, on } from "../app.ts";
 import { draggable } from "../drag.ts";
 import { cls, type Html, html } from "../html.ts";
 import { energyColor, faceOf, fitName, moodFace, overallBadge, setbackChip } from "../parts.ts";
@@ -48,7 +48,8 @@ draggable({
   fits: (from, to) => from.dataset.gender === to.dataset.gender,
   done(item) {
     const { squad, gender } = item.parentElement!.dataset, before = (item.nextElementSibling as HTMLElement | null)?.dataset.name ?? null;
-    moveTo(career(), gender as Gender, item.dataset.name!, squad as Squad, before);
+    const st = career(), g = gender as Gender, holder = trialOf(st, g), name = item.dataset.name!, was = squadKeyOf(st, name);
+    if (!moveTo(st, g, name, squad as Squad, before) && holder && was !== squad) notify(`${holder} won this World Cup spot and has to defend it first.`, "warning");
     save();
   },
 });

@@ -46,6 +46,8 @@ export interface Season {
   nations: Map<string, number[]>;
   /** The nation's place in the Nations Cup, by run. */
   cup: number[];
+  /** Nations Cup points each nation can expect. */
+  expected?: Map<string, Record<"all" | "men" | "women", number>>;
 }
 
 /** Places of these values, 1 = lowest; the first of two equal ones comes first. Called very often. */
@@ -65,7 +67,7 @@ function ranksOf(values: readonly number[]): number[] {
 export function outlookField<T extends Athlete>(athletes: readonly T[], nations: Nation[], series: string, own = "", full = false): T[] {
   const nationOf = new Map(nations.map((n) => [n.nat + n.gender, n])), fields = new Set<T>();
   for (const [team, all] of groupBy(athletes, (a) => a.nation + a.gender)) {
-    const best = sortBy(all, (a) => -a.overall_rating), { wc_spots: places, spots } = nationOf.get(team) ?? { wc_spots: 0, spots: 0 }, wc = all[0].nation === own ? places : worldCupTeam(best, places).length;
+    const { wc_spots: places, spots, holder } = nationOf.get(team) ?? { wc_spots: 0, spots: 0 }, best = sortBy(all, (a) => a.fullName === holder && series !== CHAMPS ? 0 : 1, (a) => -a.overall_rating), wc = all[0].nation === own ? places : worldCupTeam(best, places, holder).length;
     const [from, to] = series === "World Cup" ? [0, wc] : series === "IBU Cup" ? [wc, wc + (full || all[0].nation === own ? IBU_SPOTS : Math.min(IBU_SPOTS, spots))] : [0, Math.max(2, Math.min(CHAMPS_SPOTS, places))];
     for (const a of best.slice(from, to)) fields.add(a);
   }
@@ -83,7 +85,7 @@ export function seasonOutlook(st: Career, runs = OUTLOOK_RUNS): Season {
     if (!table.has(n)) table.set(n, Array(runs).fill(0));
     return table.get(n)!;
   };
-  const cup = new Map(nations.map((n) => [n.nat, Array<number>(runs).fill(0)]));
+  const cup = new Map(nations.map((n) => [n.nat, Array<number>(runs).fill(0)])), parts = new Map(nations.map((n) => [n.nat, { all: 0, men: 0, women: 0 }]));
 
   for (const g of GENDERS) {
     for (const [series, full] of [["World Cup", false], ["IBU Cup", false], [CHAMPS, false], ["IBU Cup", true]] as const) {
@@ -112,8 +114,10 @@ export function seasonOutlook(st: Career, runs = OUTLOOK_RUNS): Season {
           if (series !== CHAMPS) ranks.forEach((p, i) => { total[i] += pointsFor(p); });
           if (series !== "IBU Cup") {
             for (const [n, own] of teams) {
-              const table = cup.get(n);
-              if (table) table[run] += bestSum(own, ranks);
+              const table = cup.get(n), won = bestSum(own, ranks);
+              if (!table) continue;
+              table[run] += won;
+              parts.get(n)![g === "M" ? "men" : "women"] += won / runs;
             }
           }
           for (const i of mine) {
@@ -129,6 +133,8 @@ export function seasonOutlook(st: Career, runs = OUTLOOK_RUNS): Season {
   }
   for (const r of st.calendar.races.filter((r) => isTeamRace(r.race_type))) outlookRelay(st, r, runs, cup, out.finishes);
   for (const n of nations) points(out.nations, n.nat);
+  for (const [n, part] of parts) part.all = mean(cup.get(n)!);
+  out.expected = parts;
   const tables = [...cup.entries()], own = tables.findIndex(([n]) => n === nation);
   out.cup = range(runs).map((run) => ranksOf(tables.map(([, p]) => -p[run]))[own]);
   return out;

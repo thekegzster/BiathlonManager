@@ -5,7 +5,7 @@ import type { Ultimate } from "../ultimate/types.ts";
 import { type Html, html, morph } from "./html.ts";
 import { nationTheme } from "./theme.ts";
 
-export type ScreenName = "home" | "team" | "quick" | "career_setup" | "career" | "team_select" | "career_race" | "season" | "ult_new" | "ultimate" | "ult_team" | "ult_race" | "ult_stars";
+export type ScreenName = "home" | "team" | "quick" | "career_setup" | "career" | "team_select" | "career_race" | "season" | "weekend" | "ult_new" | "ultimate" | "ult_team" | "ult_race" | "ult_stars";
 export const app = {
   screen: "home" as ScreenName,
   career: null as Career | null,
@@ -65,7 +65,7 @@ export async function working<T extends { share: number }>(title: string, steps:
 // ---- Drawing -----------------------------------------------------------------
 
 export function render(): void {
-  const nation = app.screen.startsWith("ult") ? app.ultimate?.me ?? app.nation : app.screen.startsWith("career") || ["team_select", "season"].includes(app.screen) ? app.career?.nation ?? app.nation : null, root = document.documentElement;
+  const nation = app.screen.startsWith("ult") ? app.ultimate?.me ?? app.nation : app.screen.startsWith("career") || ["team_select", "season", "weekend"].includes(app.screen) ? app.career?.nation ?? app.nation : null, root = document.documentElement;
   if (root.dataset.nation !== (nation ?? "")) {
     root.dataset.nation = nation ?? "";
     root.removeAttribute("style");

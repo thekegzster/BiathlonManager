@@ -195,8 +195,6 @@ export interface Draw {
   nerve: number[][];
   /** By athlete: how good their day is, from -5 to 5; a point is about one percent of the time on skis. */
   form: number[];
-  /** By athlete: see Athlete.knack. */
-  knack: Athlete["knack"][];
 }
 
 /** An order that was given, for the live feed and for calls that follow from it. */
@@ -368,7 +366,7 @@ export function drawField(all: Map<string, Athlete>, raceType: RaceType, names: 
     })),
     orders: autoOrders(legsUsed, mine, format.laps, format.shoots.length, course),
     sightX: sideways(), sightY: sights(),
-    form, knack: field.map((a) => a.knack), luck: table(n, format.laps, random), day: table(n, format.laps * LAP_PARTS, random), nerve: table(n, format.laps * LAP_PARTS, random),
+    form, luck: table(n, format.laps, random), day: table(n, format.laps * LAP_PARTS, random), nerve: table(n, format.laps * LAP_PARTS, random),
   };
 }
 
@@ -477,7 +475,7 @@ function buildField(draw: Draw, offsets: number[], engine: Engine, fresh?: numbe
       shaken += BREATH[part - 1] * ONE_POLE.aim * without;
       const share = draw.legsUsed[i] / (LAP_PARTS * draw.legsOver), after = (drain: number) => clamp(before - share * (1 + drain + ONE_POLE.drain * without), 0, 1);
       const alone = (1 - ONE_POLE.speed * without) * (1 - heavyLegs((before + after(orders.drain[i][at])) / 2, part === engine.course?.climb.part)) * (1 - slow * snowAt(engine, clock)) * (engine.course?.soft ? 1 - SOFT_SLOW * Math.min(1.5, clock / 3600) : 1);
-      const usual = draw.lapSec[i][lap - 1] / LAP_PARTS / alone / (1 + (lap === draw.laps && part > LAP_PARTS / 2 ? draw.knack[i]?.finish ?? 0 : 0)), pace = usual / (1 + effort), own = draw.mine[i] && !orders.alone?.[i][Math.min(lap, stages) - 1];
+      const usual = draw.lapSec[i][lap - 1] / LAP_PARTS / alone, pace = usual / (1 + effort), own = draw.mine[i] && !orders.alone?.[i][Math.min(lap, stages) - 1];
       const way: Way = kept || given || without ? "given" : own && effort > 0.01 ? "attack" : own && effort < 0 ? "easy" : "group";
       const go = ({ seconds: usual, sheltered, attacked }: Run) => {
         // Alone it costs what the order says. With others it depends on how fast that is for them, and on who is in the wind
@@ -488,7 +486,7 @@ function buildField(draw: Draw, offsets: number[], engine: Engine, fresh?: numbe
         if (part < LAP_PARTS) checkpoint("SPLIT", `${round(km * (lap - 1 + part / LAP_PARTS), 1)} km`, usual + lost, lap, part, before, more);
         else checkpoint("LAP", `Lap ${lap}`, usual + lost, lap, part, before, more);
       };
-      return { go, skier: { start: clock, pace: kept?.seconds ?? pace, usual, legs: before, way, careful: own, hold: draw.knack[i]?.hold, away: !!kept?.attacked, luck: draw.day[i][at], nerve: draw.nerve[i][at] } satisfies Skier };
+      return { go, skier: { start: clock, pace: kept?.seconds ?? pace, usual, legs: before, way, careful: own, away: !!kept?.attacked, luck: draw.day[i][at], nerve: draw.nerve[i][at] } satisfies Skier };
     };
     const range = (lap: number, pressure: number) => {
       const { seconds, ...shots } = shoot(lap - 1, breathOf(events, lap) + shaken, pressure);

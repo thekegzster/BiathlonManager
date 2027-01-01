@@ -4,28 +4,27 @@ import { noteSkis } from "./wax.ts";
 import type { Athlete, Gender, Starter } from "../core/types.ts";
 import type { RaceType } from "../core/types.ts";
 import { nationSpots } from "../core/data.ts";
-import { hash, round, sortBy, sum, without } from "../core/util.ts";
+import { groupBy, hash, round, sortBy, sum, without } from "../core/util.ts";
 import { fieldCap, isMassStart, isTeamRace, relayLegs } from "../race/formats.ts";
 import { computeResults, type Result, type SoloResult, sprintTop60 } from "../race/results.ts";
-import { type Race, type RaceEvent, runRace, type SeedLine } from "../race/simulate.ts";
+import { type Race, runRace, type SeedLine } from "../race/simulate.ts";
 import {
   buildField, buildRelayStartlist, IBU_SPOTS, massStartField, type PastResults, pursuitRoster, seasonWorth, seedStartlist, selectionScore, setRelayTeam, worldCupAthletes, worldCupTeam,
 } from "../race/startlists.ts";
 import { applyVenue } from "../race/venues.ts";
 import { settleGroups, useStartGroups } from "../race/weather.ts";
-import { CHAMPS, ensureWeather, JUNIOR, juniorWeek, nextPendingRace, pendingRaces, raceInfo, raceKey, raceWeather, seasonWeeks, SERIES } from "./calendar.ts";
+import { CHAMPS, ensureWeather, JUNIOR, juniorWeek, juniorWorldsWeek, nextPendingRace, pendingRaces, raceInfo, raceKey, raceWeather, seasonWeeks, SERIES } from "./calendar.ts";
 import { coachGroups, runsJob } from "./coach_jobs.ts";
-import { stakesOf, steadyIn } from "./experience.ts";
+import { experienceOf, stakesOf } from "./experience.ts";
 import { seasonLines } from "./history.ts";
 import { HOST_PLACES, isHost } from "./hosting.ts";
 import { raceComebacks } from "./comebacks.ts";
-import { raceMakes, type Step } from "./made.ts";
 import { awayNow, raceMoods, relayPromise } from "./mood.ts";
 import { settleObjectives } from "./objectives.ts";
 import { unknownLast } from "./potential.ts";
 import { raceRivals, type Wish } from "./rivals.ts";
 import { noteRecords, recordBook } from "./records.ts";
-import { CHAMPS_SPOTS, champsSpots, GENDERS, isJunior, JUNIOR_SPOTS, juniorTeams, ownAthletes, ownSpots, ownTeam, skipsForChamps, squadFor, squadNames, squadOf } from "./squads.ts";
+import { CHAMPS_SPOTS, champsSpots, GENDERS, isJunior, JUNIOR_SPOTS, juniorTeams, ownAthletes, ownSpots, ownTeam, skipsForChamps, squadFor, squadNames, squadOf, trialOf } from "./squads.ts";
 import { addToStandings, eventPoints, raceMedals, soloOf, standingsKey } from "./standings.ts";
 import { energyOf } from "./blocks.ts";
 import { focusOf } from "./season_plan.ts";
@@ -67,11 +66,15 @@ export function careerPools(st: Career, info: RaceInfo, open = false, team = own
     let athletes = best.filter((a) => a.gender === g && !a.out && !gone.includes(a.fullName) && (info.series !== JUNIOR || isJunior(a)));
     const named = info.series === CHAMPS ? champsAllowed(st, g, athletes) : null;
     if (named) athletes = athletes.filter((a) => named.has(a.fullName));
+    const holder = info.series === "World Cup" && !isHost(st, info) && trialOf(st, g);
+    if (holder) athletes = athletes.filter((a) => a.fullName === holder);
     if (seed) {
       athletes = athletes.filter((a) => seed!.some((s) => s.fullName === a.fullName));
       pools[g] = { athletes, cap: athletes.length, default: without(athletes.map((a) => a.fullName), ...resting) };
       continue;
     }
+    const second = relay && info.series === "IBU Cup", young = st.squads[g].junior;
+    if (second && juniorWorldsWeek(st)) athletes = athletes.filter((a) => !young.includes(a.fullName));
     const names = athletes.map((a) => a.fullName);
     // Everyone who isn't in the practice squad can be picked for the championships, best first
     const host = isHost(st, info), squad = host ? [...st.squads[g].wc, ...st.squads[g].ibu] : key ? st.squads[g][key] : without(names, ...resting);
@@ -89,7 +92,7 @@ export function careerPools(st: Career, info: RaceInfo, open = false, team = own
     let cap = spots === 0 ? 0 : legs?.find(([x]) => x === g)![1] ?? spots;
     // A relay needs a full team; otherwise enter as many as are available
     if (relay && athletes.length < cap) cap = 0;
-    pools[g] = { athletes, cap: Math.min(cap, athletes.length), default: info.gender === "X" ? [] : squad.filter((n) => names.includes(n)).slice(0, cap) };
+    pools[g] = { athletes, cap: Math.min(cap, athletes.length), default: info.gender === "X" ? [] : [...squad, ...second ? names.filter((n) => young.includes(n) && !squad.includes(n)) : []].filter((n) => names.includes(n)).slice(0, cap) };
   }
   // A relay team is all or nothing
   if (relay && Object.values(pools).some((p) => p.cap === 0)) for (const p of Object.values(pools)) p.cap = 0;
@@ -108,13 +111,15 @@ const racedThisWeek = (st: Career, info: RaceInfo, where: (series: string) => bo
  * which is what makes projectedEnergy() right.
  */
 export function autoPicks(st: Career, info: RaceInfo, pools: Pools["pools"]): Current[] {
-  const busy = new Set(busyAthletes(st, info)), named = info.series === CHAMPS && !!champsTeam(st), relay = isTeamRace(info.race_type), key = squadFor(info.series);
+  const busy = new Set(busyAthletes(st, info)), named = info.series === CHAMPS && !!champsTeam(st), relay = isTeamRace(info.race_type), key = squadFor(info.series), second = relay && info.series === "IBU Cup";
+  // Juniors can help out in a relay and still race with the others of their age
+  const here = new Set(second ? st.history.races.filter((r) => r.week === st.week && r.series === "World Cup").flatMap((r) => soloOf(st.history.results[r.key]).map((x) => x.fullName)) : busy);
   const spared = relay ? relayPromise(st, info, "no_relay") : undefined, anchor = relay ? relayPromise(st, info, "anchor") : undefined;
   return (Object.entries(pools) as [Gender, Pool][]).flatMap(([g, pool]) => {
     const inSquad = (a: Current) => key === null || st.squads[g][key].includes(a.fullName) || (isHost(st, info) && st.squads[g].ibu.includes(a.fullName));
-    const entry = pool.athletes.filter((a) => (named || !st.squads[g].practice.includes(a.fullName)) && (info.race_type === "PU" || (!busy.has(a.fullName) && (relay || inSquad(a)))));
+    const entry = pool.athletes.filter((a) => (named || !st.squads[g].practice.includes(a.fullName)) && (info.race_type === "PU" || (!here.has(a.fullName) && (relay || inSquad(a)))));
     const shape = (a: Current) => round(a.overall_rating) - 8 * tiredness(a.energy) - 1.5 * (a.setback?.cost ?? 0), is = (yes: boolean) => yes ? 0 : 1;
-    const team = sortBy(entry, (a) => is(a.fullName !== spared), (a) => is(a.fullName === anchor), (a) => is(inSquad(a)), (a) => -shape(a), (a) => a.fullName).slice(0, pool.cap);
+    const team = sortBy(entry, (a) => is(a.fullName !== spared), (a) => is(a.fullName === anchor), (a) => is(inSquad(a)), (a) => is(!second || st.squads[g].junior.includes(a.fullName)), (a) => -shape(a), (a) => a.fullName).slice(0, pool.cap);
     return sortBy(team, (a) => a.fullName === anchor ? 1 : 0);
   });
 }
@@ -215,11 +220,11 @@ export function countryTeams(st: Career, nation: string): CountryAthlete[] {
   const races = pastResults(st), luck = luckOf(st);
   const rows = GENDERS.flatMap((g) => {
     const worth = worthOf(st, g);
-    const pool = team.filter((a) => a.gender === g);
+    const pool = team.filter((a) => a.gender === g), own = st.world.nations.find((n) => n.nat === nation && n.gender === g);
     // Best claims first, up to the number of places among the healthy
     const choose = (series: string, n: number, taken: string[]) => {
       const free = pool.filter((a) => !taken.includes(a.fullName)), scores = selectionScore(free, bothTables(standings, g), races, series === "IBU Cup", worth), there = started(series);
-      const order = sortBy(free.map((a, i) => ({ a, score: scores[i] })), (x) => there.includes(x.a.fullName) ? 0 : 1, (x) => -x.score - luck(x.a.fullName)).map((x) => x.a), ready = new Set(series === "World Cup" ? worldCupTeam(order, Infinity) : order), out: string[] = [];
+      const order = sortBy(free.map((a, i) => ({ a, score: scores[i] })), (x) => series === "World Cup" && x.a.fullName === own?.holder ? 0 : 1, (x) => there.includes(x.a.fullName) ? 0 : 1, (x) => -x.score - luck(x.a.fullName)).map((x) => x.a), ready = new Set(series === "World Cup" ? worldCupTeam(order, Infinity, own?.holder) : order), out: string[] = [];
       let healthy = 0;
       for (const a of order) {
         if (healthy >= n) break;
@@ -231,7 +236,6 @@ export function countryTeams(st: Career, nation: string): CountryAthlete[] {
     };
     let { wc, ibu } = st.squads[g];
     if (nation !== st.nation) {
-      const own = st.world.nations.find((n) => n.nat === nation && n.gender === g);
       wc = choose("World Cup", own?.wc_spots ?? 0, started("IBU Cup"));
       ibu = choose("IBU Cup", Math.min(IBU_SPOTS, own?.spots ?? 0), [...wc, ...started("World Cup")]);
     }
@@ -243,6 +247,19 @@ export function countryTeams(st: Career, nation: string): CountryAthlete[] {
   return unknownLast(st, rows);
 }
 
+/** For an IBU Cup relay: countries leave their World Cup team at home. If they are short, juniors come along, unless it is the week of their championships. */
+function secondTeams(st: Career, from: Current[], info: RaceInfo): Current[] {
+  const legs = relayLegs(info.race_type as RaceType, info.gender === "X" ? "M" : info.gender as Gender);
+  const worlds = juniorWorldsWeek(st), away = new Set(worlds ? legs.flatMap(([g]) => juniorTeams(st, from, g)) : []);
+  return [...groupBy(from, (a) => a.nation)].flatMap(([nation, team]) => {
+    if (nation === st.nation) return team;
+    const squads = countryTeams(st, nation), [first, second] = (["wc", "ibu"] as const).map((s) => new Set(squads.filter((a) => a.squad === s).map((a) => a.fullName)));
+    return legs.flatMap(([g, n]) => {
+      const turn = (a: Current) => first.has(a.fullName) ? 2 : isJunior(a) && !second.has(a.fullName) ? 1 : 0;
+      return sortBy(team.filter((a) => a.gender === g && !(worlds && (turn(a) === 1 || away.has(a.fullName)))), turn, (a) => turn(a) === 2 ? a.overall_rating : -a.overall_rating).filter((a, i) => i < n || turn(a) === 0);
+    });
+  });
+}
 /** The startlist that is out already, as long as everybody of the player's on it can race. */
 export function listOut(st: Career, info: RaceInfo): Entry["list"] {
   const entry = st.entries?.[raceKey(info)], pools = entry?.list && careerPools(st, info)?.pools;
@@ -263,7 +280,7 @@ export function careerStartlist(st: Career, info: RaceInfo, picks: Pick[], seed:
   const all = info.round !== 1 ? st.standings : st.previous_standings, standings = all[standingsKey(info)] ?? [];
 
   if (isTeamRace(type)) {
-    const roster = buildRelayStartlist(info.series === "IBU Cup" ? athletes : worldCupAthletes(athletes, nations.filter((n) => n.wc_spots > 1)), type, g, standings);
+    const roster = buildRelayStartlist(info.series === "IBU Cup" ? secondTeams(st, athletes, info) : worldCupAthletes(athletes, nations.filter((n) => n.wc_spots > 1)), type, g, standings);
     return picks.length === teamSize(info) ? setRelayTeam(roster, nation, picks) : roster.filter((s) => s.nation !== nation);
   }
   if (type === "PU") {
@@ -297,12 +314,12 @@ export function careerStartlist(st: Career, info: RaceInfo, picks: Pick[], seed:
 export function simulateCareerRace(st: Career, info: RaceInfo, picks: Pick[], seed: SeedLine[] | null = null, groups?: Map<string, number>, coached = ""): { race: Race; results: Result[] } {
   ensureWeather(st, info);
   const roster = careerStartlist(st, info, picks, seed, groups);
-  const race = runRace(applyVenue(raceField(st, info), info.venue_id), info.race_type as RaceType, roster, { seed, weather: raceWeather(st, info), coached, course: terrainOf(info.venue_id), stakes: stakesOf(info), experience: steadyIn(st) });
+  const race = runRace(applyVenue(raceField(st, info), info.venue_id), info.race_type as RaceType, roster, { seed, weather: raceWeather(st, info), coached, course: terrainOf(info.venue_id), stakes: stakesOf(info), experience: experienceOf(st) });
   return { race, results: computeResults(race, info.race_type, !!seed) };
 }
 
-/** Stores a finished race: standings, calendar progress, history, and its effect on the athletes who started. Returns what it made of them. */
-export function recordRace(st: Career, results: Result[], info: RaceInfo, starters: string[], wishes: ReadonlyMap<string, Wish> = new Map(), events: readonly RaceEvent[] = []): Step[] {
+/** Stores a finished race: standings, calendar progress, history, and its effect on the athletes who started. */
+export function recordRace(st: Career, results: Result[], info: RaceInfo, starters: string[], wishes: ReadonlyMap<string, Wish> = new Map()): void {
   const book = info.series === "World Cup" || info.series === CHAMPS ? recordBook(st) : null;
   const missed = info.race_type === "PU" ? missedPursuit(st, info) : isMassStart(info.race_type) ? missedMassStart(st, info) : [];
   raceEffects(st, results, starters);
@@ -329,7 +346,6 @@ export function recordRace(st: Career, results: Result[], info: RaceInfo, starte
   if (moment?.reply !== undefined && results.some((r) => r.nation === st.nation)) moment.over = true;
   settleObjectives(st, starters);
   noteSkis(st, info, results.some((r) => r.nation === st.nation));
-  return raceMakes(st, events);
 }
 
 /** Does the player have anyone for this race? `open`: could they, if everyone qualifies? */
@@ -367,7 +383,7 @@ export function* simulateWeek(st: Career, until: RaceInfo | null = null): Genera
     ensureWeather(st, info);
     const wish = runsJob(st, "groups") ? coachGroups(st, info, picks) : new Map<string, number>();
     const { race, results } = simulateCareerRace(st, info, picks, pools?.seed, settleGroups(picks.map((p) => p.fullName), wish));
-    recordRace(st, results, info, [...new Set(race.events.map((e) => e.fullName))], undefined, race.events);
+    recordRace(st, results, info, [...new Set(race.events.map((e) => e.fullName))]);
     done++;
   }
 }

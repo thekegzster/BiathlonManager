@@ -405,7 +405,7 @@ export function aimedAt(hits: boolean[]): number[] {
 // ---- Clock -------------------------------------------------------------------
 
 /** How fast the clock runs while something goes on; the first one that does counts. */
-const AUTO_SPEED = { shooting: 1, trouble: 1, exit: 2, loop: 2, approach: 4, finish: 4, leaders: 5, line: 5, last_lap: 10, trickle: 20, course: 14, away: 40, over: 60 };
+const AUTO_SPEED = { shooting: 1, trouble: 1, exit: 2, loop: 2, finish: 2, approach: 4, leaders: 5, line: 5, last_lap: 10, trickle: 20, course: 14, away: 40, over: 60 };
 export interface Span {
   what: keyof typeof AUTO_SPEED;
   from: number;
@@ -585,6 +585,8 @@ export interface Story {
 
 // In a time trial the first ones through lead by themselves, so a place only counts once so many have passed
 const TELLS = { lead: 6, podium: 12, topTen: 25 };
+// A favourite further back than this has lost the race, and is no news any more
+const IN_IT = 10;
 
 /** Everything worth telling about the race, in order. Only uses what is known at that time. */
 export function raceStory(all: Events, nation: string, favourites: string[], firstWins: boolean): Story[] {
@@ -599,10 +601,10 @@ export function raceStory(all: Events, nation: string, favourites: string[], fir
       const own = e.nation === nation, shot = isShoot(e), home = e.isFinish && (e.leg ?? 0) === legs, misses = e.misses ?? 0, extra = spares(e);
       // Rivals only make the feed when they change the race. Against the clock that is hard to see on the course, so more is told
       const high = !firstWins && ((place === 1 && nth >= TELLS.lead) || (place <= 3 && nth >= TELLS.podium)
-        || (shot && nth >= TELLS.lead && favourites.includes(e.id)) || (place <= 10 && nth >= TELLS.topTen && e.checkpointIndex === lastShoot));
+        || (shot && nth >= TELLS.lead && place <= IN_IT && favourites.includes(e.id)) || (place <= 10 && nth >= TELLS.topTen && e.checkpointIndex === lastShoot));
       const tell = own ||
         (shot && place === 1 && firstWins && nth === 1) || high ||
-        (shot && misses >= 2 && place > 3 && ((firstWins && was !== undefined && was <= 3) || favourites.includes(e.id))) ||
+        (shot && misses >= 2 && place > 3 && ((firstWins && was !== undefined && was <= 3) || (favourites.includes(e.id) && (was ?? 1) <= IN_IT))) ||
         (home && (firstWins ? place <= 3 : place <= 10 && nth >= TELLS.topTen));
       if (!tell) return;
       const result = misses > 0 ? e.leg === undefined ? `${misses} ${misses === 1 ? "miss" : "misses"}` : `${misses} ${misses === 1 ? "penalty" : "penalties"}` : extra > 0 ? `${extra} ${extra === 1 ? "spare" : "spares"}` : "Clean";
@@ -624,8 +626,8 @@ export function raceStory(all: Events, nation: string, favourites: string[], fir
   const at = groupBy(events, (e) => e.checkpointIndex);
   for (const e of events) {
     if (!e.mishap) continue;
-    const { kind, t, other, down } = e.mishap, own = e.nation === nation, then = at.get(e.checkpointIndex - 1)?.filter((o) => o.tEnd <= t) ?? [], me = then.find((o) => o.id === e.id);
-    if (!own && !favourites.includes(e.id) && !(firstWins && kind !== "round" && me && count(then, (o) => o.raceTime < me.raceTime) < 10)) continue;
+    const { kind, t, other, down } = e.mishap, own = e.nation === nation, then = at.get(e.checkpointIndex - 1)?.filter((o) => o.tEnd <= t) ?? [], me = then.find((o) => o.id === e.id), ahead = me ? count(then, (o) => o.raceTime < me.raceTime) : 0;
+    if (!own && (ahead >= IN_IT || !(favourites.includes(e.id) || (firstWins && kind !== "round" && me)))) continue;
     const text = kind === "fall" ? "Falls on the way down" : kind === "pole" ? "Breaks a pole" : kind === "round" ? "Drops a round" : down ? `Falls after a tangle with ${surname(other)}` : `Held up by ${surname(other)}`;
     out.push({ t, id: e.id, nation: e.nation, name: e.fullName, text, tone: "bad", own });
   }

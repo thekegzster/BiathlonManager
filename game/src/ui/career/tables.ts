@@ -1,10 +1,9 @@
 // Standings and results: every table of the career.
 import { champsName, JUNIOR, SERIES } from "../../career/calendar.ts";
 import { realStandings } from "../../career/history.ts";
-import { ownSpots } from "../../career/squads.ts";
 import { juniorStandings, nationsCup, racesOf, seasonMedals, soloOf } from "../../career/standings.ts";
 import type { Career, History, RacedLine, Series } from "../../career/types.ts";
-import { KEEP_PLACE, placesNext, PROMOTION_PLACE } from "../../career/world.ts";
+import { placesNext, PROMOTION_PLACE, spotLine } from "../../career/world.ts";
 import type { Gender, RaceType } from "../../core/types.ts";
 import { placeFor } from "../tableau.ts";
 import { countryName, nationSpots } from "../../core/data.ts";
@@ -51,8 +50,8 @@ function cupTable(st: Career, series: string, who: string): Html {
   const team = who === "Relay", g: Gender = who === "Women" ? "W" : "M", ibu = series === "IBU Cup", key = `${ibu ? "ibu_cup" : "world_cup"}_${team ? "relay" : g.toLowerCase()}`, now = series === JUNIOR ? juniorStandings(st, g) : st.standings[key] ?? [], past = before(st);
   const rows = now.length ? now : series === JUNIOR ? past ? juniorStandings(st, g, past) : [] : st.previous_standings?.[key]?.length ? st.previous_standings[key] : team ? [] : realStandings(st.season - 1, series, g);
   // A line under the place that brings or keeps a World Cup spot
-  const line = team || series === JUNIOR || !now.length ? null : ibu ? { place: PROMOTION_PLACE, text: `Top ${PROMOTION_PLACE} earns a World Cup spot` } : ownSpots(st, g) === 1 ? { place: KEEP_PLACE, text: `Top ${KEEP_PLACE} keeps your World Cup spot` } : null;
-  const earning = new Set(ibu ? st.world.nations.filter((n) => n.gender === g && n.wc_spots === 0).map((n) => n.nat) : []);
+  const keep = spotLine(st, g, series), line = team || series === JUNIOR || !now.length ? null : ibu ? { place: PROMOTION_PLACE, text: `Top ${PROMOTION_PLACE} earns a World Cup spot` } : keep ? { place: keep, text: `Top ${keep} keeps your World Cup spot` } : null;
+  const earning = new Set(ibu ? st.world.nations.filter((n) => n.gender === g && (n.wc_spots === 0 || n.trial)).map((n) => n.nat) : []);
   if (!rows.length) return nobody("No races yet");
   const here = new Set(st.world.athletes.map((a) => a.fullName)), recent = team || !now.length ? null : recentPlaces(st, series, g), most = rows[0].points;
   const three = bestThree(rows.slice(0, 3).map((s) => ({ rank: s.rank, nation: s.nation, points: s.points, wins: s.wins, ...team ? { name: html`${countryName(s.nation)}` } : { name: nameWithPeek(s.fullName!), person: { fullName: s.fullName!, nation: s.nation, gender: g } } })), st.nation, here);

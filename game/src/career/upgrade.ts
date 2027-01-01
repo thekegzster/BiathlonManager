@@ -1,5 +1,5 @@
 // Careers saved by an older version get what has been added since.
-import { easeObjectives, makeObjectives } from "./objectives.ts";
+import { easeObjectives, makeObjectives, seasonShooting } from "./objectives.ts";
 import { meetProspects, mendRaces } from "./scouting.ts";
 import { newcomerAge } from "../core/data.ts";
 import { lopsided } from "../core/ratings.ts";
@@ -37,6 +37,12 @@ function honestWish(st: Career): void {
   if (s?.wish && s.stop < s.stops.length && /cost me last winter\. Let me|on the mat|long year|three years|stronger from up/.test(s.wish.text) && !s.wish.text.startsWith("Standing")) s.wish = newWish(st, s);
 }
 
+/** Athletes on a team once had traits, too, and racing gave them more. */
+function onlyJuniorTraits(st: Career): void {
+  for (const a of [...st.world.athletes, st.scouting?.skier?.athlete, st.offseason?.team?.guest?.athlete]) for (const k of ["traits", "gold", "made"]) if (a) delete (a as unknown as Record<string, unknown>)[k];
+  st.inbox = st.inbox.filter((m) => (m.kind as string) !== "made");
+}
+
 /** Some once were homesick; a junior who was nothing else gets another trait. */
 function nobodyHomesick(st: Career): void {
   const s = st.scouting, was = (t: string) => t === "homesick", clean = (a: { traits?: TraitId[] } | undefined, anew: boolean) => {
@@ -44,10 +50,8 @@ function nobodyHomesick(st: Career): void {
     a.traits = a.traits.filter((t) => !was(t));
     if (anew && !a.traits.length) a.traits = drawTraits();
   };
-  for (const a of st.world.athletes) clean(a, false);
   if (!s) return;
   for (const p of s.prospects) clean(p, true);
-  clean(s.skier?.athlete, false);
   for (const n of Object.values(s.notes ?? {})) clean(n, false);
   for (const r of s.races) if (r.noticed) r.noticed = r.noticed.filter((n) => !was(n.trait));
 }
@@ -84,7 +88,7 @@ function twoGoals(st: Career): void {
 
 /** Not between two seasons: then they come with the next one. */
 function rivalNations(st: Career): void {
-  if (!st.rival_teams && !st.offseason?.team && !st.job.talks) chooseRivals(st);
+  if (!st.rival_teams?.teams.every((t) => t.stake) && !st.offseason?.team && !st.job.talks) chooseRivals(st);
 }
 
 /** The team once peaked at one venue, and the training was planned week by week. What is still open can be picked. */
@@ -139,9 +143,11 @@ export function upgrade(st: Career): Career {
   knownAges(st);
   slowLooks(st);
   honestWish(st);
+  onlyJuniorTraits(st);
   nobodyHomesick(st);
   moreJuniorRaces(st);
   easeObjectives(st);
+  seasonShooting(st);
   hardObjectives(st);
   if (st.scouting) {
     mendRaces(st.scouting);

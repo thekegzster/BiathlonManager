@@ -2,7 +2,8 @@
 import { unknownLast } from "../../career/potential.ts";
 import { CHAMPS, champsName, champsOn, raceInfo, pendingRaces, SERIES } from "../../career/calendar.ts";
 import { nextOwnRace } from "../../career/career_race.ts";
-import { champsCandidates, champsPlaces, champsTeam, favourites, mustName, nameTeam, PREPS, suggestTeam } from "../../career/champs_team.ts";
+import { champsCandidates, champsPlaces, champsTeam, mustName, nameTeam, PREPS, suggestTeam } from "../../career/champs_team.ts";
+import { expected } from "../../career/favourites.ts";
 import { eventGoals } from "../../career/goals.ts";
 import { GENDERS, ownTeam } from "../../career/squads.ts";
 import { seasonMedals } from "../../career/standings.ts";
@@ -57,7 +58,7 @@ on({
 export function favouritesNow(st: Career): Html | false {
   if (!champsOn(st)) return false;
   const next = nextOwnRace(st, SERIES.filter((s) => s === CHAMPS)) ?? pendingRaces(st, CHAMPS, st.week).map(raceInfo)[0];
-  return !!next && section(`${raceTitle(next.race_type, next.gender)}, favourites`, html`${favourites(st, next).map((f) => html`<div class="${cls("hq-line", f.nation === st.nation && "is-mine")}"><span class="hq-line__place">${f.place}</span>${flag(f.nation, 13)}<span class="hq-line__name">${f.fullName ? nameWithPeek(f.fullName) : countryName(f.nation)}</span></div>`)}`);
+  return !!next && section(`${raceTitle(next.race_type, next.gender)}, favorites`, html`${expected(st, next).map((f) => html`<div class="${cls("hq-line", f.nation === st.nation && "is-mine")}"><span class="hq-line__place">${f.place}</span>${flag(f.nation, 13)}<span class="hq-line__name">${f.fullName ? nameWithPeek(f.fullName) : countryName(f.nation)}</span></div>`)}`);
 }
 
 // ---- Scenes ------------------------------------------------------------------

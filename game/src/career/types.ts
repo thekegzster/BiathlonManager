@@ -33,18 +33,16 @@ export type Levels = Record<Department, number>;
  * An athlete in a career. `potential`: about the best overall rating they can reach. `late`: years
  * they are behind because they came to the sport late. `guess`: how wrong scouts are about them.
  */
-export type TraitId = "calm" | "shaky" | "climber" | "flat" | "weather" | "fighter" | "tireless" | "learner" | "lazy" | "finisher" | "engine";
+export type TraitId = "calm" | "shaky" | "climber" | "flat" | "weather" | "fighter" | "tireless" | "learner" | "lazy";
 export interface Person extends Athlete {
   potential: number;
   late: number;
   guess: number;
-  /** Only those a scout could find. */
-  traits?: TraitId[];
-  /** What racing makes of them; see made.ts. */
-  made?: { points: Partial<Record<TraitId, number>>; got: TraitId[] };
 }
 export interface Prospect extends Person {
   region: string;
+  /** For the scouts to notice; nobody has them once they are on a team. */
+  traits?: TraitId[];
 }
 
 export interface Setback {
@@ -206,6 +204,8 @@ export interface Goal {
   rival?: string;
   /** The goal of a final warning. */
   must?: boolean;
+  /** It counts, whatever the results say. */
+  reached?: boolean;
 }
 export type ObjectiveLevel = "steady" | "good" | "challenge";
 export interface Objective extends Goal {
@@ -300,12 +300,24 @@ export interface TeamLife {
   cheered: CheerLine[];
   news: { name: string; text: string; did?: Consequence[] }[];
 }
+/** A World Cup place won in the IBU Cup: for two weekends, for good, or gone again. */
+export interface SpotNews {
+  who: string;
+  nation: string;
+  gender: Gender;
+  state: "trial" | "kept" | "lost";
+  /** The race that brought it. */
+  won?: string;
+}
 /** Something the player should see. */
 export type News =
+  | { kind: "spot" } & SpotNews
+  | { kind: "spots"; lines: SpotNews[] }
+  | { kind: "aim"; goal: Objective }
   | { kind: "word" | "skier"; who: string; text: string; did?: Consequence[] }
-  | { kind: "made"; who: string; trait: TraitId; lost: boolean; text: string }
   | { kind: "hurt"; lines: [string, string[]][] }
   | { kind: "stars"; who: { fullName: string; nation: string; setback: Setback }[] }
+  | { kind: "goodbyes"; who: { fullName: string; nation: string }[] }
   | { kind: "squads"; coach: string; up: string[]; rest: string[] }
   | { kind: "goal"; goal: Partial<Goal> & Partial<Status> & { from: string; label: string } }
   | { kind: "challenge"; goal: Objective & Partial<Status> }
@@ -485,18 +497,11 @@ export interface Summer {
   /** The scrimmage, as far as it has been raced. */
   race: SummerRace[] | null;
 }
-export type RivalStyle = "hard" | "range" | "champs" | "talent" | "relay";
+/** What the player and another nation both want: a place in the Nations Cup, more World Cup places for the men or the women, or the first one. */
+export type Stake = { kind: "cup" } | { kind: "places" | "first"; gender: Gender };
 export interface RivalTeam {
   nation: string;
-  /** Last season's fight was a close one. */
-  close?: boolean;
-}
-export interface RivalCoach {
-  name: string;
-  gender: Gender;
-  born: number;
-  style: RivalStyle;
-  since: number;
+  stake?: Stake;
 }
 export type ChampsPrep = "altitude" | "home" | "range";
 /** The team for the championships of a season; see champs_team.ts. */
@@ -678,9 +683,13 @@ export interface Career {
   moments_seen: Record<string, number>;
   offseason: OffSeason | null;
   hosting?: Hosting;
+  /** Season and week the player has looked back at last. */
+  looked_back?: string;
+  /** Stars of other nations: who has decided whether to stop after `season`, and who does. */
+  goodbyes?: { season: number; asked: string[]; leaving: string[] };
   champs?: ChampsTeam;
-  /** The rival nations of `nation` this season, the main one first; see rival_teams.ts. */
-  rival_teams?: { nation: string; teams: RivalTeam[]; coaches: Record<string, RivalCoach> };
+  /** The teams to beat for `nation` this season, the main one first; see rival_teams.ts. */
+  rival_teams?: { nation: string; teams: RivalTeam[] };
   job: Job;
   record: SeasonRecord[];
   found: { fullName: string; nation: string; gender: string; season: number }[];

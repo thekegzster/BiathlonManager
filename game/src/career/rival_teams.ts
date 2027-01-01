@@ -1,116 +1,122 @@
-// The rival nations. Every winter two teams about as strong as the player's are the ones to beat,
-// each with a coach who has a way of doing things. Every event decides a round: whose athletes
-// brought in more Nations Cup points; the championships count double. Whoever is ahead of a rival
-// after the season gets a bonus. In summer they go after each other's coaches and the athletes
-// with two passports.
+// The teams to beat. Every winter two nations stand between the player's team and something real:
+// its goal in the Nations Cup, and World Cup places for the men or the women. The score is kept
+// in the very points that decide it, weekend by weekend, so whoever leads here leads there.
+// Finishing the season ahead of them pays. In summer they go after each other's coaches and the
+// athletes with two passports.
 import type { Gender } from "../core/types.ts";
-import { athletes as real } from "../core/data.ts";
 import { chance, pickOne, uniform } from "../core/rng.ts";
-import { clamp, groupBy, round, sortBy, sum, top, unique } from "../core/util.ts";
-import { isTeamRace } from "../race/formats.ts";
+import { clamp, groupBy, sortBy, sum } from "../core/util.ts";
 import { venue } from "../race/venues.ts";
 import { COACH_JOBS } from "./budget.ts";
 import { CHAMPS } from "./calendar.ts";
 import { changeMood, getMood } from "./mood.ts";
-import { hasNames, juniorName } from "./names.ts";
-import { giveRoots, relatedTo } from "./recruits.ts";
+import { type Season, seasonOutlook } from "./outlook.ts";
+import { giveRoots } from "./recruits.ts";
 import { GENDERS, ownAthletes, squadNames } from "./squads.ts";
 import { newCoach } from "./staff.ts";
 import { nationsCup } from "./standings.ts";
 import { canPay, OFFER_PAY, OFFERS } from "./team_day.ts";
-import type { Career, Person, RaceInfo, RivalStyle, RivalTeam } from "./types.ts";
+import type { Career, History, Person, RivalTeam, Stake } from "./types.ts";
 
-interface Style {
-  label: string;
-  /** Rating points in races of theirs. */
-  ski?: number;
-  shoot?: number;
-  champs?: number;
-  relay?: number;
-}
-export const STYLES: Record<RivalStyle, Style> = {
-  hard: { label: "Skis them hard", ski: 0.7, shoot: -0.7 }, range: { label: "Wins on the range", ski: -0.4, shoot: 1.2 }, champs: { label: "Lives for the championships", ski: -0.2, shoot: -0.2, champs: 1.2 },
-  talent: { label: "Always finds talent" }, relay: { label: "Team first", ski: -0.1, shoot: -0.1, relay: 1 },
-};
-const PAYS = [2, 1]; // for the main rival, and the other
+const PAYS = [2, 1]; // for the main one, and the other
+const RUNS = 24; // of the outlook that says who will be close
+const NEAR_PLACE = 70; // about this good in the IBU Cup, and a first World Cup place is within reach
 
 export const rivalTeams = (st: Career): RivalTeam[] => st.rival_teams?.nation === st.nation ? st.rival_teams.teams : [];
 export const rivalPays = (i: number): number => PAYS[i];
+/** What it is about; careers from before there was a reason fight for the Nations Cup. */
+export const stakeOf = (r: RivalTeam): Stake => r.stake ?? { kind: "cup" };
+const partOf = (g: Gender) => g === "M" ? "men" as const : "women" as const;
 
 // ---- Who they are ------------------------------------------------------------
 
-/** For the season ahead: those closest in strength, neighbours before others, and a close fight goes on. */
+/** Whoever has the place the federation wants, or comes next if the team should have it anyway. */
+function cupRival(st: Career, expected: Season["expected"] & object): string | undefined {
+  const order = sortBy([...expected], ([, p]) => -p.all).map(([n]) => n), own = order.indexOf(st.nation), target = st.goals?.find((g) => g.kind === "nations")?.target ?? own + 1;
+  return own + 1 > target ? order[target - 1] : order[Math.max(target, own + 1)] ?? order[own - 1];
+}
+/** Whoever is closest of those with one place more, who could lose it to the team, or one less, who could take one. */
+function placeRival(st: Career, g: Gender, expected: Season["expected"] & object, not: string[]): { nation: string; gap: number } | undefined {
+  const part = partOf(g), points = (n: string) => expected.get(n)?.[part] ?? 0;
+  const all = st.world.nations.filter((n) => n.gender === g && n.wc_spots > 0), places = all.map((n) => n.wc_spots).sort((a, b) => b - a), order = sortBy(all, (n) => -points(n.nat)).map((n) => n.nat), own = order.indexOf(st.nation);
+  const at = [places.findLastIndex((p) => p > places[own]), places.findIndex((p) => p < places[own])].filter((i) => i >= 0).flatMap((i) => i < own ? order.slice(0, i + 1).reverse() : order.slice(i));
+  return sortBy(at.filter((n) => n !== st.nation && !not.includes(n)).map((nation) => ({ nation, gap: Math.abs(points(nation) - points(st.nation)) / Math.max(1, points(st.nation)) })), (x) => x.gap)[0];
+}
+/** Without a World Cup place: another nation that is after its first one, with somebody about as good. */
+function firstRival(st: Career, g: Gender, not: string[]): { nation: string; near: boolean } | undefined {
+  const without = new Set(st.world.nations.filter((n) => n.gender === g && n.wc_spots === 0).map((n) => n.nat)), best = new Map<string, number>(), cup = sortBy(st.world.athletes.filter((a) => a.gender === g), (a) => -a.overall_rating);
+  for (const a of cup) if (without.has(a.nation) && !best.has(a.nation)) best.set(a.nation, a.overall_rating);
+  const own = best.get(st.nation), [foe] = own === undefined ? [] : sortBy([...best].filter(([n]) => n !== st.nation && !not.includes(n)), ([, r]) => Math.abs(r - own!));
+  const inCup = cup.filter((a) => without.has(a.nation) || a.overall_rating <= cup[Math.min(cup.length - 1, 80)].overall_rating);
+  return foe && { nation: foe[0], near: inCup.findIndex((a) => a.nation === st.nation) < NEAR_PLACE };
+}
+/** For the season ahead, once its goals are known. */
 export function chooseRivals(st: Career): void {
-  const { nation, world } = st, before = rivalTeams(st), coaches = { ...st.rival_teams?.coaches }, teams = groupBy(world.athletes, (a) => a.nation), near = relatedTo(nation);
-  const strength = (n: string) => sum(GENDERS.flatMap((g) => {
-    const best = top((teams.get(n) ?? []).filter((a) => a.gender === g), 4, (a) => a.overall_rating).map((a) => a.overall_rating);
-    return [...best, ...Array<number>(4 - best.length).fill(30)];
-  })) / 8;
-  const inWc = (n: string) => world.nations.some((x) => x.nat === n && x.wc_spots > 0), own = strength(nation);
-  const others = unique(world.nations.map((n) => n.nat)).filter((n) => n !== nation && inWc(n) === inWc(nation) && hasNames(n) && (teams.get(n)?.length ?? 0) >= 4);
-  // Last winter's results say more than ratings
-  const past = st.past_seasons[st.season - 1]?.history, series = inWc(nation) ? "World Cup" : "IBU Cup", places = new Map(past ? nationsCup(past, (s) => s === series).map((l) => [l.nation, l.rank]) : []);
-  const gap = (n: string) => places.has(n) && places.has(nation) ? Math.min(4, 0.5 * Math.abs(places.get(n)! - places.get(nation)!)) : past ? 2 : 0;
-  const apart = (n: string) => Math.abs(strength(n) - own) + gap(n) - (near.includes(n) ? 1.2 : 0) - (before.some((r) => r.nation === n && r.close) ? 2.5 : 0) + uniform(0, 1.5);
-  const chosen = sortBy(others.map((n) => ({ n, x: apart(n) })), (o) => o.x).slice(0, PAYS.length).map((o) => o.n), names = new Set([...world.athletes, ...real].map((a) => a.fullName));
-  for (const n of chosen) {
-    const gender: Gender = chance(0.7) ? "M" : "W";
-    if (!coaches[n] || coaches[n].since < st.season - 8) coaches[n] = { name: juniorName(n, gender, names), gender, born: st.season - round(uniform(36, 58)), style: pickOne(Object.keys(STYLES) as RivalStyle[]), since: st.season };
-    if (coaches[n].style === "talent" && st.budgets[n]) st.budgets[n].juniors = Math.max(3, st.budgets[n].juniors);
-  }
-  st.rival_teams = { nation, teams: chosen.map((n) => ({ nation: n })), coaches };
-  if (chance(0.45)) giveRoots(st, nation, pickOne(chosen));
-  if (chance(0.55)) giveRoots(st, pickOne(chosen), nation);
-  sendCoach(st, chosen);
+  const { nation } = st, expected = seasonOutlook(st, RUNS).expected!, teams: RivalTeam[] = [], taken = () => teams.map((t) => t.nation);
+  const places = (g: Gender) => st.world.nations.find((n) => n.nat === nation && n.gender === g)?.wc_spots ?? 0, inWc = GENDERS.filter((g) => places(g) > 0), out = GENDERS.filter((g) => places(g) === 0);
+  const add = (foe: string | undefined, stake: Stake) => { if (foe) teams.push({ nation: foe, stake }); };
+  if (inWc.length) add(cupRival(st, expected), { kind: "cup" });
+  const first = out.map((gender) => ({ gender, foe: firstRival(st, gender, taken()) })).filter((x) => x.foe?.near || !inWc.length);
+  for (const { gender } of first) if (teams.length < PAYS.length) add(firstRival(st, gender, taken())?.nation, { kind: "first", gender });
+  const [close] = sortBy(inWc.flatMap((gender) => { const foe = placeRival(st, gender, expected, taken()); return foe ? [{ gender, ...foe }] : []; }), (x) => x.gap);
+  if (close && teams.length < PAYS.length) add(close.nation, { kind: "places", gender: close.gender });
+  st.rival_teams = { nation, teams };
+  if (!teams.length || !st.offseason) return;
+  if (chance(0.45)) giveRoots(st, nation, pickOne(taken()));
+  if (chance(0.55)) giveRoots(st, pickOne(taken()), nation);
+  sendCoach(st, taken());
 }
 
-/** What the coaches of the rivals add in a race, in rating points. */
-export function rivalEdge(st: Career, info: RaceInfo): Map<string, { ski: number; shoot: number }> {
-  return new Map(rivalTeams(st).map(({ nation }) => {
-    const { ski = 0, shoot = 0, champs = 0, relay = 0 } = STYLES[st.rival_teams!.coaches[nation].style], more = (info.series === CHAMPS ? champs : 0) + (isTeamRace(info.race_type) ? relay : 0);
-    return [nation, { ski: ski + more, shoot: shoot + more }];
-  }));
+/** The first World Cup place is won: from now on it is about more of them. */
+export function closeRival(st: Career, gender: Gender): void {
+  const teams = rivalTeams(st), at = teams.findIndex((t) => t.stake?.kind === "first" && t.stake.gender === gender);
+  if (at < 0) return;
+  const foe = placeRival(st, gender, seasonOutlook(st, RUNS).expected!, teams.filter((_, i) => i !== at).map((t) => t.nation));
+  if (foe) teams[at] = { nation: foe.nation, stake: { kind: "places", gender } };
 }
 
-// ---- The fight ---------------------------------------------------------------
+// ---- The score ---------------------------------------------------------------
 
-export interface Round {
+export interface Stop {
   series: string;
   round: number;
   week: number;
   venue: string;
-  /** Null if both had the same. */
-  won: boolean | null;
+  country: string;
+  /** Points of the player's team more than theirs; null before the first race there. */
+  by: number | null;
+  done: boolean;
 }
 export interface Fight {
-  rounds: Round[];
-  won: number;
-  lost: number;
+  nation: string;
+  stake: Stake;
+  stops: Stop[];
+  mine: number;
+  theirs: number;
 }
-/** Every finished event against each rival, the main one first. */
+/** Both teams over the season, the main fight first. */
 export function fights(st: Career): Fight[] {
-  const all = rivalTeams(st), main = [st.nation, ...all.map((r) => r.nation)].every((n) => st.world.nations.some((x) => x.nat === n && x.wc_spots > 0)) ? "World Cup" : "IBU Cup";
-  const events = [...groupBy(st.history.races.filter((r) => r.series === main || r.series === CHAMPS), (r) => `${r.series}|${r.round}`).values()].filter(([r]) => st.calendar.progress[r.series]?.[r.round] === null);
-  const points = events.map((races) => new Map(nationsCup({ races, results: Object.fromEntries(races.map((r) => [r.key, st.history.results[r.key]])) }, () => true).map((l) => [l.nation, l.points])));
-  return all.map(({ nation }) => {
-    const rounds = events.map(([r], i): Round => {
-      const by = (points[i].get(st.nation) ?? 0) - (points[i].get(nation) ?? 0);
-      return { series: r.series, round: r.round, week: r.week, venue: venue(r.venue_id)?.name ?? "", won: by === 0 ? null : by > 0 };
-    }), total = (won: boolean) => sum(rounds.map((r) => r.won === won ? r.series === CHAMPS ? 2 : 1 : 0));
-    return { rounds, won: total(true), lost: total(false) };
+  const points = (keys: string[], stake: Stake) => {
+    const history: History = { races: [], results: Object.fromEntries(keys.map((k) => [k, st.history.results[k]])) }, lines = new Map(nationsCup(history, () => true).map((l) => [l.nation, l]));
+    return (n: string) => lines.get(n)?.[stake.kind === "cup" ? "points" : partOf(stake.gender)] ?? 0;
+  };
+  return rivalTeams(st).map((r): Fight => {
+    const stake = stakeOf(r), { nation } = r, counts = (x: { series: string; gender: string }) => (stake.kind === "first" ? x.series === "IBU Cup" : x.series === "World Cup" || x.series === CHAMPS) && (stake.kind === "cup" || x.gender === stake.gender);
+    const held = st.history.races.filter(counts), total = points(held.map((x) => x.key), stake);
+    const stops = sortBy([...groupBy(st.calendar.races.filter(counts), (x) => `${x.series}|${x.round}`).values()], (all) => all[0].week).map((all): Stop => {
+      const [{ series, round, venue_id }] = all, week = Math.max(...all.map((x) => x.week)), v = venue(venue_id), here = held.filter((x) => x.series === series && x.round === round), ahead = (keys: string[]) => { const p = points(keys, stake); return p(st.nation) - p(nation); };
+      return { series, round, week, venue: v?.name ?? "", country: v?.country ?? "", by: here.length ? ahead(here.map((x) => x.key)) : null, done: st.calendar.progress[series]?.[round] === null };
+    });
+    return { nation, stake, stops, mine: total(st.nation), theirs: total(nation) };
   });
 }
-/** After a week: beating the main rival feels good. */
+/** After a week: a better weekend than the main one feels good. */
 export function rivalMoods(st: Career): void {
-  const last = fights(st)[0]?.rounds.find((r) => r.week === st.week - 1);
-  if (last && last.won !== null) changeMood(st, squadNames(st), last.won ? 2 : -1);
+  const last = fights(st)[0]?.stops.find((s) => s.done && s.week === st.week - 1);
+  if (last?.by) changeMood(st, squadNames(st), last.by > 0 ? 2 : -1);
 }
-/** What being ahead of them after the season is worth. */
-export const rivalBonus = (st: Career): number => sum(fights(st).map((f, i) => f.won > f.lost ? PAYS[i] : 0));
-/** A close fight is likely to go on next winter. */
-export function closeRivals(st: Career): void {
-  fights(st).forEach((f, i) => { rivalTeams(st)[i].close = Math.abs(f.won - f.lost) <= 3; });
-}
+/** What finishing ahead of them is worth. */
+export const rivalBonus = (st: Career): number => sum(fights(st).map((f, i) => f.mine > f.theirs ? PAYS[i] : 0));
 
 // ---- Coaches -----------------------------------------------------------------
 

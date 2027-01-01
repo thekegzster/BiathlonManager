@@ -10,7 +10,7 @@ export function tell(st: Career, news: News): void {
   st.inbox = [...st.inbox, { ...news, id: Math.max(0, ...st.inbox.map((m) => m.id)) + 1, week: st.week }].slice(-MAX_MAIL);
 }
 /** What comes first: offers, then people, then the rest. */
-const ORDER: News["kind"][] = ["skier", "host", "made", "word", "hurt"];
+const ORDER: News["kind"][] = ["skier", "spot", "host", "word", "hurt"];
 /** What is still worth reading, the latest first among equals. */
 export const mail = (st: Career): Mail[] =>
   sortBy(st.inbox.filter((m) => m.kind === "skier" ? skierWaits(st) && st.scouting.skier!.athlete.fullName === m.who : m.week > st.week - KEEP_WEEKS), (m) => ORDER.includes(m.kind) ? ORDER.indexOf(m.kind) : ORDER.length, (m) => -m.id);

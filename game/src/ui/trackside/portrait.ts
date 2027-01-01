@@ -26,11 +26,11 @@ export function athletePicture(name: string, nation: string, woman: boolean): st
   figures.clear();
   sticks.count = 0;
   paint.prints.next();
-  biathlete({ spot: { p: [0, 0, 0], fx: Math.sin(turn), fz: Math.cos(turn), grade: 0 }, pose: "ski", ready: 0, kick: 0, bolt: 0, facing: 1, stroke: 0, beat: 1, speed: 0, up: 0, tuck: 0, free: 0, lean: 0, touch: 0, back: 0, spent: 0, hand: 1, going: 0, effort: 0, own, suit, trim, bib: null, number: 0, face, woman, close: true, flowers: { up: 0, wave: 0 }, plain: true }, sticks, figures, () => -1);
+  biathlete({ spot: { p: [0, 0, 0], fx: Math.sin(turn), fz: Math.cos(turn), grade: 0 }, pose: "ski", ready: 0, kick: 0, bolt: 0, facing: 1, stroke: 0, beat: 1, speed: 0, up: 0, tuck: 0, free: 0, lean: 0, touch: 0, back: 0, spent: 0, hand: 1, going: 0, effort: 0, own, suit, trim, nation, bib: null, number: 0, face, woman, close: true, flowers: { up: 0, wave: 0 }, plain: true }, sticks, figures, () => -1);
   paint.refill(body, sticks);
   paint.people(figures);
   const all = () => { paint!.shapes(body, true); paint!.figures(); };
-  paint.shadows(LIGHT, up, 3, all);
+  paint.shadows(LIGHT, up, 3, () => {}); // from this close they would only be stains on the chest
   paint.begin(WIDE, HIGH, { eye: [0, up[1] + 0.12, 3.4], to: up, zoom: 12.4 }, LIGHT);
   all();
   // A short address, so that the page stays small

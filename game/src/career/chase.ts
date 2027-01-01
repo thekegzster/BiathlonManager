@@ -4,11 +4,10 @@
 import { ordinal, range, sortBy, surname } from "../core/util.ts";
 import { isTeamRace } from "../race/formats.ts";
 import { pendingRaces, ROUNDS } from "./calendar.ts";
-import { ownSpots } from "./squads.ts";
 import { globeTable, pointsFor, standingsKey } from "./standings.ts";
 import type { Career, RaceInfo, Standing } from "./types.ts";
 import type { Gender } from "../core/types.ts";
-import { KEEP_PLACE, PROMOTION_PLACE } from "./world.ts";
+import { spotLine } from "./world.ts";
 
 const LAST_ROUNDS = 3;
 const CATCH_UP = 25; // points a race an athlete can realistically win back
@@ -41,7 +40,7 @@ export function chases(st: Career, info: RaceInfo): Chase[] {
   if (late) lead(info.series === "World Cup" ? "Overall globe" : "IBU Cup overall", overall, left.length);
   const small = info.series === "World Cup" ? globeTable(st, info) : null, same = small ? left.filter((r) => small.types.includes(r.race_type)).length : 0;
   if (small && same > 0 && same <= SMALL_RACES) lead(`${small.globe} globe`, small.table, same);
-  const line = info.series === "IBU Cup" && ownSpots(st, g) === 0 ? PROMOTION_PLACE : info.series === "World Cup" && ownSpots(st, g) === 1 ? KEEP_PLACE : null;
+  const line = spotLine(st, g, info.series);
   const best = overall.find((s) => s.nation === st.nation);
   if (late && !out.length && line && best && Math.abs(best.rank - line) <= AROUND) {
     out.push({ title: "World Cup spot", table: overall, left: left.length, line, names: overall.filter((s) => s.nation === st.nation || Math.abs(s.rank - line) <= AROUND).map((s) => s.fullName) });

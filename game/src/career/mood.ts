@@ -2,7 +2,7 @@
 // drifts back to content, and nudges their form. Rivals have no mood.
 import type { Result } from "../race/results.ts";
 import { clamp, last, mapValues, sortBy, top } from "../core/util.ts";
-import { ownAthletes, ownSpots, ownTeam, GENDERS, isJunior, SQUAD_KEYS, allOf } from "./squads.ts";
+import { ownAthletes, ownSpots, ownTeam, GENDERS, isJunior, SQUAD_KEYS, allOf, trialOf } from "./squads.ts";
 import { coachMoods } from "./staff.ts";
 import { expectedRanks, getDev, TIRED_BELOW } from "./training.ts";
 import type { Career, Consequence, Promised, RaceInfo, TeamLife } from "./types.ts";
@@ -92,7 +92,7 @@ export function moodReasons(st: Career, name: string, n = 3): string[] {
 export function weeklyMoods(st: Career): void {
   const team = ownTeam(st), before = st.team_life.squads;
   for (const g of GENDERS) {
-    const now = st.squads[g], spots = ownSpots(st, g), best = top(team.filter((a) => a.gender === g && !a.out), spots, (a) => a.overall_rating).map((a) => a.fullName);
+    const now = st.squads[g], spots = trialOf(st, g) ? 0 : ownSpots(st, g), best = top(team.filter((a) => a.gender === g && !a.out), spots, (a) => a.overall_rating).map((a) => a.fullName);
     for (const name of allOf(now)) {
       const a = team.find((a) => a.fullName === name);
       if (!a) continue;
