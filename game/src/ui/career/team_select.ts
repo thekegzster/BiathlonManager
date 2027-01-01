@@ -6,17 +6,20 @@ import { autoPicks, careerPools, careerStartlist, listOut, type Pools, recordRac
 import { coachGroups, readsSky, runsJob } from "../../career/coach_jobs.ts";
 import { isUnseen, unknownLast } from "../../career/potential.ts";
 import type { Career, Current, Entry, RaceInfo } from "../../career/types.ts";
-import type { Gender } from "../../core/types.ts";
-import { round, toggle, unique } from "../../core/util.ts";
-import { fieldCap, isMassStart, isTeamRace, raceTitle } from "../../race/formats.ts";
+import { countryName } from "../../core/data.ts";
+import { shootingRating } from "../../core/ratings.ts";
+import { favourites, othersIn } from "../../career/favourites.ts";
+import type { Gender, Starter } from "../../core/types.ts";
+import { formatMS, round, toggle, unique } from "../../core/util.ts";
+import { isMassStart, isTeamRace, raceTitle } from "../../race/formats.ts";
 import type { Result } from "../../race/results.ts";
 import type { Race } from "../../race/simulate.ts";
 import { venue } from "../../race/venues.ts";
 import { hasStartGroups, RACE_PARTS, settleGroups, START_GROUPS, type Weather } from "../../race/weather.ts";
 import { addScreen, career, go, notify, on } from "../app.ts";
 import { cls, type Html, html } from "../html.ts";
-import { experienceOfAthlete, energyColor, fitName, flag, formArrow, mainSkills, overallBadge, setbackChip, snowSign, windFlag } from "../parts.ts";
-import { peekDot } from "../peek.ts";
+import { experienceOfAthlete, energyColor, faceOf, fitName, flag, formArrow, overallBadge, ratingBadge, setbackChip, snowSign, windFlag } from "../parts.ts";
+import { nameWithPeek, peekDot } from "../peek.ts";
 import { playMoments } from "../race.ts";
 import { newRace } from "../race_state.ts";
 import { stakesOf } from "../../career/experience.ts";
@@ -36,6 +39,8 @@ interface Pending extends Pools {
   /** Whether the coach reads this forecast well. */
   reads: boolean;
   done: { results: Result[]; race: Race } | null;
+  /** Who the others bring. */
+  others: Pick<Starter, "fullName" | "nation">[];
 }
 let now: Pending | null = null;
 
@@ -52,7 +57,7 @@ export function prepareRace(info: RaceInfo): void {
   }
   // What was chosen before, unless the team has changed since
   const usual = JSON.stringify(picks), before = st.entries?.[raceKey(info)], list = listOut(st, info);
-  now = { ...pools, info, picks: structuredClone(before && (list || before.usual === usual) ? before.picks : picks), usual, list, wish: new Map(before?.wish), reads: before?.reads ?? (runsJob(st, "groups") ? readsSky(st) : true), done: null };
+  now = { ...pools, info, picks: structuredClone(before && (list || before.usual === usual) ? before.picks : picks), usual, list, wish: new Map(before?.wish), reads: before?.reads ?? (runsJob(st, "groups") ? readsSky(st) : true), done: null, others: othersIn(st, info) };
   remember();
   closeTeams();
   go("team_select");
@@ -77,43 +82,37 @@ addScreen("team_select", () => {
     return html`<div class="mode-shell">${resultsScreen({ ...info, nation: st.nation, place: racePlace(st, info) }, done.results, done.race.events, html`<button type="button" class="bm-btn bm-btn--primary" data-do="to_hq">Continue \u2192</button>`)}</div>`;
   }
   const v = venue(info.venue_id)!, all = pools(), title = raceTitle(info.race_type, info.gender), weather = raceWeather(st, info), view = stopView(st, info), top = (action: string, label: string, style = "") => html`<button type="button" class="btn bm-topbtn ${style}" data-do="${action}">${label}</button>`;
-  const total = all.length === 1 ? `${now!.picks[all[0].g].length} / ${all[0].cap} selected` : `${all.map((p) => `${now!.picks[p.g].length}${p.g}`).join(" + ")} selected (need ${all.map((p) => `${p.cap}${p.g}`).join(" + ")})`;
+  const grouped = !!weather && hasStartGroups(info.race_type);
   return html`<div class="mode-shell"><div class="mode-topbar"><div class="mode-topbar__left">${top("team_back", "\u2190 Back")}</div><div class="mode-topbar__center"><div class="bm-topbar__title">${v.name}  \u2014  ${title}</div></div>
       <div class="mode-topbar__right">${top("team_simulate", "Simulate")}${top("team_moments", "Big Moments")}${top("team_race", "Full Race \u2192", "is-main is-go")}${settingsButton()}</div></div>
-    <div style="flex:1; overflow:hidden; padding:16px; display:flex; flex-direction:column;"><div class="bm-teamselect">
-      <div class="${cls("bm-teamselect__raceinfo", view && "has-view")}">${view}<div class="bm-teamselect__raceinfo-flag">${flag(v.country, 28)}</div><div class="bm-teamselect__raceinfo-text"><div class="bm-teamselect__raceinfo-venue">${v.name}</div><div class="bm-teamselect__raceinfo-meta">${eventTitle(info, st.season)}  \u2022  ${title}</div>${courseTraits(v.venue_id)}</div></div>
-      ${weather && html`<div>${hasStartGroups(info.race_type) ? html`${!now!.list && jobSwitch(st, "groups", true)}${forecast(weather, groups(st))}` : forecast(weather, null)}</div>`}
-      <div class="bm-teamselect__top"><div class="bm-teamselect__hint">${hint(info, all[0].cap)}</div>${!now!.list && html`<div class="bm-teamselect__count">${total}</div>`}</div>
-      ${all.length > 1 ? html`<div class="bm-teamselect__split">${all.map((p) => html`<div class="bm-teamselect__split-col"><div class="bm-teamselect__split-label">${p.g === "W" ? "\u2640 Women" : "\u2642 Men"}</div>${list(st, p.g, p.athletes)}</div>`)}</div>`
-        : html`<div class="bm-teamselect__table">${list(st, all[0].g, all[0].athletes)}</div>`}</div></div></div>`;
+    <div class="lineup"><div class="${cls("bm-teamselect__raceinfo", view && "has-view")}">${view}<div class="bm-teamselect__raceinfo-flag">${flag(v.country, 28)}</div><div class="bm-teamselect__raceinfo-text"><div class="bm-teamselect__raceinfo-venue">${v.name}</div><div class="bm-teamselect__raceinfo-meta">${eventTitle(info, st.season)}  \u2022  ${title}</div>${courseTraits(v.venue_id)}</div>
+        ${weather && !grouped && html`<div class="lineup__sky" role="group" aria-label="Forecast">${RACE_PARTS.map((name, i) => html`<div><span>${name}</span>${sky(weather, i)}</div>`)}</div>`}</div>
+      <div class="lineup__main"><div class="${cls("lineup__boards", all.length > 1 && "is-split")}">${all.map((p) => board(st, p, all.length > 1, grouped ? weather : null))}</div>${favouritesPanel(st)}</div></div></div>`;
 });
-function hint(info: RaceInfo, cap: number): Html | string {
-  const tag = (text: string) => html`<span style="color:var(--tier-gold);font-weight:700;">${text}</span>`;
-  if (cap === 0 && !isMassStart(info.race_type)) return "You have no athletes for this race. It will run without your nation.";
-  if (isMassStart(info.race_type)) {
-    const size = fieldCap(info.race_type);
-    return html`${tag("Mass Start")}  \u2022  Top ${size * 2 / 3} overall + best ${size / 3} this week  \u2022  ${cap} qualified`;
-  }
-  return { PU: html`${tag("Pursuit")}  \u2022  Only your sprint top-60 qualifiers shown  \u2022  ${cap} qualified`, MX: html`${tag("Mixed Relay")}  \u2022  Pick 2 women + 2 men, in running order`, SMX: html`${tag("Single Mixed")}  \u2022  Pick 1 woman + 1 man`, RL: html`${tag("Relay")}  \u2022  Pick 4 athletes, in running order` }[info.race_type] ?? "";
+function hint({ race_type }: RaceInfo, cap: number): string {
+  if (cap === 0) return isMassStart(race_type) ? "Nobody qualified" : "You have no athletes for this race";
+  return race_type === "PU" || isMassStart(race_type) ? "qualified" : race_type === "SMX" || !isTeamRace(race_type) ? "" : "In running order";
 }
-/** The athletes to choose from; in a relay with the leg they run. */
-function list(st: Career, g: Gender, athletes: Current[]): Html {
-  const { event, home, host } = stakesOf(now!.info), counts = event > 0 || isTeamRace(now!.info.race_type) || (home > 0 && host === st.nation); // where nerves matter most
-  const picks = now!.picks[g], relay = isTeamRace(now!.info.race_type) && now!.info.race_type !== "SMX";
-  return html`<div class="dataTables_wrapper"><table class="dataTable"><tbody>${unknownLast(st, athletes).map((a) => {
-    const at = picks.indexOf(a.fullName);
-    return html`<tr class="${at >= 0 && "selected"}" data-key="${a.fullName}" data-do="team_pick" data-gender="${g}" data-name="${a.fullName}"><td class="bm-teamselect-col"><div class="bm-athpick bm-athpick--row"><div class="bm-athpick__left"><div class="bm-athpick__name">${relay && at >= 0 && html`<span class="pill pill-bib">${at + 1}</span> `}<span class="just-whole">${a.fullName}</span><span class="just-short">${fitName(a.fullName, 16)}</span>${formArrow(a.form)}${setbackChip(a.setback)}${peekDot(a.fullName)}</div></div>
-      <div class="bm-athpick__right">${counts && html`<span class="skill-chip experience">${experienceOfAthlete(st, a.fullName)}</span>`}<span class="skill-chip">Energy <b style="color:${energyColor(a.energy)};">${round(a.energy)}</b></span>${!isUnseen(st, a.fullName) && mainSkills(a)}${overallBadge(st, a.fullName, a.overall_rating)}</div></div></td></tr>`;
-  })}${!athletes.length && html`<tr><td>No eligible athletes</td></tr>`}</tbody></table></div>`;
+const sky = ({ says }: Weather, i: number): Html => html`<span class="lineup__weather">${windFlag(says.wind[i])}${snowSign(says.snow[i])}</span>${!says.sure && i === 2 && html`<small>Uncertain</small>`}`;
+/** The athletes to choose from: in a relay with the leg they run, before a sprint or individual with the group they start in. */
+function board(st: Career, { g, athletes, cap }: { g: Gender; athletes: Current[]; cap: number }, split: boolean, weather: Weather | null): Html {
+  const { info, list: out } = now!, { event, home, host } = stakesOf(info), counts = event > 0 || isTeamRace(info.race_type) || (home > 0 && host === st.nation); // where nerves matter most
+  const picks = now!.picks[g], relay = isTeamRace(info.race_type) && info.race_type !== "SMX", when = weather && groups(st), note = hint(info, cap);
+  return html`<section class="${cls("board", weather && "has-groups", counts && "has-nerves")}"><div class="board__head"><div class="board__title">${split && html`<b>${g === "W" ? "Women" : "Men"}</b>`}${!out && cap > 0 && html`<b class="${picks.length === cap ? "is-full" : ""}">${picks.length} / ${cap}</b>`}${note && html`<span>${note}</span>`}${weather && !out && jobSwitch(st, "groups", true)}</div>
+      ${counts && html`<span class="board__nerves"></span>`}<span>Energy</span><span>Ski</span><span>Shoot</span><span>Overall</span>${weather && START_GROUPS.map((name, i) => html`<div class="board__group"><b>${name}</b>${sky(weather, i)}</div>`)}</div>
+    <div class="board__rows">${unknownLast(st, athletes).map((a) => {
+      const n = a.fullName, at = picks.indexOf(n), seen = !isUnseen(st, n);
+      return html`<div class="${cls("board__row", at >= 0 && "is-in")}" data-key="${n}"><div class="board__who" data-do="team_pick" data-gender="${g}" data-name="${n}"><button type="button" class="board__mark" aria-pressed="${at >= 0 ? "true" : "false"}" aria-label="${n}">${at >= 0 && (relay ? at + 1 : "\u2713")}</button>${faceOf(a, "board__face")}
+          <div class="board__name"><span class="just-whole">${n}</span><span class="just-short">${fitName(n, 16)}</span>${formArrow(a.form)}${setbackChip(a.setback)}${peekDot(n)}</div></div>
+        ${counts && html`<span class="board__nerves">${experienceOfAthlete(st, n)}</span>`}<b class="board__energy" style="color:${energyColor(a.energy)};">${round(a.energy)}</b><span>${seen && ratingBadge(a.ski_rating)}</span><span>${seen && ratingBadge(shootingRating(a))}</span><span class="board__overall">${overallBadge(st, n, a.overall_rating)}</span>
+        ${when && START_GROUPS.map((name, i) => html`<button type="button" class="${cls("board__start", when.get(n) === i && "is-on")}" ${out && html`disabled`} aria-pressed="${when.get(n) === i ? "true" : "false"}" aria-label="${n}: ${name}" data-do="start_group" data-gender="${g}" data-name="${n}" data-group="${i}"><span>${name}</span></button>`)}</div>`;
+    })}</div></section>`;
 }
-/** The forecast; before a sprint or individual also who starts when. */
-function forecast({ says }: Weather, who: Map<string, number> | null): Html {
-  return html`<div class="${cls("forecast", !who && "is-plain")}" role="group" aria-label="${who ? "Forecast and start groups" : "Forecast"}">${(who ? START_GROUPS : RACE_PARTS).map((name, i) => html`<div class="forecast__part"><div class="forecast__top"><span class="forecast__name">${name}</span>${windFlag(says.wind[i])}
-      ${snowSign(says.snow[i])}${!says.sure && i === 2 && html`<span class="forecast__unsure">Uncertain</span>`}</div>
-    ${who && html`<div class="forecast__who">${[...who].filter(([, g]) => g === i).map(([n]) => {
-      const move = (to: number, sign: string, label: string) => html`<button type="button" class="starter__move" ${(to < 0 || to > 2 || now!.list) && html`disabled`} aria-label="${n} ${label}" data-do="start_group" data-name="${n}" data-group="${to}">${sign}</button>`;
-      return html`<div class="starter" data-key="${n}">${move(i - 1, "\u2039", "earlier")}<span>${n}</span>${move(i + 1, "\u203a", "later")}</div>`;
-    })}</div>`}</div>`)}</div>`;
+/** Who is expected to win, and where the player's best is. */
+function favouritesPanel(st: Career): Html | false {
+  const { info, others } = now!, all = favourites(st, info, picked(), others);
+  return all.length > 0 && html`<aside class="favs"><h3>Favorites</h3>${all.map((f) => html`<div class="${cls("favs__row", f.nation === st.nation && "is-mine", f.place > 6 && "is-far")}" data-key="${f.fullName ?? f.nation}"><span class="favs__place">${f.place}</span>${f.fullName ? faceOf({ fullName: f.fullName, nation: f.nation, gender: info.gender as Gender }, "board__face") : flag(f.nation, 24)}
+      <div class="favs__who">${f.fullName ? nameWithPeek(f.fullName) : html`<span>${countryName(f.nation)}</span>`}${f.fullName && html`<small>${flag(f.nation, 11)}${info.race_type === "PU" && (f.behind > 0 ? `+${formatMS(f.behind)}` : "Starts first")}</small>`}</div>${ratingBadge(f.rating)}</div>`)}</aside>`;
 }
 
 function ready(): boolean {
@@ -132,17 +131,31 @@ function toTheRace(): boolean {
   go("career_race");
   return true;
 }
+function pick(gender: string, name: string, yes: boolean): boolean {
+  const before = now!.picks[gender], { cap } = pools().find((p) => p.g === gender)!;
+  if (before.includes(name) === yes) return true;
+  if (yes && before.length >= cap) {
+    notify(`Max selections is ${cap}.`, "warning", 3);
+    return false;
+  }
+  now!.picks[gender] = toggle(before, name);
+  return true;
+}
 on({
   team_back() { go("career"); },
   team_pick({ gender, name }) {
     if (now!.list) return notify("The startlist is out already.", "message", 3);
-    const next = toggle(now!.picks[gender], name), { cap } = pools().find((p) => p.g === gender)!;
-    if (next.length > cap) return notify(`Max selections is ${cap}.`, "warning", 3);
-    now!.picks[gender] = next;
+    pick(gender, name, !now!.picks[gender].includes(name));
     remember();
   },
   // The latest choice counts most when the groups are evened out
-  start_group({ name, group }) { now!.wish = new Map([[name, +group], ...[...groups(career())].filter(([n]) => n !== name)]); remember(); },
+  start_group({ gender, name, group }) {
+    if (now!.list) return notify("The startlist is out already.", "message", 3);
+    const wish = [...groups(career())].filter(([n]) => n !== name);
+    if (!pick(gender, name, true)) return;
+    now!.wish = new Map([[name, +group], ...wish]);
+    remember();
+  },
   /** Over to the race screens. */
   team_race() { toTheRace(); },
   team_moments() { if (toTheRace()) playMoments(); },

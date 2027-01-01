@@ -2540,3 +2540,77 @@ button.zero-pad__do:disabled { opacity: 0.4; cursor: default; }
   .is-big #leaderboard :is(th, td):last-child { padding-inline: 2px 8px; text-align: right; }
   .is-big #leaderboard th:last-child { max-width: 42px; overflow: hidden; }
 }
+
+/* ---- Choosing the team for a race: who starts, when, and who they have to beat ---- */
+.lineup { display: flex; flex: 1; flex-direction: column; gap: 14px; min-height: 0; padding: 16px; overflow: hidden; }
+.lineup .bm-teamselect__raceinfo-venue { font-size: 24px; font-weight: 800; }
+.lineup .bm-teamselect__raceinfo-meta { font-size: 13px; letter-spacing: 0; text-transform: none; }
+.lineup__sky { display: flex; margin-left: auto; background: rgba(10, 14, 22, 0.78); border-radius: var(--radius); }
+.lineup__sky > div { display: flex; flex-direction: column; gap: 4px; min-width: 104px; padding: 9px 14px; }
+.lineup__sky > div + div { border-left: 1px solid rgba(255, 255, 255, 0.1); }
+.lineup__sky > div > span:first-child { font-size: 13px; font-weight: 700; color: #fff; }
+.lineup__weather { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
+.lineup small { font-size: 11.5px; color: var(--text-muted); }
+.lineup__main { display: grid; flex: 1; grid-template-columns: minmax(0, 1fr) 290px; gap: 14px; min-height: 0; }
+.lineup__boards { display: grid; grid-template-rows: minmax(0, 1fr); gap: 14px; min-height: 0; }
+.lineup__boards.is-split { grid-template-columns: 1fr 1fr; }
+.board { --cols: minmax(0, 1fr) 58px 48px 52px 58px; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-lg); container-type: inline-size; }
+.board.has-nerves { --cols: minmax(0, 1fr) 80px 58px 48px 52px 58px; }
+.board.has-groups { --cols: minmax(0, 1fr) 58px 48px 52px 58px repeat(3, minmax(84px, 112px)); }
+.board.has-groups.has-nerves { --cols: minmax(0, 1fr) 80px 58px 48px 52px 58px repeat(3, minmax(84px, 112px)); }
+.board__head, .board__row { display: grid; grid-template-columns: var(--cols); align-items: center; gap: 0 6px; padding: 0 14px; text-align: center; }
+.board__head { flex: none; align-items: end; padding-block: 11px 9px; font-size: 12px; color: var(--text-muted); border-bottom: 1px solid var(--border); scrollbar-gutter: stable; overflow: hidden; }
+.board__title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; text-align: left; }
+.board__title b { font-size: 15px; color: var(--text); }
+.board__title b.is-full { color: var(--green); }
+.board__title .duty--alone { margin: 0; padding: 0; }
+.board__group { display: flex; flex-direction: column; align-items: center; align-self: start; gap: 3px; }
+.board__group b { font-size: 14px; color: var(--text); }
+.board__group .lineup__weather { justify-content: center; }
+.board__rows { flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; }
+.board__row { min-height: 54px; border-bottom: 1px solid var(--border); }
+.board__row:hover { background: rgba(255, 255, 255, 0.03); }
+.board__row.is-in { background: color-mix(in srgb, var(--nation) 20%, transparent); }
+.board__row:not(.is-in) :is(.board__face, .board__name > :first-child, .just-short) { opacity: 0.62; }
+.board__who { display: flex; align-items: center; align-self: stretch; gap: 11px; min-width: 0; cursor: pointer; }
+.board__mark { flex: none; width: 26px; height: 26px; padding: 0; font: inherit; font-size: 13px; font-weight: 800; line-height: 1; color: #0d1220; background: none; border: 2px solid var(--border-light); border-radius: 50%; }
+.is-in .board__mark { background: var(--accent); border-color: var(--accent); }
+.board__who:hover .board__mark { border-color: var(--accent); }
+.board__face { flex: none; width: 38px; height: 38px; object-fit: cover; object-position: top; background: var(--bg-panel); border-radius: 50%; }
+.board__name { display: flex; align-items: center; gap: 7px; min-width: 0; font-size: 15px; font-weight: 650; text-align: left; }
+.board__name > .just-whole { min-width: 0; line-height: 1.2; }
+.board__nerves { font-size: 13px; color: var(--text-muted); }
+.board__energy { font-size: 15px; font-variant-numeric: tabular-nums; }
+.board__start { height: 34px; padding: 0; font: inherit; font-size: 13px; font-weight: 700; background: rgba(255, 255, 255, 0.035); border: 1px solid transparent; border-radius: var(--radius); }
+.board__start span { color: var(--text); opacity: 0; }
+.board__start:hover:not(:disabled), .board__start:focus-visible { border-color: var(--accent); }
+.board__start:is(:hover:not(:disabled), :focus-visible) span { opacity: 0.6; }
+.board__start.is-on { background: var(--accent); }
+.board__start.is-on span { color: #0d1220; opacity: 1 !important; }
+.favs { min-height: 0; padding: 12px 14px; overflow-y: auto; background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-lg); }
+.favs h3 { margin: 0 0 6px; font-size: 15px; font-weight: 700; color: var(--text); }
+.favs__row { display: flex; align-items: center; gap: 10px; min-height: 52px; }
+.favs__row + .favs__row { border-top: 1px solid var(--border); }
+.favs__place { flex: none; width: 22px; font-size: 16px; font-weight: 800; color: var(--text-muted); text-align: center; font-variant-numeric: tabular-nums; }
+.favs__who { flex: 1; min-width: 0; font-size: 14px; font-weight: 650; }
+.favs__who .peek-name > :first-child { overflow: visible; white-space: normal; line-height: 1.25; }
+.favs__who small { display: flex; align-items: center; gap: 6px; margin-top: 2px; font-weight: 500; }
+.favs__row.is-mine .favs__who > :first-child { color: var(--accent); }
+.favs__row.is-far { margin-top: 8px; }
+@container (max-width: 920px) {
+  .has-groups .board__nerves { display: none; }
+  .board.has-groups .board__head, .board.has-groups .board__row { grid-template-columns: minmax(0, 1fr) 50px 42px 46px 54px repeat(3, minmax(58px, 84px)); gap: 0 4px; }
+}
+@container (max-width: 620px) {
+  .board__nerves { display: none; }
+  .board .board__head, .board .board__row { grid-template-columns: minmax(0, 1fr) 46px 40px 44px 50px; gap: 0 3px; padding-inline: 10px; }
+  .board.has-groups .board__head, .board.has-groups .board__row { grid-template-columns: minmax(0, 1fr) 46px 40px 44px 50px repeat(3, minmax(58px, 72px)); }
+  .board__face { display: none; }
+}
+@media (max-height: 760px) { .lineup .bm-teamselect__raceinfo { padding-block: 10px; } .board__row { min-height: 46px; } .board__face { width: 32px; height: 32px; } .favs__row { min-height: 45px; } }
+@media (max-width: 1000px) {
+  .lineup { overflow-y: auto; }
+  .lineup__main { display: flex; flex: none; flex-direction: column; }
+  .favs, .board__rows { overflow: visible; }
+}
+@media (max-width: 760px) { .lineup__boards.is-split { grid-template-columns: 1fr; grid-template-rows: none; } .lineup__sky { display: none; } }

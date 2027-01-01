@@ -1,16 +1,14 @@
 // The team for the championships. Two weeks before them the player names it, one athlete more than
 // can start, and chooses how it gets ready. Afterwards it comes home.
-import { nationSpots } from "../core/data.ts";
 import type { Gender } from "../core/types.ts";
 import { chance, normal } from "../core/rng.ts";
-import { clamp, groupBy, mapValues, round, sortBy, sum, without } from "../core/util.ts";
+import { clamp, mapValues, round, sortBy, without } from "../core/util.ts";
 import { weeksToChamps } from "./calendar.ts";
 import { addNews, changeMood } from "./mood.ts";
-import { isTeamRace } from "../race/formats.ts";
-import { CHAMPS_SPOTS, champsSpots, GENDERS, ownSpots, ownTeam, squadNames } from "./squads.ts";
+import { champsSpots, GENDERS, ownSpots, ownTeam, squadNames } from "./squads.ts";
 import { seasonMedals, medalTable } from "./standings.ts";
-import { availableAthletes, getDev, limitForm, tiredness } from "./training.ts";
-import type { Career, ChampsPrep, ChampsTeam, Current, RaceInfo } from "./types.ts";
+import { getDev, limitForm, tiredness } from "./training.ts";
+import type { Career, ChampsPrep, ChampsTeam, Current } from "./types.ts";
 
 export const PREPS: Record<ChampsPrep, { label: string; does: string; away: boolean }> = {
   altitude: { label: "Altitude camp", does: "Faster skiing, but not everyone takes it well", away: true }, home: { label: "Rest at home", does: "Fresh legs and a good mood", away: true }, range: { label: "Extra range time", does: "Better shooting, and they race the World Cup", away: false },
@@ -91,34 +89,4 @@ export function champsAllowed(st: Career, g: Gender, fit: Current[]): Set<string
   const able = fit.filter((a) => a.gender === g), here = able.filter((a) => now.team[g].includes(a.fullName)).map((a) => a.fullName);
   const more = sortBy(able.filter((a) => !here.includes(a.fullName)), (a) => -shape(a)).slice(0, Math.max(0, now.team[g].length - here.length));
   return new Set([...here, ...more.map((a) => a.fullName)]);
-}
-
-export interface Favourite {
-  /** Null for a relay team. */
-  fullName: string | null;
-  nation: string;
-  place: number;
-}
-/** Who would win a race of the championships if everyone did what they can right now, and where the player's best would be. */
-export function favourites(st: Career, info: RaceInfo, n = 5): Favourite[] {
-  const field = GENDERS.filter((g) => info.gender === "X" || info.gender === g).flatMap((g) => {
-    const all = sortBy(availableAthletes(st).filter((a) => a.gender === g), (a) => -a.overall_rating), mine = champsAllowed(st, g, all.filter((a) => a.nation === st.nation)), sent = new Map<string, number>();
-    return all.filter((a) => {
-      if (nationSpots(a.nation, g, st.world.nations) === 0 && a.nation !== st.nation) return false;
-      if (a.nation === st.nation && mine && !mine.has(a.fullName)) return false;
-      sent.set(a.nation, (sent.get(a.nation) ?? 0) + 1);
-      return sent.get(a.nation)! <= CHAMPS_SPOTS;
-    });
-  });
-  let order: Omit<Favourite, "place">[] = sortBy(field, (a) => -a.overall_rating);
-  if (isTeamRace(info.race_type)) {
-    const legs = info.race_type === "SMX" ? 1 : info.gender === "X" ? 2 : 4, genders = info.gender === "X" ? GENDERS : [info.gender as Gender];
-    const teams = [...groupBy(field, (a) => a.nation)].flatMap(([nation, own]) => {
-      const run = genders.map((g) => own.filter((a) => a.gender === g).slice(0, legs));
-      return run.every((r) => r.length === legs) ? [{ fullName: null, nation, worth: sum(run.flat().map((a) => a.overall_rating)) }] : [];
-    });
-    order = sortBy(teams, (t) => -t.worth);
-  }
-  const list = order.map(({ fullName, nation }, i) => ({ fullName, nation, place: i + 1 })), own = list.find((f) => f.nation === st.nation);
-  return [...list.slice(0, n), ...own && own.place > n ? [own] : []];
 }
