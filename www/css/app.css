@@ -795,13 +795,6 @@ html, body {
 }
 
 /* ================================================================
-   STANDINGS
-   ================================================================ */
-.standings-container {
-  padding: 0;
-}
-
-/* ================================================================
    CAREER SETUP (nation select)
    ================================================================ */
 .bm-career { 
@@ -2303,10 +2296,6 @@ table.dataTable tbody tr.highlight-row.highlight-row:hover > td { background: co
 .bm-ath-result__miss   { color: var(--text-muted); text-align: center; font-size: 12px; }
 .bm-ath-result__gap    { color: var(--text-muted); text-align: right; font-size: 12px; }
 
-/* Standings click hint */
-.bm-standings-dt tbody tr { cursor: pointer; }
-.bm-standings-dt tbody tr:hover td { background: var(--bg-hover) !important; }
-
 /* ================================================================
    RESPONSIVE (very basic — game is desktop-first)
    ================================================================ */
@@ -2504,10 +2493,6 @@ button.sheet__name:hover { color: var(--accent); }
 .day-more { padding: 4px 0 14px 36px; }
 #team_done:disabled { opacity: 0.35; cursor: default; }
 @media (max-width: 1000px) { .team-day__cols { grid-template-columns: 1fr; } }
-
-/* Flag and country code in the standings */
-.bm-nationcell { display: flex; align-items: center; gap: 10px; }
-.bm-flag-mini { flex: 0 0 30px; line-height: 0; }
 
 /* ================================================================
    RESULTS TAB
@@ -2729,13 +2714,6 @@ button.sheet__name:hover { color: var(--accent); }
 
 .champs-tab { margin: 14px 0 0; }
 
-/* World Cup spots: the line to reach in the standings */
-table.dataTable tbody tr.standings-line td { box-shadow: inset 0 -2px var(--green) !important; }
-.standings-line td:nth-child(3) { position: relative; }
-.standings-line td:nth-child(3)::after {
-  content: attr(data-line); position: absolute; right: 0; bottom: 0; padding: 3px 12px;
-  font-size: 11px; font-weight: 700; white-space: nowrap; color: #05130d; background: var(--green); border-radius: 4px 4px 0 0;
-}
 .spot-chip { margin-left: 10px; padding: 1px 7px; font-size: 11px; font-weight: 700; color: var(--green); border: 1px solid var(--green); border-radius: 4px; }
 .hq-spot { display: flex; justify-content: space-between; margin-top: 6px; padding-top: 6px; font-size: 12px; font-weight: 600; color: var(--green); border-top: 1px solid var(--green); }
 .move { font-weight: 700; }
@@ -2950,14 +2928,6 @@ table.dataTable tbody tr.standings-line td { box-shadow: inset 0 -2px var(--gree
 /* ================================================================
    NATIONS CUP, PAST SEASONS AND OBJECTIVES
    ================================================================ */
-.nc { max-width: 860px; padding-top: 10px; font-size: 14px; }
-.nc__row { display: grid; grid-template-columns: 44px 1fr repeat(5, 84px); align-items: center; padding: 8px 14px; border-top: 1px solid var(--border); color: var(--text-muted); font-variant-numeric: tabular-nums; }
-.nc__row--head { border-top: 0; font-size: 12px; }
-.nc__row.is-mine { background: var(--accent-dim); }
-.nc__place { font-weight: 700; color: var(--text); }
-.nc__nation { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--text); }
-.nc__n { text-align: right; }
-.nc b.nc__n { color: var(--text); }
 
 .ath-history, .ath-objectives { padding: 16px 20px; background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-lg); }
 .ath-history .bm-ath-season__title, .ath-objectives .bm-ath-season__title { margin-bottom: 10px; }

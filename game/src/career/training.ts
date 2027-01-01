@@ -165,9 +165,9 @@ export function trainingWeek(st: Career): void {
  * Everyone fit to race, for choosing teams. Tired, ill and out-of-form athletes look weaker to
  * their coach than their rating says.
  */
-export const availableAthletes = (st: Career): Current[] =>
+export const availableAthletes = (st: Career): (Current & { rated: number })[] =>
   currentAthletes(st, st.world.athletes).filter((a) => !a.out)
-    .map((a) => ({ ...a, overall_rating: a.overall_rating + a.form - 8 * tiredness(a.energy) - 1.5 * (a.setback?.cost ?? 0) }));
+    .map((a) => ({ ...a, rated: a.overall_rating, overall_rating: a.overall_rating + a.form - 8 * tiredness(a.energy) - 1.5 * (a.setback?.cost ?? 0) }));
 
 /** Race field with every athlete at their current level, on the skis their nation has prepared. In summer they are on roller skis, the same for all. */
 export function raceField(st: Career, info: RaceInfo): Athlete[] {

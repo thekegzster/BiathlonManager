@@ -11,6 +11,7 @@ import { MOOD_START, moodRetirement, newTeamLife } from "./mood.ts";
 import { newPeaks } from "./peaks.ts";
 import { newPlan } from "./season_plan.ts";
 import { growAge, growthShare, lateBloom, lookAt, markUnseen, raisedPotential, withinReach } from "./potential.ts";
+import { fillFields } from "../race/startlists.ts";
 import { SUMMER_WEEKS, rebuildWeeks } from "./rebuild.ts";
 import { ensureRoots, findGuest, findInvite } from "./recruits.ts";
 import { closeRivals, rivalTeams, wantAthlete } from "./rival_teams.ts";
@@ -19,6 +20,7 @@ import { rememberAlumni, staffSummer } from "./staff.ts";
 import { forNews, openTeamDay, retirementChance, rivalTeamDay, talkedRound, yearsTalkedRound } from "./team_day.ts";
 import { OVR_WEIGHTS } from "../core/ratings.ts";
 import { getDev, SHOOTING_YEARS } from "./training.ts";
+import { type NationLine, nationsCup } from "./standings.ts";
 import type { Career, Dev, Person, Prospect, Skill, Skills, Standings } from "./types.ts";
 
 // A nation outside the World Cup earns one place, for men or women, if an athlete finishes this
@@ -27,27 +29,34 @@ import type { Career, Dev, Person, Prospect, Skill, Skills, Standings } from "./
 export const PROMOTION_PLACE = 40;
 export const KEEP_PLACE = 100;
 const WORLD_CUP_MIN_RATING = 70;
+const LEADER_SPOTS = 6;
 
 /** Best overall place of a nation, Infinity without points. */
 export const bestOverall = (standings: Standings, series: string, { nat, gender }: Nation): number =>
   Math.min(Infinity, ...(standings[`${series}_${gender.toLowerCase()}`] ?? []).filter((s) => s.nation === nat && s.points > 0).map((s) => s.rank));
 
-/** World Cup places follow team strength, but move by at most one a season. Nations with one place or none have to earn it in the standings. */
-export function updateNations(nations: Nation[], athletes: Person[], standings: Standings): Nation[] {
+/** World Cup places follow the Nations Cup points of the season, of the men and of the women, but move by at most one a season; only the best nation
+ * gets a sixth at once. Nations with one place or none have to earn it in the overall standings. */
+export function updateNations(nations: Nation[], athletes: Person[], standings: Standings, cup: NationLine[]): Nation[] {
+  const lines = new Map(cup.map((l) => [l.nation, l])), points = (n: Nation) => lines.get(n.nat)?.[n.gender === "M" ? "men" : "women"] ?? 0, leaders = new Set<Nation>();
   const teams = groupBy(athletes, (a) => a.nation + a.gender), team = (n: Nation) => teams.get(n.nat + n.gender) ?? [];
   const strength = new Map(nations.map((n) => [n, sum(top(team(n), 4, (a) => a.overall_rating).map((a) => a.overall_rating))])), earned = new Map<Nation, number>();
   for (const same of groupBy(nations, (n) => n.gender).values()) {
     const spots = same.map((n) => n.spots).sort((a, b) => b - a);
-    sortBy(same, (n) => -strength.get(n)!).forEach((n, i) => earned.set(n, spots[i]));
+    const order = sortBy(same, (n) => -points(n), (n) => -strength.get(n)!);
+    order.forEach((n, i) => earned.set(n, spots[i]));
+    leaders.add(order[0]);
   }
-  return nations.map((n) => {
-    const spots = Math.max(n.spots - 1, Math.min(n.spots + 1, earned.get(n)!)), good = count(team(n), (a) => a.overall_rating >= WORLD_CUP_MIN_RATING);
-    const promoted = bestOverall(standings, "ibu_cup", n) <= PROMOTION_PLACE, kept = n.wc_spots === 1 && bestOverall(standings, "world_cup", n) <= KEEP_PLACE;
+  return fillFields(nations.map((n) => {
+    const spots = leaders.has(n) ? LEADER_SPOTS : Math.min(LEADER_SPOTS - 1, Math.max(n.spots - 1, Math.min(n.spots + 1, earned.get(n)!))), good = count(team(n), (a) => a.overall_rating >= WORLD_CUP_MIN_RATING);
+    const promoted = bestOverall(standings, "ibu_cup", n) <= PROMOTION_PLACE, placed = bestOverall(standings, "world_cup", n) <= KEEP_PLACE, kept = n.wc_spots === 1 && placed;
     // Those with two or more have one last season to defend it. A single place becomes two once there is a second athlete for it
-    const wc_spots = n.wc_spots >= 2 ? good >= 1 ? spots : 1 : kept && good >= 2 ? 2 : promoted || kept ? 1 : 0;
+    const wc_spots = n.wc_spots >= 2 ? placed ? spots : 1 : kept && good >= 2 ? 2 : promoted || kept ? 1 : 0;
     return { nat: n.nat, gender: n.gender, spots, wc_spots };
-  });
+  }), athletes, points);
 }
+/** What the nations would get for the next season if this one ended now. */
+export const placesNext = (st: Career): Nation[] => updateNations(st.world.nations, st.world.athletes, st.standings, nationsCup(st.history));
 
 /** The best 60, and as many as there were real athletes. */
 function levels(from: { gender: Gender; overall_rating: number }[], g: Gender): { top: number; all: number } {
@@ -134,11 +143,11 @@ export function startNewSeason(st: Career, goalPay: number, challengePay: number
     base: { ski: 0, prone: 0, stand: 0 }, form: mapValues(d.form, (f) => f * 0.3), energy: 100, setback: null, ...(d.trust === undefined ? {} : { trust: d.trust }), ...(d.mood === undefined ? {} : { mood: (d.mood + MOOD_START) / 2 }),
   }]));
 
-  const nations = updateNations(old, athletes.filter((a) => !undecided.includes(a.fullName)), st.standings), best = (xs: Person[]) => sortBy(xs, (a) => -a.overall_rating).map(forNews);
+  const nations = updateNations(old, athletes.filter((a) => !undecided.includes(a.fullName)), st.standings, nationsCup(st.history)), best = (xs: Person[]) => sortBy(xs, (a) => -a.overall_rating).map(forNews);
   st.world = { athletes, nations };
   const moves = nations.flatMap((n, i) => (n.wc_spots > 0) === (old[i].wc_spots > 0) ? [] : [{ nation: n.nat, gender: n.gender, up: n.wc_spots > 0 }]);
   st.offseason = {
-    moves: sortBy(moves, (m) => m.nation === nation ? 0 : 1, (m) => m.up ? 0 : 1, (m) => m.nation), retired: best(retired.filter((a) => a.nation === nation)),
+    moves: sortBy(moves, (m) => m.nation === nation ? 0 : 1, (m) => m.up ? 0 : 1, (m) => m.nation), places: nations.flatMap((n, i) => n.nat === nation && n.wc_spots > 0 ? [{ gender: n.gender, was: old[i].wc_spots, now: n.wc_spots }] : []), retired: best(retired.filter((a) => a.nation === nation)),
     stars: best(retired.filter((a) => a.nation !== nation && a.overall_rating >= 85)), juniors: [], team: null, coaches: {}, coach_offer: null, coach_left: [], sponsors: [],
   };
 

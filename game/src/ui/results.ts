@@ -86,11 +86,12 @@ function teamPanel(results: Result[], events: RaceEvent[], type: string, nation:
   const all = (results as SoloResult[]).filter((r) => r.ski_seconds != null), home = new Set(all.map((r) => r.fullName)), skied = all.map((r) => r.ski_seconds!);
   // On the range, with the penalties for the misses
   const range = new Map([...groupBy(events.filter((e) => e.checkpointType === "SHOOT" && home.has(e.fullName)), (e) => e.fullName)].map(([n, own]) => [n, sum(own.map((e) => e.segmentSeconds))]));
-  const place = (times: number[], own: number) => ordinal(1 + count(times, (t) => t < own));
+  // The place, and what they lost there on the best of all
+  const place = (times: number[], own: number) => { const lost = Math.round(own - Math.min(...times)); return html`<b>${ordinal(1 + count(times, (t) => t < own))}</b>${lost > 0 && html` <span class="bm-results-ath-lost">+${formatMS(lost)}</span>`}`; };
   return section("Athletes", html`<div class="bm-results-ath-list">${(mine as SoloResult[]).map((r) => html`<div class="bm-results-ath-card"><div class="${cls("bm-results-ath-rank", medalClass(r.rank))}">#${r.rank}</div>
     <div class="bm-results-ath-info"><div class="bm-results-ath-name">${nameWithPeek(r.fullName)}</div><div class="bm-results-ath-meta">
       ${r.race_seconds != null && html`<span class="bm-results-ath-time">${formatHMS(r.race_seconds).replace(/^00:/, "")}</span><span class="bm-results-ath-sep">\u00b7</span>`}
-      <span class="bm-results-ath-time">${r.shooting}</span></div>${r.ski_seconds != null && range.has(r.fullName) && html`<div class="bm-results-ath-ranks"><span>Ski <b>${place(skied, r.ski_seconds)}</b></span><span>Shooting <b>${place([...range.values()], range.get(r.fullName)!)}</b></span></div>`}</div><div class="bm-results-ath-gap">${r.gap}</div></div>`)}</div>`);
+      <span class="bm-results-ath-time">${r.shooting}</span></div>${r.ski_seconds != null && range.has(r.fullName) && html`<div class="bm-results-ath-ranks"><span>Ski ${place(skied, r.ski_seconds)}</span><span>Shooting ${place([...range.values()], range.get(r.fullName)!)}</span></div>`}</div><div class="bm-results-ath-gap">${r.gap}</div></div>`)}</div>`);
 }
 
 /** The whole screen. */

@@ -5,7 +5,7 @@ import type { Athlete, Gender, Nation, RaceType } from "../core/types.ts";
 import { binomial, normal } from "../core/rng.ts";
 import { count, groupBy, mean, range, sortBy, sum, top } from "../core/util.ts";
 import { fieldCap, FORMATS, isMassStart, isTeamRace, relayLegs } from "../race/formats.ts";
-import { IBU_SPOTS } from "../race/startlists.ts";
+import { IBU_SPOTS, worldCupTeam } from "../race/startlists.ts";
 import { CHAMPS } from "./calendar.ts";
 import { CHAMPS_SPOTS, GENDERS } from "./squads.ts";
 import { NATION_BEST, nationPoints, pointsFor, relayPoints } from "./standings.ts";
@@ -59,12 +59,12 @@ function ranksOf(values: readonly number[]): number[] {
   return out;
 }
 
-/** Who races where if every nation enters its best, in the order of their ratings. */
-export function outlookField<T extends Athlete>(athletes: readonly T[], nations: Nation[], series: string): T[] {
+/** Who races where if every nation enters its best, in the order of their ratings. The player's nation (`own`) may send anybody. */
+export function outlookField<T extends Athlete>(athletes: readonly T[], nations: Nation[], series: string, own = ""): T[] {
   const spots = new Map(nations.map((n) => [n.nat + n.gender, n.wc_spots])), fields = new Set<T>();
-  for (const [team, own] of groupBy(athletes, (a) => a.nation + a.gender)) {
-    const wc = spots.get(team) ?? 0, best = sortBy(own, (a) => -a.overall_rating);
-    const [from, to] = series === "World Cup" ? [0, wc] : series === "IBU Cup" ? [wc, wc + IBU_SPOTS] : [0, Math.max(2, Math.min(CHAMPS_SPOTS, wc))];
+  for (const [team, all] of groupBy(athletes, (a) => a.nation + a.gender)) {
+    const best = sortBy(all, (a) => -a.overall_rating), places = spots.get(team) ?? 0, wc = all[0].nation === own ? places : worldCupTeam(best, places).length;
+    const [from, to] = series === "World Cup" ? [0, wc] : series === "IBU Cup" ? [wc, wc + IBU_SPOTS] : [0, Math.max(2, Math.min(CHAMPS_SPOTS, places))];
     for (const a of best.slice(from, to)) fields.add(a);
   }
   return athletes.filter((a) => fields.has(a));
@@ -85,7 +85,7 @@ export function seasonOutlook(st: Career, runs = OUTLOOK_RUNS): Season {
 
   for (const g of GENDERS) {
     for (const series of ["World Cup", "IBU Cup", CHAMPS]) {
-      const field = outlookField(athletes, nations, series).filter((a) => a.gender === g), mine = range(field.length).filter((i) => field[i].nation === nation);
+      const field = outlookField(athletes, nations, series, nation).filter((a) => a.gender === g), mine = range(field.length).filter((i) => field[i].nation === nation);
       const races = sortBy(st.calendar.races.filter((r) => r.series === series && r.gender === g && !isTeamRace(r.race_type)), (r) => r.round, (r) => r.race_no);
       if (!races.length || (!mine.length && series === "IBU Cup")) continue;
       const teams = [...groupBy(range(field.length), (i) => field[i].nation)];
@@ -135,7 +135,7 @@ export function seasonOutlook(st: Career, runs = OUTLOOK_RUNS): Season {
 function outlookRelay(st: Career, race: CalendarRace, runs: number, cup: Map<string, number[]>, finishes: Finish[]): void {
   const { series, round, race_type, gender } = race, legs = relayLegs(race_type, gender === "X" ? "M" : gender as Gender), size = sum(legs.map(([, n]) => n));
   const { nations, athletes } = st.world, strong = new Set(nations.filter((n) => n.wc_spots > 1).map((n) => n.nat + n.gender));
-  const pool = series === "IBU Cup" ? outlookField(athletes, nations, series) : athletes.filter((a) => strong.has(a.nation + a.gender));
+  const pool = series === "IBU Cup" ? outlookField(athletes, nations, series, st.nation) : athletes.filter((a) => strong.has(a.nation + a.gender));
   const teams = [...groupBy(pool, (a) => a.nation)].map(([nation, own]) => ({ nation, all: legs.flatMap(([g, n]) => top(own.filter((a) => a.gender === g), n, (a) => a.overall_rating)) }))
     .filter((t) => t.all.length === size).map((t) => ({ nation: t.nation, seconds: mean(t.all.map((a) => 3600 * 7.5 / a.skiSpeedKPH + 25 * 1.2 * 5 * (2 - a.prone - a.stand))) }));
   for (let run = 0; run < runs; run++) {

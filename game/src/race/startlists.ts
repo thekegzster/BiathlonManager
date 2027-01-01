@@ -10,6 +10,30 @@ import { FALLBACK_SHOT_SEC, type Person, RELOAD_SEC, runRace, type SeedLine } fr
 import { applyVenue } from "./venues.ts";
 
 export const IBU_SPOTS = 5;
+export const JUNIOR_AGE = 23; // the last year as a junior
+const WORLD_CUP_READY = 60; // juniors who are rated lower develop in the IBU Cup or with the others of their age
+
+/** Whom a nation sends to the World Cup: the first of `pool`, but no juniors who aren't ready for it. `rated`: without the form of the day. */
+export const worldCupTeam = <T extends Athlete & { rated?: number }>(pool: readonly T[], spots: number): T[] =>
+  pool.filter((a) => (a.age ?? 27) > JUNIOR_AGE || Math.round(a.rated ?? a.overall_rating) >= WORLD_CUP_READY).slice(0, spots);
+const FULL_FIELD = 95, MOST_SPOTS = 5; // the sixth goes to the best of the Nations Cup
+/** Where a field isn't full, nations get one place more: those with three or four first, and of them the most
+ * successful (`points`), or whoever leaves the best athletes at home. */
+export function fillFields(nations: Nation[], athletes: readonly Athlete[], points: (n: Nation) => number = () => 0): Nation[] {
+  const out = nations.map((n) => ({ ...n })), teams = new Map(out.map((n) => [n, sortBy(athletes.filter((a) => a.nation === n.nat && a.gender === n.gender), (a) => -a.overall_rating)]));
+  for (const same of groupBy(out, (n) => n.gender).values()) {
+    const left = (n: Nation) => teams.get(n)![n.wc_spots]?.overall_rating ?? 0;
+    const given = new Set<Nation>();
+    for (let size = sum(same.map((n) => worldCupTeam(teams.get(n)!, n.wc_spots).length)); size < FULL_FIELD; size++) {
+      const next = sortBy(same.filter((n) => !given.has(n) && n.wc_spots > 1 && n.wc_spots < MOST_SPOTS && left(n) >= WORLD_CUP_READY), (n) => n.wc_spots > 2 ? 0 : 1, (n) => -points(n), (n) => -left(n))[0];
+      if (!next) break;
+      given.add(next);
+      next.wc_spots++;
+      next.spots = Math.max(next.spots, next.wc_spots);
+    }
+  }
+  return out;
+}
 
 export interface StandingsLine {
   rank: number;
@@ -71,6 +95,8 @@ export interface FieldOptions {
   cap?: number;
   isIbu?: boolean;
   playerNation?: string;
+  /** At the championships a nation can send anybody. */
+  anybody?: boolean;
   /** The player's World Cup athletes, who can't race the IBU Cup. */
   playerWorldCup?: string[];
   /** Athletes who already raced in the other series this week. */
@@ -86,7 +112,7 @@ const person = ({ fullName, nation, gender }: Person): Person => ({ fullName, na
  * IBU Cup fields leave out each nation's World Cup athletes.
  */
 export function buildField(from: readonly Athlete[], spots: Nation[], gender: Gender, options: FieldOptions = {}): Person[] {
-  const { standings = [], races = [], cap = Infinity, isIbu = false, playerNation = "", playerWorldCup = [], busy = [], worth, luck = () => normal(0, 0.04) } = options;
+  const { standings = [], races = [], cap = Infinity, isIbu = false, anybody = false, playerNation = "", playerWorldCup = [], busy = [], worth, luck = () => normal(0, 0.04) } = options;
   const own = from.filter((a) => a.gender === gender);
   const ranked = (all: Athlete[], ibu: boolean) => { const scores = selectionScore(all, standings, races, ibu, worth); return groupBy(sortBy(all.map((a, i) => ({ a, score: scores[i] + luck(a.fullName) })), (x) => -x.score).map((x) => x.a), (a) => a.nation); };
   const byNation = ranked(own.filter((a) => !busy.includes(a.fullName)), isIbu), first = isIbu ? ranked(own, false) : null;
@@ -95,9 +121,10 @@ export function buildField(from: readonly Athlete[], spots: Nation[], gender: Ge
     if (isIbu) {
       if (n.nat === playerNation) pool = pool.filter((a) => !playerWorldCup.includes(a.fullName));
       // Their best race the World Cup
-      else { const best = new Set((first!.get(n.nat) ?? []).slice(0, n.wc_spots)); pool = pool.filter((a) => !best.has(a)); }
+      else { const best = new Set(worldCupTeam(first!.get(n.nat) ?? [], n.wc_spots)); pool = pool.filter((a) => !best.has(a)); }
     }
-    return pool.slice(0, Math.min(isIbu ? n.spots : n.wc_spots, cap)).map(person);
+    const spots = Math.min(isIbu ? n.spots : n.wc_spots, cap);
+    return (isIbu || anybody ? pool.slice(0, spots) : worldCupTeam(pool, spots)).map(person);
   });
 }
 
