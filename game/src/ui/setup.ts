@@ -186,7 +186,7 @@ function myTeam(): Html {
 
 function shape(name: string): Html | false {
   const a = asCurrent(findAthlete(name));
-  return !!a && html`${formArrow(a.form)}${setbackChip(a.setback)}`;
+  return !!a && html`${a.nation === now.nation && formArrow(a.form)}${setbackChip(a.setback)}`;
 }
 /** A relay startlist: one card per team, three to a row like the start grid. */
 const relayCards = () => html`<div class="bm-startlist-cards relay-grid">${sortBy([...groupBy(now.roster, (s) => s.team_order!)], ([bib]) => bib).map(([bib, team]) => html`<div class="${cls("relay-card", team[0].nation === now.nation && "is-own")}" data-key="${team[0].nation}">

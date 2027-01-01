@@ -1,5 +1,5 @@
 // Careers saved by an older version get what has been added since.
-import { easeObjectives } from "./objectives.ts";
+import { easeObjectives, makeObjectives } from "./objectives.ts";
 import { meetProspects, mendRaces } from "./scouting.ts";
 import { newcomerAge } from "../core/data.ts";
 import { lopsided } from "../core/ratings.ts";
@@ -12,6 +12,7 @@ import { setWeekGoals } from "./week_goals.ts";
 import { lookAt, withPotential } from "./potential.ts";
 import { ensureRoots } from "./recruits.ts";
 import { chooseRivals } from "./rival_teams.ts";
+import { seasonOutlook } from "./outlook.ts";
 import { newPlan } from "./season_plan.ts";
 import { SAVE_VERSION } from "./season.ts";
 import { BRANDS } from "./sponsors.ts";
@@ -19,6 +20,8 @@ import { ensureStaff, fillMarket, newCoach, openMarket } from "./staff.ts";
 import { newWish } from "./summer.ts";
 import { drawTraits } from "./traits.ts";
 import type { Career, Coach, Goal, Rebuild, Sponsor, Keen, TraitId } from "./types.ts";
+
+const FRESH_WEEKS = 3;
 
 /** The coaches once knew their own team from the first day. In a running career they keep what they could have learned by now. */
 function slowLooks(st: Career): void {
@@ -113,6 +116,13 @@ function fullFields(st: Career): void {
   st.full_fields = true;
 }
 
+/** The first two objectives were once easier, and brought less. A season that has only just begun gets new ones. */
+function hardObjectives(st: Career): void {
+  if (st.hard_objectives) return;
+  if (st.goals && st.week <= FRESH_WEEKS && !st.offseason && Object.keys(st.objectives).length) makeObjectives(st, seasonOutlook(st), (o) => o.level === "challenge");
+  st.hard_objectives = true;
+}
+
 export function upgrade(st: Career): Career {
   fairOverall(st);
   fullFields(st);
@@ -132,6 +142,7 @@ export function upgrade(st: Career): Career {
   nobodyHomesick(st);
   moreJuniorRaces(st);
   easeObjectives(st);
+  hardObjectives(st);
   if (st.scouting) {
     mendRaces(st.scouting);
     // Prospects once had no traits, and nobody asked them

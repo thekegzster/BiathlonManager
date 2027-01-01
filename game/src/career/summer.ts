@@ -238,7 +238,7 @@ export function summerRace(st: Career, g: Gender): { info: RaceInfo; roster: Sta
     : mine.map((a) => ({ a, nation: picks.includes(a.fullName) ? a.nation : sparring(a.nation) }));
   if (!field.length) return null;
   // The best stand in the first row of a mass start
-  const order = loop ? sortBy(field, ({ a }) => -a.overall_rating) : shuffle(field);
+  const seen = s.lists?.[g] ?? [], order = loop ? sortBy(field, ({ a }) => -a.overall_rating) : field.every(({ a }) => seen.includes(a.fullName)) ? sortBy(field, ({ a }) => seen.indexOf(a.fullName)) : shuffle(field);
   return {
     info: { series: "Summer", round: loop ? 1 : 2, venue_id: loop ? LOOP_ONE : HOME_TRACK, race_type: loop ? "SS" : "SP", gender: g },
     roster: order.map(({ a, nation }, i) => ({ fullName: a.fullName, nation, gender: g, order: i + 1 })),

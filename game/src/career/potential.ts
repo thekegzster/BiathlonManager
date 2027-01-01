@@ -3,7 +3,7 @@
 // only ever sees potentialRange(), and that only of athletes they have watched for a while. The
 // ratings of new juniors show after a few races.
 import { chance, exponential, normal, uniform } from "../core/rng.ts";
-import { clamp, interpolate, mean, round, sum } from "../core/util.ts";
+import { clamp, interpolate, mean, round, sum, sortBy } from "../core/util.ts";
 import type { Athlete } from "../core/types.ts";
 import type { Career, Dev, Person } from "./types.ts";
 import { atLevel, skillLevel } from "./staff.ts";
@@ -86,6 +86,9 @@ export function impression(st: Career, a: Person): [number, number] {
 // ---- Ratings of the new ones -------------------------------------------------
 
 export const isUnseen = (st: Career, name: string): boolean => name in st.unseen;
+/** A list of athletes, best first. Those nobody knows yet come last, by name: between the others their place would give them away. */
+export const unknownLast = <T extends { fullName: string; overall_rating: number }>(st: Career, from: readonly T[], order = (a: T) => -a.overall_rating): T[] =>
+  sortBy(from, (a) => isUnseen(st, a.fullName) ? 1 : 0, (a) => isUnseen(st, a.fullName) ? a.fullName : order(a));
 export function markUnseen(st: Career, names: string[]): void {
   for (const n of names) st.unseen[n] = 0;
 }

@@ -7,7 +7,7 @@
 // staying exactly as it was.
 import type { Athlete, Gender, RaceType, Starter, Stance } from "../core/types.ts";
 import { normal, pickOne, random, uniform } from "../core/rng.ts";
-import { clamp, count, groupBy, last, level, round, sortBy, sum } from "../core/util.ts";
+import { clamp, count, groupBy, last, round, sortBy, sum } from "../core/util.ts";
 import { FORMATS, isMassStart, isTeamRace, type RaceFormat, relayLegs, SMX_TURNS } from "./formats.ts";
 import { breathless, drainOf, followPlan, FOLLOW, STRAIN } from "./follow.ts";
 import { type Run, skiAlone, type Skier, skiTogether, type Way } from "./groups.ts";
@@ -81,7 +81,8 @@ const STYLE_MISSES = [0.8, 1, 1.27];
 const STYLE_TIME = [1.15, 1, 0.87];
 
 export const LEGS_USED = 0.65; // share of the legs a steady race takes...
-const LEGS_SD = 0.1; // ...which differs per athlete and day
+const LEGS_SD = 0.1; // ...which differs per athlete and day...
+const LEGS_COST = 4; // ...and costs so many percent of the time on skis
 const LEGS_LOW = 0.3; // below this, they shake on the range
 const LEGS_KEEP = 0.2; // a good race ends with about this much
 /** How much each quarter of the lap still counts on the mat. */
@@ -192,6 +193,8 @@ export interface Draw {
   /** By athlete and part of the lap: how it goes for them there, and whether they try something. */
   day: number[][];
   nerve: number[][];
+  /** By athlete: how good their day is, from -5 to 5; a point is about one percent of the time on skis. */
+  form: number[];
   /** By athlete: see Athlete.knack. */
   knack: Athlete["knack"][];
 }
@@ -236,7 +239,7 @@ export interface Engine {
   /** Start numbers, by athlete or by nation in relays. */
   bibs?: Record<string, number>;
   /** Climbs the player skied. */
-  climbs?: { name: string; t: number; result: ClimbResult; dropped: string[] }[];
+  climbs?: { name: string; t: number; result: ClimbResult }[];
 }
 
 const ATTACK_DRAIN = 0.3; // away from a group the wind is hard enough on the legs
@@ -331,9 +334,10 @@ export function drawField(all: Map<string, Athlete>, raceType: RaceType, names: 
   if (n === 0) return null;
   const mine = field.map((a) => a.nation === coached), shots = 5 + format.spares;
 
-  const legsUsed = field.map(() => (course ? LEGS_TAKEN[course.hills] : 1) * Math.max(0.4, normal(LEGS_USED, LEGS_SD)));
+  const tired = field.map(() => Math.max(0.4, normal(LEGS_USED, LEGS_SD))), legsUsed = tired.map((x) => (course ? LEGS_TAKEN[course.hills] : 1) * x);
   // One race-day speed per athlete, then lap-to-lap variation
   const speed = field.map((a) => Math.max(0.1, normal(a.skiSpeedKPH, Math.min(a.sdSkiSpeedKPH * RACE_DAY_SCALE, RACE_DAY_MAX_SD))));
+  const form = field.map((a, i) => clamp(Math.round(100 * (speed[i] / a.skiSpeedKPH - 1) - LEGS_COST * (tired[i] - LEGS_USED)), -5, 5));
 
   const shotTime = (a: Athlete, stance: Stance, shot: number) => {
     const k = Math.min(shot, 4), usual = a[`${stance}_shots`][k], sd = a[`${stance}_shots_sd`][k];
@@ -364,7 +368,7 @@ export function drawField(all: Map<string, Athlete>, raceType: RaceType, names: 
     })),
     orders: autoOrders(legsUsed, mine, format.laps, format.shoots.length, course),
     sightX: sideways(), sightY: sights(),
-    knack: field.map((a) => a.knack), luck: table(n, format.laps, random), day: table(n, format.laps * LAP_PARTS, random), nerve: table(n, format.laps * LAP_PARTS, random),
+    form, knack: field.map((a) => a.knack), luck: table(n, format.laps, random), day: table(n, format.laps * LAP_PARTS, random), nerve: table(n, format.laps * LAP_PARTS, random),
   };
 }
 
@@ -692,9 +696,9 @@ export function orderAthlete(race: Race, name: string, given: Order, now: number
 
     const part = ski.findIndex((e) => e.tEnd > now);
     if (given.climb && part >= 0) {
-      const { result, seconds, dropped } = given.climb, { drain, aim } = ski[part].cost!;
+      const { result, seconds } = given.climb, { drain, aim } = ski[part].cost!;
       keep(engine, ski[part], usualOf(ski[part]) - result.gain, { aim: aim + result.aim / BREATH[part % LAP_PARTS], drain: drain + result.legs * LAP_PARTS * draw.legsOver / draw.legsUsed[i] });
-      engine.climbs = [...engine.climbs ?? [], { name, t: now + seconds, result, dropped }];
+      engine.climbs = [...engine.climbs ?? [], { name, t: now + seconds, result }];
     }
     if (tactic === undefined || part < 0) return;
     const lap = ski[part].lap;
@@ -854,6 +858,9 @@ export function aimNow({ events }: Race, name: string, t: number): number | null
   return (1 + breath + before) * (1 + HEAVY_AIM * heavy(legsAt(events, t).get(name)!)) * (1 + shot.nerves! * (last(skied) ?? 0)) - 1;
 }
 
+/** How good the day of an athlete is, see Draw.form. */
+export const formToday = ({ engine }: Race, name: string): number => { for (const d of engine.draws) { const i = d?.athletes.findIndex((a) => a.fullName === name) ?? -1; if (i >= 0) return d!.form[i] || 0; } return 0; };
+
 /** How the occasion gets to an athlete who is on the way to the range, or on it: extra misses as a share. */
 export function nervesNow({ events }: Race, name: string, t: number): number {
   const at = events.findIndex((e) => e.fullName === name && e.tStart <= t && e.tEnd > t), e = events[at], next = events[at + 1];
@@ -861,15 +868,7 @@ export function nervesNow({ events }: Race, name: string, t: number): number {
   return e.nerves ?? (e.part === LAP_PARTS && next?.fullName === name && next.nerves || 0);
 }
 
-const FEELINGS = {
-  empty: ["These legs won't last", "I'm struggling", "I'm just hanging on"],
-  heavy: ["Legs are a bit heavy", "Not my best legs today", "I need to be careful"],
-  okay: ["Feeling okay", "Legs are fine", "All under control"],
-  strong: ["I've got more in me", "I feel great", "Legs are flying"],
-};
 export interface Feeling {
-  level: keyof typeof FEELINGS;
-  text: string;
   legs: number;
   /** Where the legs should be now: an even line from the start of this turn to what a good race ends with. */
   target: number;
@@ -877,7 +876,7 @@ export interface Feeling {
   spare: number;
 }
 
-/** An athlete's legs now, where they should be, and how they say it. */
+/** An athlete's legs now, and where they should be. */
 export function athleteFeeling(race: Race, name: string, t: number): Feeling {
   const ski = race.events.filter((e) => e.fullName === name && e.checkpointType !== "SHOOT");
   const now = Math.max(0, ski.findLastIndex((e) => e.tStart <= t)); // on the range: the lap before it
@@ -892,6 +891,5 @@ export function athleteFeeling(race: Race, name: string, t: number): Feeling {
   const left = atFinish(legs - spend(here.length - skied), spend(1));
   // The even use that ends with LEGS_KEEP; the same for everyone who starts equally fresh
   const start = here[0].legsFrom, unused = atFinish(start, 0), use = Math.max(0, unused - LEGS_KEEP) / (unused - atFinish(start - here.length, 1));
-  const feels = (Object.keys(FEELINGS) as Feeling["level"][])[level(left, [0.12, 0.24, 0.44])];
-  return { level: feels, text: FEELINGS[feels][(name.length + ski[now].lap) % 3], legs, target: start - use * skied, spare: left - LEGS_KEEP };
+  return { legs, target: start - use * skied, spare: left - LEGS_KEEP };
 }

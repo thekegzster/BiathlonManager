@@ -2,7 +2,7 @@
 // season plan, have a screen of their own.
 import { rivalPanel } from "./rival_teams.ts";
 import { budgetLeft } from "../../career/budget.ts";
-import { isUnseen } from "../../career/potential.ts";
+import { isUnseen, unknownLast } from "../../career/potential.ts";
 import { hallOfFame } from "../../career/records.ts";
 import { ownAthletes, squadOf } from "../../career/squads.ts";
 import { freeCoaches, openJobs } from "../../career/staff.ts";
@@ -34,7 +34,7 @@ export function preseason(st: Career): Html {
 }
 /** The challenges of the World Cup team, or of the best there are. */
 function challenges(st: Career): Html | false {
-  const wc = squadOf(st, "wc"), team = sortBy(ownAthletes(st), (a) => wc.includes(a.fullName) ? 0 : 1, (a) => -a.overall_rating);
+  const wc = squadOf(st, "wc"), team = sortBy(unknownLast(st, ownAthletes(st)), (a) => wc.includes(a.fullName) ? 0 : 1);
   const goals = team.flatMap((a) => st.objectives[a.fullName]?.find((g) => g.level === "challenge") ?? []);
   return goals.length > 0 && panel("Challenges", goals.slice(0, Math.max(6, wc.length)).map((g) => objectiveLine(g, true)));
 }

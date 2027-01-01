@@ -80,8 +80,12 @@ const now = (goal: Partial<Status>) => html`<span class="goal__now">${goal.done 
 /** Who wants it, what, and how far it is. Without pay it is about how an athlete feels. */
 export const goalLine = (goal: Shown, style = ""): Html => html`<div class="${cls("goal", goal.done ? "is-done" : goal.missed && "is-missed", goal.must && "is-must", style)}">${picture(goal)}
   <div class="goal__text"><div class="goal__from">${goal.from}</div><div class="goal__label">${goal.label}</div></div>${now(goal)}${goal.pay === undefined ? moodFace(90) : goal.pay > 0 ? coins(goal.pay, true) : !goal.must && html`<span class="goal__trust">Trust</span>`}</div>`;
-export const objectiveLine = (goal: Objective & Partial<Status>, who = false): Html => html`<div class="${cls("objective", `is-${goal.level}`, goal.done && "is-done")}">${who && picture(goal)}
-  <div class="goal__text">${who && html`<div class="goal__from">${goal.from}</div>`}<div class="goal__label">${goal.label}</div></div>${now({ done: goal.done, now: goal.now })}${goal.pay > 0 && coins(goal.pay, true)}</div>`;
+/** `bonus`: what reaching it does for them. A place or a hit rate can still change, so it only counts once it is given. */
+export const objectiveLine = (goal: Objective & Partial<Status>, who = false, bonus?: Html): Html => {
+  const done = !!goal.done && (goal.given || goal.kind === "finishes");
+  return html`<div class="${cls("objective", `is-${goal.level}`, done && "is-done")}">${who && picture(goal)}
+  <div class="goal__text">${who && html`<div class="goal__from">${goal.from}</div>`}<div class="goal__label">${goal.label}</div>${bonus}</div>${now({ done, now: goal.now })}${goal.pay > 0 && coins(goal.pay, true)}</div>`;
+};
 /** On the page of an athlete who is unhappy: why, and what would help. */
 export function unhappy(st: Career, name: string): Html {
   const goal = comebackStatus(st).find((g) => g.from === name);

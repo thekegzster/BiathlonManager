@@ -1,4 +1,5 @@
 // The Career tab: what the player has won, the record book and the hall of fame.
+import { unknownLast } from "../../career/potential.ts";
 import { careerRecord } from "../../career/job.ts";
 import { BOOK_START, hallOfFame, RECORD_KINDS, recordBook, recordList, RECORDS, recordText } from "../../career/records.ts";
 import type { Career, NewRecord, SeasonRecord } from "../../career/types.ts";
@@ -35,7 +36,7 @@ function seasonRow(r: SeasonRecord): Html {
 }
 /** Juniors the player discovered, and what became of them. */
 function discovered(st: Career): Html | false {
-  const now = new Map(st.world.athletes.map((a) => [a.fullName, a.overall_rating])), rows = sortBy(st.found, (f) => -(now.get(f.fullName) ?? 0)).slice(0, 10);
+  const now = new Map(st.world.athletes.map((a) => [a.fullName, a.overall_rating])), rows = unknownLast(st, st.found.map((f) => ({ ...f, overall_rating: now.get(f.fullName) ?? 0 }))).slice(0, 10);
   return rows.length > 0 && section("Discovered", rows.map((f) => html`<div class="legend">${flag(f.nation, 13)}<span class="legend__name">${f.fullName}</span><span class="legend__n">${f.season}</span>${now.has(f.fullName) ? overallBadge(st, f.fullName, now.get(f.fullName)!) : html`<span class="legend__n">Stopped</span>`}</div>`));
 }
 

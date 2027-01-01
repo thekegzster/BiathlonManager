@@ -56,14 +56,13 @@ export function hillOf(race: Race, name: string, time: number, wins: boolean, pl
 
 const READY = 1.6, SHOW_RESULT = 1.7;
 
-const CRACK_SEC = 1.8; // how long it says so
 const LANE = 2.05; // metres from one lane to the next
 
 /** `done`: what it changed, and the seconds it took; null if the athlete skied it alone. */
 export function climbYourself(f: Hill, done: (climb: { result: ClimbResult; seconds: number; dropped: string[] } | null) => void): void {
   const c: Climb = newClimb(f.place.venue, f.seconds, f.legs, f.aim, settings.level, f.others.map((o) => o.rival)), wind = loop(500, 0.06), crowd = loop(950, !crowded() ? 0 : f.home ? 0.09 : 0.055), long = f.seconds * f.speed;
   const step = f.others.map((_, i) => 3 * scatter(i));
-  let ready = -READY, over = 0, strokes = 0, turn = 0, stroke = 0, beat = 0, breath = 0, left = false, blown = false, cracked: Other | null = null, crackedAt = -9;
+  let ready = -READY, over = 0, strokes = 0, turn = 0, stroke = 0, beat = 0, breath = 0, left = false, blown = false;
   const known = new Set<Other>();
   hintSeen("climb_lanes");
   const ahead = (o: Other): number => rivalAhead(c, o.rival);
@@ -101,8 +100,6 @@ export function climbYourself(f: Hill, done: (climb: { result: ClimbResult; seco
     }
     for (const o of f.others) if (o.rival.dropped !== null && !known.has(o)) {
       known.add(o);
-      cracked = o;
-      crackedAt = c.time;
       if (crowded()) play("cheer", f.home ? 0.7 : 0.4);
     }
     f.others.forEach((o, i) => {
@@ -204,7 +201,6 @@ export function climbYourself(f: Hill, done: (climb: { result: ClimbResult; seco
     const near = sortBy(sortBy(f.others.map((o) => ({ o, by: ahead(o) })).filter((x) => Math.abs(x.by) < 6), (x) => Math.abs(x.by)).slice(0, 4), (x) => -x.by), blown = isBlown(c), breath = blown ? 0 : 1 - c.heart;
     stage.hud(html`<div class="stage__who">${flag(f.nation, 20)}<b>${f.name}</b><span>${Math.max(0, Math.round(long * CREST - c.done * f.speed))} m to the top</span></div>
       <div class="sprint-gaps"><div class="sprint-place">${ordinal(place)}</div>${f.pale && ghostGap(f.pale.name, rivalAhead(c, f.pale.rival))}${near.map(({ o, by }) => html`<div class="${cls("sprint-rival climb-rival", o.rival.dropped !== null && "is-gone")}" data-key="${o.who}">${flag(o.nation, 15)}<span>${o.name}</span><b>${by > 0 ? "+" : "\u2212"}${Math.abs(by).toFixed(1)}</b></div>`)}</div>
-      ${cracked && !over && c.time - crackedAt < CRACK_SEC && html`<div class="climb-news" data-key="${cracked.who}">${cracked.name} is dropped</div>`}
       ${!over && html`<div class="climb-panel">${profile()}<div class="${cls("climb-breath", c.push && !blown && "is-down", !!c.behind && "is-towed", breath < 0.3 && "is-low", breath < 0.14 && "is-red", blown && "is-blown")}"><i style="width:${(100 * breath).toFixed(1)}%"></i><b>${blown ? "Blown" : c.blocked && c.push ? `Behind ${f.others.find((o) => o.rival === c.blocked)!.name}` : c.behind ? "In the slipstream" : c.push ? "Pushing" : "Hold to push"}</b></div></div>`}
       ${ready < 0 && hint("climb_lanes", "Hold space to push, let go to breathe. \u2190 \u2192 change lanes: rest behind somebody, go around to pass")}
       ${over > 0 && html`<div class="stage__result"><b>${ordinal(place)}</b><span>over the top</span></div>`}

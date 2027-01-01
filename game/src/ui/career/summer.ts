@@ -1,4 +1,5 @@
 // The summer: two camps a month, who goes where, the Loop One Festival and the team scrimmage.
+import { unknownLast } from "../../career/potential.ts";
 import { CAMPS, canGo, chosen, endStop, eventNow, fillCamps, leaveLoop, leaveSummer, MONTHS, pickRacer, PICKS, sendTo, simulateSummerRace, skipSummer, stillToRace, summerRace, summerTeam, type SummerEvent } from "../../career/summer.ts";
 import { GENDERS } from "../../career/squads.ts";
 import { TIRED_BELOW } from "../../career/training.ts";
@@ -13,6 +14,7 @@ import { playMoments } from "../race.ts";
 import { newRace } from "../race_state.ts";
 import { change, press, shortName } from "./shared.ts";
 import { nobodyYet } from "./staff.ts";
+import { save } from "../saves.ts";
 
 const SCENES: Record<string, Html> = {
   peaks: html`<path fill="#33507d" d="M0 90 L60 30 L95 62 L150 12 L215 70 L250 42 L320 90Z"/><path fill="#dfe8f5" d="M150 12 L172 32 L160 30 L151 38 L142 29 L130 30Z M60 30 L74 43 L62 41 L50 40Z M250 42 L262 51 L240 50Z"/><path fill="#223a5e" d="M0 90 L0 72 L80 58 L170 78 L250 64 L320 76 L320 90Z"/>`,
@@ -51,7 +53,7 @@ function camp(st: Career, s: Summer, i: number, team: Map<string, Current>): Htm
 }
 function home(st: Career, s: Summer, g: typeof GENDERS[number]): Html {
   const sent = s.sent.flat(), stop = s.stops[s.stop];
-  return html`<div><h3>${g === "M" ? "Men" : "Women"}</h3>${summerTeam(st, g).filter((a) => !sent.includes(a.fullName)).map((a) => {
+  return html`<div><h3>${g === "M" ? "Men" : "Women"}</h3>${unknownLast(st, summerTeam(st, g)).filter((a) => !sent.includes(a.fullName)).map((a) => {
     const name = a.fullName, wish = s.wish?.name === name && s.wish;
     const go = (i: number, sign: string) => html`<button type="button" class="${cls("camp-go", wish && wish.camp === i && "is-wish")}" data-do="camp_send" data-value="${i}" data-name="${name}" ${(!canGo(a, stop[i].kind) || s.sent[i].length >= stop[i].places) && html`disabled`} aria-label="${name}: ${CAMPS[stop[i].kind].label}">${sign}</button>`;
     const notes = s.notes[name] ?? [], been = notes.some((n) => n.camp);
@@ -77,7 +79,7 @@ export function summer(st: Career): Html {
 function eventSide(st: Career, s: Summer, event: SummerEvent, g: Gender): Html {
   const raced = (event === "loop" ? s.loop!.race : s.race ?? []).find((r) => r.gender === g), title = g === "M" ? "Men" : "Women";
   if (raced) return race(st, raced, title);
-  const picks = chosen(st, s), team = summerTeam(st, g), n = team.filter((a) => picks.includes(a.fullName)).length, max = PICKS[event];
+  const picks = chosen(st, s), team = unknownLast(st, summerTeam(st, g)), n = team.filter((a) => picks.includes(a.fullName)).length, max = PICKS[event];
   return html`<section class="season-panel"><div class="season-panel__title roller__head">${title}<span>${event === "scrimmage" && "You coach "}${n} / ${max}</span></div>
     ${team.length > 0 && html`<div class="roller__go">${press("summer_sim", g, "bm-btn", "Simulate")}${press("summer_moments", g, "bm-btn", "Big Moments", !n ? html`disabled` : html``)}${press("summer_race", g, "bm-btn bm-btn--primary", "Full Race \u2192", !n ? html`disabled` : html``)}</div>`}${team.map((a) => {
       const name = a.fullName, on = picks.includes(name), off = !on && (!!a.setback || n >= max), notes = s.notes[name] ?? [];
@@ -97,6 +99,8 @@ function toTheRace(g: Gender): boolean {
   const st = career(), race = summerRace(st, g);
   if (!race) return false;
   const { info, roster } = race;
+  (st.offseason!.summer!.lists ??= {})[g] = roster.map((r) => r.fullName);
+  save();
   newRace({ career: info, race_type: info.race_type, gender: info.gender, venue_id: info.venue_id, nation: st.nation, roster });
   go("career_race");
   return true;

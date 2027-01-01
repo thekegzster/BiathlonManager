@@ -1,5 +1,6 @@
 // Staff & Budget: who works for the team, what it all costs, and who pays for it. In the preseason
 // the player hires and picks a sponsor; during the season the coaches take on athletes in person.
+import { unknownLast } from "../../career/potential.ts";
 import { budgetLeft, budgetTotal, COACH_JOBS, DEPARTMENTS, levelPrice, MAX_LEVEL, setSquadLevel, staffCost, teamLevels } from "../../career/budget.ts";
 import { goalStatus } from "../../career/goals.ts";
 import { getMood } from "../../career/mood.ts";
@@ -140,7 +141,7 @@ function pupils(st: Career, job: PupilJob): Html {
 }
 function pickPupil(job: PupilJob): void {
   app.modal = () => {
-    const st = career(), names = pupilsOf(st, job), team = sortBy(ownTeam(st).filter((a) => names.includes(a.fullName) || !(a.fullName in st.unseen)), (a) => trainsWith(st, job, a.fullName) ? 0 : 1, (a) => -a.overall_rating);
+    const st = career(), names = pupilsOf(st, job), team = sortBy(unknownLast(st, ownTeam(st).filter((a) => names.includes(a.fullName) || !(a.fullName in st.unseen))), (a) => trainsWith(st, job, a.fullName) ? 0 : 1);
     const row = (a: Current) => {
       const on = names.includes(a.fullName), can = trainsWith(st, job, a.fullName), f = st.season_plan.focus[a.fullName];
       return html`<button type="button" class="${cls("pupil-choice", on && "is-picked")}" data-key="${a.fullName}" data-do="pupil_set" data-job="${job}" data-value="${a.fullName}" aria-pressed="${String(on)}" ${(!can || (!on && names.length >= PUPILS)) && html`disabled`}>${picture({ face: a.fullName })}<span class="pupil__name">${a.fullName}${f && html`<em><i class="tr-dot is-${f}"></i>${FOCUS[f]}</em>`}</span><i>${a.age}</i>${peekDot(a.fullName)}

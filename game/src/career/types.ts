@@ -1,5 +1,5 @@
 // What a career consists of. A save is this object as JSON.
-import type { Athlete, Gender, Nation } from "../core/types.ts";
+import type { Athlete, Gender, Nation, Starter } from "../core/types.ts";
 import type { Course } from "../race/home_venues.ts";
 import type { Weather } from "../race/weather.ts";
 import type { Result, SoloResult } from "../race/results.ts";
@@ -119,6 +119,15 @@ export interface Stop {
   name: string;
   country: string;
   level: string;
+}
+/** Whom the player wants to start in a race. `usual`: who it would have been; `wish`: the chosen start groups; `reads`: does the coach read the forecast well? */
+export interface Entry {
+  picks: Record<string, string[]>;
+  usual: string;
+  wish: [string, number][];
+  reads: boolean;
+  /** The startlist, once it was seen: it stays as it is. */
+  list?: { roster: Starter[]; groups: [string, number][] };
 }
 export interface RaceInfo {
   series: Series;
@@ -465,6 +474,8 @@ export interface Summer {
   /** Who goes to the two camps of this month. */
   sent: string[][];
   notes: Record<string, SummerNote[]>;
+  /** The startlists of the scrimmage that were seen. */
+  lists?: Partial<Record<Gender, string[]>>;
   /** Somebody who would love to go to one of them. */
   wish: { name: string; camp: number; text: string } | null;
   /** The festival between the camps, from the second season on. */
@@ -650,6 +661,9 @@ export interface Career {
   fair_overall?: boolean;
   /** The bigger World Cup fields. */
   full_fields?: boolean;
+  hard_objectives?: boolean;
+  /** Races of this week the player has looked at, by key. */
+  entries?: Record<string, Entry>;
   /** Athletes who joined as juniors, with the races they have started since. */
   unseen: Record<string, number>;
   /** Second nationality, by athlete. */

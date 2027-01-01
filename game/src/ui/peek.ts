@@ -24,7 +24,8 @@ import { findAthlete } from "./race_state.ts";
 export const peekDot = (name: string, quick = false): Html =>
   html`<span class="peek-btn" data-name="${name}" ${quick && html`data-quick="1"`} tabindex="0" role="button" aria-label="Quick look at ${name}" data-do="peek">i</span>`;
 on({ peek() {} });
-function who(name: string, quick: boolean): Athlete & Partial<Current> | undefined {
+/** The athlete as the card shows them, with their ratings now. */
+export function who(name: string, quick: boolean): Athlete & Partial<Current> | undefined {
   if (app.ultimate) return name in app.ultimate.cards ? cardOf(app.ultimate, name) : undefined;
   if (quick || !app.career) return findAthlete(name);
   const one = app.career.world.athletes.find((a) => a.fullName === name);

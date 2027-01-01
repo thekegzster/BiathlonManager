@@ -151,7 +151,7 @@ function squad(st: Career): Html {
   return html`<div class="hq-squad__cols">${GENDERS.map((g) => {
     let first = true;
     return html`<div><h3>${g === "M" ? "Men" : "Women"}</h3>${SQUAD_KEYS.map((key) => {
-      const places = tables.get(`${g} ${key}`)!, names = sortBy(st.squads[g][key].filter((n) => team.has(n)), (n) => places.get(n) ?? 999, (n) => isUnseen(st, n) ? 0 : -team.get(n)!.overall_rating);
+      const places = tables.get(`${g} ${key}`)!, names = sortBy(st.squads[g][key].filter((n) => team.has(n)), (n) => places.get(n) ?? 999, (n) => isUnseen(st, n) ? 0 : -team.get(n)!.overall_rating, (n) => n);
       if (!names.length) return false;
       const lead = first;
       first = false;

@@ -5,11 +5,13 @@ import { asItStands, onCourseFor, type Stands } from "../career/as_it_stands.ts"
 import { chaseLines, liveTable, stakes } from "../career/chase.ts";
 import { recordRace } from "../career/career_race.ts";
 import { coachClicks, jobCoach, runsJob } from "../career/coach_jobs.ts";
+import { isUnseen } from "../career/potential.ts";
 import { bibClass } from "../career/standings.ts";
 import { storeSummerRace } from "../career/summer.ts";
 import { countryName } from "../core/data.ts";
 import type { TraitId } from "../career/types.ts";
 import type { Gender, RaceType } from "../core/types.ts";
+import { skiOnTheDay } from "../core/ratings.ts";
 import { clamp, formatHMS, formatMS, formatTenths, groupBy, ordinal, range, round, sortBy, sum, surname, unique } from "../core/util.ts";
 import { aimWord, type Choice, othersAround, type Situation, situation, stillWith, worthAsking } from "../race/coaching.ts";
 import { type BigMoment, nextMoment } from "../race/big_moments.ts";
@@ -20,7 +22,7 @@ import { type Call, CALL_LEAD, aimedAt, autoSpeed, checkpointName, coursePositio
 import { lappedBy } from "../race/lapping.ts";
 import { legsWord } from "../race/legs.ts";
 import { computeResults, type Result, type SoloResult, spares, sprintTop60 } from "../race/results.ts";
-import { aimNow, athleteFeeling, CLICK, LAP_PARTS, leaveAlone, nervesNow, type Order, orderAthlete, OWN_DRIFT, ownSights, PUSH_UP, type RaceEvent, shotPlan, STYLES, WIND_CLICK, zeroClicks } from "../race/simulate.ts";
+import { aimNow, athleteFeeling, CLICK, formToday, LAP_PARTS, leaveAlone, nervesNow, type Order, orderAthlete, OWN_DRIFT, ownSights, PUSH_UP, type RaceEvent, shotPlan, STYLES, WIND_CLICK, zeroClicks } from "../race/simulate.ts";
 import { aheadAt, type Goal, type Pace as Chased, paceFor, usualGoal } from "../race/pace.ts";
 import { pursuitRoster } from "../race/startlists.ts";
 import { coursePath, venue } from "../race/venues.ts";
@@ -35,13 +37,13 @@ import { courseOf } from "./trackside/course.ts";
 import { briefingScreen } from "./briefing.ts";
 import { climbYourself, hillOf } from "./climb_scene.ts";
 import { cls, type Html, html } from "./html.ts";
-import { button, DOTS, fitName, flag, headshot, madeSoFar, missesText, nervesStyle, nervesWord, snowSign, spareRounds, sparesLeft, table, target, traitChips, windFlag } from "./parts.ts";
+import { button, DOTS, fitName, flag, headshot, madeSoFar, nervesStyle, nervesWord, snowSign, spareRounds, sparesLeft, table, target, traitChips, windFlag } from "./parts.ts";
 import { atHome, bibs, chasesHere, type Clicks, crowded, derived, findAthlete, firstWins, globeFoe, hostCountry, stakeHere, inSummer, isPursuit, isQuick, isTeam, newRace, racing, rivalHere, now, startRace, PACE_WORDS, type Pace } from "./race_state.ts";
 import { finishOf } from "./practice.ts";
 import { noteCareerShots, noteShots } from "./record.ts";
 import { type About, CLICK_TAKES, shootYourself } from "./range_scene.ts";
 import { atTheScope } from "./scope_scene.ts";
-import { peekDot } from "./peek.ts";
+import { peekDot, who as athleteNow } from "./peek.ts";
 import { closeTeams, resultsScreen } from "./results.ts";
 import { courseMap, finishScreen, rangeScreen, TICK_MS, updateLine, updateMap } from "./scenes.ts";
 import { duel } from "./rivals.ts";
@@ -54,8 +56,8 @@ import { zeroMat, zeroView } from "./zero_view.ts";
 import { play } from "./sound.ts";
 import { sprintYourself } from "./sprint_scene.ts";
 import { stageOpen } from "./stage.ts";
-import { aheadOf, chasedBy, filmClock, inPicture, type Scene, seenPlace, type StagePlace, tracksideWorks, updateTrackside } from "./trackside/view.ts";
-import { arrival, flowers, replay } from "./replay.ts";
+import { aheadOf, chasedBy, filmClock, filmGlimpse, inPicture, type Scene, seenPlace, type StagePlace, stopFilm, tracksideWorks, updateTrackside } from "./trackside/view.ts";
+import { flowers, replay } from "./replay.ts";
 import { dayHere, placeHere } from "./places.ts";
 import { type TurningPoint, turningPoint } from "../race/turning_point.ts";
 import { crowdShots, crowdWatches, type HomeRace } from "../race/home_crowd.ts";
@@ -68,6 +70,9 @@ const isProne = (e: { checkpointLabel: string }) => e.checkpointLabel.includes("
 
 setInterval(() => {
   if (!now.running || !now.race || stageOpen()) return;
+  // The race waits until they are on the mat
+  if (coming?.isConnected) return;
+  stopComing();
   const d = derived(), big = now.moments?.at;
   const last = d.end + (!big && !now.over && settings.big && tracksideWorks() && d.ownEnd > d.end - GLIDE_SEC ? GLIDE_SEC : 0);
   let stop = last;
@@ -76,7 +81,7 @@ setInterval(() => {
     stop = overAt(big);
   } else if (now.time >= d.end - 0.01) now.pace = 1;
   else if (now.speed === "auto") {
-    const auto = autoSpeed(d.watched.events, d.watched.shoots, now.nation, d.leaders, now.time, now.over === "finish" ? d.runs : undefined, !now.over && FORMATS[now.race.engine.draws[0]!.raceType].penalty <= 30);
+    const auto = autoSpeed(d.watched.events, d.watched.shoots, now.nation, d.slowFor, now.time, now.over === "finish" ? d.runs : undefined, !now.over && FORMATS[now.race.engine.draws[0]!.raceType].penalty <= 30);
     // They all go one after the other in a pursuit: worth seeing
     const starts = now.follow ? 0 : startsUntil();
     now.pace = now.time < starts ? Math.min(START_PACE, auto.speed) : auto.speed;
@@ -112,7 +117,7 @@ setInterval(() => {
   }
   if (first && (late || settledAt(first) <= then) && (!due || due.at > settledAt(first))) {
     const shoot = now.taken.has(first.fullName) ? atTheMat : watchTheirs;
-    return tracksideWorks() && (late || now.time >= settledAt(first)) ? comeIn(first, shoot) : shoot(first);
+    return tracksideWorks() && !(came.key === key && came.race === now.race!.engine.wind) && (late || now.time >= settledAt(first)) ? comeIn(first, key) : shoot(first);
   }
   // The climb or the sprint it is about
   if (big && big.kind !== "shoot" && !now.moments!.played && settings[big.kind] && then >= big.at) {
@@ -154,12 +159,21 @@ const arriving = (): RaceEvent[] => {
   const scope = now.moments ? 0 : now.scope.size;
   return now.taken.size || scope ? sortBy(events().filter((e) => now.taken.has(e.fullName) ? now.taken.get(e.fullName) === e.checkpointIndex : scope > 0 && now.scope.has(e.fullName) && e.checkpointType === "SHOOT" && !e.lapped && settledAt(e) > now.time && byThemselves(e.fullName)), settledAt) : [];
 };
-/** They came in while the player shot for somebody else: that is seen now. */
-function comeIn(e: RaceEvent, then: (e: RaceEvent) => void): void {
-  const at = settledAt(e), down = downOf(e);
-  now.running = false;
+/** Where somebody is seen coming in who did so while the player shot for somebody else, and who that was last. */
+let coming: HTMLElement | null = null, came = { key: "", race: null as unknown };
+const trackBox = () => document.getElementById(now.over ? "post_view" : "trackside");
+function comeIn(e: RaceEvent, key: string): void {
+  const down = downOf(e), box = trackBox();
+  came = { key, race: now.race!.engine.wind };
+  if (!box) return;
+  coming = box;
+  filmGlimpse(box, sceneAt, { name: e.fullName, from: down - COMING_SEC, turn: down - 1.5, to: Math.min(settledAt(e), down + 4) + 0.2, first: "front", second: "mat", held: () => !now.running }, stopComing);
   render();
-  arrival(e.fullName, sceneAt, down - COMING_SEC, down - 1.5, Math.min(at, down + 4) + 0.2, () => then(e));
+}
+function stopComing(): void {
+  if (!coming) return;
+  coming = null;
+  stopFilm();
 }
 const homeRace = (): HomeRace => ({ events: events(), shoots: derived().shoots, country: hostCountry(), rating: (name) => findAthlete(name)?.overall_rating ?? 0 });
 let called = 0; // when the crowd last reacted
@@ -302,10 +316,13 @@ function onToTheNext(): void {
 /** When they are done at the range; minutes added to their time are no longer spent there. */
 const offRange = (e: RaceEvent): number => { const { penalty } = FORMATS[now.race!.engine.draws[0]!.raceType]; return e.checkpointType === "SHOOT" && penalty > 30 ? e.tEnd - penalty * e.misses! : e.tEnd; };
 const UP_AGAIN = 5; // seconds after the last shot, before anyone is in the penalty loop
+/** Misses cost minutes here, so nobody goes round the penalty loop. */
+const extraMinutes = () => FORMATS[now.race!.engine.draws[0]!.raceType].penalty > 30;
 /** Until when it goes on, with what the player has done in it. Nobody has to watch the penalty loops. */
 function overAt(m: BigMoment): number {
-  const e = m.kind !== "climb" && events().find((e) => e.fullName === m.name && e.checkpointIndex === m.checkpoint);
-  return Math.min(derived().end, !e ? m.to : e.misses ? e.tStart + sum(e.shotTimes!) + UP_AGAIN : 4 + e.tEnd);
+  // After clean shooting they are seen to cross the timing line
+  const e = m.kind !== "climb" && derived().seen.find((e) => e.fullName === m.name && e.checkpointIndex === m.checkpoint);
+  return Math.min(derived().end, !e ? m.to : e.misses && !(extraMinutes() && tracksideWorks()) ? e.tStart + sum(e.shotTimes!) + UP_AGAIN : 4 + e.tEnd);
 }
 /** The athletes race by themselves, and the player is there when it counts. */
 export function playMoments(): void {
@@ -342,6 +359,7 @@ on({
 });
 /** `again`: with the moment that decided it, for those who watched from beside the track. */
 function finish(again = true): void {
+  stopComing();
   now.running = false;
   inMoments = !!now.moments;
   now.moments = null;
@@ -442,12 +460,19 @@ function giveOrder(name: string, order: Order): void {
 }
 const nextShoot = (name: string) => events().find((e) => e.fullName === name && e.checkpointType === "SHOOT" && e.tEnd > now.time);
 const situationOf = ({ name, kind, target }: Call, time = now.time): Situation => situation(events(), name, time, firstWins(), kind, target, athleteFeeling(now.race!, name, time).spare, rivalHere(name), !!globeFoe(name));
+/** The lap they ski, or skied last: until they are seen over the line it is still the one that ends there. */
+function lapOf(name: string, t: number): string {
+  const ski = events().filter((e) => e.fullName === name && e.checkpointType !== "SHOOT"), next = ski.findIndex((e) => e.tEnd > t), before = ski.at(next < 0 ? -1 : next - 1);
+  const e = next < 0 || (next > 0 && before!.isFinish && ski[next].tStart > t) ? before : ski[next];
+  return e ? `${e.startOffset} ${e.lap}` : "";
+}
+/** What they have been told for the lap they are on. */
+const orderNow = (name: string, t = now.time) => { const order = now.given.get(name); return order && (order.until === undefined ? order.lap === lapOf(name, t) : t < order.until) ? order : undefined; };
 /** An order counts until the end of the lap; `standing` is what they go on with after that. */
 function ski({ key, name, kind }: Call, { tactic, target, label }: Choice, scene: string): void {
   giveOrder(name, { tactic, target, label });
   now.standing.set(name, { target, label, scene: kind === "pace" ? scene : target ? "group" : now.standing.get(name)?.scene ?? "alone" });
-  const mine = events().filter((e) => e.fullName === name && e.tEnd > now.time && e.checkpointType !== "SHOOT"), first = mine[0];
-  now.given.set(name, { label: tactic in { Save: 1, Steady: 1, Push: 1, "Sit in": 1 } ? "" : label, pace: tactic in PACE_WORDS ? tactic as Pace : undefined, until: Math.max(...mine.filter((e) => e.lap === first.lap && e.startOffset === first.startOffset).map((e) => e.tEnd)) });
+  now.given.set(name, { label: tactic in { Save: 1, Steady: 1, Push: 1, "Sit in": 1 } ? "" : label, pace: tactic in PACE_WORDS ? tactic as Pace : undefined, lap: lapOf(name, now.time) });
   now.answered.add(key);
 }
 /** Athletes with nothing new around them go on as told; returns the calls the race has to wait for. */
@@ -470,8 +495,7 @@ function goOn(calls: Call[], at: number): Call[] {
     if (worthAsking(c, here, before, near) || (!now.wishes.has(c.name) && here.choices.some((x) => x.rival))) return true;
     now.time = time;
     if (c.kind !== "pace") { now.answered.add(c.key); return false; }
-    const order = now.given.get(c.name);
-    if (order?.chosen && order.until > time) { now.answered.add(c.key); return false; } // the player has just set the pace for this lap
+    if (orderNow(c.name, time)?.chosen) { now.answered.add(c.key); return false; } // the player has just set the pace for this lap
     const own = here.choices.find((x) => x.id === "own")!;
     ski(c, near ? { ...own, tactic: "Stay with", target: before!.target, label: before!.label } : own, here.scene);
     return false;
@@ -483,7 +507,8 @@ const withPole = (name: string, t: number) => events().find((e) => e.fullName ==
 function carryOn(): void {
   for (const c of now.calls) {
     if (c.kind === "shoot") shootWith(c.name, {});
-    else if (c.kind !== "sprint" && c.kind !== "climb" && c.kind !== "pole") {
+    // The pace the player has set for this lap stays
+    else if (c.kind !== "sprint" && c.kind !== "climb" && c.kind !== "pole" && !orderNow(c.name)?.chosen) {
       const { choices, scene } = situationOf(c);
       ski(c, choices.find((x) => x.usual)!, scene);
     }
@@ -512,11 +537,10 @@ on({
   },
   /** At any time: how hard they go for the rest of the lap. */
   pace_now({ name, pace }) {
-    const ski = events().filter((e) => e.fullName === name && e.checkpointType !== "SHOOT" && e.tEnd > now.time), first = ski[0];
-    if (now.calls.length || now.auto.has(name) || !first) return;
+    if (now.calls.length || now.auto.has(name) || !events().some((e) => e.fullName === name && e.checkpointType !== "SHOOT" && e.tEnd > now.time)) return;
     giveOrder(name, { tactic: pace, target: "", label: PACE_WORDS[pace as Pace] });
     now.standing.delete(name);
-    now.given.set(name, { label: "", pace: pace as Pace, chosen: true, until: Math.max(...ski.filter((e) => e.lap === first.lap && e.startOffset === first.startOffset).map((e) => e.tEnd)) });
+    now.given.set(name, { label: "", pace: pace as Pace, chosen: true, lap: lapOf(name, now.time) });
   },
   call_skip() { if (now.calls.length) carryOn(); },
   coach_order({ name, choice }) {
@@ -530,7 +554,7 @@ on({
     } else if (call.kind === "pole") {
       const e = withPole(name, now.time);
       if (e) giveOrder(name, { pole: choice as "on" | "stop" });
-      if (choice === "on" && e) now.given.set(name, { label: "One pole", until: Math.max(...events().filter((x) => x.fullName === name && x.startOffset === e.startOffset && x.lap === e.lap && x.checkpointType !== "SHOOT").map((x) => x.tEnd)) });
+      if (choice === "on" && e) now.given.set(name, { label: "One pole", lap: `${e.startOffset} ${e.lap}` });
       now.answered.add(call.key);
     } else {
       const { choices, scene } = situationOf(call), picked = choices.find((x) => x.id === choice);
@@ -701,17 +725,17 @@ function coachCall(team: TeamRow[]): Html | false {
   const row = (c: typeof now.calls[number], i: number) => {
     const { name, note } = c, a = team.find((r) => r.name === name)!;
     if (kind === "sprint" || kind === "climb") {
-      return html`<div class="call__row" data-key="${c.key}"><div class="call__who"><div class="call__name">${nameWithDot(name)}</div>${note && html`<div class="call__note">${note}</div>`}${feelingLine(a)}</div><div class="call__options"><button type="button" class="call-btn call-btn--own" data-do="take_${kind}" data-name="${name}">Ski it yourself</button></div></div>`;
+      return html`<div class="call__row" data-key="${c.key}"><div class="call__who"><div class="call__name">${nameWithDot(name)}</div>${note && html`<div class="call__note">${note}</div>`}${nervesTag(a)}</div><div class="call__options"><button type="button" class="call-btn call-btn--own" data-do="take_${kind}" data-name="${name}">Ski it yourself</button></div></div>`;
     }
     if (kind === "pole") {
-      return html`<div class="call__row is-shoot" data-key="${c.key}"><div class="call__who"><div class="call__name">${nameWithDot(name)}</div><div class="call__note">${note}</div>${feelingLine(a)}</div><div class="call__options">${[["on", "Ski on with one pole"], ["stop", "Stop for the spare"]].map(([id, label]) => html`<button type="button" class="call-btn" data-do="coach_order" data-name="${name}" data-choice="${id}">${label}</button>`)}</div></div>`;
+      return html`<div class="call__row is-shoot" data-key="${c.key}"><div class="call__who"><div class="call__name">${nameWithDot(name)}</div><div class="call__note">${note}</div>${nervesTag(a)}</div><div class="call__options">${[["on", "Ski on with one pole"], ["stop", "Stop for the spare"]].map(([id, label]) => html`<button type="button" class="call-btn" data-do="coach_order" data-name="${name}" data-choice="${id}">${label}</button>`)}</div></div>`;
     }
     if (!shoot) {
       // The people around them, from the back to the front. With several athletes one is open at a time
-      return html`<details class="ski-call" data-key="${c.key}" ${!alone && html`name="ski-call"`} ${i === first && html`open`}><summary class="ski-call__top" ${alone && html`tabindex="-1" data-do="stay_open"`}><span class="call__name">${name}${peekDot(name, !now.career)}</span>${note && html`<span class="call__note">${note}</span>`}${duel(c) && html`<span class="call__rival">${duel(c)}</span>`}${feelingLine(a)}${stakeLine(name)}</summary>
+      return html`<details class="ski-call" data-key="${c.key}" ${!alone && html`name="ski-call"`} ${i === first && html`open`}><summary class="ski-call__top" ${alone && html`tabindex="-1" data-do="stay_open"`}><span class="call__name">${name}${peekDot(name, !now.career)}</span>${note && html`<span class="call__note">${note}</span>`}${duel(c) && html`<span class="call__rival">${duel(c)}</span>`}${nervesTag(a)}${stakeLine(name)}</summary>
         <div class="picks">${people.get(c)!.map((x) => choiceCard(x, name))}</div></details>`;
     }
-    return html`<div class="call__row is-shoot" data-key="${c.key}"><div class="call__who"><div class="call__name">${nameWithDot(name)}</div>${note && html`<div class="call__note">${note}</div>`}${feelingLine(a)}</div>
+    return html`<div class="call__row is-shoot" data-key="${c.key}"><div class="call__who"><div class="call__name">${nameWithDot(name)}</div>${note && html`<div class="call__note">${note}</div>`}${nervesTag(a)}</div>
       <div class="call__options">${Object.keys(STYLES).map((s) => html`<button type="button" class="call-btn" data-do="coach_order" data-name="${name}" data-choice="${s}">${s}</button>`)}</div></div>`;
   };
   return html`<div class="${cls("call", !shoot && !plain && "is-ski")}"><div class="call__top"><span class="call__title">${title}</span><a class="call__skip" role="button" tabindex="0" data-do="call_skip">Leave it to them</a></div>${now.calls.map(row)}</div>`;
@@ -746,8 +770,10 @@ interface TeamRow {
   where: string;
   shots: string;
   order: string;
-  level: string;
-  feeling: string;
+  /** Skiing rating, usually and today. */
+  ski: [number, number] | null;
+  /** How good their day is, -5 to 5. */
+  form: number;
   nerves: number;
   legs: number | null;
   target: number | null;
@@ -764,6 +790,18 @@ function placesNow(names: string[], t = now.time): Map<string, Place> {
   if (firstWins() && tracksideWorks()) for (const [n, p] of out) { const place = seenPlace(isTeam() ? p.id : n); if (place) out.set(n, { ...p, place, gap: place === 1 ? 0 : Math.max(0.1, p.gap) }); }
   return out;
 }
+/** Their skiing rating, usually and with the condition they are in today; nothing for a junior nobody has seen race. */
+const skiDays = new WeakMap<object, Map<string, [number, number] | null>>();
+function skiToday(name: string): [number, number] | null {
+  // Orders make a new race, but the day somebody has stays the same one
+  const race = now.race!, day = race.engine.draws.find((d) => d)!.form, known = skiDays.get(day) ?? new Map<string, [number, number] | null>();
+  skiDays.set(day, known);
+  if (!known.has(name)) {
+    const a = now.career && isUnseen(career(), name) ? undefined : athleteNow(name, !now.career);
+    known.set(name, a ? [round(a.ski_rating), round(skiOnTheDay(a.ski_rating, formToday(race, name)))] : null);
+  }
+  return known.get(name)!;
+}
 /** Whoever has finished is still on the course until they are seen to cross the line. */
 function teamRows(): TeamRow[] {
   const rows = rowsAt(now.time), seen = seenTime();
@@ -778,11 +816,11 @@ function rowsAt(t: number): TeamRow[] {
   const places = placesNow(team.map((a) => a.fullName), t), laps = Math.max(...ev.map((e) => e.lap)), rounded = (x: number) => round(50 * x) / 50, lap = (e: RaceEvent) => e.lap + +(e.checkpointType === "SHOOT");
   return team.map(({ fullName: name, status }) => {
     const own = ev.filter((e) => e.fullName === name), e = own.find((e) => e.tStart <= t && e.tEnd > t), feel = e && athleteFeeling(now.race!, name, t), shot = own.filter((e) => e.checkpointType === "SHOOT" && offRange(e) <= t);
-    const misses = sum(shot.map((e) => e.misses!)), shooting = e?.checkpointType === "SHOOT" && offRange(e) > t, order = now.given.get(name), aim = aimNow(now.race!, name, t);
+    const misses = sum(shot.map((e) => e.misses!)), shooting = e?.checkpointType === "SHOOT" && offRange(e) > t, order = orderNow(name, t), aim = aimNow(now.race!, name, t);
     const margin = firstWins() ? lapMargin(events(), front, isTeam() ? now.nation : name, t) : Infinity;
     return {
-      name, status, place: places.get(name) ?? null, shooting, where: shooting ? "On the range" : !e ? "" : lap(e) === laps ? "Last lap" : `Lap ${lap(e)} of ${e.laps}`, shots: isTeam() ? `${misses}+${sum(shot.map(spares))}` : missesText(misses),
-      order: order && t < order.until ? order.label : "", level: feel?.level ?? "", feeling: feel?.text ?? "", nerves: nervesNow(now.race!, name, t), legs: feel ? rounded(feel.legs) : null, target: feel ? rounded(feel.target) : null,
+      name, status, place: places.get(name) ?? null, shooting, where: shooting ? "On the range" : !e ? "" : lap(e) === laps ? "Last lap" : `Lap ${lap(e)} of ${e.laps}`, shots: isTeam() ? `${misses}+${sum(shot.map(spares))}` : shot.map((e) => e.misses).join("+"),
+      order: order?.label ?? "", form: formToday(now.race!, name), ski: skiToday(name), nerves: nervesNow(now.race!, name, t), legs: feel ? rounded(feel.legs) : null, target: feel ? rounded(feel.target) : null,
       aim: aim === null ? null : rounded(aim),
       // The leader is about to lap them; in steps of five seconds
       startsIn: isTeam() || !own.length ? null : Math.max(0, Math.min(...own.map((e) => e.tStart)) - (isPursuit() ? Math.min(t, lineClock()) : t)),
@@ -857,7 +895,6 @@ function atTheirBest(name: string): Html | false {
   return !!what && traitChips([what]);
 }
 const nervesTag = ({ nerves }: TeamRow) => { const word = nervesWord(nerves); return word && html`<span class="nerves ${nervesStyle(nerves)}"><svg viewBox="0 0 24 22"><path d="M12 21 C3 14 1 10 1 6.5 A5.5 5.5 0 0 1 12 5 A5.5 5.5 0 0 1 23 6.5 C23 10 21 14 12 21 Z"/></svg>${word}</span>`; };
-const feelingLine = (a: TeamRow) => a.feeling && html`<div class="feeling feeling--${a.level}">\u201c${a.feeling}\u201d</div>${nervesTag(a)}`;
 /** How far the rival is ahead or behind, now or at the last checkpoint both have passed. */
 function rivalLine(name: string): Html | false {
   const rival = rivalHere(name);
@@ -867,7 +904,7 @@ function rivalLine(name: string): Html | false {
 }
 /** How they ski on their own; nothing is marked while they go with somebody. */
 function paceButtons(name: string): Html {
-  const order = now.given.get(name), pace = !order || order.until <= now.time ? "Steady" : order.label ? null : order.pace ?? "Steady";
+  const order = orderNow(name), pace = !order ? "Steady" : order.label ? null : order.pace ?? "Steady";
   return html`<div class="pace-row" role="group" aria-label="Pace">${(Object.keys(PACE_WORDS) as Pace[]).map((p) => html`<button type="button" class="${cls("pace-btn", `is-${p.toLowerCase()}`, p === pace && "is-on")}" aria-pressed="${String(p === pace)}" data-do="pace_now" data-name="${name}" data-pace="${p}">${PACE_WORDS[p]}</button>`)}</div>`;
 }
 /** In a relay, on the last lap before a handover: who goes out next, and with whom. */
@@ -893,9 +930,9 @@ function yourAthletes(team: TeamRow[]): Html {
   const line = (a: TeamRow, style: string, note: string, more: boolean) =>
     html`<div class="ath-line ${style}" ${link(a.name)}><span class="ath-line__name">${a.name}</span><span class="ath-line__note">${note}</span>${["is-done", "is-auto"].includes(style) && a.place && html`<span class="ath-card__place">#${a.place.place}</span>`}${more && auto(a)}</div>`;
   return html`<div class="your-athletes-panel">${!inSummer() && !chasesHere().length && seasonLine()}${team.filter((a) => a.status === "On course" && !now.auto.has(a.name)).map((a) => html`<div class="${cls("ath-card", a.shooting && "is-shooting")}" ${link(a.name)}>
-      <div class="ath-card__top"><span class="ath-card__name">${fitName(a.name, 16)}</span>${peekDot(a.name, !now.career)}${a.place && html`<span class="ath-card__gap">${gap(a.place)}</span><span class="ath-card__place">#${a.place.place}</span>`}${auto(a)}</div>${feelingLine(a)}${atTheirBest(a.name)}${rivalLine(a.name)}${stakeLine(a.name)}
+      <div class="ath-card__top"><span class="ath-card__name">${fitName(a.name, 16)}</span>${peekDot(a.name, !now.career)}${a.place && html`<span class="ath-card__gap">${gap(a.place)}</span><span class="ath-card__place">#${a.place.place}</span>`}${auto(a)}</div>${nervesTag(a)}${atTheirBest(a.name)}${rivalLine(a.name)}${stakeLine(a.name)}
       ${a.legs !== null && html`<div class="meters">${legsMeter(a.legs, a.target!)}${a.aim !== null && aimMeter(a.aim)}</div>`}${paceButtons(a.name)}${Number.isFinite(a.margin) && html`<div class="ath-card__danger">Leader ${a.margin} s behind, about to lap</div>`}
-      <div class="ath-card__where"><span>${a.where}</span><span>${a.shots}</span>${a.order && html`<span class="ath-card__order">${a.order}</span>`}${comingShoot(a.name) && html`<button type="button" class="ath-sights__open" aria-expanded="${String(now.sights === a.name)}" data-do="card_sights" data-name="${a.name}">Sights</button>`}</div>${cardSights(a.name)}</div>`)}
+      <div class="ath-card__where"><span>${a.where}</span>${a.shots && html`<span>${a.shots}</span>`}${a.order && html`<span class="ath-card__order">${a.order}</span>`}${comingShoot(a.name) && html`<button type="button" class="ath-sights__open" aria-expanded="${String(now.sights === a.name)}" data-do="card_sights" data-name="${a.name}">Sights</button>`}</div><div class="ath-card__where"><span>Condition <b class="${a.form > 0 ? "is-up" : a.form < 0 ? "is-down" : ""}">${a.form > 0 ? "+" : a.form < 0 ? "\u2212" : ""}${Math.abs(a.form)}</b></span>${a.ski && html`<span>Skiing ${a.ski[0]}${a.form !== 0 && html` \u2192 <b class="${a.form > 0 ? "is-up" : "is-down"}">${a.ski[1]}</b>`}</span>`}</div>${cardSights(a.name)}</div>`)}
     ${next?.card}${team.filter((a) => a.status === "On course" && now.auto.has(a.name)).map((a) => line(a, "is-auto", a.place ? gap(a.place) : "", true))}${lines("Resting", "is-waiting", () => "Resting")}${lines("Lapped", "is-out", () => "Lapped")}${lines("Not started", "is-waiting", (a) => a.startsIn === null ? "Not started" : `Starts in ${formatMS(a.startsIn)}`)}${lines("Finished", "is-done", (a) => a.place ? gap(a.place) : "")}</div>`;
 }
 
@@ -1058,8 +1095,9 @@ function watching(map: Html): Html {
       ${more && html`<span>${more.text}</span>${Math.abs(more.climb) >= 3 && html`<i class="${more.climb > 0 ? "is-up" : "is-down"}">${more.climb > 0 ? "\u25b2" : "\u25bc"} ${Math.abs(more.climb)}%</i>`}`}</div>`}</div>`;
 }
 function filmTrack(): void {
-  const box = document.getElementById(now.over ? "post_view" : "trackside");
-  if (box && (now.over ? tracksideWorks() : true)) updateTrackside(box, { ...sceneAt(now.time), post: now.over });
+  const box = trackBox();
+  if (coming && coming !== box) stopComing();
+  if (box && !coming && (now.over ? tracksideWorks() : true)) updateTrackside(box, { ...sceneAt(now.time), post: now.over });
 }
 /** The place as it is at that time of the race. */
 const placeAt = (time: number): StagePlace => {
@@ -1195,6 +1233,6 @@ export function screen(top: Html): Html {
   return html`<div class="mode-shell"><div class="mode-topbar">${top}</div><div class="tabbable"><div class="tab-content"><div class="tab-pane active" data-key="${now.tab}">${now.tab === "Race" && now.race ? raceTab() : setupTab()}</div></div></div></div>`;
 }
 addScreen("quick", () => screen(now.race ? html`<div class="mode-topbar__left"></div><div class="mode-topbar__center"><div class="bm-topbar__title">${venue(now.venue_id)!.name} \u2014 ${raceTitle(now.race_type, now.gender)}</div></div>
-  <div class="mode-topbar__right"><button type="button" class="btn bm-topbtn" data-do="quick_exit">Exit Race</button>${settingsButton()}</div>` : html`<button type="button" class="btn btn-default" data-do="home">Home</button>${settingsButton()}`));
+  <div class="mode-topbar__right"><button type="button" class="btn bm-topbtn is-main" data-do="quick_exit">Exit Race</button>${settingsButton()}</div>` : html`<button type="button" class="btn btn-default" data-do="home">Home</button>${settingsButton()}`));
 addScreen("career_race", () => screen(html`<div class="mode-topbar__left"></div><div class="mode-topbar__center"><div class="bm-topbar__title">${venue(now.venue_id)!.name} \u2014 ${raceTitle(now.race_type, now.gender)}</div></div>
-  <div class="mode-topbar__right"><button type="button" class="btn bm-topbtn" data-do="career_exit_race">Exit Race</button>${settingsButton()}</div>`));
+  <div class="mode-topbar__right"><button type="button" class="btn bm-topbtn is-main" data-do="career_exit_race">Exit Race</button>${settingsButton()}</div>`));

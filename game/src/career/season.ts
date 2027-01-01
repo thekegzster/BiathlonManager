@@ -46,7 +46,7 @@ export function newCareer(saveName: string, playerName: string, nation: string):
     nation, season, week: 0, squads: { M: noSquads(), W: noSquads() }, devs: {}, season_plan: newPlan(), plans: {},
     world: { athletes: athletes.map(withPotential), nations: nations.map((n) => ({ ...n })) }, calendar: newCalendar(season),
     history: { races: [], results: {} }, standings: {}, previous_standings: {}, medals: [], goals: null, objectives: {}, last_topics: [], first_strength: null,
-    budgets: {}, money: { income: {}, saved: 0 }, staff: {}, pupils: {}, bonds: {}, alumni: [], sponsor: null, skis: { today: null, past: [] }, jobs: {}, scouting: newScouting(), looks: {}, slow_looks: true, fair_overall: true, full_fields: true, unseen: {}, roots: {}, peaks: {}, rivals: {}, inbox: [],
+    budgets: {}, money: { income: {}, saved: 0 }, staff: {}, pupils: {}, bonds: {}, alumni: [], sponsor: null, skis: { today: null, past: [] }, jobs: {}, scouting: newScouting(), looks: {}, slow_looks: true, fair_overall: true, full_fields: true, hard_objectives: true, unseen: {}, roots: {}, peaks: {}, rivals: {}, inbox: [],
     team_life: newTeamLife(), moments_seen: {},
     offseason: { first: true, moves: [], retired: [], stars: [], juniors: [], team: null, coaches: {}, coach_offer: null, coach_left: [], sponsors: [] },
     job: { trust: 0, until: 0, extra: 0, name: 0 }, record: [], found: [], stayed: {}, past_seasons: {}, careers: [], records: [],
@@ -88,7 +88,7 @@ export function startSeason(st: Career): void {
 export function nextWeek(st: Career): void {
   for (const n of coachRests(st)) st.plans[n] = "rest";
   trainingWeek(st);
-  Object.assign(st, { plans: {}, trains: [] }); // a week off is only for one week
+  Object.assign(st, { plans: {}, trains: [], entries: {} }); // a week off is only for one week
   rebuildWeeks(st);
   watchTeam(st);
   st.week++;

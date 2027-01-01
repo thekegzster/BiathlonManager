@@ -1,4 +1,5 @@
 // The championships at HQ: naming the team, the favourites, the medal ceremonies and coming home.
+import { unknownLast } from "../../career/potential.ts";
 import { CHAMPS, champsName, champsOn, raceInfo, pendingRaces, SERIES } from "../../career/calendar.ts";
 import { nextOwnRace } from "../../career/career_race.ts";
 import { champsCandidates, champsPlaces, champsTeam, favourites, mustName, nameTeam, PREPS, suggestTeam } from "../../career/champs_team.ts";
@@ -36,7 +37,7 @@ export function nomination(st: Career): Html | false {
       return html`<button type="button" class="${cls("name-row", on && "is-picked")}" data-key="${a.fullName}" data-do="champs_pick" data-value="${a.fullName}" data-gender="${g}" aria-pressed="${String(on)}" ${full && !on && html`disabled`}><i class="name-row__mark"></i>${moodFace(a.mood)}<span class="name-row__name">${a.fullName}</span>${peekDot(a.fullName)}${formArrow(a.form)}${setbackChip(a.setback)}
         <span class="name-row__right"><span class="experience">${experienceOfAthlete(st, a.fullName)}</span><span style="color:${energyColor(a.energy)}">${round(a.energy)}</span>${!(a.fullName in st.unseen) && mainSkills(a)}${overallBadge(st, a.fullName, a.overall_rating)}</span></button>`;
     };
-    return places > 0 && html`<div><h3>${g === "M" ? "Men" : "Women"}<span class="${cls(full && "is-full")}">${picked.length} / ${places}</span></h3>${all.slice(0, places + SHOWN).map(row)}</div>`;
+    return places > 0 && html`<div><h3>${g === "M" ? "Men" : "Women"}<span class="${cls(full && "is-full")}">${picked.length} / ${places}</span></h3>${unknownLast(st, all.slice(0, places + SHOWN), () => 0).map(row)}</div>`;
   };
   const ready = !!view.prep && GENDERS.every((g) => view.team[g].length === champsPlaces(st, g));
   return html`<section class="season-panel naming"><div class="host__top">${flag(country, 34)}<div><h2>Your team for the ${champsName(st.season)}</h2><span>${name}, in 2 weeks</span></div></div>
@@ -81,7 +82,7 @@ on({
 export function openingScene(st: Career): void {
   const { country, name } = st.calendar.championships!, now = champsTeam(st), team = now && ownTeam(st).filter((a) => now.team[a.gender].includes(a.fullName));
   waiting.push({ sound: "bells", draw: scene(html`<div class="champs-modal">${flag(country, 54)}<div class="champs-modal__name">${champsName(st.season)} ${st.season}</div><div class="champs-modal__venue">${name}</div>
-    ${now && team && html`<div class="scene__team"><div class="scene__label">After ${PREPS[now.prep].label.toLowerCase()}</div>${sortBy(team, (a) => a.gender, (a) => -a.overall_rating).map((a) => html`<div>${moodFace(a.mood)}<span>${a.fullName}</span>${formArrow(a.form)}${setbackChip(a.setback)}<b style="color:${energyColor(a.energy)}">${round(a.energy)}</b></div>`)}</div>`}
+    ${now && team && html`<div class="scene__team"><div class="scene__label">After ${PREPS[now.prep].label.toLowerCase()}</div>${sortBy(unknownLast(st, team), (a) => a.gender).map((a) => html`<div>${moodFace(a.mood)}<span>${a.fullName}</span>${formArrow(a.form)}${setbackChip(a.setback)}<b style="color:${energyColor(a.energy)}">${round(a.energy)}</b></div>`)}</div>`}
     ${eventGoals(st, CHAMPS).map((g) => goalLine(g))}</div>`, "") });
 }
 /** `medals`: new ones of the player's nation. The best gets the stage. */

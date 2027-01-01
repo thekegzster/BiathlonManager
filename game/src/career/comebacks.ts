@@ -18,10 +18,10 @@ import type { Career, CheerLine, Comeback, Current, Person, RaceInfo } from "./t
 const COMEBACK_MOOD = 65; // at least this happy again
 const COMEBACK_GAIN = 15;
 
-/** The place an athlete can expect in a race of this series: from their rating, and from this season's races as soon as there are some. */
-export function expectedPlace(st: Career, a: Person, series: string): number {
+/** The place an athlete can expect in a race of this series: from their rating, and from this season's races as soon as there are some. `full`: see outlookField(). */
+export function expectedPlace(st: Career, a: Person, series: string, full = false): number {
   const all = st.world.athletes.filter((x) => x.gender === a.gender);
-  const field = series === JUNIOR ? top(all.filter(isJunior), 60, (x) => x.overall_rating) : outlookField(all, st.world.nations, series, st.nation);
+  const field = series === JUNIOR ? top(all.filter(isJunior), 60, (x) => x.overall_rating) : outlookField(all, st.world.nations, series, st.nation, full);
   const place = count(field, (x) => x.overall_rating > a.overall_rating) + 1;
   const ranks = st.history.races.filter((r) => r.series === series).flatMap((r) => soloOf(st.history.results[r.key]).filter((x) => x.fullName === a.fullName).map((x) => x.rank));
   return ranks.length ? mean([place, median(ranks.slice(-5))]) : place;

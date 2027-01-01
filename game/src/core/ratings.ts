@@ -14,6 +14,18 @@ export const shootingFrom = (accuracy: number, speed: number): number => ACCURAC
 export const quicker = (shots: number[], points: number): number[] => points ? shots.map((s) => s * (1 - 0.005 * points)) : shots;
 export const shootingRating = (a: Shooter): number => shootingFrom((a.prone_rating + a.stand_rating) / 2, a.shoot_speed_rating);
 
+// ---- Skiing ------------------------------------------------------------------
+
+/** How much faster a rating point makes them, in percent: the best are much closer together. From the real athletes. */
+const pointWorth = (rating: number) => rating >= 75 ? 0.25 : rating >= 60 ? 0.4 : 1.4;
+/** The skiing rating of somebody who is so many percent faster than usual; on a great day it can go past 99. */
+export function skiOnTheDay(rating: number, faster: number): number {
+  const STEP = 0.1; // rating points
+  let left = Math.abs(faster), now = rating;
+  while (left > 0 && now > 1) { left -= STEP * pointWorth(now); now += STEP * Math.sign(faster); }
+  return now;
+}
+
 // ---- Overall -----------------------------------------------------------------
 
 interface Rated extends Shooter { ski_rating: number }

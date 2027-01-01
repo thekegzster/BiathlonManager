@@ -22,7 +22,7 @@ import { raceComebacks } from "./comebacks.ts";
 import { raceMakes, type Step } from "./made.ts";
 import { awayNow, raceMoods, relayPromise } from "./mood.ts";
 import { settleObjectives } from "./objectives.ts";
-import { knownRating } from "./potential.ts";
+import { unknownLast } from "./potential.ts";
 import { raceRivals, type Wish } from "./rivals.ts";
 import { noteRecords, recordBook } from "./records.ts";
 import { CHAMPS_SPOTS, champsSpots, GENDERS, isJunior, JUNIOR_SPOTS, juniorTeams, ownAthletes, ownSpots, ownTeam, skipsForChamps, squadFor, squadNames, squadOf } from "./squads.ts";
@@ -31,7 +31,7 @@ import { energyOf } from "./blocks.ts";
 import { focusOf } from "./season_plan.ts";
 import { champsAllowed, champsTeam } from "./champs_team.ts";
 import { addEnergy, availableAthletes, currentAthletes, getDev, getPlan, raceEffects, raceField, RACE_ENERGY, tiredness } from "./training.ts";
-import type { Career, Current, Dev, Plan, RaceInfo, SeasonLine, Standing } from "./types.ts";
+import type { Career, Current, Dev, Entry, Plan, RaceInfo, SeasonLine, Standing } from "./types.ts";
 
 export interface Pool {
   athletes: Current[];
@@ -97,10 +97,9 @@ export function careerPools(st: Career, info: RaceInfo, open = false, team = own
 }
 
 /** Everyone who already raced in the other series this week. */
-export function busyAthletes(st: Career, info: RaceInfo): string[] {
-  return st.history.races.filter((r) => r.week === st.week && r.series !== info.series && r.gender === info.gender)
-    .flatMap((r) => soloOf(st.history.results[r.key]).map((x) => x.fullName));
-}
+export const busyAthletes = (st: Career, info: RaceInfo): string[] => racedThisWeek(st, info, (series) => series !== info.series);
+const racedThisWeek = (st: Career, info: RaceInfo, where: (series: string) => boolean): string[] =>
+  st.history.races.filter((r) => r.week === st.week && where(r.series) && r.gender === info.gender).flatMap((r) => soloOf(st.history.results[r.key]).map((x) => x.fullName));
 
 /**
  * The team when the player lets the week run by itself: the best of the squad for this series,
@@ -241,12 +240,19 @@ export function countryTeams(st: Career, nation: string): CountryAthlete[] {
       return pool.filter((a) => names.includes(a.fullName)).map((a) => ({ ...a, squad, place: table.find((s) => s.fullName === a.fullName)?.rank ?? null }));
     });
   });
-  return sortBy(rows, (a) => -knownRating(st, a));
+  return unknownLast(st, rows);
 }
 
+/** The startlist that is out already, as long as everybody of the player's on it can race. */
+export function listOut(st: Career, info: RaceInfo): Entry["list"] {
+  const entry = st.entries?.[raceKey(info)], pools = entry?.list && careerPools(st, info)?.pools;
+  return pools && Object.entries(entry!.picks).every(([g, names]) => names.every((n) => pools[g as Gender]?.athletes.some((a) => a.fullName === n))) ? entry!.list : undefined;
+}
 type Pick = { fullName: string; nation: string; gender: Gender };
-/** Startlist for a career race: the player's picks plus the other nations' teams. `groups`: when the picks start. */
+/** Startlist for a career race: the one that is out, or the player's picks plus the other nations' teams. `groups`: when the picks start. */
 export function careerStartlist(st: Career, info: RaceInfo, picks: Pick[], seed: SeedLine[] | null = null, groups = settleGroups(picks.map((p) => p.fullName))): Starter[] {
+  const out = listOut(st, info);
+  if (out) return structuredClone(out.roster);
   const { nation } = st, type = info.race_type as RaceType, g = info.gender as Gender, { nations } = st.world, chosen = new Set(picks.map((p) => p.fullName));
   let athletes = availableAthletes(st);
   if (info.series === "World Cup" && type !== "PU") {
@@ -280,7 +286,7 @@ export function careerStartlist(st: Career, info: RaceInfo, picks: Pick[], seed:
   }
   const field = buildField(athletes, nations, g, {
     standings: bothTables(all, g), races: pastResults(st), cap: info.series === "World Cup" ? Infinity : isIbu ? IBU_SPOTS : CHAMPS_SPOTS,
-    isIbu, anybody: info.series === CHAMPS, playerNation: nation, playerWorldCup: st.squads[g].wc, busy, worth: worthOf(st, g), luck: luckOf(st),
+    isIbu, anybody: info.series === CHAMPS, playerNation: nation, playerWorldCup: st.squads[g].wc, busy, started: racedThisWeek(st, info, (series) => series === info.series), worth: worthOf(st, g), luck: luckOf(st),
   }).filter((p) => p.nation !== nation);
   return inGroups(seedStartlist([...field, ...picks], type, { standings, athletes: st.world.athletes }));
 }
@@ -317,6 +323,7 @@ export function recordRace(st: Career, results: Result[], info: RaceInfo, starte
   const key = raceKey(info);
   st.history.races.push({ ...raceInfo(info), week: st.week, key });
   st.history.results[key] = results;
+  delete st.entries?.[key];
   if (book) noteRecords(st, book);
   const { moment } = st.team_life;
   if (moment?.reply !== undefined && results.some((r) => r.nation === st.nation)) moment.over = true;

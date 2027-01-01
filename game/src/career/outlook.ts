@@ -40,6 +40,8 @@ export interface Season {
   runs: number;
   finishes: Finish[];
   overall: OverallPlace[];
+  /** The IBU Cup as if every nation sent a full team. */
+  full?: Pick<Season, "finishes" | "overall">;
   /** World Cup points of every nation, by run. */
   nations: Map<string, number[]>;
   /** The nation's place in the Nations Cup, by run. */
@@ -59,12 +61,12 @@ function ranksOf(values: readonly number[]): number[] {
   return out;
 }
 
-/** Who races where if every nation enters its best, in the order of their ratings. The player's nation (`own`) may send anybody. */
-export function outlookField<T extends Athlete>(athletes: readonly T[], nations: Nation[], series: string, own = ""): T[] {
-  const spots = new Map(nations.map((n) => [n.nat + n.gender, n.wc_spots])), fields = new Set<T>();
+/** Who races where if every nation enters its best, in the order of their ratings. The player's nation (`own`) may send anybody. `full`: every nation has all the places there can be in the IBU Cup. */
+export function outlookField<T extends Athlete>(athletes: readonly T[], nations: Nation[], series: string, own = "", full = false): T[] {
+  const nationOf = new Map(nations.map((n) => [n.nat + n.gender, n])), fields = new Set<T>();
   for (const [team, all] of groupBy(athletes, (a) => a.nation + a.gender)) {
-    const best = sortBy(all, (a) => -a.overall_rating), places = spots.get(team) ?? 0, wc = all[0].nation === own ? places : worldCupTeam(best, places).length;
-    const [from, to] = series === "World Cup" ? [0, wc] : series === "IBU Cup" ? [wc, wc + IBU_SPOTS] : [0, Math.max(2, Math.min(CHAMPS_SPOTS, places))];
+    const best = sortBy(all, (a) => -a.overall_rating), { wc_spots: places, spots } = nationOf.get(team) ?? { wc_spots: 0, spots: 0 }, wc = all[0].nation === own ? places : worldCupTeam(best, places).length;
+    const [from, to] = series === "World Cup" ? [0, wc] : series === "IBU Cup" ? [wc, wc + (full || all[0].nation === own ? IBU_SPOTS : Math.min(IBU_SPOTS, spots))] : [0, Math.max(2, Math.min(CHAMPS_SPOTS, places))];
     for (const a of best.slice(from, to)) fields.add(a);
   }
   return athletes.filter((a) => fields.has(a));
@@ -76,7 +78,7 @@ function bestSum(own: number[], ranks: number[]): number {
   return sum(points.length > NATION_BEST ? points.sort((a, b) => b - a).slice(0, NATION_BEST) : points);
 }
 export function seasonOutlook(st: Career, runs = OUTLOOK_RUNS): Season {
-  const { nation } = st, { nations, athletes } = st.world, out: Season = { runs, finishes: [], overall: [], nations: new Map(), cup: [] };
+  const { nation } = st, { nations, athletes } = st.world, all = { finishes: [] as Finish[], overall: [] as OverallPlace[] }, out: Season = { full: all, runs, finishes: [], overall: [], nations: new Map(), cup: [] };
   const points = (table: Map<string, number[]>, n: string) => {
     if (!table.has(n)) table.set(n, Array(runs).fill(0));
     return table.get(n)!;
@@ -84,8 +86,8 @@ export function seasonOutlook(st: Career, runs = OUTLOOK_RUNS): Season {
   const cup = new Map(nations.map((n) => [n.nat, Array<number>(runs).fill(0)]));
 
   for (const g of GENDERS) {
-    for (const series of ["World Cup", "IBU Cup", CHAMPS]) {
-      const field = outlookField(athletes, nations, series, nation).filter((a) => a.gender === g), mine = range(field.length).filter((i) => field[i].nation === nation);
+    for (const [series, full] of [["World Cup", false], ["IBU Cup", false], [CHAMPS, false], ["IBU Cup", true]] as const) {
+      const to = full ? all : out, field = outlookField(athletes, nations, series, nation, full).filter((a) => a.gender === g), mine = range(field.length).filter((i) => field[i].nation === nation);
       const races = sortBy(st.calendar.races.filter((r) => r.series === series && r.gender === g && !isTeamRace(r.race_type)), (r) => r.round, (r) => r.race_no);
       if (!races.length || (!mine.length && series === "IBU Cup")) continue;
       const teams = [...groupBy(range(field.length), (i) => field[i].nation)];
@@ -115,13 +117,13 @@ export function seasonOutlook(st: Career, runs = OUTLOOK_RUNS): Season {
             }
           }
           for (const i of mine) {
-            if (ranks[i] > 0) out.finishes.push({ run, series, round: r.round, race_type: type, gender: g, fullName: field[i].fullName, rank: ranks[i], misses: misses[i] });
+            if (ranks[i] > 0) to.finishes.push({ run, series, round: r.round, race_type: type, gender: g, fullName: field[i].fullName, rank: ranks[i], misses: misses[i] });
           }
         }
         if (series === CHAMPS) continue;
         if (series === "World Cup") field.forEach((a, i) => { points(out.nations, a.nation)[run] += total[i]; });
         const places = ranksOf(total.map((p) => -p));
-        for (const i of mine) if (total[i] > 0) out.overall.push({ run, series, gender: g, fullName: field[i].fullName, rank: places[i] });
+        for (const i of mine) if (total[i] > 0) to.overall.push({ run, series, gender: g, fullName: field[i].fullName, rank: places[i] });
       }
     }
   }

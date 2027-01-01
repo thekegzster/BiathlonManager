@@ -1,7 +1,7 @@
 // Setting up the training of a season, one question at a time: the weekends to be at our best, the
 // down week, and then what every athlete works on. The coach can answer any of them.
 import { coachPlan, jobCoach } from "../../career/coach_jobs.ts";
-import { isUnseen } from "../../career/potential.ts";
+import { isUnseen, unknownLast } from "../../career/potential.ts";
 import { FOCUS, FOCUSES, pickFocus, pickWeekend, planReady, toPick } from "../../career/season_plan.ts";
 import { ownTeam, SQUAD_KEYS, SQUADS } from "../../career/squads.ts";
 import type { Career, Current, Focus } from "../../career/types.ts";
@@ -20,7 +20,7 @@ const view = { career: null as Career | null, step: null as Step | null, name: "
 
 /** Everyone who trains, the World Cup team first. */
 function everyone(st: Career): { a: Current; squad: string }[] {
-  const team = sortBy(ownTeam(st), (a) => a.gender === "W" ? 1 : 0, (a) => -a.overall_rating);
+  const team = sortBy(unknownLast(st, ownTeam(st)), (a) => a.gender === "W" ? 1 : 0);
   return SQUAD_KEYS.flatMap((key) => team.filter((a) => st.squads[a.gender][key].includes(a.fullName)).map((a) => ({ a, squad: SQUADS[key] })));
 }
 const chosen = (st: Career, name: string): Focus | undefined => st.season_plan.focus[name];
