@@ -96,11 +96,11 @@ interface Rated {
   prone_form?: number;
   stand_form?: number;
 }
-/** Skiing and shooting side by side, and what shooting is made of below. `known`: false for a junior who has to race first. */
-export function skillRatings(a: Rated, arrows = false, known = true): Html {
-  const skill = (label: string, value: number, form?: number) => html`<div class="skill">${known ? ratingBadge(value) : unknownBadge()}<div class="skill__name">${label}${arrows && formArrow(form ?? 0)}</div></div>`;
+/** Skiing and shooting side by side, and what shooting is made of below. `known`: false for a junior who has to race first. `today`: their skiing in this race, if it isn't the usual one. */
+export function skillRatings(a: Rated, arrows = false, known = true, today: number | null = null): Html {
+  const skill = (label: string, value: number, form?: number, now: number | null = null) => html`<div class="skill">${known ? ratingBadge(value) : unknownBadge()}<div class="skill__name">${label}${arrows && formArrow(form ?? 0)}${now !== null && html` <b class="${now > value ? "is-up" : "is-down"}">${now} today</b>`}</div></div>`;
   const shooting = a.prone_form === undefined || a.stand_form === undefined ? undefined : (a.prone_form + a.stand_form) / 2;
-  return html`<div class="skills">${skill("Skiing", a.ski_rating, a.ski_form)}${skill("Shooting", shootingRating(a), shooting)}<div class="skills__parts">${skill("Prone", a.prone_rating)}${skill("Standing", a.stand_rating)}${skill("Speed", a.shoot_speed_rating)}</div></div>`;
+  return html`<div class="skills">${skill("Skiing", a.ski_rating, a.ski_form, today)}${skill("Shooting", shootingRating(a), shooting)}<div class="skills__parts">${skill("Prone", a.prone_rating)}${skill("Standing", a.stand_rating)}${skill("Speed", a.shoot_speed_rating)}</div></div>`;
 }
 /** Both in a list row. */
 export const mainSkills = (a: Rated): Html => skillChips({ Ski: a.ski_rating, Shoot: shootingRating(a) });

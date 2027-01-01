@@ -18,7 +18,7 @@ import { keenChip } from "./career/scouting.ts";
 import { objectiveLine } from "./career/shared.ts";
 import { type Html, html, morph } from "./html.ts";
 import { person, experienceOfAthlete, flag, headshot, overallBadge, potentialBadge, setbackChip, skillRatings, traitChips } from "./parts.ts";
-import { findAthlete } from "./race_state.ts";
+import { findAthlete, skiToday } from "./race_state.ts";
 
 /** `quick`: in a race without a career around it. */
 export const peekDot = (name: string, quick = false): Html =>
@@ -62,7 +62,7 @@ function peekCard(st: Career | null, a: Athlete & Partial<Current>): Html {
   const last = stats.prone === null && stats.stand === null ? lastSeason(st, a.fullName) : undefined, hits = last ?? stats, when = last ? ` ${last.season}` : "";
   return html`<div class="peek__card"><div class="peek__head">${photo ? html`<img class="peek__photo" src="${photo}" alt="">` : person(a, "peek__photo")}
       <div><div class="peek__name">${a.fullName}</div><div class="peek__from">${flag(a.nation, 14)}${a.nation}${a.age != null && html`<span>Age ${a.age}</span>`}</div>${setbackChip(a.setback)}</div>${overallBadge(st, a.fullName, a.overall_rating)}</div>
-    <div class="peek__ranks">${places.length ? places : html`<div class="peek__rank"><span>Ranking</span><b>\u2013</b></div>`}</div>${skillRatings(a, false, !st || !isUnseen(st, a.fullName))}
+    <div class="peek__ranks">${places.length ? places : html`<div class="peek__rank"><span>Ranking</span><b>\u2013</b></div>`}</div>${skillRatings(a, false, !st || !isUnseen(st, a.fullName), skiToday(a))}
     ${own && html`<div class="peek__rank peek__potential"><span>Potential</span>${potentialBadge(own, a as Current)}</div>`}
     ${own && !!(a as Current).traits?.length && traitChips((a as Current).traits!)}
     <div class="peek__facts">${fact(`Prone hits${when}`, percentText(hits.prone))}${fact(`Standing hits${when}`, percentText(hits.stand))}${fact("Experience", experienceOfAthlete(st, a.fullName))}${own && a.energy !== undefined && fact("Energy", round(a.energy))}</div>

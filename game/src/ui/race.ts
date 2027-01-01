@@ -5,13 +5,10 @@ import { asItStands, onCourseFor, type Stands } from "../career/as_it_stands.ts"
 import { chaseLines, liveTable, stakes } from "../career/chase.ts";
 import { recordRace } from "../career/career_race.ts";
 import { coachClicks, jobCoach, runsJob } from "../career/coach_jobs.ts";
-import { isUnseen } from "../career/potential.ts";
-import { bibClass } from "../career/standings.ts";
 import { storeSummerRace } from "../career/summer.ts";
 import { countryName } from "../core/data.ts";
 import type { TraitId } from "../career/types.ts";
 import type { Gender, RaceType } from "../core/types.ts";
-import { skiOnTheDay } from "../core/ratings.ts";
 import { clamp, formatHMS, formatMS, formatTenths, groupBy, ordinal, range, round, sortBy, sum, surname, unique } from "../core/util.ts";
 import { aimWord, type Choice, othersAround, type Situation, situation, stillWith, worthAsking } from "../race/coaching.ts";
 import { type BigMoment, nextMoment } from "../race/big_moments.ts";
@@ -43,11 +40,11 @@ import { finishOf } from "./practice.ts";
 import { noteCareerShots, noteShots } from "./record.ts";
 import { type About, CLICK_TAKES, shootYourself } from "./range_scene.ts";
 import { atTheScope } from "./scope_scene.ts";
-import { peekDot, who as athleteNow } from "./peek.ts";
+import { peekDot } from "./peek.ts";
 import { closeTeams, resultsScreen } from "./results.ts";
 import { courseMap, finishScreen, rangeScreen, TICK_MS, updateLine, updateMap } from "./scenes.ts";
 import { duel } from "./rivals.ts";
-import { keepSettings, settings, settingsButton } from "./settings.ts";
+import { settings, settingsButton } from "./settings.ts";
 import { flagFile } from "./theme.ts";
 import { quick, setupTab } from "./setup.ts";
 import { groupAt, paper, SHEET, sightPad, WAYS, type Way } from "./sight_pad.ts";
@@ -74,7 +71,7 @@ setInterval(() => {
   if (coming?.isConnected) return;
   stopComing();
   const d = derived(), big = now.moments?.at;
-  const last = d.end + (!big && !now.over && settings.big && tracksideWorks() && d.ownEnd > d.end - GLIDE_SEC ? GLIDE_SEC : 0);
+  const last = d.end + (!big && !now.over && tracksideWorks() && d.ownEnd > d.end - GLIDE_SEC ? GLIDE_SEC : 0);
   let stop = last;
   if (big) {
     now.pace = 1;
@@ -402,10 +399,6 @@ on({
     finish(false);
   },
   race_over({ screen }) { now.over = now.over === screen ? null : screen as "range" | "finish"; },
-  watch_from({ from }) {
-    settings.big = from === "big";
-    keepSettings();
-  },
   /** The next one of the player's athletes out there, and then whoever it is about again. */
   watch_next({ by }) {
     const out = [...coursePositions(events(), now.time).filter((p) => p.nation === now.nation).map((p) => p.fullName).sort(), ""], at = out.indexOf(now.follow || inPicture());
@@ -770,8 +763,6 @@ interface TeamRow {
   where: string;
   shots: string;
   order: string;
-  /** Skiing rating, usually and today. */
-  ski: [number, number] | null;
   /** How good their day is, -5 to 5. */
   form: number;
   nerves: number;
@@ -789,18 +780,6 @@ function placesNow(names: string[], t = now.time): Map<string, Place> {
   // Beside the picture the same places as on it
   if (firstWins() && tracksideWorks()) for (const [n, p] of out) { const place = seenPlace(isTeam() ? p.id : n); if (place) out.set(n, { ...p, place, gap: place === 1 ? 0 : Math.max(0.1, p.gap) }); }
   return out;
-}
-/** Their skiing rating, usually and with the condition they are in today; nothing for a junior nobody has seen race. */
-const skiDays = new WeakMap<object, Map<string, [number, number] | null>>();
-function skiToday(name: string): [number, number] | null {
-  // Orders make a new race, but the day somebody has stays the same one
-  const race = now.race!, day = race.engine.draws.find((d) => d)!.form, known = skiDays.get(day) ?? new Map<string, [number, number] | null>();
-  skiDays.set(day, known);
-  if (!known.has(name)) {
-    const a = now.career && isUnseen(career(), name) ? undefined : athleteNow(name, !now.career);
-    known.set(name, a ? [round(a.ski_rating), round(skiOnTheDay(a.ski_rating, formToday(race, name)))] : null);
-  }
-  return known.get(name)!;
 }
 /** Whoever has finished is still on the course until they are seen to cross the line. */
 function teamRows(): TeamRow[] {
@@ -820,7 +799,7 @@ function rowsAt(t: number): TeamRow[] {
     const margin = firstWins() ? lapMargin(events(), front, isTeam() ? now.nation : name, t) : Infinity;
     return {
       name, status, place: places.get(name) ?? null, shooting, where: shooting ? "On the range" : !e ? "" : lap(e) === laps ? "Last lap" : `Lap ${lap(e)} of ${e.laps}`, shots: isTeam() ? `${misses}+${sum(shot.map(spares))}` : shot.map((e) => e.misses).join("+"),
-      order: order?.label ?? "", form: formToday(now.race!, name), ski: skiToday(name), nerves: nervesNow(now.race!, name, t), legs: feel ? rounded(feel.legs) : null, target: feel ? rounded(feel.target) : null,
+      order: order?.label ?? "", form: formToday(now.race!, name), nerves: nervesNow(now.race!, name, t), legs: feel ? rounded(feel.legs) : null, target: feel ? rounded(feel.target) : null,
       aim: aim === null ? null : rounded(aim),
       // The leader is about to lap them; in steps of five seconds
       startsIn: isTeam() || !own.length ? null : Math.max(0, Math.min(...own.map((e) => e.tStart)) - (isPursuit() ? Math.min(t, lineClock()) : t)),
@@ -932,7 +911,7 @@ function yourAthletes(team: TeamRow[]): Html {
   return html`<div class="your-athletes-panel">${!inSummer() && !chasesHere().length && seasonLine()}${team.filter((a) => a.status === "On course" && !now.auto.has(a.name)).map((a) => html`<div class="${cls("ath-card", a.shooting && "is-shooting", (a.name === seen || now.sights === a.name) && "is-open")}" ${link(a.name)}>
       <div class="ath-card__top"><span class="ath-card__name"><span class="just-full">${fitName(a.name, 16)}</span><span class="just-slim">${surname(a.name)}</span></span>${peekDot(a.name, !now.career)}${a.place && html`<span class="ath-card__gap">${gap(a.place)}</span><span class="ath-card__place">#${a.place.place}</span>`}${auto(a)}${a.legs !== null && html`<span class="${cls("ath-card__legs", legsWord(a.legs) && `is-${legsWord(a.legs).toLowerCase()}`)}" title="Legs">${percent(a.legs)}</span>`}${paceButtons(a.name, true)}</div>${Number.isFinite(a.margin) && html`<div class="ath-card__danger">Leader ${a.margin} s behind, about to lap</div>`}<div class="ath-card__more"><div>${nervesTag(a)}${atTheirBest(a.name)}${rivalLine(a.name)}${stakeLine(a.name)}
       ${a.legs !== null && html`<div class="meters">${legsMeter(a.legs, a.target!)}${a.aim !== null && aimMeter(a.aim)}</div>`}${paceButtons(a.name)}
-      <div class="ath-card__where"><span>${a.where}</span>${a.shots && html`<span>${a.shots}</span>`}${a.order && html`<span class="ath-card__order">${a.order}</span>`}${comingShoot(a.name) && html`<button type="button" class="ath-sights__open" aria-expanded="${String(now.sights === a.name)}" data-do="card_sights" data-name="${a.name}">Sights</button>`}</div><div class="ath-card__where"><span>Condition <b class="${a.form > 0 ? "is-up" : a.form < 0 ? "is-down" : ""}">${a.form > 0 ? "+" : a.form < 0 ? "\u2212" : ""}${Math.abs(a.form)}</b></span>${a.ski && html`<span>Skiing ${a.ski[0]}${a.form !== 0 && html` \u2192 <b class="${a.form > 0 ? "is-up" : "is-down"}">${a.ski[1]}</b>`}</span>`}</div>${cardSights(a.name)}</div></div></div>`)}
+      <div class="ath-card__where"><span>${a.where}</span>${a.shots && html`<span>${a.shots}</span>`}${a.order && html`<span class="ath-card__order">${a.order}</span>`}${comingShoot(a.name) && html`<button type="button" class="ath-sights__open" aria-expanded="${String(now.sights === a.name)}" data-do="card_sights" data-name="${a.name}">Sights</button>`}</div><div class="ath-card__where"><span>Condition <b class="${a.form > 0 ? "is-up" : a.form < 0 ? "is-down" : ""}">${a.form > 0 ? "+" : a.form < 0 ? "\u2212" : ""}${Math.abs(a.form)}</b></span></div>${cardSights(a.name)}</div></div></div>`)}
     ${next?.card}${team.filter((a) => a.status === "On course" && now.auto.has(a.name)).map((a) => line(a, "is-auto", a.place ? gap(a.place) : "", true))}${lines("Resting", "is-waiting", () => "Resting")}${lines("Lapped", "is-out", () => "Lapped")}${lines("Not started", "is-waiting", (a) => a.startsIn === null ? "Not started" : `Starts in ${formatMS(a.startsIn)}`)}${lines("Finished", "is-done", (a) => a.place ? gap(a.place) : "")}</div>`;
 }
 
@@ -1089,8 +1068,8 @@ on({
 function watching(map: Html): Html {
   if (!tracksideWorks()) return map;
   if (zeroing()) return html`<div class="watch is-track is-zeroing">${zeroView(placeAt(0), coached().map((n) => findAthlete(n)!), now.race!.engine.bibs, () => turned)}</div>`;
-  const who = coursePositions(events(), now.time).some((p) => p.fullName === now.follow) ? now.follow : inPicture(), a = findAthlete(who), more = who === inPicture() ? aheadOf() : null, way = settings.big ? "big" : "track", choose = (from: "big" | "track", label: string) => html`<button type="button" class="${cls("watch__way", way === from && "is-on")}" aria-pressed="${String(way === from)}" data-do="watch_from" data-from="${from}">${label}</button>`;
-  return html`<div class="watch is-track"><div class="watch__view" id="trackside" data-own></div>${map}<div class="watch__ways">${choose("big", "Big screen")}${choose("track", "Trackside")}</div>${a && chaseBar(a.fullName)}
+  const who = coursePositions(events(), now.time).some((p) => p.fullName === now.follow) ? now.follow : inPicture(), a = findAthlete(who), more = who === inPicture() ? aheadOf() : null;
+  return html`<div class="watch is-track"><div class="watch__view" id="trackside" data-own></div>${map}${a && chaseBar(a.fullName)}
     ${a && html`<div class="watch__who"><button type="button" data-do="watch_next" data-by="-1" aria-label="The athlete before">\u2039</button>${flag(a.nation, 17)}<button type="button" class="watch__name" data-do="view_athlete" data-name="${a.fullName}"><span class="just-whole">${fitName(a.fullName)}</span><span class="just-short">${surname(a.fullName)}</span></button><button type="button" data-do="watch_next" data-by="1" aria-label="The next athlete">\u203a</button>${now.follow && html`<button type="button" class="watch__auto" data-do="watch_auto">Auto</button>`}
       ${more && html`<span>${more.text}</span>${Math.abs(more.climb) >= 3 && html`<i class="${more.climb > 0 ? "is-up" : "is-down"}">${more.climb > 0 ? "\u25b2" : "\u25bc"} ${Math.abs(more.climb)}%</i>`}`}</div>`}</div>`;
 }
@@ -1146,7 +1125,7 @@ function raceTab(): Html {
       ${!now.moments && html`<div class="race-controls__group">${speed("auto", "Auto")}${speed("1", "1\u00d7")}${speed("15", "15\u00d7")}</div>`}<button type="button" class="bm-btn" data-do="skip_to_finish">Skip to Finish</button>
       <div class="race-clock ${now.running ? "is-running" : "is-paused"}"><div class="race-clock__label">RACE TIME</div><div class="race-clock__time">${formatHMS(t)}</div></div>
       <div class="race-controls__right">${screen("range", "Range")}${screen("finish", "Finish line")}<button type="button" class="bm-btn" data-do="race_drawer">Startlist</button>${isOver() && html`<button type="button" class="bm-btn bm-btn--primary" data-do="show_results">Show Results</button>`}</div></div>
-    <div class="${cls("race-body", now.over ? `is-${now.over}` : tracksideWorks() && settings.big && "is-big")}"><div class="race-col"><div class="race-col__title"><div class="shiny-html-output">${flag(now.nation, 13)}<strong>${now.nation}</strong> Athletes</div></div><div class="race-col__body">${yourAthletes(team)}</div></div>
+    <div class="${cls("race-body", now.over ? `is-${now.over}` : tracksideWorks() && "is-big")}"><div class="race-col"><div class="race-col__title"><div class="shiny-html-output">${flag(now.nation, 13)}<strong>${now.nation}</strong> Athletes</div></div><div class="race-col__body">${yourAthletes(team)}</div></div>
       <div class="race-col">${skyPanel(t)}<div id="zero_room">${zeroRoom()}</div>${watching(courseMap(lead ? `Lap ${lead.lap} / ${lead.laps}` : "", { level: snowAt(now.race!.engine, t), wind: wind() }, RANGE_AT, [0, CLIMB_ON_MAP].map((more) => (hill.part - 1 + hill.from + more) / LAP_PARTS * RANGE_AT) as [number, number], "map"))}<div id="own_range">${(!now.moments || now.moments.begun) && ownRange(active)}</div><div id="coach_call">${!(now.moments?.at && !now.moments.begun) && coachCall(team)}</div>
         <div class="race-col__title race-col__title--split"><span>${checkpointName(events(), k)}</span><select class="form-control" data-change="race_checkpoint"><option value="live" ${now.checkpoint === "live" && html`selected`}>Live</option>${checkpointOptions()}</select></div><div class="race-col__body" id="leaderboard">${leaderboard()}</div></div>
       <div class="race-col">${startClock()}${duelPanel()}${chasePanel()}<div class="race-range">${rangeFeed(active, rivals)}</div><div class="race-col__title">Live</div><div class="race-col__body">${liveFeed()}</div></div>

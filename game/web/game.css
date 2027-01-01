@@ -884,6 +884,8 @@ button.plan__stop:hover, button.plan__stop:focus-visible { border-color: var(--t
 /* Skiing and shooting, and the three parts of shooting below */
 .skills { grid-template-columns: 2fr 3fr; }
 /* What makes up the shooting, right below it */
+.skill__name b.is-up { color: var(--green); }
+.skill__name b.is-down { color: var(--red); }
 .skills__parts { grid-column: 2; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .skills__parts .skill .rating { height: 28px; font-size: 14px; }
 .peek .skills__parts .skill .rating { height: 23px; font-size: 12px; }
@@ -1618,10 +1620,6 @@ button.face-off__side:hover { border-color: var(--accent); }
 .watch.is-track :is(.course-range, .course-climb) { stroke-width: 3.5; }
 .watch.is-track .map-marker img { width: 11px; height: 8px; }
 .watch.is-track .map-marker span { display: none; }
-.watch__ways { position: absolute; top: 10px; right: 10px; z-index: 4; display: flex; padding: 2px; background: rgba(12, 16, 24, 0.72); border-radius: 6px; }
-.watch__way { padding: 4px 11px; font: inherit; font-size: 12px; font-weight: 650; color: #b6c2d2; background: none; border: 0; border-radius: 4px; }
-.watch__way:hover { color: #fff; }
-.watch__way.is-on { color: #fff; background: rgba(255, 255, 255, 0.16); }
 .watch__who { position: absolute; left: 10px; bottom: 10px; z-index: 4; display: flex; align-items: center; gap: 8px; max-width: calc(100% - 240px); padding: 5px 12px 5px 5px; font-size: 13px; color: #fff; white-space: nowrap; background: rgba(12, 16, 24, 0.72); border-radius: 6px; }
 .watch__chase { position: absolute; left: 10px; bottom: 50px; z-index: 4; display: flex; align-items: center; gap: 2px; padding: 3px 10px 3px 12px; font-size: 13px; color: #b6c2d2; white-space: nowrap; background: rgba(12, 16, 24, 0.72); border-radius: 6px; }
 .watch__chase > span { margin-right: 6px; }
@@ -2052,7 +2050,7 @@ button.local__name:hover, button.local__name:focus-visible { text-decoration: un
 @media (min-width: 1001px) {
   .race-body.is-big { --side: clamp(284px, 21vw, 316px); --glass: rgba(10, 15, 26, 0.84); --map: 88px; display: block; background: #0c111a; }
   .is-big > .race-col { position: absolute; z-index: 5; border: 0; }
-  .is-big > .race-col:nth-child(1) { top: 12px; left: 12px; width: var(--side); max-height: calc(100% - var(--map) - 70px); }
+  .is-big > .race-col:nth-child(1) { top: 12px; left: 12px; width: var(--side); max-height: calc(100% - var(--map) - 36px); }
   .is-big > .race-col:nth-child(1) > .race-col__title { display: none; }
   .is-big > .race-col:nth-child(1) > .race-col__body { flex: 0 1 auto; }
   .is-big .your-athletes-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 0; background: none; }
@@ -2095,7 +2093,6 @@ button.local__name:hover, button.local__name:focus-visible { text-decoration: un
   .is-big .race-col:has(#coach_call > *) .watch__passed { top: 84px; bottom: auto; }
   .is-big .race-col:has(#coach_call > *):has(#own_range > *) :is(.watch__passed, .watch__loop) { display: none; }
   .is-big .watch.is-track .course { right: auto; left: 12px; bottom: 12px; width: var(--side); height: var(--map); background: var(--glass); border-radius: 8px; }
-  .is-big .watch__ways { top: auto; right: auto; left: 12px; bottom: calc(var(--map) + 18px); background: var(--glass); }
   .is-big .race-drawer { z-index: 12; }
   .is-big .race-col__body { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.25) transparent; }
 }

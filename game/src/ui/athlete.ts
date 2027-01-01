@@ -14,7 +14,7 @@ import { ultimateStats } from "../ultimate/stats.ts";
 import { app } from "./app.ts";
 import { type Html, html } from "./html.ts";
 import { flag, headshot, missesText, overallBadge, skillRatings } from "./parts.ts";
-import { justRaced } from "./race_state.ts";
+import { justRaced, skiToday } from "./race_state.ts";
 import { byHandLine } from "./record.ts";
 
 /**
@@ -78,5 +78,5 @@ export function athletePanel(a: Athlete, st: Career | null, events: RaceEvent[] 
       <span class="ath-row__note">${p.place === 1 ? "Leader" : `+${formatMS(p.gap)}`}</span><span class="ath-row__place">${ordinal(p.place)}</span></div>`)}</div>`}
     <div class="ath-part"><h4>This season</h4>${standing("world_cup", "World Cup overall")}${standing("ibu_cup", "IBU Cup overall")}
       <div class="sp-medals">${tile(stats.ski === null ? "\u2013" : ordinal(stats.ski), "Ski Percentile")}${tile(percentText(stats.prone), "Prone")}${tile(percentText(stats.stand), "Standing")}</div>${st && html`<div class="ath-row"><span class="ath-row__name">Flower ceremonies in their career</span><span class="ath-row__place">${flowerCeremonies(st, a.fullName)}</span></div>`}${byHandLine(st, a.fullName)}</div>
-    <div class="ath-part"><h4>Ratings</h4>${skillRatings(a, false, !st || !isUnseen(st, a.fullName))}</div></div>`;
+    <div class="ath-part"><h4>Ratings</h4>${skillRatings(a, false, !st || !isUnseen(st, a.fullName), skiToday(a))}</div></div>`;
 }

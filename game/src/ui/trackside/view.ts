@@ -1051,7 +1051,7 @@ export function suitOf(nation: string): [Color, Color] {
 
 /** What lies on top of the picture, in its own pixels: no name goes behind it. */
 let covers: { x0: number; x1: number; y0: number; y1: number }[] = [], coveredAt = -9, free = 0, beside = 0;
-const COVERS = ".watch__ways, .watch .course, .is-big :is(.sky, #zero_room > *, .race-col > .race-col__title, #leaderboard, #own_range > *, #coach_call > *), .is-big > .race-col:not(:nth-child(2)), .post-cover";
+const COVERS = ".watch .course, .is-big :is(.sky, #zero_room > *, .race-col > .race-col__title, #leaderboard, #own_range > *, #coach_call > *), .is-big > .race-col:not(:nth-child(2)), .post-cover";
 function seeCovers(): void {
   if (Math.abs(seconds - coveredAt) < 0.4) return;
   coveredAt = seconds;
