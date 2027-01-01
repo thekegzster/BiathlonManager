@@ -101,6 +101,8 @@ export interface FieldOptions {
   playerWorldCup?: string[];
   /** Athletes who already raced in the other series this week. */
   busy?: string[];
+  /** Athletes who already raced in this series this week: they stay in it. */
+  started?: string[];
   /** What their results are worth, and how lucky they are with the choice this week: the same for both series. */
   worth?: (name: string) => number;
   luck?: (name: string) => number;
@@ -112,15 +114,15 @@ const person = ({ fullName, nation, gender }: Person): Person => ({ fullName, na
  * IBU Cup fields leave out each nation's World Cup athletes.
  */
 export function buildField(from: readonly Athlete[], spots: Nation[], gender: Gender, options: FieldOptions = {}): Person[] {
-  const { standings = [], races = [], cap = Infinity, isIbu = false, anybody = false, playerNation = "", playerWorldCup = [], busy = [], worth, luck = () => normal(0, 0.04) } = options;
+  const { standings = [], races = [], cap = Infinity, isIbu = false, anybody = false, playerNation = "", playerWorldCup = [], busy = [], started = [], worth, luck = () => normal(0, 0.04) } = options;
   const own = from.filter((a) => a.gender === gender);
   const ranked = (all: Athlete[], ibu: boolean) => { const scores = selectionScore(all, standings, races, ibu, worth); return groupBy(sortBy(all.map((a, i) => ({ a, score: scores[i] + luck(a.fullName) })), (x) => -x.score).map((x) => x.a), (a) => a.nation); };
-  const byNation = ranked(own.filter((a) => !busy.includes(a.fullName)), isIbu), first = isIbu ? ranked(own, false) : null;
+  const byNation = ranked(own.filter((a) => !busy.includes(a.fullName)), isIbu), first = isIbu ? ranked(own.filter((a) => !started.includes(a.fullName)), false) : null;
   return spots.filter((n) => n.gender === gender).flatMap((n) => {
     let pool = byNation.get(n.nat) ?? [];
     if (isIbu) {
       if (n.nat === playerNation) pool = pool.filter((a) => !playerWorldCup.includes(a.fullName));
-      // Their best race the World Cup
+      // Their best race the World Cup, but not those who can't any more this week
       else { const best = new Set(worldCupTeam(first!.get(n.nat) ?? [], n.wc_spots)); pool = pool.filter((a) => !best.has(a)); }
     }
     const spots = Math.min(isIbu ? n.spots : n.wc_spots, cap);

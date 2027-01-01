@@ -97,10 +97,9 @@ export function careerPools(st: Career, info: RaceInfo, open = false, team = own
 }
 
 /** Everyone who already raced in the other series this week. */
-export function busyAthletes(st: Career, info: RaceInfo): string[] {
-  return st.history.races.filter((r) => r.week === st.week && r.series !== info.series && r.gender === info.gender)
-    .flatMap((r) => soloOf(st.history.results[r.key]).map((x) => x.fullName));
-}
+export const busyAthletes = (st: Career, info: RaceInfo): string[] => racedThisWeek(st, info, (series) => series !== info.series);
+const racedThisWeek = (st: Career, info: RaceInfo, where: (series: string) => boolean): string[] =>
+  st.history.races.filter((r) => r.week === st.week && where(r.series) && r.gender === info.gender).flatMap((r) => soloOf(st.history.results[r.key]).map((x) => x.fullName));
 
 /**
  * The team when the player lets the week run by itself: the best of the squad for this series,
@@ -287,7 +286,7 @@ export function careerStartlist(st: Career, info: RaceInfo, picks: Pick[], seed:
   }
   const field = buildField(athletes, nations, g, {
     standings: bothTables(all, g), races: pastResults(st), cap: info.series === "World Cup" ? Infinity : isIbu ? IBU_SPOTS : CHAMPS_SPOTS,
-    isIbu, anybody: info.series === CHAMPS, playerNation: nation, playerWorldCup: st.squads[g].wc, busy, worth: worthOf(st, g), luck: luckOf(st),
+    isIbu, anybody: info.series === CHAMPS, playerNation: nation, playerWorldCup: st.squads[g].wc, busy, started: racedThisWeek(st, info, (series) => series === info.series), worth: worthOf(st, g), luck: luckOf(st),
   }).filter((p) => p.nation !== nation);
   return inGroups(seedStartlist([...field, ...picks], type, { standings, athletes: st.world.athletes }));
 }
