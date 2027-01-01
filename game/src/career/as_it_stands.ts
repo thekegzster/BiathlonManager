@@ -6,10 +6,9 @@ import type { Gender } from "../core/types.ts";
 import { isTeamRace } from "../race/formats.ts";
 import type { RaceEvent } from "../race/simulate.ts";
 import { ROUNDS } from "./calendar.ts";
-import { ownSpots } from "./squads.ts";
 import { countsForNations, globeTable, NATION_BEST, nationPoints, nationsCup, pointsFor, relayPoints, standingsKey } from "./standings.ts";
 import type { Career, RaceInfo } from "./types.ts";
-import { KEEP_PLACE, PROMOTION_PLACE } from "./world.ts";
+import { spotLine } from "./world.ts";
 
 const MIDDLE = Math.ceil(ROUNDS / 2);
 const CLOSE = { globe: 40, podium: 25, spot: 25, top: 15, nations: 40, nations_relay: 90 }; // points one race can turn round
@@ -52,7 +51,7 @@ export function atStake(st: Career, info: RaceInfo, starters: ReadonlySet<string
     const small = top && !relay ? globeTable(st, info) : null;
     if (small && small.table.some((s) => s.starts > 1)) look(`the ${small.globe.toLowerCase()} globe`, "people", small.table.map((s) => ({ id: s.fullName, nation: s.nation, points: s.points })), [[1, CLOSE.globe, 1]]);
     // Only the best athlete of a nation can win or lose its place
-    const spots = relay ? null : ownSpots(st, info.gender as Gender), line = !top && spots === 0 ? PROMOTION_PLACE : top && spots === 1 ? KEEP_PLACE : null, best = all.find((s) => s.nation === st.nation);
+    const line = relay ? null : spotLine(st, info.gender as Gender, info.series), best = all.find((s) => s.nation === st.nation);
     if (line && best) look(what, "people", all, [[line, CLOSE.spot, 2]], best.id);
   }
   if (countsForNations(info.series) && st.week >= MIDDLE) {

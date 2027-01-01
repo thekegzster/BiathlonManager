@@ -35,6 +35,10 @@ export interface Nation {
   /** Start places, and those in the World Cup (0: only races the IBU Cup). */
   spots: number;
   wc_spots: number;
+  /** Won during the season in the IBU Cup, see chances.ts: by whom, until when they have to defend it, and whether the nation has it for the next season too. */
+  holder?: string;
+  trial?: { from: number; until: number };
+  holds?: boolean;
 }
 
 /** One line of a startlist. Relays also have a team and a leg. */

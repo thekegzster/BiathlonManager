@@ -19,6 +19,7 @@ import { growProspects, leaveSport, nameProspects, shiftRatings } from "./scouti
 import { rememberAlumni, staffSummer } from "./staff.ts";
 import { forNews, openTeamDay, retirementChance, rivalTeamDay, talkedRound, yearsTalkedRound } from "./team_day.ts";
 import { OVR_WEIGHTS } from "../core/ratings.ts";
+import { ownNation } from "./squads.ts";
 import { getDev, SHOOTING_YEARS } from "./training.ts";
 import { type NationLine, nationsCup } from "./standings.ts";
 import type { Career, Dev, Person, Prospect, Skill, Skills, Standings } from "./types.ts";
@@ -49,9 +50,11 @@ export function updateNations(nations: Nation[], athletes: Person[], standings: 
   }
   return secondPlaces(fillFields(nations.map((n) => {
     const spots = leaders.has(n) ? LEADER_SPOTS : Math.min(LEADER_SPOTS - 1, Math.max(n.spots - 1, Math.min(n.spots + 1, earned.get(n)!))), good = count(team(n), (a) => a.overall_rating >= WORLD_CUP_MIN_RATING);
-    const promoted = bestOverall(standings, "ibu_cup", n) <= PROMOTION_PLACE, placed = bestOverall(standings, "world_cup", n) <= KEEP_PLACE, kept = n.wc_spots === 1 && placed;
+    // A place that still has to be defended isn't one yet
+    const had = n.trial ? 0 : n.wc_spots;
+    const promoted = bestOverall(standings, "ibu_cup", n) <= PROMOTION_PLACE, placed = bestOverall(standings, "world_cup", n) <= KEEP_PLACE, kept = had === 1 && (placed || !!n.holds);
     // Those with two or more have one last season to defend it. A single place becomes two once there is a second athlete for it
-    const wc_spots = n.wc_spots >= 2 ? placed ? spots : 1 : kept && good >= 2 ? 2 : promoted || kept ? 1 : 0;
+    const wc_spots = had >= 2 ? placed ? spots : 1 : kept && good >= 2 ? 2 : promoted || kept ? 1 : 0;
     return { nat: n.nat, gender: n.gender, spots, wc_spots };
   }), athletes, points), team, points, (n) => lines.get(n.nat)?.points ?? 0);
 }
@@ -62,6 +65,11 @@ function secondPlaces(nations: Nation[], team: (n: Nation) => Person[], points: 
   const [less] = more.size ? sortBy(nations.filter((n) => n.wc_spots === LEADER_SPOTS - 1), points, whole) : [];
   const give = (n: Nation, wc_spots: number, spots: number): Nation => ({ ...n, wc_spots, spots });
   return nations.map((n) => more.has(n) ? give(n, 2, Math.max(2, n.spots)) : n === less ? give(n, n.wc_spots - 1, n.wc_spots - 1) : n);
+}
+/** The place in the overall that wins the player's men or women a World Cup place, or keeps their only one; null where it isn't about that. */
+export function spotLine(st: Career, g: Gender, series: string): number | null {
+  const n = ownNation(st, g), spots = n?.trial ? 0 : n?.wc_spots ?? 0;
+  return series === "IBU Cup" ? spots === 0 ? PROMOTION_PLACE : null : series === "World Cup" && spots === 1 && !n!.holds ? KEEP_PLACE : null;
 }
 /** What the nations would get for the next season if this one ended now. */
 export const placesNext = (st: Career): Nation[] => updateNations(st.world.nations, st.world.athletes, st.standings, nationsCup(st.history));

@@ -67,6 +67,14 @@ export function chooseRivals(st: Career): void {
   sendCoach(st, taken());
 }
 
+/** The first World Cup place is won: from now on it is about more of them. */
+export function closeRival(st: Career, gender: Gender): void {
+  const teams = rivalTeams(st), at = teams.findIndex((t) => t.stake?.kind === "first" && t.stake.gender === gender);
+  if (at < 0) return;
+  const foe = placeRival(st, gender, seasonOutlook(st, RUNS).expected!, teams.filter((_, i) => i !== at).map((t) => t.nation));
+  if (foe) teams[at] = { nation: foe.nation, stake: { kind: "places", gender } };
+}
+
 // ---- The score ---------------------------------------------------------------
 
 export interface Stop {

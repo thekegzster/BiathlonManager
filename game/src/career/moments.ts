@@ -13,7 +13,7 @@ import { firstName } from "./names.ts";
 import { dayForm } from "./peaks.ts";
 import { isUnseen } from "./potential.ts";
 import { canRebuild, firstWords, startRebuild } from "./rebuild.ts";
-import { GENDERS, isJunior, ownPlaces, ownSpots, ownTeam, squadKeyOf } from "./squads.ts";
+import { GENDERS, isJunior, ownPlaces, ownSpots, ownTeam, squadKeyOf, trialOf } from "./squads.ts";
 import { isPupil, setPupil } from "./staff.ts";
 import { soloOf } from "./standings.ts";
 import { nextPart } from "./stories.ts";
@@ -155,14 +155,14 @@ const MOMENTS: Record<string, (ctx: Context) => Found> = {
 
   // ---- Their place in the team ----
   wants_up(ctx) {
-    const who = ctx.now.some((r) => r.series === "World Cup") ? withResult(ctx, (a) => a.squad === "ibu", (r) => r.series === "IBU Cup" && r.rank <= 6) : null;
+    const who = ctx.now.some((r) => r.series === "World Cup") ? withResult(ctx, (a) => a.squad === "ibu" && !trialOf(ctx.st, a.gender), (r) => r.series === "IBU Cup" && r.rank <= 6) : null;
     const out = who && weakest(ctx, who.gender), a = who?.fullName;
     return a && out ? moment(a, `${capital(ordinal(who!.rank))} last week. ${say("I'm ready for the World Cup.", "What else do I have to show you?")}`,
       option(`Take ${firstName(out)} out`, "You won't regret it.", swap(a, out), mood(a, 4)),
       option("Not yet", "Then I'll have to win next time.", mood(a, -7)), out) : null;
   },
   dropped(ctx) {
-    const a = anyOf(ctx.fit.filter((a) => a.squad === "ibu" && getMood(ctx.st, a.fullName) < 50 && a.overall_rating >= 65 && ownSpots(ctx.st, a.gender) > 0))?.fullName;
+    const a = anyOf(ctx.fit.filter((a) => a.squad === "ibu" && getMood(ctx.st, a.fullName) < 50 && a.overall_rating >= 65 && ownSpots(ctx.st, a.gender) > 0 && !trialOf(ctx.st, a.gender)))?.fullName;
     return a ? moment(a, say("Back in the IBU Cup. Was that it for me?", "Do you still see me in the World Cup? Be honest."),
       option("You'll get your chance", "I'll hold you to that.", mood(a, 14), { do: "promise", kind: "chance", name: a, until: ctx.week + 3 }),
       option("Earn it", "", perhaps(0.5, [form(a, 2.5), mood(a, 4)], [mood(a, -10)], "Watch me.", "So that's how it is."))) : null;
@@ -442,7 +442,7 @@ function applyEffect(st: Career, e: Consequence): void {
     case "swap":
       for (const g of GENDERS) {
         const s = st.squads[g];
-        if (!s.wc.includes(e.other) || !s.ibu.includes(e.name)) continue;
+        if (!s.wc.includes(e.other) || !s.ibu.includes(e.name) || trialOf(st, g)) continue;
         st.squads[g] = { ...s, wc: s.wc.map((n) => n === e.other ? e.name : n), ibu: s.ibu.map((n) => n === e.name ? e.other : n) };
       }
       return; // their moods follow with the new squads next week
@@ -451,7 +451,7 @@ function applyEffect(st: Career, e: Consequence): void {
       return;
     case "join":
       for (const g of GENDERS) {
-        if (!squadKeyOfGender(st, g, e.name)) continue;
+        if (!squadKeyOfGender(st, g, e.name) || (trialOf(st, g) && (e.squad === "wc" || trialOf(st, g) === e.name))) continue;
         const s = { ...st.squads[g] };
         for (const k of Object.keys(s) as Squad[]) s[k] = without(s[k], e.name);
         if (s[e.squad].length >= ownPlaces(st, g)[e.squad]) {

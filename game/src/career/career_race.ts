@@ -25,7 +25,7 @@ import { settleObjectives } from "./objectives.ts";
 import { unknownLast } from "./potential.ts";
 import { raceRivals, type Wish } from "./rivals.ts";
 import { noteRecords, recordBook } from "./records.ts";
-import { CHAMPS_SPOTS, champsSpots, GENDERS, isJunior, JUNIOR_SPOTS, juniorTeams, ownAthletes, ownSpots, ownTeam, skipsForChamps, squadFor, squadNames, squadOf } from "./squads.ts";
+import { CHAMPS_SPOTS, champsSpots, GENDERS, isJunior, JUNIOR_SPOTS, juniorTeams, ownAthletes, ownSpots, ownTeam, skipsForChamps, squadFor, squadNames, squadOf, trialOf } from "./squads.ts";
 import { addToStandings, eventPoints, raceMedals, soloOf, standingsKey } from "./standings.ts";
 import { energyOf } from "./blocks.ts";
 import { focusOf } from "./season_plan.ts";
@@ -67,6 +67,8 @@ export function careerPools(st: Career, info: RaceInfo, open = false, team = own
     let athletes = best.filter((a) => a.gender === g && !a.out && !gone.includes(a.fullName) && (info.series !== JUNIOR || isJunior(a)));
     const named = info.series === CHAMPS ? champsAllowed(st, g, athletes) : null;
     if (named) athletes = athletes.filter((a) => named.has(a.fullName));
+    const holder = info.series === "World Cup" && !isHost(st, info) && trialOf(st, g);
+    if (holder) athletes = athletes.filter((a) => a.fullName === holder);
     if (seed) {
       athletes = athletes.filter((a) => seed!.some((s) => s.fullName === a.fullName));
       pools[g] = { athletes, cap: athletes.length, default: without(athletes.map((a) => a.fullName), ...resting) };
@@ -219,11 +221,11 @@ export function countryTeams(st: Career, nation: string): CountryAthlete[] {
   const races = pastResults(st), luck = luckOf(st);
   const rows = GENDERS.flatMap((g) => {
     const worth = worthOf(st, g);
-    const pool = team.filter((a) => a.gender === g);
+    const pool = team.filter((a) => a.gender === g), own = st.world.nations.find((n) => n.nat === nation && n.gender === g);
     // Best claims first, up to the number of places among the healthy
     const choose = (series: string, n: number, taken: string[]) => {
       const free = pool.filter((a) => !taken.includes(a.fullName)), scores = selectionScore(free, bothTables(standings, g), races, series === "IBU Cup", worth), there = started(series);
-      const order = sortBy(free.map((a, i) => ({ a, score: scores[i] })), (x) => there.includes(x.a.fullName) ? 0 : 1, (x) => -x.score - luck(x.a.fullName)).map((x) => x.a), ready = new Set(series === "World Cup" ? worldCupTeam(order, Infinity) : order), out: string[] = [];
+      const order = sortBy(free.map((a, i) => ({ a, score: scores[i] })), (x) => series === "World Cup" && x.a.fullName === own?.holder ? 0 : 1, (x) => there.includes(x.a.fullName) ? 0 : 1, (x) => -x.score - luck(x.a.fullName)).map((x) => x.a), ready = new Set(series === "World Cup" ? worldCupTeam(order, Infinity, own?.holder) : order), out: string[] = [];
       let healthy = 0;
       for (const a of order) {
         if (healthy >= n) break;
@@ -235,7 +237,6 @@ export function countryTeams(st: Career, nation: string): CountryAthlete[] {
     };
     let { wc, ibu } = st.squads[g];
     if (nation !== st.nation) {
-      const own = st.world.nations.find((n) => n.nat === nation && n.gender === g);
       wc = choose("World Cup", own?.wc_spots ?? 0, started("IBU Cup"));
       ibu = choose("IBU Cup", Math.min(IBU_SPOTS, own?.spots ?? 0), [...wc, ...started("World Cup")]);
     }

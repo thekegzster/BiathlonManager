@@ -67,7 +67,7 @@ function ranksOf(values: readonly number[]): number[] {
 export function outlookField<T extends Athlete>(athletes: readonly T[], nations: Nation[], series: string, own = "", full = false): T[] {
   const nationOf = new Map(nations.map((n) => [n.nat + n.gender, n])), fields = new Set<T>();
   for (const [team, all] of groupBy(athletes, (a) => a.nation + a.gender)) {
-    const best = sortBy(all, (a) => -a.overall_rating), { wc_spots: places, spots } = nationOf.get(team) ?? { wc_spots: 0, spots: 0 }, wc = all[0].nation === own ? places : worldCupTeam(best, places).length;
+    const { wc_spots: places, spots, holder } = nationOf.get(team) ?? { wc_spots: 0, spots: 0 }, best = sortBy(all, (a) => a.fullName === holder && series !== CHAMPS ? 0 : 1, (a) => -a.overall_rating), wc = all[0].nation === own ? places : worldCupTeam(best, places, holder).length;
     const [from, to] = series === "World Cup" ? [0, wc] : series === "IBU Cup" ? [wc, wc + (full || all[0].nation === own ? IBU_SPOTS : Math.min(IBU_SPOTS, spots))] : [0, Math.max(2, Math.min(CHAMPS_SPOTS, places))];
     for (const a of best.slice(from, to)) fields.add(a);
   }

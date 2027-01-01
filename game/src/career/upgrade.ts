@@ -1,5 +1,5 @@
 // Careers saved by an older version get what has been added since.
-import { easeObjectives, makeObjectives } from "./objectives.ts";
+import { easeObjectives, makeObjectives, seasonShooting } from "./objectives.ts";
 import { meetProspects, mendRaces } from "./scouting.ts";
 import { newcomerAge } from "../core/data.ts";
 import { lopsided } from "../core/ratings.ts";
@@ -142,6 +142,7 @@ export function upgrade(st: Career): Career {
   nobodyHomesick(st);
   moreJuniorRaces(st);
   easeObjectives(st);
+  seasonShooting(st);
   hardObjectives(st);
   if (st.scouting) {
     mendRaces(st.scouting);

@@ -263,7 +263,7 @@ function goalOver(goal: Goal, st: Career): boolean {
 }
 /** Where a goal stands. */
 export function goalStatus<T extends Goal>(goal: T, st: Career, season = seasonSoFar(st)): T & Status {
-  const value = goalValues(goal, season, st.nation)[0], done = goalReached(goal.kind, goal.target, value);
+  const value = goalValues(goal, season, st.nation)[0], done = !!goal.reached || goalReached(goal.kind, goal.target, value);
   const now = goal.kind === "rival" ? value === 0 ? "\u2013" : `${value > 0 ? "+" : "\u2212"}${Math.abs(value)}`
     : goal.kind === "overall" || goal.kind === "nations" ? Number.isFinite(value) ? ordinal(value) : "\u2013"
     : goal.kind === "shooting" ? value > 0 ? `${Math.floor(value)}%` : "\u2013"

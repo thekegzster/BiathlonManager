@@ -13,9 +13,9 @@ export const IBU_SPOTS = 5;
 export const JUNIOR_AGE = 23; // the last year as a junior
 const WORLD_CUP_READY = 60; // juniors who are rated lower develop in the IBU Cup or with the others of their age
 
-/** Whom a nation sends to the World Cup: the first of `pool`, but no juniors who aren't ready for it. `rated`: without the form of the day. */
-export const worldCupTeam = <T extends Athlete & { rated?: number }>(pool: readonly T[], spots: number): T[] =>
-  pool.filter((a) => (a.age ?? 27) > JUNIOR_AGE || Math.round(a.rated ?? a.overall_rating) >= WORLD_CUP_READY).slice(0, spots);
+/** Whom a nation sends to the World Cup: the first of `pool`, but no juniors who aren't ready for it. `rated`: without the form of the day. `holder`: who won the place goes before everybody else. */
+export const worldCupTeam = <T extends Athlete & { rated?: number }>(pool: readonly T[], spots: number, holder?: string): T[] =>
+  sortBy(pool.filter((a) => a.fullName === holder || (a.age ?? 27) > JUNIOR_AGE || Math.round(a.rated ?? a.overall_rating) >= WORLD_CUP_READY), (a) => a.fullName === holder ? 0 : 1).slice(0, spots);
 const FULL_FIELD = 95, MOST_SPOTS = 5; // the sixth goes to the best of the Nations Cup
 /** Where a field isn't full, nations get one place more: those with three or four first, and of them the most
  * successful (`points`), or whoever leaves the best athletes at home. */
@@ -123,10 +123,12 @@ export function buildField(from: readonly Athlete[], spots: Nation[], gender: Ge
     if (isIbu) {
       if (n.nat === playerNation) pool = pool.filter((a) => !playerWorldCup.includes(a.fullName));
       // Their best race the World Cup, but not those who can't any more this week
-      else { const best = new Set(worldCupTeam(first!.get(n.nat) ?? [], n.wc_spots)); pool = pool.filter((a) => !best.has(a)); }
+      else { const best = new Set(worldCupTeam(first!.get(n.nat) ?? [], n.wc_spots, n.holder)); pool = pool.filter((a) => !best.has(a)); }
     }
     const spots = Math.min(isIbu ? n.spots : n.wc_spots, cap);
-    return (isIbu || anybody ? pool.slice(0, spots) : worldCupTeam(pool, spots)).map(person);
+    // A place that has to be defended is theirs alone
+    if (!isIbu && !anybody && n.trial) pool = pool.filter((a) => a.fullName === n.holder);
+    return (isIbu || anybody ? pool.slice(0, spots) : worldCupTeam(pool, spots, n.holder)).map(person);
   });
 }
 

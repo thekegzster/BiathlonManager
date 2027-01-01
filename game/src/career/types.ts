@@ -206,6 +206,8 @@ export interface Goal {
   rival?: string;
   /** The goal of a final warning. */
   must?: boolean;
+  /** It counts, whatever the results say. */
+  reached?: boolean;
 }
 export type ObjectiveLevel = "steady" | "good" | "challenge";
 export interface Objective extends Goal {
@@ -300,8 +302,20 @@ export interface TeamLife {
   cheered: CheerLine[];
   news: { name: string; text: string; did?: Consequence[] }[];
 }
+/** A World Cup place won in the IBU Cup: for two weekends, for good, or gone again. */
+export interface SpotNews {
+  who: string;
+  nation: string;
+  gender: Gender;
+  state: "trial" | "kept" | "lost";
+  /** The race that brought it. */
+  won?: string;
+}
 /** Something the player should see. */
 export type News =
+  | { kind: "spot" } & SpotNews
+  | { kind: "spots"; lines: SpotNews[] }
+  | { kind: "aim"; goal: Objective }
   | { kind: "word" | "skier"; who: string; text: string; did?: Consequence[] }
   | { kind: "made"; who: string; trait: TraitId; lost: boolean; text: string }
   | { kind: "hurt"; lines: [string, string[]][] }

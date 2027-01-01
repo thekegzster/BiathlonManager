@@ -15,7 +15,7 @@ import { impression, isUnseen } from "./potential.ts";
 import { canRebuild, rebuildOdds, rebuildWorth } from "./rebuild.ts";
 import { holdTryout, raceSeen, regionMap, watchRace } from "./scouting.ts";
 import { ATTENTION, atLevel, isPupil, PUPILS, pupilsOf, skillLevel, trainsWith } from "./staff.ts";
-import { arrangeSquads, GENDERS, IBU_READY, isJunior, ownPlaces, ownTeam, squadNames, squadOf } from "./squads.ts";
+import { arrangeSquads, GENDERS, IBU_READY, isJunior, ownNation, ownPlaces, ownTeam, squadNames, squadOf, trialOf } from "./squads.ts";
 import { teamBlock } from "./blocks.ts";
 import { draftPlan, settlePlan } from "./season_plan.ts";
 import { scoutTalked } from "./wooing.ts";
@@ -119,12 +119,12 @@ export function coachSquads(st: Career): void {
   for (const g of GENDERS) {
     const team = all.filter((a) => a.gender === g);
     if (!team.length) continue;
-    const now = st.squads[g], places = ownPlaces(st, g), stars = bigNames(st, team);
+    const now = st.squads[g], places = ownPlaces(st, g), holder = ownNation(st, g)?.holder, trial = trialOf(st, g), stars = bigNames(st, team);
     // Nobody loses their place for a point or two
     const names = sortBy(team.map((a) => ({
       name: a.fullName,
       value: raceValue(a) + normal(0, by(SEES_SHAPE, coach)) + (now.wc.includes(a.fullName) ? 3 : 0) + (now.ibu.includes(a.fullName) ? 1.5 : 0) + (youngFirst && isJunior(a) ? 4 : 0) +
-        ((now.wc.includes(a.fullName) && stars.includes(a.fullName)) || waits.includes(a.fullName) ? 100 : 0),
+        ((now.wc.includes(a.fullName) && stars.includes(a.fullName)) || waits.includes(a.fullName) ? 100 : 0) + (a.fullName === holder ? 200 : 0),
     })), (x) => -x.value).map((x) => x.name);
 
     // A week off for the ill and the empty, as long as there is someone to race instead. Those
@@ -134,7 +134,7 @@ export function coachSquads(st: Career): void {
       const absent = a.out || gone.includes(a.fullName);
       return { name: a.fullName, absent, unfit: absent || (a.setback?.level ?? 0) >= 2, energy: a.energy - (now.practice.includes(a.fullName) ? 15 : 0) };
     });
-    const tired = sortBy(state, (a) => a.absent ? 0 : 1, (a) => a.unfit ? 0 : 1, (a) => a.energy).filter((a) => (a.unfit || a.energy < limit) && racing.includes(a.name));
+    const tired = sortBy(state.filter((a) => a.name !== trial), (a) => a.absent ? 0 : 1, (a) => a.unfit ? 0 : 1, (a) => a.energy).filter((a) => (a.unfit || a.energy < limit) && racing.includes(a.name));
     const resting = tired.slice(0, Math.max(count(tired, (a) => a.absent), Math.min(places.practice, team.length - places.wc))).map((a) => a.name);
 
     let left = without(names, ...resting);

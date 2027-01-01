@@ -56,8 +56,8 @@ export function trustLines(st: Career, final = false): { label: string; change: 
       if (mine !== theirs) lines.push({ label: `${mine > theirs ? "Ahead of" : "Behind"} ${countryName(nation)}`, change: mine > theirs ? [5, 3][i] : [-3, -1][i] });
     });
     const own = st.world.nations.filter((n) => n.nat === st.nation), high = (n: typeof own[number]) => bestOverall(st.standings, "ibu_cup", n) <= PROMOTION_PLACE;
-    if (own.some((n) => n.wc_spots === 0 && high(n))) lines.push({ label: "Up to the World Cup", change: 12 });
-    if (own.some((n) => n.wc_spots === 1 && bestOverall(st.standings, "world_cup", n) > KEEP_PLACE && !high(n))) lines.push({ label: "World Cup place lost", change: -6 });
+    if (own.some((n) => n.holds || (n.wc_spots === 0 && high(n)))) lines.push({ label: "Up to the World Cup", change: 12 });
+    if (own.some((n) => n.wc_spots === 1 && !n.holds && bestOverall(st.standings, "world_cup", n) > KEEP_PLACE && !high(n))) lines.push({ label: "World Cup place lost", change: -6 });
   }
   return lines.filter((l) => l.change !== 0);
 }

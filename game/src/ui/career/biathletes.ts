@@ -4,9 +4,10 @@ import { countryTeams } from "../../career/career_race.ts";
 import { onTheWay } from "../../career/made.ts";
 import { careerHistory, flowerCeremonies, stagesOf } from "../../career/history.ts";
 import { UNHAPPY } from "../../career/mood.ts";
+import { trialGoal } from "../../career/chances.ts";
 import { objectivesStatus } from "../../career/objectives.ts";
 import { isUnseen } from "../../career/potential.ts";
-import { GENDERS, squadKeyOf, SQUADS } from "../../career/squads.ts";
+import { GENDERS, squadKeyOf, SQUADS, trialOf } from "../../career/squads.ts";
 import { pastGlobes, racesOf } from "../../career/standings.ts";
 import { FOCUS, focusOf } from "../../career/season_plan.ts";
 import { currentAthletes, TIRED_BELOW } from "../../career/training.ts";
@@ -74,7 +75,7 @@ function country(st: Career): Html {
 function profile(st: Career, a: Current): Html {
   const name = a.fullName, own = a.nation === st.nation, g = a.gender.toLowerCase(), stats = seasonStats(st, a), medals = st.medals.filter((m) => m.fullName === name);
   // The player's team: their squad; others: where they race
-  const squad = own ? squadKeyOf(st, name) : countryTeams(st, a.nation).find((x) => x.fullName === name)?.squad, energy = round(a.energy), goals = own ? objectivesStatus(st, name) : [];
+  const squad = own ? squadKeyOf(st, name) : countryTeams(st, a.nation).find((x) => x.fullName === name)?.squad, energy = round(a.energy), goals = own ? objectivesStatus(st, name) : [], spot = own && trialOf(st, a.gender) === name && trialGoal(st, a.gender);
   const status = (label: string, value: Html | string | number, style = "") => html`<div class="bm-ath-status__item"><span class="bm-ath-status__label">${label}</span><span class="bm-ath-status__val ${style}">${value}</span></div>`;
   const tile = (value: string, label: string) => html`<div class="sp-medal"><div class="sp-medal__n">${value}</div><div class="sp-medal__lbl">${label}</div></div>`;
   const cups = [["World Cup", "world_cup"], ["IBU Cup", "ibu_cup"]].flatMap(([label, key]) => {
@@ -88,7 +89,7 @@ function profile(st: Career, a: Current): Html {
         <span class="${cls("bm-ath-header__level", own && `bm-ath-header__level--${squad === "wc" || squad === "ibu" ? squad : "none"}`)}">${squad ? SQUADS[squad] : own && "\u2014"}</span>${setbackChip(a.setback)}${pastGlobes(st, name).map((x) => html`<span class="globe-chip">${x}</span>`)}</div></div>
       <div class="bm-ath-header__status">${own && html`<div class="bm-ath-status">${status("Focus", FOCUS[focusOf(st, name)])}${status("Energy", energy, `bm-ath-status__val--${energy >= TIRED_BELOW ? "good" : energy >= TIRED_BELOW / 2 ? "warn" : "bad"}`)}${status("Mood", moodFace(a.mood))}${status("Experience", experienceOfAthlete(st, name))}</div>
         <div class="bm-ath-header__potential"><span>Potential</span>${potentialBadge(st, a)}</div>`}<div class="bm-ath-header__ovr">${overallBadge(st, name, a.overall_rating)}</div></div></div>
-    ${own && a.mood < UNHAPPY && unhappy(st, name)}${goals.length > 0 && html`<div class="ath-objectives"><div class="bm-ath-season__title">Objectives</div>${goals.map((o) => objectiveLine(o))}</div>`}
+    ${own && a.mood < UNHAPPY && unhappy(st, name)}${goals.length > 0 && html`<div class="ath-objectives"><div class="bm-ath-season__title">Objectives</div>${spot && html`<div class="objective is-spot"><div class="goal__text"><div class="goal__label">${spot.label}</div></div><span class="goal__now">${spot.now}</span></div>`}${goals.map((o) => objectiveLine(o))}</div>`}
     <div class="bm-ath-body"><div class="bm-ath-attrs"><div class="bm-ath-attrs__title">Ratings</div>${skillRatings(a, own, !isUnseen(st, name))}${own && (!!a.traits?.length || onTheWay(a).length > 0) && html`<div class="ath-made">${traitChips(a.traits ?? [])}${onTheWay(a).map((x) => madeSoFar(x.kind, x.points))}</div>`}${own && rebuildLine(st, name)}
         <div class="sp-medals ath-stats">${tile(stats.ski === null ? "\u2013" : ordinal(stats.ski), "Ski Percentile")}${tile(percentText(stats.prone), "Prone Shooting")}${tile(percentText(stats.stand), "Standing Shooting")}${tile(String(flowerCeremonies(st, name)), "Flower Ceremonies")}</div>${byHandLine(st, name)}${lastRaces(st, name)}</div>
       <div class="bm-ath-season"><div class="bm-ath-season__title">This Season</div>${cups}${seasonChart(st, racesRun(st, name), squad)}${own && st.rivals[name] && html`<div class="bm-ath-season__title">Rival</div>${duel(st, name, st.rivals[name])}`}${medals.length > 0 && html`<div class="bm-ath-season__title">Medals</div>${medalLines(medals, false)}`}</div></div>

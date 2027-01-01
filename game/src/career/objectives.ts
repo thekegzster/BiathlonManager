@@ -4,14 +4,17 @@
 // athlete up and makes them a little better for good, a challenge also earns the team money. What the athlete gets isn't shown.
 import { pickOne } from "../core/rng.ts";
 import { count, groupBy, PLACE_LADDER, range, sortBy, sum, unique } from "../core/util.ts";
-import { CHAMPS, champsName, JUNIOR } from "./calendar.ts";
+import { isTeamRace } from "../race/formats.ts";
+import { CHAMPS, champsName, JUNIOR, pendingRaces } from "./calendar.ts";
 import { expectedPlace } from "./comebacks.ts";
 import { chanceOf, goalStatus, goalValues, seasonSoFar } from "./goals.ts";
 import { careerHistory } from "./history.ts";
 import { changeMood } from "./mood.ts";
-import type { Season } from "./outlook.ts";
+import { tell } from "./inbox.ts";
+import { type Season, seasonOutlook } from "./outlook.ts";
 import { focusOf } from "./season_plan.ts";
-import { ownAthletes } from "./squads.ts";
+import { ownAthletes, squadKeyOf, trialOf } from "./squads.ts";
+import { soloOf } from "./standings.ts";
 import { getDev } from "./training.ts";
 import type { Career, Goal, Objective, ObjectiveLevel, Person, SeasonLine, Status } from "./types.ts";
 
@@ -56,6 +59,9 @@ function withinReach(past: SeasonLine[], series: string, age: number, what = "be
 const resultName = (f: number) => f === 1 ? "win" : f === 3 ? "podium" : `top ${f}`;
 const several = (n: number, what: string) => n === 1 ? `A ${what}` : `${n} ${what}s`;
 
+const shotsLabel = (n: number) => `Hit ${n}% of the targets this season`;
+const cleanLabel = (n: number) => `${several(n, "race")} without a miss this season`;
+
 interface Idea {
   goal: Omit<Goal, "from" | "label" | "pay" | "target" | "chance">;
   targets: number[];
@@ -66,7 +72,10 @@ interface Idea {
 /** Everything that could be asked of one athlete. */
 function objectiveIdeas(mine: Season, past: SeasonLine[], champs: string, age: number): Idea[] {
   const raced = new Set(mine.finishes.map((f) => f.series));
-  return ["World Cup", "IBU Cup", CHAMPS].filter((s) => raced.has(s)).flatMap((s): Idea[] => {
+  // How they shoot is about the whole season, wherever they race
+  const shots: Idea = { goal: { topic: "shooting", kind: "shooting" }, targets: SHOT_LADDER, label: shotsLabel };
+  const clean: Idea = { goal: { topic: "shooting", kind: "finishes", finish: null, clean: true }, targets: range(5, 1), label: cleanLabel };
+  return [shots, clean, ...["World Cup", "IBU Cup", CHAMPS].filter((s) => raced.has(s)).flatMap((s): Idea[] => {
     const where = s === CHAMPS ? `at the ${champs}` : `in the ${s}`, reach = withinReach(past, s, age), within = (fs: number[]) => fs.filter((f) => f >= reach);
     if (s === CHAMPS) {
       return within([1, 3, 10, 20, 40]).map((f) => ({
@@ -85,16 +94,15 @@ function objectiveIdeas(mine: Season, past: SeasonLine[], champs: string, age: n
     const best = bestOf(before(past, s, "place")), highest = withinReach(past, s, age, "place");
     const place: Idea = {
       goal: { topic: "overall", kind: "overall", series: s }, targets: PLACES.filter((n) => n >= highest),
-      label: (n) => n === 1 ? `Win the ${s} overall` : `Top ${n} in the ${s} overall${Number.isFinite(best) && n < best ? ", the best season yet" : ""}`,
+      label: (n) => n === 1 ? `Win the ${s} overall` : `Top ${n} in the ${s} overall`,
       own: (n) => Number.isFinite(best) && n < best && n > best / 2,
     };
-    const shots: Idea = { goal: { topic: "shooting", kind: "shooting", series: s }, targets: SHOT_LADDER, label: (n) => `Hit ${n}% of the targets ${where}` };
-    const clean = within([10, 20, Infinity]).map((f): Idea => ({
-      goal: { topic: "shooting", kind: "finishes", series: s, finish: Number.isFinite(f) ? f : null, clean: true }, targets: range(5, 1),
-      label: (n) => `${several(n, Number.isFinite(f) ? resultName(f) : "race")} without a miss ${where}`,
+    const clean = within([10, 20]).map((f): Idea => ({
+      goal: { topic: "shooting", kind: "finishes", series: s, finish: f, clean: true }, targets: range(5, 1),
+      label: (n) => `${several(n, resultName(f))} without a miss ${where}`,
     }));
-    return [...counts, place, shots, ...clean];
-  });
+    return [...counts, place, ...clean];
+  })];
 }
 
 const objective = (name: string, level: ObjectiveLevel, goal: Omit<Goal, "from" | "pay">): Objective => (
@@ -160,7 +168,72 @@ export function easeObjectives(st: Career): void {
     if (g.target >= reach) continue;
     const target = PLACES.find((p) => p >= reach) ?? g.target;
     Object.assign(g, { target, label: g.label.replace(/^(Win|Top \d+ in) the/, `Top ${target} in the`) });
-    if (target >= bestOf(before(past, g.series, "place"))) g.label = g.label.replace(", the best season yet", "");
+  }
+}
+
+/** Goals about shooting were once about one series, and some said that it would be the best season yet. */
+export function seasonShooting(st: Career): void {
+  for (const g of Object.values(st.objectives ?? {}).flat()) {
+    g.label = g.label.replace(", the best season yet", "");
+    if (!g.series || g.given || !(g.kind === "shooting" || (g.clean && g.finish === null))) continue;
+    delete g.series;
+    g.label = g.kind === "shooting" ? shotsLabel(g.target) : cleanLabel(g.target);
+  }
+}
+
+// ---- During the season ---------------------------------------------------------
+
+const MOVE_RUNS = 60;
+const SETTLED = 3; // weekends in the other series before the goals follow
+/** A goal for what is left of the season in one series, counting what they have done there already. */
+function goalNow(st: Career, name: string, series: string, level: ObjectiveLevel, topics: string[]): Objective | null {
+  const a = st.world.athletes.find((a) => a.fullName === name)!, { nation } = st, ours = (x: { gender: string; nation: string }) => x.nation === nation && x.gender === a.gender;
+  const races = pendingRaces(st, series).filter((r) => r.week >= st.week && r.gender === a.gender && !isTeamRace(r.race_type));
+  if (!races.length) return null;
+  // On their own in the team, so that they surely race there
+  const nations = st.world.nations.map((n) => ours({ nation: n.nat, gender: n.gender }) ? { ...n, holder: undefined, wc_spots: series === "World Cup" ? 1 : 0 } : n);
+  const ahead = seasonOutlook({ ...st, calendar: { ...st.calendar, races }, world: { athletes: st.world.athletes.filter((x) => x === a || !ours(x)), nations } }, MOVE_RUNS);
+  const own = (f: { fullName: string | null; series: string }) => f.fullName === name && f.series === series, soFar = seasonSoFar(st).finishes.filter(own);
+  const season: Season = { ...ahead, finishes: [...ahead.finishes.filter(own), ...range(MOVE_RUNS).flatMap((run) => soFar.map((f) => ({ ...f, run })))], overall: [] };
+  const open = objectiveIdeas(season, careerHistory(st, name), champsName(st.season), a.age ?? 27).filter((i) => i.goal.series === series && i.goal.kind === "finishes" && !topics.includes(i.goal.topic)).flatMap((idea) => {
+    const values = goalValues(idea.goal, season, nation), done = goalValues(idea.goal, { ...season, runs: 1, finishes: soFar.map((f) => ({ ...f, run: 0 })) }, nation)[0];
+    return idea.targets.filter((t) => t > done).map((target) => ({ idea, target, chance: chanceOf("finishes", target, values) }));
+  });
+  const { aim } = levelOf(level), close = open.filter((o) => o.chance > 0.02 && Math.abs(o.chance - aim) < 0.25);
+  if (!close.length) return null;
+  // Rather a better place than one more of the same
+  const { idea, target, chance } = pickOne(close, close.map((o) => Math.exp(-25 * Math.abs(o.chance - aim)) / o.target));
+  return objective(name, level, { ...idea.goal, target, label: idea.label(target), chance });
+}
+/** Their nation has kept the World Cup place they won: the IBU Cup is done, and something new waits. */
+export function movedUp(st: Career, name: string): void {
+  const all = st.objectives[name];
+  if (!all) return;
+  for (const g of all) if (g.series === "IBU Cup" && !g.given) {
+    g.given = true;
+    reward(st, name, g);
+  }
+  const next = goalNow(st, name, "World Cup", "good", []);
+  if (!next) return;
+  all.unshift(next);
+  tell(st, { kind: "aim", goal: next });
+}
+/** Whoever has raced in the other series for some weeks wants something there instead. */
+export function followSquads(st: Career): void {
+  for (const a of ownAthletes(st)) {
+    const name = a.fullName, squad = squadKeyOf(st, name), all = st.objectives[name] ?? [], series = squad === "wc" ? "World Cup" : squad === "ibu" ? "IBU Cup" : null, other = series === "World Cup" ? "IBU Cup" : "World Cup";
+    if (!series || trialOf(st, a.gender) === name || !all.some((g) => g.series === other && !g.given)) continue;
+    const weeks = new Map<number, Set<string>>();
+    for (const r of st.history.races) if (r.series === series || r.series === other) if (soloOf(st.history.results[r.key]).some((x) => x.fullName === name)) weeks.set(r.week, (weeks.get(r.week) ?? new Set()).add(r.series));
+    const last = [...weeks].sort(([x], [y]) => y - x).slice(0, SETTLED);
+    if (last.length < SETTLED || last.some(([, where]) => where.has(other))) continue;
+    all.forEach((g, i) => {
+      if (g.series !== other || g.given) return;
+      const next = goalNow(st, name, series, g.level, all.filter((x) => x !== g && !x.given && x.topic !== "results").map((x) => x.topic));
+      if (!next || all.some((x) => x.label === next.label)) return;
+      all[i] = next;
+      tell(st, { kind: "aim", goal: next });
+    });
   }
 }
 

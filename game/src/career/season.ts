@@ -5,6 +5,7 @@ import { athletes, nations } from "../core/data.ts";
 import { sum } from "../core/util.ts";
 import { firstBudgets, budgetLeft } from "./budget.ts";
 import { newCalendar, seasonWeeks, weeksToChamps } from "./calendar.ts";
+import { worldCupChances } from "./chances.ts";
 import { champsWeek, mustName } from "./champs_team.ts";
 import { nextOwnRace } from "./career_race.ts";
 import { coachRests, runCoaches, runsJob, scoutWeek, squadChanges } from "./coach_jobs.ts";
@@ -16,7 +17,7 @@ import { newJob, openTalks, seasonRecord } from "./job.ts";
 import { nextMoment } from "./moments.ts";
 import { newPlan, settlePlan } from "./season_plan.ts";
 import { newTeamLife, weeklyMoods } from "./mood.ts";
-import { challengePay, settleObjectives } from "./objectives.ts";
+import { challengePay, followSquads, settleObjectives } from "./objectives.ts";
 import { newPeaks } from "./peaks.ts";
 import { watchTeam, withPotential } from "./potential.ts";
 import { chooseRivals, rivalMoods } from "./rival_teams.ts";
@@ -92,6 +93,7 @@ export function nextWeek(st: Career): void {
   rebuildWeeks(st);
   watchTeam(st);
   st.week++;
+  worldCupChances(st);
   champsWeek(st);
   restComebacks(st);
   st.team_life.cheered.push(...comebackStatus(st).filter((g) => g.done));
@@ -100,6 +102,7 @@ export function nextWeek(st: Career): void {
   rivalMoods(st);
   decideBid(st);
   runCoaches(st);
+  followSquads(st);
   setWeekGoals(st);
   nextMoment(st);
   setComebacks(st);
@@ -162,6 +165,7 @@ export function weekNews(st: Career, before: Before): WeekNews {
 
 /** Closes the season: keeps its globes and goals. Then the off-season follows, unless the player's job has to be talked about first. */
 export function finishSeason(st: Career): void {
+  worldCupChances(st, true);
   settleObjectives(st, undefined, true);
   const goals = goalsStatus(st);
   st.record.push(seasonRecord(st));

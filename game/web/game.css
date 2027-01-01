@@ -2656,3 +2656,11 @@ button.zero-pad__do:disabled { opacity: 0.4; cursor: default; }
 .watch__home-rows .is-lost { background: rgba(214, 58, 50, 0.62); transition: none; }
 .watch__home-rows .is-close em { color: var(--yellow); }
 @media (min-width: 1001px) { .is-big .race-col:has(:is(#coach_call, #own_range) > *) .watch__home { top: 98px; bottom: auto; } }
+
+/* A World Cup place won in the IBU Cup */
+.mail__who .spot-chip { color: var(--green); }
+.spot-chip.is-trial, .mail__who .spot-chip.is-trial { color: var(--yellow); border-color: var(--yellow); }
+.spot-chip.is-lost, .mail__who .spot-chip.is-lost { color: var(--muted); border-color: var(--border); }
+.goal.is-spot .goal__from { font-weight: 400; color: var(--muted); }
+.goal.is-spot .goal__label { font-weight: 700; }
+.objective.is-spot { border-color: var(--yellow); }
