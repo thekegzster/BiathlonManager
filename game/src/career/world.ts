@@ -6,6 +6,7 @@ import { chance, normal } from "../core/rng.ts";
 import { count, groupBy, interpolate, mapValues, mean, sortBy, sum, top } from "../core/util.ts";
 import { seasonBudgets, support } from "./budget.ts";
 import { newCalendar } from "./calendar.ts";
+import { hasDecided } from "./farewell.ts";
 import { openHosting } from "./hosting.ts";
 import { MOOD_START, moodRetirement, newTeamLife } from "./mood.ts";
 import { newPeaks } from "./peaks.ts";
@@ -121,7 +122,7 @@ export function startNewSeason(st: Career, goalPay: number, challengePay: number
     const mine = a.nation === nation, name = a.fullName, stays = staying.includes(name);
     let p = retirementChance(a) * (mine ? moodRetirement(devs.get(name)!.mood ?? MOOD_START) : 1);
     if (stays) p *= Math.min(1, 0.3 * 2 ** yearsTalkedRound(st, name));
-    const leaves = chance(p), gone = farewell.includes(name) || (leaves && !mine);
+    const leaves = hasDecided(st, name) ?? chance(p), gone = farewell.includes(name) || (leaves && !mine);
     if (stays && !leaves) talkedRound(st, name);
     if (mine && leaves && !farewell.includes(name)) undecided.push(name);
     if (gone) retired.push(a);

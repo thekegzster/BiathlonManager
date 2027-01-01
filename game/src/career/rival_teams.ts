@@ -86,8 +86,6 @@ export interface Stop {
   /** Points of the player's team more than theirs; null before the first race there. */
   by: number | null;
   done: boolean;
-  /** The races that count, as far as they have been held. */
-  races: { race_type: string; gender: string; by: number }[];
 }
 export interface Fight {
   nation: string;
@@ -107,7 +105,7 @@ export function fights(st: Career): Fight[] {
     const held = st.history.races.filter(counts), total = points(held.map((x) => x.key), stake);
     const stops = sortBy([...groupBy(st.calendar.races.filter(counts), (x) => `${x.series}|${x.round}`).values()], (all) => all[0].week).map((all): Stop => {
       const [{ series, round, venue_id }] = all, week = Math.max(...all.map((x) => x.week)), v = venue(venue_id), here = held.filter((x) => x.series === series && x.round === round), ahead = (keys: string[]) => { const p = points(keys, stake); return p(st.nation) - p(nation); };
-      return { series, round, week, venue: v?.name ?? "", country: v?.country ?? "", by: here.length ? ahead(here.map((x) => x.key)) : null, done: st.calendar.progress[series]?.[round] === null, races: here.map((x) => ({ race_type: x.race_type, gender: x.gender, by: ahead([x.key]) })) };
+      return { series, round, week, venue: v?.name ?? "", country: v?.country ?? "", by: here.length ? ahead(here.map((x) => x.key)) : null, done: st.calendar.progress[series]?.[round] === null };
     });
     return { nation, stake, stops, mine: total(st.nation), theirs: total(nation) };
   });

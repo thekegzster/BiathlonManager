@@ -4,6 +4,7 @@ import { raceKey } from "../career/calendar.ts";
 import { asItStands, onCourseFor, type Stands } from "../career/as_it_stands.ts";
 import { chaseLines, liveTable, stakes } from "../career/chase.ts";
 import { recordRace } from "../career/career_race.ts";
+import { lastTimers } from "../career/farewell.ts";
 import { coachClicks, jobCoach, runsJob } from "../career/coach_jobs.ts";
 import { storeSummerRace } from "../career/summer.ts";
 import { countryName } from "../core/data.ts";
@@ -33,6 +34,7 @@ import { courseOf } from "./trackside/course.ts";
 import { briefingScreen } from "./briefing.ts";
 import { climbYourself, hillOf } from "./climb_scene.ts";
 import { cls, type Html, html } from "./html.ts";
+import { farewellCard } from "./farewell.ts";
 import { button, DOTS, fitName, flag, headshot, nervesStyle, nervesWord, snowSign, spareRounds, sparesLeft, table, target, windFlag } from "./parts.ts";
 import { atHome, bibs, chasesHere, type Clicks, crowded, derived, findAthlete, firstWins, globeFoe, hostCountry, stakeHere, inSummer, isPursuit, isQuick, isTeam, newRace, racing, rivalHere, now, startRace, PACE_WORDS, type Pace } from "./race_state.ts";
 import { finishOf } from "./practice.ts";
@@ -52,7 +54,7 @@ import { zeroMat, zeroView } from "./zero_view.ts";
 import { play } from "./sound.ts";
 import { sprintYourself } from "./sprint_scene.ts";
 import { stageOpen } from "./stage.ts";
-import { aheadOf, chasedBy, filmClock, filmGlimpse, inPicture, type Scene, seenPlace, type StagePlace, stopFilm, tracksideWorks, updateTrackside } from "./trackside/view.ts";
+import { aheadOf, chasedBy, filmClock, filmGlimpse, inPicture, type Photo, photoOn, type Scene, seenPlace, type StagePlace, stopFilm, tracksideWorks, updateTrackside } from "./trackside/view.ts";
 import { flowers, replay } from "./replay.ts";
 import { dayHere, placeHere } from "./places.ts";
 import { type TurningPoint, turningPoint } from "../race/turning_point.ts";
@@ -66,8 +68,8 @@ const isProne = (e: { checkpointLabel: string }) => e.checkpointLabel.includes("
 
 setInterval(() => {
   if (!now.running || !now.race || stageOpen()) return;
-  // The race waits until they are on the mat
-  if (coming?.isConnected) return;
+  // The race waits until they are on the mat, or until the camera at the line has told two of them apart
+  if (coming?.isConnected || photoOn()) return;
   stopComing();
   const d = derived(), big = now.moments?.at;
   const last = d.end + (!big && !now.over && tracksideWorks() && d.ownEnd > d.end - GLIDE_SEC ? GLIDE_SEC : 0);
@@ -90,6 +92,12 @@ setInterval(() => {
     if (!homeAt.pace && (lineClock() >= d.ownEnd + 1 || performance.now() - homeAt.at > 1000 * SEEN_SEC)) homeAt.pace = Math.max(15, (d.end - now.time) / HOME_SEC);
     now.pace = homeAt.pace || 4;
     stop = last;
+  }
+  // Almost together over the line, or somebody's last metres: that is seen as it is
+  const tight = photoDue(), [slow, until] = sortBy([...tight && now.time < tight.at + 0.9 ? [[tight.at - PHOTO_FROM, tight.at + 0.9]] : [], ...lastMetres()], ([from]) => from)[0] ?? [Infinity, 0];
+  if (now.speed === "auto" && !big && now.time < until) {
+    if (now.time >= slow - 0.01) now.pace = 1;
+    else stop = Math.min(stop, slow);
   }
   // Before the player takes the rifle or the scope they are seen coming in and settling on the mat, at their real speed
   const [first] = arriving(), filmFrom = first && seenFrom(first);
@@ -171,6 +179,51 @@ function stopComing(): void {
   coming = null;
   stopFilm();
 }
+const PHOTO_GAP = 0.1, PHOTO_FROM = 7; // seconds
+let close: { race: unknown; photo: Photo | null } | null = null;
+/** Two who come home so close together that only the camera can tell: the player's athletes, or for a place on the podium. */
+function photoDue(): Photo | null {
+  if (close?.race !== now.race) {
+    const ends = Math.max(...events().map((e) => e.checkpointIndex)), home = firstWins() ? sortBy(events().filter((e) => e.isFinish && e.checkpointIndex === ends && !e.lapped), (e) => e.raceTime) : [];
+    const pairs = home.slice(1).map((b, i) => ({ a: home[i], b, place: i + 1, own: [home[i], b].some((e) => e.nation === now.nation) })).filter(({ a, b, place, own }) => b.raceTime - a.raceTime <= PHOTO_GAP && (own || place <= 3));
+    const [p] = sortBy(pairs, (p) => p.own ? 0 : 1, (p) => p.place);
+    close = { race: now.race, photo: p ? { at: p.a.tEnd, gap: p.b.raceTime - p.a.raceTime, race: now.race!.engine.wind, pair: [p.a, p.b].map((e, i) => ({ name: e.fullName, nation: e.nation, place: p.place + i })) } : null };
+  }
+  return close.photo;
+}
+/** Who races for the last time in this one, and who waits for them. Whoever can still make it into the next race of the weekend does not. */
+let byes: { race: unknown; all: NonNullable<Scene["byes"]> } | null = null;
+function lastRaces(): NonNullable<Scene["byes"]> {
+  if (!now.career || inSummer() || !now.race) return [];
+  if (byes?.race !== now.race) {
+    const ends = Math.max(...events().map((e) => e.checkpointIndex)), home = sortBy(events().filter((e) => e.isFinish && e.checkpointIndex === ends && !e.lapped), (e) => e.raceTime), st = career();
+    const all = lastTimers(st, now.career, home.map((e) => e.fullName)).flatMap((name) => {
+      const e = home.find((x) => x.fullName === name);
+      if (!e) return [];
+      // Teammates who aren't out there any more, or never were today; the best known ones first
+      const busy = new Set(events().filter((x) => x.nation === e.nation && x.tEnd > e.tEnd - 25).map((x) => x.fullName));
+      const friends = sortBy(st.world.athletes.filter((a) => a.nation === e.nation && a.fullName !== name && !busy.has(a.fullName)), (a) => a.gender === e.gender ? 0 : 1, (a) => -a.overall_rating).slice(0, 5);
+      return [{ name, friends: friends.map((a) => ({ name: a.fullName, nation: a.nation, woman: a.gender === "W" })) }];
+    });
+    byes = { race: now.race, all };
+  }
+  return byes.all;
+}
+const homeOf = (name: string) => events().findLast((e) => e.fullName === name && e.isFinish);
+/** From when to when the player's athletes come home for the last time. */
+function lastMetres(): [number, number][] {
+  return lastRaces().flatMap(({ name }) => { const e = homeOf(name); return e?.nation === now.nation && e.tEnd + 6 > now.time ? [[e.tEnd - 16, e.tEnd + 6] as [number, number]] : []; });
+}
+/** Their career, once they are seen over the line. */
+const goodbye = { name: "", at: 0, race: null as unknown }, GOODBYE_SEC = 9;
+function byeCard(): Html | false {
+  const all = lastRaces(), t = seenTime(), wind = now.race!.engine.wind, home = all.map(({ name }) => ({ name, e: homeOf(name)! })).filter(({ e }) => t >= e.tEnd + 2.4 && t < e.tEnd + 60);
+  const [one] = sortBy(home, ({ e }) => -e.tEnd);
+  if (one && (goodbye.name !== one.name || goodbye.race !== wind) && (one.e.nation === now.nation || inPicture() === one.name || performance.now() - goodbye.at > 1000 * GOODBYE_SEC)) Object.assign(goodbye, { name: one.name, at: performance.now(), race: wind });
+  if (goodbye.race !== wind || performance.now() - goodbye.at > 1000 * GOODBYE_SEC || photoOn()) return false;
+  const rank = now.career!.series === "World Cup" ? results().find((r) => "fullName" in r && r.fullName === goodbye.name)?.rank : undefined, card = farewellCard(career(), goodbye.name, rank);
+  return card && html`<div class="watch__bye">${card}</div>`;
+}
 const homeRace = (): HomeRace => ({ events: events(), shoots: derived().shoots, country: hostCountry(), rating: (name) => findAthlete(name)?.overall_rating ?? 0 });
 let called = 0; // when the crowd last reacted
 /** The crowd at a shot; one call at a time. */
@@ -185,6 +238,8 @@ function hear(from: number, to: number): void {
   const watching = (t: number) => now.over === "range" || (now.over !== "finish" && derived().watched.shoots.some((s) => s.nation === now.nation && s.tStart <= t && t <= s.shootEnd + 0.01));
   const real = now.pace === 1, soon = (at: number, f: () => void) => { const due = performance.now() + 1000 * (at - from); setTimeout(() => { if (performance.now() < due + 300) f(); }, 1000 * (at - from)); };
   if (real) for (const { at, hit } of crowdShots(homeRace(), from, to)) if (watching(at)) soon(at, () => react(hit));
+  // Somebody's last way home: they don't stop any more
+  if (real && crowded()) for (const { name } of lastRaces()) { const e = homeOf(name); if (e && to > e.tEnd - 26 && from < e.tEnd + 4 && performance.now() - called > 2300) { called = performance.now(); play("roar", 0.4 + 0.5 * clamp(1 - (e.tEnd - to) / 26, 0, 1)); } }
   const mine = events().filter((e) => e.nation === now.nation && e.tEnd > from && e.tStart <= to), ends = Math.max(...events().map((e) => e.checkpointIndex));
   for (const e of mine) {
     if (e.checkpointType === "SHOOT" && real && !now.auto.has(e.fullName)) {
@@ -1028,7 +1083,7 @@ const lineClock = () => tracksideWorks() ? Math.min(filmClock(), now.time) : now
 /** The same for what is told about the race. If the film has stopped somewhere, the race goes on without it. */
 function seenTime(): number {
   const line = lineClock(), at = performance.now();
-  if (line !== moved.line || !now.running) moved = { line, at };
+  if (line !== moved.line || !now.running || photoOn()) moved = { line, at };
   return isOver() || at - moved.at > 3000 ? now.time : line;
 }
 let moved = { line: -1, at: 0 };
@@ -1087,7 +1142,7 @@ function watching(map: Html): Html {
   if (!tracksideWorks()) return map;
   if (zeroing()) return html`<div class="watch is-track is-zeroing">${zeroView(placeAt(0), coached().map((n) => findAthlete(n)!), now.race!.engine.bibs, () => turned)}</div>`;
   const who = coursePositions(events(), now.time).some((p) => p.fullName === now.follow) ? now.follow : inPicture(), a = findAthlete(who), more = who === inPicture() ? aheadOf() : null;
-  return html`<div class="watch is-track"><div class="watch__view" id="trackside" data-own></div>${map}${a && chaseBar(a.fullName)}
+  return html`<div class="watch is-track"><div class="watch__view" id="trackside" data-own></div>${map}${a && chaseBar(a.fullName)}${byeCard()}
     ${a && html`<div class="watch__who"><button type="button" data-do="watch_next" data-by="-1" aria-label="The athlete before">\u2039</button>${flag(a.nation, 17)}<button type="button" class="watch__name" data-do="view_athlete" data-name="${a.fullName}"><span class="just-whole">${fitName(a.fullName)}</span><span class="just-short">${surname(a.fullName)}</span></button><button type="button" data-do="watch_next" data-by="1" aria-label="The next athlete">\u203a</button>${now.follow && html`<button type="button" class="watch__auto" data-do="watch_auto">Auto</button>`}
       ${more && html`${more.text && html`<span>${more.text}</span>`}${Math.abs(more.climb) >= 3 && html`<i class="${more.climb > 0 ? "is-up" : "is-down"}">${more.climb > 0 ? "\u25b2" : "\u25bc"} ${Math.abs(more.climb)}%</i>`}`}</div>`}</div>`;
 }
@@ -1102,6 +1157,10 @@ const placeAt = (time: number): StagePlace => {
   return { venue: now.venue_id, km: FORMATS[raceType].skiKm[one.gender], day: dayHere(), snow: inSummer() ? 0 : snowAt(engine, time), wind: round(10 * windAt(engine.wind, time)) / 10, summer: inSummer(), crowded: crowded(), home: hostCountry() || now.nation, own: atHome(), team: isTeam() };
 };
 /** Whoever is about to shoot for the player: the camera goes in with them. */
+/** When two come to the line almost together the camera is with them, unless the player has picked somebody else. */
+const photoOf = (time: number) => { const p = photoDue(); return p && !now.follow && now.pace <= 2 && time > p.at - PHOTO_FROM && time < p.at + 2 ? p.pair.find((x) => x.nation === now.nation)?.name ?? p.pair[0].name : ""; };
+/** Nor does it leave somebody who comes home for the last time. */
+const byeOf = (time: number) => now.pace > 2 ? "" : lastRaces().find(({ name }) => { const e = homeOf(name); return e?.nation === now.nation && time > e.tEnd - 16 && time < e.tEnd + 6; })?.name ?? "";
 const comingIn = (time: number) => { const [e] = arriving(); return e && time >= seenFrom(e) - 0.01 ? e.fullName : ""; };
 function sceneAt(time: number): Scene {
   const { engine } = now.race!, leaders = bibs(), d = derived();
@@ -1109,7 +1168,7 @@ function sceneAt(time: number): Scene {
   const colors = new Map(leaders ? [[leaders.yellow, "yellow"], [leaders.red, "red"]].flatMap(([n, c]) => n ? [[n, c!]] : []) as [string, string][] : []);
   return {
     events: events(), seen: d.seen, shoots: d.shoots, type: engine.draws[0]!.raceType, ...placeAt(time), time, pace: now.pace, running: now.running,
-    nation: now.nation, follow: comingIn(time) || now.follow, coming: !!comingIn(time), starts: startsUntil(), together: firstWins(), places: placesNow(unique(coursePositions(events(), time).map((p) => p.fullName))), bibs: colors, numbers: engine.bibs, known: new Set([...rivalsToFollow(events(), now.nation, d.favourites, firstWins(), time), ...foesHere()]), ghost: pace ? { id: pace.pace.id, of: who, events: pace.pace.events, label: pace.label } : null,
+    byes: lastRaces(), photo: photoDue(), nation: now.nation, follow: comingIn(time) || photoOf(time) || now.follow || byeOf(time), coming: !!comingIn(time), starts: startsUntil(), together: firstWins(), places: placesNow(unique(coursePositions(events(), time).map((p) => p.fullName))), bibs: colors, numbers: engine.bibs, known: new Set([...rivalsToFollow(events(), now.nation, d.favourites, firstWins(), time), ...foesHere()]), ghost: pace ? { id: pace.pace.id, of: who, events: pace.pace.events, label: pace.label } : null,
   };
 }
 function mapFlags(rivals: string[]): void {

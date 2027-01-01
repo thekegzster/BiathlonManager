@@ -10,7 +10,7 @@ import { effects } from "./effects.ts";
 import { change, goalLine, objectiveLine, openTab, picture, press } from "./shared.ts";
 import { recordNews } from "./trophies.ts";
 
-const SPOT = { trial: "World Cup chance", kept: "World Cup spot kept", lost: "Back to the IBU Cup" };
+export const SPOT = { trial: "World Cup chance", kept: "World Cup spot kept", lost: "Back to the IBU Cup" };
 /** What a World Cup place from the IBU Cup means for the player. */
 function spotText(st: Career, s: SpotNews): string {
   if (s.state === "kept") return `The ${s.gender === "M" ? "men" : "women"} have it this season and next.`;
@@ -25,6 +25,7 @@ function content(st: Career, m: Mail): Html {
     case "skier": return says(m.who, html`<span>Cross-country skier</span>`, m.text);
     case "hurt": return list("Your team", m.lines.map(([what, who]) => html`<div><b>${what}</b> ${who.join(", ")}</div>`));
     case "stars": return list("Out", m.who.map((a) => html`<div>${flag(a.nation, 12)} ${a.fullName} ${setbackChip(a.setback)}</div>`));
+    case "goodbyes": return list("Their last season", m.who.map((a) => html`<div>${flag(a.nation, 12)} ${a.fullName}</div>`));
     case "squads": return list(m.coach, [...m.up.length ? [html`<div><b>World Cup</b> ${m.up.join(", ")}</div>`] : [], ...m.rest.length ? [html`<div><b>Resting</b> ${m.rest.join(", ")}</div>`] : []]);
     case "goal": return goalLine(m.goal, "goal--news");
     case "challenge": return objectiveLine({ ...m.goal, done: true }, true);

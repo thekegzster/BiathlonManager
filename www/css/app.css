@@ -511,8 +511,6 @@ html, body {
 .hq-man.is-first .hq-man__face { width: 72px; min-height: 88px; }
 .hq-man.is-first .hq-man__name { font-size: 17px; }
 .hq-man.is-first .hq-man__name b { font-weight: 750; line-height: 1.15; }
-.hq-man__best { display: flex; gap: 8px; overflow: hidden; font-size: 12px; font-weight: 700; white-space: nowrap; color: var(--text); }
-.hq-man__best span { overflow: hidden; font-weight: 500; text-overflow: ellipsis; color: var(--text-muted); }
 .hq-standings { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
 .hq .hq-line { display: flex; align-items: center; gap: 8px; width: 100%; padding: 4px 0; font-size: 13px; }
 .hq button.hq-line:hover .hq-line__name { color: var(--accent); }
@@ -2199,38 +2197,7 @@ table.dataTable tbody tr.highlight-row.highlight-row:hover > td { background: co
   border-radius: var(--radius-lg);
   padding: 16px 20px;
 }
-.bm-ath-results__header { margin-bottom: 12px; }
-.bm-ath-results__title { font-size: 14px; font-weight: 700; color: var(--text); }
-.bm-ath-result__table { width: 100%; }
-
-.bm-ath-result__head,
-.bm-ath-result__row {
-  display: grid;
-  grid-template-columns: 44px 1fr 1fr 52px 46px 78px;
-  gap: 8px;
-  align-items: center;
-  padding: 6px 6px;
-}
-.bm-ath-result__head { padding-bottom: 8px; font-size: 12px; color: var(--text-muted); border-bottom: 1px solid var(--border); }
-.bm-ath-result__row {
-  font-size: 13px;
-  color: var(--text);
-  border-bottom: 1px solid rgba(255,255,255,0.04);
-  border-radius: 4px;
-  transition: background 0.1s;
-}
-.bm-ath-result__row:hover   { background: var(--bg-hover); }
-.bm-ath-result__row:last-child { border-bottom: none; }
-
-.bm-ath-result__week   { color: var(--text-dim); font-size: 12px; }
-.bm-ath-result__series { font-size: 11px; color: var(--text-muted); }
-.bm-ath-result__type   { font-weight: 600; }
-.bm-ath-result__pos    { font-weight: 800; text-align: center; }
-.bm-ath-result__pos--gold   { color: #D4AA3A; }
-.bm-ath-result__pos--silver { color: #B4BCC8; }
-.bm-ath-result__pos--bronze { color: #C07030; }
-.bm-ath-result__miss   { color: var(--text-muted); text-align: center; font-size: 12px; }
-.bm-ath-result__gap    { color: var(--text-muted); text-align: right; font-size: 12px; }
+.bm-ath-results__title { margin-bottom: 6px; font-size: 14px; font-weight: 700; color: var(--text); }
 
 /* ================================================================
    RESPONSIVE (very basic — game is desktop-first)

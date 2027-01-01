@@ -6,6 +6,7 @@ import { sum } from "../core/util.ts";
 import { firstBudgets, budgetLeft } from "./budget.ts";
 import { newCalendar, seasonWeeks, weeksToChamps } from "./calendar.ts";
 import { worldCupChances } from "./chances.ts";
+import { goodbyes } from "./farewell.ts";
 import { champsWeek, mustName } from "./champs_team.ts";
 import { nextOwnRace } from "./career_race.ts";
 import { coachRests, runCoaches, runsJob, scoutWeek, squadChanges } from "./coach_jobs.ts";
@@ -94,6 +95,7 @@ export function nextWeek(st: Career): void {
   watchTeam(st);
   st.week++;
   worldCupChances(st);
+  goodbyes(st);
   champsWeek(st);
   restComebacks(st);
   st.team_life.cheered.push(...comebackStatus(st).filter((g) => g.done));

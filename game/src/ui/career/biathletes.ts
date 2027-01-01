@@ -1,7 +1,7 @@
 // Biathletes: the teams of all countries, and the page of one athlete.
 import { seriesTitle } from "../../career/calendar.ts";
 import { countryTeams } from "../../career/career_race.ts";
-import { careerHistory, flowerCeremonies, stagesOf } from "../../career/history.ts";
+import { allSeasons, flowerCeremonies, stagesOf } from "../../career/history.ts";
 import { UNHAPPY } from "../../career/mood.ts";
 import { trialGoal } from "../../career/chances.ts";
 import { objectivesStatus } from "../../career/objectives.ts";
@@ -13,7 +13,7 @@ import { currentAthletes, TIRED_BELOW } from "../../career/training.ts";
 import type { Career, Current, SeasonLine } from "../../career/types.ts";
 import type { SoloResult } from "../../race/results.ts";
 import { shootingFrom } from "../../core/ratings.ts";
-import { hash, ordinal, round, sum } from "../../core/util.ts";
+import { groupBy, hash, ordinal, round, sum } from "../../core/util.ts";
 import { venue } from "../../race/venues.ts";
 import { raceLabel } from "../../race/formats.ts";
 import { percentText, seasonStats } from "../athlete.ts";
@@ -92,7 +92,7 @@ function profile(st: Career, a: Current): Html {
     <div class="bm-ath-body"><div class="bm-ath-attrs"><div class="bm-ath-attrs__title">Ratings</div>${skillRatings(a, own, !isUnseen(st, name))}${own && rebuildLine(st, name)}
         <div class="sp-medals ath-stats">${tile(stats.ski === null ? "\u2013" : ordinal(stats.ski), "Ski Percentile")}${tile(percentText(stats.prone), "Prone Shooting")}${tile(percentText(stats.stand), "Standing Shooting")}${tile(String(flowerCeremonies(st, name)), "Flower Ceremonies")}</div>${byHandLine(st, name)}${lastRaces(st, name)}</div>
       <div class="bm-ath-season"><div class="bm-ath-season__title">This Season</div>${cups}${seasonChart(st, racesRun(st, name), squad)}${own && st.rivals[name] && html`<div class="bm-ath-season__title">Rival</div>${duel(st, name, st.rivals[name])}`}${medals.length > 0 && html`<div class="bm-ath-season__title">Medals</div>${medalLines(medals, false)}`}</div></div>
-    ${pastSeasons(st, a)}${raceList(st, name)}</div>`;
+    ${seasons(st, a)}${raceList(st, name)}</div>`;
 }
 /** Every race of this season with their result in it, the latest at the end. */
 const racesRun = (st: Career, name: string) => racesOf(st.history).flatMap((r) => { const me = (r.results as SoloResult[]).find((x) => x.fullName === name); return me ? [{ ...r, me }] : []; });
@@ -106,15 +106,18 @@ function proneAndStanding(me: { shooting: string; total_misses: number }, type: 
   const stages = stagesOf(me.shooting, type), missed = (stance: string) => sum(stages.filter((s) => s.stance === stance).map((s) => s.misses));
   return stages.length ? `${missed("prone")}+${missed("stand")}` : String(me.total_misses);
 }
+/** The season by venue, the latest on top: every race there with the place, the misses and the gap. */
 function raceList(st: Career, name: string): Html {
-  const weeks = new Map(st.history.races.map((r) => [r.key, r.week])), rows = racesRun(st, name);
-  const cells = (style: string, week: string | number, series: string, type: string, place: string, misses: string | number, gap: string, medal = "") => html`<div class="${style}"><div class="bm-ath-result__week">${week}</div><div class="bm-ath-result__series">${series}</div><div class="bm-ath-result__type">${type}</div>
-    <div class="${cls("bm-ath-result__pos", medal && `bm-ath-result__pos--${medal}`)}">${place}</div><div class="bm-ath-result__miss">${misses}</div><div class="bm-ath-result__gap">${gap}</div></div>`;
-  return html`<div class="bm-ath-results"><div class="bm-ath-results__header"><div class="bm-ath-results__title">Races This Season</div></div>${rows.length ? html`<div class="bm-ath-result__table">${cells("bm-ath-result__head", "Week", "Series", "Race", "Place", "Misses", "Gap")}
-    ${rows.map(({ key, series, race_type, me }) => cells("bm-ath-result__row", weeks.get(key)!, seriesTitle(series, st.season), raceLabel(race_type), ordinal(me.rank), proneAndStanding(me, race_type), me.gap, medalClass(me.rank)))}</div>` : html`<div class="bm-ath-results__none">No races yet</div>`}</div>`;
+  const raced = new Map(st.history.races.map((r) => [r.key, r])), stops = [...groupBy(racesRun(st, name), (r) => `${r.series}|${r.round}`).values()].reverse();
+  return html`<div class="bm-ath-results"><div class="bm-ath-results__title">Races This Season</div>${!stops.length && html`<div class="bm-ath-results__none">No races yet</div>`}${stops.map((races) => {
+    const [{ key, series }] = races, v = venue(raced.get(key)!.venue_id);
+    return html`<div class="ath-stop"><div class="ath-stop__where">${flag(v?.country, 24)}<div><b>${v?.name}</b><span>${seriesTitle(series, st.season)}</span></div></div><div class="ath-stop__races">${races.map(({ key, race_type, me }) => press("open_race", key, cls("ath-race", me.rank <= 3 && `is-${medalClass(me.rank)}`), html`<span class="ath-race__type">${raceLabel(race_type)}</span><b>${ordinal(me.rank)}</b>
+      <span class="ath-race__more"><span aria-label="Misses ${proneAndStanding(me, race_type)}">${proneAndStanding(me, race_type)}</span><span>${me.rank === 1 ? "Winner" : me.gap}</span></span>`))}</div></div>`;
+  })}</div>`;
 }
-function pastSeasons(st: Career, a: Current): Html | false {
-  const rows = careerHistory(st, a.fullName);
+function seasons(st: Career, a: Current): Html | false {
+  // This season's shooting as it stands on the rest of the page, with the relays
+  const { prone, stand } = seasonStats(st, a), rows = allSeasons(st, a.fullName).map((r) => r.season === st.season ? { ...r, prone: prone ?? undefined, stand: stand ?? undefined } : r);
   if (!rows.length) return false;
   const cell = (x: Html | string | number | false | null, style = "") => html`<td class="${style}">${x}</td>`, ibu = rows.some((r) => r.ibu_starts > 0), wc = !ibu || rows.some((r) => r.wc_starts > 0), badge = (x: number | null | undefined) => cell(x != null && ratingBadge(x));
   // A series without a start stays empty
@@ -125,7 +128,7 @@ function pastSeasons(st: Career, a: Current): Html | false {
       ${["wins", "podiums", "top10"].map((x) => cell(r[`${key}_${x}`], r[`${key}_${x}`] ? "" : "is-zero"))}`;
   };
   const columns = html`<th class="is-first">Overall</th>${["Points", "Starts", "Wins", "Podiums", "Top 10"].map((x) => html`<th>${x}</th>`)}`, share = (x: number | null | undefined) => x == null ? "" : percentText(x);
-  return html`<div class="ath-history"><div class="bm-ath-season__title">Past Seasons</div><div class="ath-history__wrap"><table><thead><tr><th></th><th colspan="3">Ratings</th>${wc && html`<th class="is-first" colspan="6">World Cup</th>`}${ibu && html`<th class="is-first" colspan="6">IBU Cup</th>`}
+  return html`<div class="ath-history"><div class="bm-ath-season__title">Seasons</div><div class="ath-history__wrap"><table><thead><tr><th></th><th colspan="3">Ratings</th>${wc && html`<th class="is-first" colspan="6">World Cup</th>`}${ibu && html`<th class="is-first" colspan="6">IBU Cup</th>`}
       <th class="is-first" colspan="2">Shooting</th><th class="is-first">Medals</th></tr><tr><th>Season</th><th></th><th>Ski</th><th>Shoot</th>${wc && columns}${ibu && columns}<th class="is-first">Prone</th><th>Standing</th><th class="is-first"></th></tr></thead>
     <tbody>${rows.map((r) => html`<tr>${cell(r.season, "is-year")}${badge(r.overall)}${badge(r.ski)}${badge(r.shooting && shootingFrom(r.shooting, a.shoot_speed_rating))}${wc && series(r, "wc")}${ibu && series(r, "ibu")}${cell(share(r.prone), "is-first")}${cell(share(r.stand))}
       <td class="is-first">${[r.gold, r.silver, r.bronze].map((n, i) => n > 0 && html`<span class="ath-history__medal">${medalDot(i + 1)}${n > 1 && n}</span>`)}</td></tr>`)}</tbody></table></div></div>`;

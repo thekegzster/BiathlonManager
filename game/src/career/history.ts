@@ -45,6 +45,17 @@ const FLOWERS = 6;
 export const stagesOf = (shooting: string, type: string) =>
   shooting === "" ? [] : shooting.split("+").map((m, i) => ({ misses: +m, stance: FORMATS[type as RaceType].shoots[i % FORMATS[type as RaceType].shoots.length] }));
 
+let running: { st: Career; races: number; week: number; lines: Map<string, SeasonLine> } | null = null;
+/** Their seasons with the one that is going on, as far as it has got. */
+export function allSeasons(st: Career, name: string): SeasonLine[] {
+  const past = careerHistory(st, name);
+  if (past.some((s) => s.season === st.season)) return past;
+  const races = st.history.races.length;
+  if (running?.st !== st || running.races !== races || running.week !== st.week) running = { st, races, week: st.week, lines: new Map(playedSeason(st).map((s) => [s.fullName, s])) };
+  const [a] = isUnseen(st, name) ? [] : currentAthletes(st, st.world.athletes.filter((x) => x.fullName === name)), line = running.lines.get(name);
+  return !a && !line ? past : [{ ...line, fullName: name, season: st.season, nation: line?.nation ?? a.nation, ...a && { overall: round(a.overall_rating), ski: round(a.ski_rating), shooting: round(a.shoot_accuracy_rating) } }, ...past];
+}
+
 /** The lines of the season that was just played, for everyone who raced. */
 export function playedSeason(st: Career): SeasonLine[] {
   type Line = SoloResult & { series: string; race_type: string; gender: string };

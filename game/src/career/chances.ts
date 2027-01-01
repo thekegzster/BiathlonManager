@@ -30,58 +30,66 @@ function send(st: Career, g: Gender, name: string, to: "wc" | "ibu"): void {
   settleSquads(st);
 }
 
-/**
- * When a week is over: who has won a place, and who has defended theirs. `final`: the season is
- * over, so nobody gets another weekend.
- */
-export function worldCupChances(st: Career, final = false): void {
-  const others: SpotNews[] = [];
-  const news = (n: Nation, who: string, state: SpotNews["state"], won?: string) => {
-    const line: SpotNews = { who, nation: n.nat, gender: n.gender, state, ...won && { won } };
-    if (n.nat === st.nation) tell(st, { kind: "spot", ...line });
-    else others.push(line);
-  };
+/** `until`: the last week they have for it. `quiet`: only more time. */
+interface Verdict { n: Nation; line: SpotNews; until?: number; quiet?: boolean }
+/** What the races before `week` have decided: who has won a place, and who has defended theirs or lost it. */
+function verdicts(st: Career, week: number, final: boolean): Verdict[] {
+  const out: Verdict[] = [], lineOf = (n: Nation, who: string, state: SpotNews["state"], won?: string): SpotNews => ({ who, nation: n.nat, gender: n.gender, state, ...won && { won } });
   for (const n of st.world.nations) {
     if (!n.trial || !n.holder) continue;
-    const who = n.holder, own = n.nat === st.nation, places = placesOf(st, who, "World Cup", n.trial.from);
-    if (places.some((p) => p <= DEFEND_PLACE)) {
+    const places = placesOf(st, n.holder, "World Cup", n.trial.from);
+    if (places.some((p) => p <= DEFEND_PLACE)) { out.push({ n, line: lineOf(n, n.holder, "kept") }); continue; }
+    if (!final && week <= n.trial.until) continue;
+    // Whoever was ill the whole time gets the next weekend instead
+    const [until] = final || places.length ? [] : cupWeeks(st, n.gender, week);
+    out.push(until === undefined ? { n, line: lineOf(n, n.holder, "lost") } : { n, line: lineOf(n, n.holder, "trial"), until, quiet: true });
+  }
+  if (final) return out;
+  const lost = new Set(out.filter((v) => v.line.state === "lost").map((v) => v.n));
+  for (const n of st.world.nations) {
+    if (n.wc_spots > 0 && !lost.has(n)) continue;
+    const weeks = cupWeeks(st, n.gender, week).slice(0, WEEKENDS);
+    if (!weeks.length) continue;
+    const good = st.history.races.filter((r) => r.week === week - 1 && r.series === "IBU Cup" && r.gender === n.gender && !isTeamRace(r.race_type))
+      .flatMap((r) => soloOf(st.history.results[r.key]).filter((x) => x.nation === n.nat && x.rank <= EARN_PLACE).map((x) => ({ who: x.fullName, rank: x.rank, race: raceTitle(r.race_type, r.gender) })));
+    const [best] = sortBy(good, (p) => p.rank);
+    if (best) out.push({ n, line: lineOf(n, best.who, "trial", `${best.rank === 1 ? "Won" : `${ordinal(best.rank)} in`} the ${best.race.toLowerCase()}`), until: weeks.at(-1)! });
+  }
+  return out;
+}
+/** The same for the week that is just over, before it happens. */
+export const spotsDecided = (st: Career, final: boolean): SpotNews[] => verdicts(st, st.week + 1, final).filter((v) => !v.quiet).map((v) => v.line);
+
+/** When a week is over. `final`: the season is over, so nobody gets another weekend. */
+export function worldCupChances(st: Career, final = false): void {
+  const others: SpotNews[] = [];
+  for (const { n, line, until, quiet } of verdicts(st, st.week, final)) {
+    const { who, state } = line, own = n.nat === st.nation;
+    if (quiet) { n.trial!.until = until!; continue; }
+    if (own) tell(st, { kind: "spot", ...line });
+    else others.push(line);
+    if (state === "kept") {
       delete n.trial;
       n.holds = true;
-      news(n, who, "kept");
       if (!own) continue;
       for (const goal of [...st.goals ?? [], ...st.sponsor?.goals ?? []]) if (outgrown(st, n.gender, who, goal)) goal.reached = true;
       closeRival(st, n.gender);
       movedUp(st, who);
       continue;
     }
-    if (!final && st.week <= n.trial.until) continue;
-    // Whoever was ill the whole time gets the next weekend instead
-    const [next] = final || places.length ? [] : cupWeeks(st, n.gender, st.week);
-    if (next !== undefined) {
-      n.trial.until = next;
+    if (state === "trial") {
+      Object.assign(n, { wc_spots: 1, holder: who, trial: { from: st.week, until } });
+      if (own) send(st, n.gender, who, "wc");
       continue;
     }
     delete n.trial;
     delete n.holder;
     n.wc_spots = 0;
-    news(n, who, "lost");
     if (!own) continue;
     send(st, n.gender, who, "ibu");
     // It wasn't the coach who sent them back
     if (st.team_life.squads) st.team_life.squads[n.gender] = structuredClone(st.squads[n.gender]);
     changeMood(st, who, LOST_MOOD);
-  }
-  if (!final) for (const n of st.world.nations) {
-    if (n.wc_spots > 0) continue;
-    const weeks = cupWeeks(st, n.gender, st.week).slice(0, WEEKENDS);
-    if (!weeks.length) continue;
-    const good = st.history.races.filter((r) => r.week === st.week - 1 && r.series === "IBU Cup" && r.gender === n.gender && !isTeamRace(r.race_type))
-      .flatMap((r) => soloOf(st.history.results[r.key]).filter((x) => x.nation === n.nat && x.rank <= EARN_PLACE).map((x) => ({ who: x.fullName, rank: x.rank, race: raceTitle(r.race_type, r.gender) })));
-    const [best] = sortBy(good, (p) => p.rank);
-    if (!best) continue;
-    Object.assign(n, { wc_spots: 1, holder: best.who, trial: { from: st.week, until: weeks.at(-1)! } });
-    if (n.nat === st.nation) send(st, n.gender, best.who, "wc");
-    news(n, best.who, "trial", `${best.rank === 1 ? "Won" : `${ordinal(best.rank)} in`} the ${best.race.toLowerCase()}`);
   }
   if (others.length) tell(st, { kind: "spots", lines: others });
 }

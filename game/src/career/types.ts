@@ -317,6 +317,7 @@ export type News =
   | { kind: "word" | "skier"; who: string; text: string; did?: Consequence[] }
   | { kind: "hurt"; lines: [string, string[]][] }
   | { kind: "stars"; who: { fullName: string; nation: string; setback: Setback }[] }
+  | { kind: "goodbyes"; who: { fullName: string; nation: string }[] }
   | { kind: "squads"; coach: string; up: string[]; rest: string[] }
   | { kind: "goal"; goal: Partial<Goal> & Partial<Status> & { from: string; label: string } }
   | { kind: "challenge"; goal: Objective & Partial<Status> }
@@ -682,6 +683,10 @@ export interface Career {
   moments_seen: Record<string, number>;
   offseason: OffSeason | null;
   hosting?: Hosting;
+  /** Season and week the player has looked back at last. */
+  looked_back?: string;
+  /** Stars of other nations: who has decided whether to stop after `season`, and who does. */
+  goodbyes?: { season: number; asked: string[]; leaving: string[] };
   champs?: ChampsTeam;
   /** The teams to beat for `nation` this season, the main one first; see rival_teams.ts. */
   rival_teams?: { nation: string; teams: RivalTeam[] };
