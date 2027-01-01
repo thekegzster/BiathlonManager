@@ -29,7 +29,7 @@ interface Level {
 export const OBJECTIVES: Level[] = [
   { level: "steady", aim: 0.5, low: 0.38, high: 0.62, few: 5, mood: 10, skill: 0.4, pay: 0 },
   { level: "good", aim: 0.28, low: 0.18, high: 0.38, few: 4, mood: 12, skill: 0.7, pay: 0 },
-  { level: "challenge", aim: 0.13, low: 0.06, high: 0.2, few: 1, mood: 28, skill: 0, pay: 1 },
+  { level: "challenge", aim: 0.16, low: 0.08, high: 0.27, few: 1, mood: 28, skill: 0, pay: 1 },
 ];
 const levelOf = (level: ObjectiveLevel) => OBJECTIVES.find((o) => o.level === level)!;
 /** What reaching it does for the athlete. */
@@ -98,19 +98,20 @@ const objective = (name: string, level: ObjectiveLevel, goal: Omit<Goal, "from" 
   { ...goal, level, from: name, face: name, names: [name], pay: levelOf(level).pay, given: false }
 );
 
-/** Three objectives for one athlete, each on another topic if possible. `kept`: those that stay as they are. */
-function athleteObjectives(name: string, mine: Season, past: SeasonLine[], champs: string, nation: string, age: number, kept: Objective[]): Objective[] {
-  const fits = objectiveIdeas(mine, past, champs, age).flatMap((idea) => {
-    const values = goalValues(idea.goal, mine, nation);
+/** Three objectives for one athlete, each on another topic if possible. `kept`: those that stay as they are. A challenge goes by `strong`, where the IBU Cup has full teams. */
+function athleteObjectives(name: string, mine: Season, strong: Season, past: SeasonLine[], champs: string, nation: string, age: number, kept: Objective[]): Objective[] {
+  const fitting = (season: Season) => objectiveIdeas(season, past, champs, age).flatMap((idea) => {
+    const values = goalValues(idea.goal, season, nation);
     return idea.targets.map((target) => ({ idea, target, chance: chanceOf(idea.goal.kind, target, values), topic: idea.goal.topic, own: idea.own?.(target) ?? false }));
   });
+  const fits = fitting(mine), hopes = fitting(strong);
   // The hardest first, so that it gets the best choice
   const chosen = [...kept];
   for (const { level, aim, low, high, few } of [...OBJECTIVES].reverse()) {
     if (chosen.some((c) => c.level === level)) continue;
     // Without a miss it takes half as many
     const enough = ({ idea: { goal }, target }: typeof fits[number]) => goal.kind !== "finishes" || goal.topic === "champs" || target >= (goal.clean ? few / 2 : few);
-    const left = fits.filter((f) => enough(f) && !chosen.some((c) => c.topic === f.topic));
+    const left = (level === "challenge" ? hopes : fits).filter((f) => enough(f) && !chosen.some((c) => c.topic === f.topic));
     let open = left.filter((f) => f.chance >= low && f.chance <= high);
     // Nothing that hard or easy: whatever comes closest
     if (!open.length) open = left.filter((f) => f.chance > 0.02 && Math.abs(f.chance - aim) < 0.25);
@@ -124,23 +125,25 @@ function athleteObjectives(name: string, mine: Season, past: SeasonLine[], champ
 
 /** For those who won't race the World Cup or IBU Cup if things go as planned: the juniors want something from their own cup, the others want to race at all. */
 function reserveObjectives(st: Career, a: Person, past: SeasonLine[]): Objective[] {
-  const junior = st.squads[a.gender].junior.includes(a.fullName), series = junior ? JUNIOR : "IBU Cup", place = expectedPlace(st, a, series), reach = junior ? 1 : withinReach(past, series, a.age ?? 27);
-  const step = (share: number) => PLACES.find((p) => p >= Math.max(share * place, reach)) ?? 80;
+  const junior = st.squads[a.gender].junior.includes(a.fullName), series = junior ? JUNIOR : "IBU Cup", place = expectedPlace(st, a, series), full = expectedPlace(st, a, series, true), reach = junior ? 1 : withinReach(past, series, a.age ?? 27);
+  const step = (share: number, from = place) => PLACES.find((p) => p >= Math.max(share * from, reach)) ?? 80;
   const goal = (level: ObjectiveLevel, finish: number | null, n = 1) => objective(a.fullName, level, {
     topic: "results", kind: "finishes", series, finish, target: n, chance: levelOf(level).aim, label: finish === null ? `${n} ${series} races` : `${several(n, resultName(finish))} in the ${series}`,
   });
-  return [junior ? goal("steady", step(1), 4) : goal("steady", null, 8), goal("good", step(0.7), 3), goal("challenge", step(junior ? 0.42 : 0.3), junior ? 1 : 2)];
+  return [junior ? goal("steady", step(1), 4) : goal("steady", null, 8), goal("good", step(0.7), 3), goal("challenge", step(junior ? 0.42 : 0.3, full), junior ? 1 : 2)];
 }
 
 /** `keep`: the objectives that stay, for a season that has begun. */
 export function makeObjectives(st: Career, outlook: Season, keep: (o: Objective) => boolean = () => false): void {
   const finishes = groupBy(outlook.finishes, (f) => f.fullName), overall = groupBy(outlook.overall, (o) => o.fullName), champs = champsName(st.season);
   const before = st.objectives;
+  const full = outlook.full ?? outlook, others = (all: { series: string }) => all.series !== "IBU Cup", ibu = (all: { series: string }) => !others(all);
+  const strong = (name: string): Season => { const own = (x: { fullName: string | null }) => x.fullName === name; return { ...outlook, finishes: [...outlook.finishes.filter(others), ...full.finishes.filter(ibu)].filter(own), overall: [...outlook.overall.filter(others), ...full.overall.filter(ibu)].filter(own) }; };
   st.objectives = Object.fromEntries(ownAthletes(st).map((a) => {
     const name = a.fullName, past = careerHistory(st, name), own = finishes.get(name), kept = (before[name] ?? []).filter(keep), reserve = () => [...kept, ...reserveObjectives(st, a, past).filter((r) => !kept.some((k) => k.level === r.level))];
     const inOrder = (all: Objective[]) => sortBy(all, (g) => OBJECTIVES.findIndex((o) => o.level === g.level));
     if (!own) return [name, inOrder(reserve())];
-    const goals = athleteObjectives(name, { ...outlook, finishes: own, overall: overall.get(name) ?? [] }, past, champs, st.nation, a.age ?? 27, kept);
+    const goals = athleteObjectives(name, { ...outlook, finishes: own, overall: overall.get(name) ?? [] }, strong(name), past, champs, st.nation, a.age ?? 27, kept);
     const all = goals.length === 3 ? goals : [...goals, ...reserve().filter((r) => !goals.some((g) => g.level === r.level))];
     return [name, inOrder(all)];
   }));
