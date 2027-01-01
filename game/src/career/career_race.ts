@@ -31,7 +31,7 @@ import { energyOf } from "./blocks.ts";
 import { focusOf } from "./season_plan.ts";
 import { champsAllowed, champsTeam } from "./champs_team.ts";
 import { addEnergy, availableAthletes, currentAthletes, getDev, getPlan, raceEffects, raceField, RACE_ENERGY, tiredness } from "./training.ts";
-import type { Career, Current, Dev, Plan, RaceInfo, SeasonLine, Standing } from "./types.ts";
+import type { Career, Current, Dev, Entry, Plan, RaceInfo, SeasonLine, Standing } from "./types.ts";
 
 export interface Pool {
   athletes: Current[];
@@ -244,9 +244,16 @@ export function countryTeams(st: Career, nation: string): CountryAthlete[] {
   return sortBy(rows, (a) => -knownRating(st, a));
 }
 
+/** The startlist that is out already, as long as everybody of the player's on it can race. */
+export function listOut(st: Career, info: RaceInfo): Entry["list"] {
+  const entry = st.entries?.[raceKey(info)], pools = entry?.list && careerPools(st, info)?.pools;
+  return pools && Object.entries(entry!.picks).every(([g, names]) => names.every((n) => pools[g as Gender]?.athletes.some((a) => a.fullName === n))) ? entry!.list : undefined;
+}
 type Pick = { fullName: string; nation: string; gender: Gender };
-/** Startlist for a career race: the player's picks plus the other nations' teams. `groups`: when the picks start. */
+/** Startlist for a career race: the one that is out, or the player's picks plus the other nations' teams. `groups`: when the picks start. */
 export function careerStartlist(st: Career, info: RaceInfo, picks: Pick[], seed: SeedLine[] | null = null, groups = settleGroups(picks.map((p) => p.fullName))): Starter[] {
+  const out = listOut(st, info);
+  if (out) return structuredClone(out.roster);
   const { nation } = st, type = info.race_type as RaceType, g = info.gender as Gender, { nations } = st.world, chosen = new Set(picks.map((p) => p.fullName));
   let athletes = availableAthletes(st);
   if (info.series === "World Cup" && type !== "PU") {
@@ -317,6 +324,7 @@ export function recordRace(st: Career, results: Result[], info: RaceInfo, starte
   const key = raceKey(info);
   st.history.races.push({ ...raceInfo(info), week: st.week, key });
   st.history.results[key] = results;
+  delete st.entries?.[key];
   if (book) noteRecords(st, book);
   const { moment } = st.team_life;
   if (moment?.reply !== undefined && results.some((r) => r.nation === st.nation)) moment.over = true;

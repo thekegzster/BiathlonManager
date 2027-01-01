@@ -13,6 +13,7 @@ import { playMoments } from "../race.ts";
 import { newRace } from "../race_state.ts";
 import { change, press, shortName } from "./shared.ts";
 import { nobodyYet } from "./staff.ts";
+import { save } from "../saves.ts";
 
 const SCENES: Record<string, Html> = {
   peaks: html`<path fill="#33507d" d="M0 90 L60 30 L95 62 L150 12 L215 70 L250 42 L320 90Z"/><path fill="#dfe8f5" d="M150 12 L172 32 L160 30 L151 38 L142 29 L130 30Z M60 30 L74 43 L62 41 L50 40Z M250 42 L262 51 L240 50Z"/><path fill="#223a5e" d="M0 90 L0 72 L80 58 L170 78 L250 64 L320 76 L320 90Z"/>`,
@@ -97,6 +98,8 @@ function toTheRace(g: Gender): boolean {
   const st = career(), race = summerRace(st, g);
   if (!race) return false;
   const { info, roster } = race;
+  (st.offseason!.summer!.lists ??= {})[g] = roster.map((r) => r.fullName);
+  save();
   newRace({ career: info, race_type: info.race_type, gender: info.gender, venue_id: info.venue_id, nation: st.nation, roster });
   go("career_race");
   return true;

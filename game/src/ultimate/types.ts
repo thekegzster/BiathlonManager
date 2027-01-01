@@ -1,6 +1,6 @@
 // What is stored about an Ultimate Team. The athletes themselves come from the data; only those
 // who were made up are stored whole.
-import type { Gender, Athlete } from "../core/types.ts";
+import type { Gender, Athlete, Starter } from "../core/types.ts";
 import type { Result } from "../race/results.ts";
 
 export type League = "wc" | "ibu";
@@ -178,6 +178,8 @@ export interface Ultimate {
   weekend: number;
   /** Races of this weekend that are run. */
   slot: number;
+  /** The team picked for the next race; `roster`: the startlist, once it was seen. */
+  entry?: { race: string; picks: string[]; roster?: Starter[] };
   venues: string[];
   clubs: Club[];
   made: Athlete[];

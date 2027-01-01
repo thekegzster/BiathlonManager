@@ -1560,6 +1560,10 @@ button.face-off__side { cursor: pointer; }
 button.face-off__side:hover { border-color: var(--accent); }
 .face-off__side.is-moving { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .bm-topbar__title { white-space: nowrap; }
+/* Full Race, and Exit Race in the same place on the next screen */
+.bm-topbtn.is-main { justify-content: center; width: 112px; padding-inline: 0; }
+.bm-topbtn.is-go, .bm-topbtn.is-go:is(:hover, :focus) { color: #fff; background: var(--accent-dark); border-color: var(--accent-dark); }
+.bm-topbtn.is-go:hover { filter: brightness(1.15); }
 
 /* ---- Weather --------------------------------------------------------------- */
 

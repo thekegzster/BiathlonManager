@@ -88,7 +88,7 @@ export function startSeason(st: Career): void {
 export function nextWeek(st: Career): void {
   for (const n of coachRests(st)) st.plans[n] = "rest";
   trainingWeek(st);
-  Object.assign(st, { plans: {}, trains: [] }); // a week off is only for one week
+  Object.assign(st, { plans: {}, trains: [], entries: {} }); // a week off is only for one week
   rebuildWeeks(st);
   watchTeam(st);
   st.week++;

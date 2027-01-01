@@ -1195,6 +1195,6 @@ export function screen(top: Html): Html {
   return html`<div class="mode-shell"><div class="mode-topbar">${top}</div><div class="tabbable"><div class="tab-content"><div class="tab-pane active" data-key="${now.tab}">${now.tab === "Race" && now.race ? raceTab() : setupTab()}</div></div></div></div>`;
 }
 addScreen("quick", () => screen(now.race ? html`<div class="mode-topbar__left"></div><div class="mode-topbar__center"><div class="bm-topbar__title">${venue(now.venue_id)!.name} \u2014 ${raceTitle(now.race_type, now.gender)}</div></div>
-  <div class="mode-topbar__right"><button type="button" class="btn bm-topbtn" data-do="quick_exit">Exit Race</button>${settingsButton()}</div>` : html`<button type="button" class="btn btn-default" data-do="home">Home</button>${settingsButton()}`));
+  <div class="mode-topbar__right"><button type="button" class="btn bm-topbtn is-main" data-do="quick_exit">Exit Race</button>${settingsButton()}</div>` : html`<button type="button" class="btn btn-default" data-do="home">Home</button>${settingsButton()}`));
 addScreen("career_race", () => screen(html`<div class="mode-topbar__left"></div><div class="mode-topbar__center"><div class="bm-topbar__title">${venue(now.venue_id)!.name} \u2014 ${raceTitle(now.race_type, now.gender)}</div></div>
-  <div class="mode-topbar__right"><button type="button" class="btn bm-topbtn" data-do="career_exit_race">Exit Race</button>${settingsButton()}</div>`));
+  <div class="mode-topbar__right"><button type="button" class="btn bm-topbtn is-main" data-do="career_exit_race">Exit Race</button>${settingsButton()}</div>`));

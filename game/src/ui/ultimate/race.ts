@@ -42,10 +42,17 @@ export function complete(st: Ultimate): boolean {
   }
   return true;
 }
+const raceOf = (st: Ultimate) => [st.season, st.weekend, st.slot].join("|");
+const isOut = () => { if (!ultimate().entry?.roster) return false; notify("The startlist is out already.", "message", 3); return true; };
+/** Keeps the team for when the player comes back to this race. */
+const remember = (st: Ultimate, roster = st.entry?.roster) => { st.entry = { race: raceOf(st), picks: [...race!.picks], ...(roster ? { roster: structuredClone(roster) } : {}) }; };
 export function prepare(st: Ultimate): void {
   const slot = nextSlot(st);
   if (!slot || !complete(st)) return;
-  race = { slot, picks: usualPicks(st, slot), done: null };
+  // What was picked before, as long as they are all in the team
+  const before = st.entry?.race === raceOf(st) && st.entry.picks.every((n) => st.cards[n]?.club === st.me) ? st.entry : null;
+  if (!before) delete st.entry;
+  race = { slot, picks: before ? [...before.picks] : usualPicks(st, slot), done: null };
   moving = null;
   go("ult_team");
 }
@@ -53,7 +60,7 @@ const about = (st: Ultimate) => {
   const d = duelOf(st, st.me), cup = cupOf(st, mine(st).league), foe = d ? other(d, st.me) : "", group = cup && !inKnockout(st.weekend) ? cup.groups[groupOf(cup, st.me)] : undefined, what = raceTitle(race!.slot.type, race!.slot.gender);
   return { venue: venue(st.venues[st.weekend - 1])!, host: hostOf(st), foe, group, title: d ? `${what}, ${roundName(st).toLowerCase()} against ${clubOf(st, foe).name}${winsIn(d, st.me) + winsIn(d, foe) ? `, ${winsIn(d, st.me)}\u2013${winsIn(d, foe)}` : ""}` : `${what}, ${stageOf(st.weekend) ? "group race" : "seeding"}` };
 };
-const setupNow = (st: Ultimate, picks: string[]) => setupRace(st, mine(st).league, race!.slot, picks);
+const setupNow = (st: Ultimate, picks: string[]) => { const s = setupRace(st, mine(st).league, race!.slot, picks); return st.entry?.roster ? { ...s, roster: structuredClone(st.entry.roster) } : s; };
 const pickedOf = (st: Ultimate, g: Gender) => race!.picks.filter((n) => baseOf(st, n).gender === g);
 
 function list(st: Ultimate, g: Gender): Html {
@@ -86,14 +93,14 @@ function tellChange(st: Ultimate): void {
 addScreen("ult_team", () => {
   const st = ultimate(), { slot, done } = race!, { venue: v, title, host } = about(st), legs = legsFor(slot);
   if (done) return html`<div class="mode-shell">${resultsScreen({ race_type: slot.type, gender: slot.gender, venue_id: v.venue_id, nation: st.me, place: placeFor(v.venue_id, slot.type as RaceType, slot.gender, v.venue_id, v.country, host?.code === st.me) }, done.results, done.events, html`<button type="button" class="bm-btn bm-btn--primary" data-do="ult_seen">Continue \u2192</button>`)}</div>`;
-  const view = clubView(v.venue_id, slot.type, slot.gender, v.country), top = (action: string, label: string) => html`<button type="button" class="btn bm-topbtn" data-do="${action}">${label}</button>`;
-  return html`<div class="mode-shell"><div class="mode-topbar"><div class="mode-topbar__left">${top("ult_home", "\u2190 Back")}</div><div class="mode-topbar__center"><div class="bm-topbar__title">${v.name}  \u2014  ${title}</div></div><div class="mode-topbar__right">${top("ult_simulate", "Simulate")}${top("ult_moments", "Big Moments")}${top("ult_full", "Full Race \u2192")}</div></div>
+  const view = clubView(v.venue_id, slot.type, slot.gender, v.country), top = (action: string, label: string, style = "") => html`<button type="button" class="btn bm-topbtn ${style}" data-do="${action}">${label}</button>`;
+  return html`<div class="mode-shell"><div class="mode-topbar"><div class="mode-topbar__left">${top("ult_home", "\u2190 Back")}</div><div class="mode-topbar__center"><div class="bm-topbar__title">${v.name}  \u2014  ${title}</div></div><div class="mode-topbar__right">${top("ult_simulate", "Simulate")}${top("ult_moments", "Big Moments")}${top("ult_full", "Full Race \u2192", "is-main is-go")}${settingsButton()}</div></div>
     <div style="flex:1; overflow:hidden; padding:16px; display:flex; flex-direction:column;"><div class="bm-teamselect"><div class="${cls("bm-teamselect__raceinfo", view && "has-view")}">${view}<div class="bm-teamselect__raceinfo-flag">${flag(host?.code ?? v.country, 34)}</div><div class="bm-teamselect__raceinfo-text"><div class="bm-teamselect__raceinfo-venue">${v.name}</div><div class="bm-teamselect__raceinfo-meta">${host && (host.code === st.me ? "Your own fans are here" : `Home of ${host.name}`)}</div>${courseTraits(v.venue_id)}</div></div>
-      ${facing(st)}<div class="bm-teamselect__top"><div class="bm-teamselect__hint">${moving ? "Now the one to swap with" : "In running order"}</div><div class="bm-teamselect__count">${legs.map(([g, n]) => `${pickedOf(st, g).length} / ${n}`).join("  +  ")}</div></div>
+      ${facing(st)}<div class="bm-teamselect__top"><div class="bm-teamselect__hint">${moving ? "Now the one to swap with" : "In running order"}</div><div class="bm-teamselect__count">${st.entry?.roster ? "The startlist is out" : legs.map(([g, n]) => `${pickedOf(st, g).length} / ${n}`).join("  +  ")}</div></div>
       ${legs.length > 1 ? html`<div class="bm-teamselect__split">${legs.map(([g]) => html`<div class="bm-teamselect__split-col"><div class="bm-teamselect__split-label">${g === "W" ? "Women" : "Men"}</div>${list(st, g)}</div>`)}</div>` : html`<div class="bm-teamselect__table">${list(st, legs[0][0])}</div>`}</div></div></div>`;
 });
 addScreen("ult_race", () => screen(html`<div class="mode-topbar__left"></div><div class="mode-topbar__center"><div class="bm-topbar__title">${venue(raceNow.venue_id)!.name} \u2014 ${raceTitle(raceNow.race_type, raceNow.gender)}</div></div>
-  <div class="mode-topbar__right"><button type="button" class="btn bm-topbtn" data-do="ult_exit">Exit Race</button>${settingsButton()}</div>`));
+  <div class="mode-topbar__right"><button type="button" class="btn bm-topbtn is-main" data-do="ult_exit">Exit Race</button>${settingsButton()}</div>`));
 
 /** The picks in the order they run; null if some are missing. */
 function lineup(st: Ultimate): string[] | null {
@@ -105,6 +112,7 @@ function lineup(st: Ultimate): string[] | null {
   return legs.flatMap(([g]) => pickedOf(st, g));
 }
 const book = (st: Ultimate, results: Result[], people: string[]) => {
+  delete st.entry;
   settle(st, () => finishRace(st, race!.slot, results, people));
   save();
 };
@@ -120,24 +128,30 @@ function toTheRace(): boolean {
   if (!picks) return false;
   const { slot } = race!, setup = setupNow(st, picks), { host, foe, group } = about(st);
   newRace({ league: { field: setup.field, host: host?.code ?? "", against: foe, group, bibs: { yellow: null, red: null } }, race_type: slot.type, gender: slot.gender, venue_id: setup.venue, nation: st.me, roster: setup.roster, seed: setup.seed });
-  tellChange(st);
+  if (!st.entry?.roster) tellChange(st);
+  remember(st, setup.roster);
+  save();
   go("ult_race");
   return true;
 }
 on({
   ult_home: back,
   ult_pick({ name }) {
+    if (isOut()) return;
     const st = ultimate(), g = baseOf(st, name).gender, cap = legsFor(race!.slot).find(([x]) => x === g)![1], next = toggle(race!.picks, name);
     if (next.filter((n) => baseOf(st, n).gender === g).length > cap) return notify(`Max selections is ${cap}.`, "warning", 3);
     race!.picks = next;
     moving = null;
+    remember(st);
   },
   ult_move({ name }) {
+    if (isOut()) return;
     const st = ultimate(), { picks } = race!, from = moving;
     moving = from === name ? null : name;
     if (!from || from === name || baseOf(st, from).gender !== baseOf(st, name).gender) return;
     race!.picks = picks.map((n) => n === from ? name : n === name ? from : n);
     moving = null;
+    remember(st);
   },
   ult_simulate() {
     const st = ultimate(), picks = lineup(st);
