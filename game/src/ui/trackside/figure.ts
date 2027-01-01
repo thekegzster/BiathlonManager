@@ -22,13 +22,13 @@ export class Figures {
   limbs = [new Rows(LIMB), new Rows(LIMB)];
   skulls = [new Rows(SKULL), new Rows(SKULL)];
   clear(): void { for (const r of [...this.limbs, ...this.skulls]) r.count = 0; }
-  /** From `a` over the joint `m` to `b`, as thick as `r` says at each of them, and `calf` more in the middle of the second half. `out`: the side with the stripe. */
-  limb(near: boolean, a: Vec, m: Vec, b: Vec, out: Vec, r: Vec, calf: number, color: Color, stripe: Color, end: Color): void {
-    this.limbs[near ? 0 : 1].add(...a, ...m, ...b, ...out, ...out, ...r, calf, ...color, ...stripe, ...end, -1);
+  /** `cut`: how the suit is made, from 0 to 4; 5 for a boot and 6 for a glove. From `a` over the joint `m` to `b`, as thick as `r` says at each of them, and `calf` more in the middle of the second half. `out`: the side with the stripe. */
+  limb(near: boolean, a: Vec, m: Vec, b: Vec, out: Vec, r: Vec, calf: number, color: Color, stripe: Color, end: Color, cut = 0): void {
+    this.limbs[near ? 0 : 1].add(...a, ...m, ...b, ...out, ...out, ...r, calf, ...color, ...stripe, ...end, -1 - cut);
   }
   /** `waist` and `across` point to their right; `cell`: where the number is printed, -1 without one. */
-  torso(near: boolean, a: Vec, m: Vec, b: Vec, waist: Vec, across: Vec, size: number, bib: Color | null, suit: Color, trim: Color, cell: number): void {
-    this.limbs[near ? 0 : 1].add(...a, ...m, ...b, ...waist, ...across, -size, bib ? 1 : 0, 0, 0, ...bib ?? suit, ...suit, ...trim, cell);
+  torso(near: boolean, a: Vec, m: Vec, b: Vec, waist: Vec, across: Vec, size: number, bib: Color | null, suit: Color, trim: Color, cell: number, cut = 0): void {
+    this.limbs[near ? 0 : 1].add(...a, ...m, ...b, ...waist, ...across, -size, bib ? 1 : 0, cut, 0, ...bib ?? suit, ...suit, ...trim, cell);
   }
   skull(near: boolean, at: Vec, up: Vec, face: Vec, size: number, f: Face): void {
     this.skulls[near ? 0 : 1].add(...at, ...up, ...face, size, ...f.skin, ...f.hat, ...f.trim, ...f.hair, ...f.lens, f.band ? 1 : 0, f.glasses);
@@ -41,25 +41,35 @@ export function grid(around: number, along: number): number[] {
   for (let i = 0; i < around; i++) for (let j = 0; j < along; j++) out.push(...p(i, j), ...p(i, j + 1), ...p(i + 1, j + 1), ...p(i, j), ...p(i + 1, j + 1), ...p(i + 1, j));
   return out;
 }
-const SHAPE = `const float X[8] = float[8](0.122, 0.136, 0.136, 0.146, 0.166, 0.184, 0.158, 0.062), Z[8] = float[8](0.102, 0.114, 0.114, 0.12, 0.13, 0.126, 0.104, 0.062);
+const SHAPE = `const float X[8] = float[8](0.114, 0.137, 0.131, 0.132, 0.155, 0.181, 0.16, 0.06), Z[8] = float[8](0.1, 0.118, 0.109, 0.108, 0.121, 0.122, 0.102, 0.06);
 vec2 body(float t){ float k = t * 7.0, i = min(floor(k), 6.0), f = k - i; int n = int(i), a = max(n - 1, 0), b = min(n + 2, 7); vec4 w = vec4(((-0.5 * f + 1.0) * f - 0.5) * f, (1.5 * f - 2.5) * f * f + 1.0, ((-1.5 * f + 2.0) * f + 0.5) * f, (0.5 * f - 0.5) * f * f); return vec2(dot(w, vec4(X[a], X[n], X[n + 1], X[b])), dot(w, vec4(Z[a], Z[n], Z[n + 1], Z[b]))); }
 vec3 at(vec2 q){ bool torso = r.x < 0.0; float t = q.y, s = t * 2.0 - 1.0, k = torso ? 0.7 : 0.3, h = sqrt(s * s + k * k), e = 0.5 * (h - sqrt(1.0 + k * k)) + 0.5;
 vec3 c = m + (b - m) * (0.5 * s + e) + (a - m) * (e - 0.5 * s), d = normalize((b - m) * (0.5 + 0.5 * s / h) - (a - m) * (0.5 - 0.5 * s / h)), x = mix(u0, u1, t); x = normalize(x - d * dot(x, d)); vec3 z = cross(d, x);
 vec2 w = torso ? body(t) * -r.x : vec2(t < 0.5 ? mix(r.x, r.y, smoothstep(0.0, 1.0, t * 2.0)) : mix(r.y, r.z, smoothstep(0.0, 1.0, s)) + r.w * sin(3.14159 * pow(max(s, 0.0), 0.75)));
 float o = min(min(t, 1.0 - t) / 0.07, 1.0); w *= sqrt(1.0 - (1.0 - o) * (1.0 - o)); float g = q.x * 6.2831853; return c + x * cos(g) * w.x + z * sin(g) * w.y; }`;
 export const LIMBS = (head: string, lights: string) => [`${head}layout(location=0) in vec2 pos; layout(location=1) in vec3 a; layout(location=2) in vec3 m; layout(location=3) in vec3 b; layout(location=4) in vec3 u0; layout(location=5) in vec3 u1; layout(location=6) in vec4 r; layout(location=7) in vec3 c1; layout(location=8) in vec3 c2; layout(location=9) in vec3 c3; layout(location=10) in float cell;
-uniform mat4 view; out vec3 p, n, k1, k2, k3; out vec2 q; flat out float where, kind; ${SHAPE}
-void main(){ q = pos; vec2 s = vec2(pos.x, clamp(pos.y, 0.004, 0.996)); p = at(pos); n = normalize(cross(at(s + vec2(0.01, 0.0)) - at(s - vec2(0.01, 0.0)), at(s + vec2(0.0, 0.003)) - at(s - vec2(0.0, 0.003)))); k1 = c1; k2 = c2; k3 = c3; where = cell; kind = r.x < 0.0 ? 1.0 + r.y : 0.0; gl_Position = view * vec4(p, 1.0); }`,
-`${head}${lights} in vec3 p, n, k1, k2, k3; in vec2 q; flat in float where, kind; uniform sampler2D numbers; out vec4 o;
+uniform mat4 view; out vec3 p, n, k1, k2, k3; out vec2 q; flat out float where, kind, cut; ${SHAPE}
+void main(){ q = pos; vec2 s = vec2(pos.x, clamp(pos.y, 0.004, 0.996)); p = at(pos); n = normalize(cross(at(s + vec2(0.01, 0.0)) - at(s - vec2(0.01, 0.0)), at(s + vec2(0.0, 0.003)) - at(s - vec2(0.0, 0.003)))); k1 = c1; k2 = c2; k3 = c3; where = cell; kind = r.x < 0.0 ? 1.0 + r.y : 0.0; cut = r.x < 0.0 ? r.z : -1.0 - cell; gl_Position = view * vec4(p, 1.0); }`,
+`${head}${lights} in vec3 p, n, k1, k2, k3; in vec2 q; flat in float where, kind, cut; uniform sampler2D numbers; out vec4 o;
 float in_(float e, float x){ float w = max(fwidth(x), 0.0005); return smoothstep(e - w, e + w, x); }
 void main(){ vec3 m = normalize(n), c = k1; float t = q.y;
-if (kind < 0.5) { float d = min(q.x, 1.0 - q.x); c = mix(k1, k2, 1.0 - in_(0.075, d)); c = mix(c, k3, in_(0.9, t)); }
+if (kind < 0.5) { float d = min(q.x, 1.0 - q.x), v = 1.0;
+  if (cut > 5.5) c = mix(k1, k2, (1.0 - in_(0.17, t)) * 0.85); // a glove with its cuff
+  else if (cut > 4.5) { c = mix(k1, k2, max((1.0 - in_(0.1, t)), (1.0 - in_(0.05, abs(t - 0.56 - 0.25 * d))) * (1.0 - in_(0.36, d)))); c = mix(c, k3, in_(0.52, t) * in_(0.62, -normalize(n).y)); }
+  else {
+    // How far it is into the other colour: a stripe, a wedge to the ankle, one from the hip, bands below the knee, or the inner side
+    if (cut < 0.5) v = d - 0.07; else if (cut < 1.5) v = d - 0.3 * smoothstep(0.2, 0.95, t); else if (cut < 2.5) v = d - 0.29 * (1.0 - smoothstep(0.0, 0.7, t)); else if (cut < 3.5) v = min(abs(t - 0.64 - 0.3 * d) - 0.045, abs(t - 0.78 - 0.3 * d) - 0.02); else v = 0.33 - d - 0.1 * sin(t * 5.0);
+    c = mix(mix(k1, vec3(0.94), (1.0 - in_(0.018, v)) * 0.8), k2, 1.0 - in_(0.0, v)); c = mix(c, k3, in_(0.93, t));
+    c *= 1.0 - 0.14 * (1.0 - in_(0.006, abs(t - 0.5 - 0.02 * sin(q.x * 12.6)))); }
+  // It folds where it bends
+  if (cut < 4.5) m = normalize(m + 0.07 * vec3(sin(t * 60.0 + q.x * 9.0), sin(t * 74.0 - q.x * 7.0), cos(t * 66.0 + q.x * 11.0)) * exp(-60.0 * (t - 0.5) * (t - 0.5))); }
 else { float back = step(0.5, q.x), x = fract(q.x * 2.0) - 0.5, e = abs(x);
   if (kind > 1.5) { float arm = mix(0.43, 0.2, smoothstep(0.5, 0.84, t)), neck = (back > 0.5 ? 0.95 : 0.9) + 1.6 * x * x, on = (1.0 - in_(arm, e)) * in_(0.1, t) * (1.0 - in_(neck, t)); vec3 cloth = k1;
     cloth = mix(cloth, k2, in_(0.135, t) * (1.0 - in_(0.185, t))); cloth = mix(cloth, k3, in_(0.185, t) * (1.0 - in_(0.225, t))); cloth *= 1.0 - 0.16 * max(in_(arm - 0.022, e), max(1.0 - in_(0.115, t), in_(neck - 0.02, t)));
     if (where >= 0.0) { vec2 z = back > 0.5 ? vec2((x + 0.085) / 0.52 + 0.5, (t - 0.31) / 0.45) : vec2(x / 0.64 + 0.5, (t - 0.27) / 0.5); if (all(greaterThan(z, vec2(0.0))) && all(lessThan(z, vec2(1.0)))) { vec4 ink = texture(numbers, (vec2(mod(where, 8.0), floor(where / 8.0)) + vec2(z.x, 1.0 - z.y) * 0.98 + 0.01) / 8.0); cloth = mix(cloth, z.y > 0.655 ? ink.rgb : dot(k1, vec3(0.34)) > 0.55 ? vec3(0.035, 0.045, 0.08) : vec3(0.97), ink.a); } }
     c = mix(k2, cloth, on); }
-  else { c = mix(k1, k3, (1.0 - in_(0.075, abs(e - 0.5))) * 1.0); }
+  else c = mix(k1, k3, 1.0 - in_(0.075, abs(e - 0.5)));
+  if (cut > 1.5 && cut < 2.5 || cut > 3.5) { float yoke = t - 0.86 + 0.5 * e; if (kind < 1.5 || in_(mix(0.43, 0.2, smoothstep(0.5, 0.84, t)), e) > 0.5) c = mix(c, k3, in_(0.0, yoke)); }
   // The cloth is not quite smooth
   m = normalize(m + 0.055 * vec3(sin(t * 34.0 + q.x * 19.0), 0.6 * sin(q.x * 44.0 - t * 21.0), cos(t * 27.0 - q.x * 25.0)) * (1.0 - smoothstep(0.35, 0.95, t))); }
 float e = 1.0 - max(dot(m, normalize(eye - p)), 0.0); o = done(misty(lit(c, m, p) + around * 0.2 * e * e * e, p)); }`];

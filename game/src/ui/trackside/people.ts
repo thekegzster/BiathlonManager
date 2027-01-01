@@ -1,7 +1,7 @@
 // A biathlete made of joints, so that they look right from everywhere: skating, in a tuck, getting
 // down on the mat, shooting and getting up again. Every pose is a set of places for the joints;
 // between two poses all of them simply travel.
-import { clamp } from "../../core/util.ts";
+import { clamp, hash } from "../../core/util.ts";
 import type { Spot, Vec } from "./course.ts";
 import { type Color, mixed, type Shapes } from "./draw.ts";
 import type { Face, Figures } from "./figure.ts";
@@ -39,6 +39,8 @@ export interface Body {
   down?: number;
   /** The left one is broken. */
   onePole?: boolean;
+  /** From 0 to 1: how heavy their legs and arms are. */
+  tired?: number;
   /** Over the line: one foot thrown forward, from 0 to 1. */
   lunge?: number;
   /** 0 for somebody who stands still. */
@@ -78,8 +80,10 @@ interface Bones {
   butt: Vec; muzzle: Vec;
 }
 const BOOTS: Color[] = [[0.1, 0.115, 0.14], [0.86, 0.88, 0.9], [0.1, 0.115, 0.14], [0.75, 0.16, 0.14]];
-const DARK: Color = [0.1, 0.115, 0.14], WHITE: Color = [0.93, 0.94, 0.96];
-const HEAD = 0.128;
+const SOLE: Color = [0.05, 0.055, 0.07], DARK: Color = [0.1, 0.115, 0.14], WHITE: Color = [0.93, 0.94, 0.96];
+const HEAD = 0.119;
+/** How their suits are made; some have dark trousers, and white is never more than a stripe. */
+const cuts = new Map<string, number>(), cutOf = (nation = "", [r, g, b]: Color): number => { let c = cuts.get(nation); if (c === undefined) { const x = hash(`${nation} suit`), pale = Math.min(r, g, b) > 0.8; cuts.set(nation, c = pale ? [0, 1, 3][Math.floor(3 * x)] : Math.floor(5 * x)); } return c; };
 const THIGH = 0.45, SHANK = 0.44, UPPER = 0.29, FORE = 0.28, POLE = 1.4;
 const mid = (a: Vec, b: Vec, k = 0.5): Vec => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 const plus = (a: Vec, b: Vec, k = 1): Vec => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
@@ -136,7 +140,7 @@ const bump = (x: number, middle: number, wide: number) => { const d = Math.abs(p
  * from the speed; the body moves from one ski onto the other.
  */
 function skating(b: Body): Bones {
-  const { up, tuck, free, grade } = { ...b, grade: b.spot.grade }, go = (1 - tuck) * b.going, t = b.stroke / (2 * Math.PI), h = part(2 * t), drive = b.drive ?? 0, turn = 2 * Math.PI / b.beat, v = Math.max(2.6, b.speed), on = 0.55 + 0.05 * up;
+  const { up, tuck, free, grade } = { ...b, grade: b.spot.grade }, go = (1 - tuck) * b.going, t = b.stroke / (2 * Math.PI), h = part(2 * t), drive = b.drive ?? 0, heavy = (b.tired ?? 0) * (1 - tuck) * b.going, turn = 2 * Math.PI / b.beat, v = Math.max(2.6, b.speed), on = 0.55 + 0.05 * up;
   // The feet, seen from the middle of their line
   const wide = (0.53 + 0.05 * free) * (0.93 + 0.14 * b.own), first = -0.05 + 0.1 * up, sec = on * turn, open = clamp(Math.atan2(wide / sec, v - 0.34 / sec), 0.06, 0.42);
   const legs = [-1, 1].map((way) => {
@@ -158,13 +162,13 @@ function skating(b: Body): Bones {
   // Over to the next ski quickly, and then they stay on it
   const rides = Math.sin(2 * Math.PI * t + (0.28 - 0.2 * up) * Math.sin(4 * Math.PI * t)), poling = clamp(1.22 / v, 0.15, 0.46), flatPush = Math.min(0.55, poling / (turn / 2)), climbPush = Math.min(0.5, poling / turn), PLANT = 0.4;
   const folds = mix(bump(h, PLANT + 0.75 * flatPush, 0.42) * (1 - free), bump(t, 0.75 * climbPush, 0.42), up) * go;
-  const sway = (0.165 + 0.04 * b.own + 0.02 * up) * go, side = sway * rides, from = 0.9 * sway * Math.sin(2 * Math.PI * (t - part(h - PLANT) / 2)), tall = 0.862 + 0.045 * Math.cos(2 * Math.PI * (h - 0.4)) * go - 0.02 * b.effort - 0.035 * drive - 0.18 * (b.lunge ?? 0) - 0.045 * folds - 0.05 * free * go;
-  const lean0 = 0.45 + 0.3 * (b.lunge ?? 0) - 0.08 * b.own + 0.1 * b.effort + 0.19 * drive + 0.9 * clamp(grade, 0, 0.14) + 0.2 * free, lean = mix(mix(lean0 + 0.34 * folds, 1.2, tuck), 1.02 + 0.03 * Math.sin(b.stroke + 9 * b.own), b.spent), yaw = 0.75 * open * rides * go;
-  const hip: Vec = [side, mix(mix(tall, 0.63 + 0.012 * rides, tuck), 0.8, b.spent), mix(mix(-0.06 - 0.06 * folds, -0.2, tuck), -0.17, b.spent)], waist = unit([Math.cos(yaw), 0.07 * rides * go, -Math.sin(yaw)]), across = unit([Math.cos(0.8 * yaw), -0.09 * rides * go, -Math.sin(0.8 * yaw)]);
+  const sway = (0.19 + 0.04 * b.own - 0.015 * up + 0.025 * heavy) * go, side = sway * rides, from = 0.9 * sway * Math.sin(2 * Math.PI * (t - part(h - PLANT) / 2)), tall = 0.858 + (0.052 - 0.012 * heavy) * Math.cos(2 * Math.PI * (h - 0.4)) * go - 0.03 * up * go - 0.022 * heavy - 0.02 * b.effort - 0.035 * drive - 0.18 * (b.lunge ?? 0) - 0.045 * folds - 0.05 * free * go;
+  const lean0 = 0.45 + 0.1 * up * go + 0.13 * heavy + 0.3 * (b.lunge ?? 0) - 0.08 * b.own + 0.1 * b.effort + 0.19 * drive + 0.9 * clamp(grade, 0, 0.14) + 0.2 * free, lean = mix(mix(lean0 + 0.34 * folds, 1.2, tuck), 1.02 + 0.03 * Math.sin(b.stroke + 9 * b.own), b.spent), yaw = 0.75 * open * rides * go;
+  const hip: Vec = [side, mix(mix(tall, 0.63 + 0.012 * rides, tuck), 0.8, b.spent), mix(mix(-0.06 - 0.06 * folds, -0.2, tuck), -0.17, b.spent)], waist = unit([Math.cos(yaw), (0.09 - 0.04 * free) * rides * go, -Math.sin(yaw)]), across = unit([Math.cos(0.8 * yaw), -(0.13 + 0.05 * heavy + 0.05 * up) * rides * go, -Math.sin(0.8 * yaw)]);
   // No leg is longer than it is
   for (const [i, { foot }] of legs.entries()) { const top = plus(hip, waist, i ? 0.09 : -0.09), flat = Math.hypot(top[0] - foot[0], top[2] - foot[2]); hip[1] = least(hip[1], foot[1] + Math.sqrt(Math.max(0.2, (THIGH + SHANK - 0.012) ** 2 - flat * flat)), 0.07); }
-  const over = 0.2 * side, chest: Vec = [hip[0] + over, hip[1] + 0.3 * Math.cos(lean), hip[2] + 0.3 * Math.sin(lean)], neck: Vec = [chest[0] + 0.5 * over, chest[1] + 0.24 * Math.cos(lean * 1.2), chest[2] + 0.24 * Math.sin(lean * 1.2)];
-  const head: Vec = [neck[0] - 0.12 * side, neck[1] + 0.135 - 0.03 * tuck - 0.015 * folds, neck[2] + 0.055 + 0.05 * tuck];
+  const over = (0.24 + 0.1 * heavy) * side, chest: Vec = [hip[0] + over, hip[1] + 0.3 * Math.cos(lean), hip[2] + 0.3 * Math.sin(lean)], neck: Vec = [chest[0] + 0.5 * over, chest[1] + 0.24 * Math.cos(lean * 1.2), chest[2] + 0.24 * Math.sin(lean * 1.2)];
+  const head: Vec = [neck[0] - (0.16 - 0.12 * heavy) * side, neck[1] + 0.135 - 0.03 * tuck - 0.015 * folds - 0.018 * heavy, neck[2] + 0.055 + 0.05 * tuck + 0.03 * heavy];
   const ahead = -0.06 + 0.3 * Math.sin(lean0) + 0.24 * Math.sin(1.2 * lean0) + 0.4, high = 0.85 + 0.3 * Math.cos(lean0) + 0.24 * Math.cos(1.2 * lean0) - 0.09;
   const knees = legs.map(({ foot, ski }, i) => bend(plus(hip, waist, i ? 0.09 : -0.09), foot, THIGH, SHANK, [ski[0] + (i ? 0.12 : -0.12), 0, 1]));
   const arms = [-1, 1].map((way, i) => {
@@ -180,13 +184,14 @@ function skating(b: Body): Bones {
     if (b.spent) { h2 = mid(h2, [knees[i][0] + 0.02 * way, knees[i][1] + 0.1, knees[i][2] + 0.04], b.spent); t2 = mid(t2, [knees[i][0] + 0.42 * way, 0.04, knees[i][2] - 0.75], b.spent); }
     // The pole hangs from the wrist while the hand is at the other one's back
     if (b.touch && way === b.hand) { h2 = mid(h2, [0.4 * way, 1.2, 0.74], b.touch); t2 = mid(t2, [0.62 * way, 0.25, -0.25], b.touch); }
-    h2 = within(shoulder, h2, UPPER + FORE - 0.01);
-    return { hand: h2, tip: plus(h2, unit(minus(t2, h2)), POLE), elbow: bend(shoulder, h2, UPPER, FORE, [0.72 * way, -0.12, -0.6]) };
+    h2 = within(shoulder, h2, UPPER + FORE - 0.02);
+    const behind = ease((shoulder[2] - h2[2] + 0.1) / 0.45); // then the elbow points up and out
+    return { hand: h2, tip: plus(h2, unit(minus(t2, h2)), POLE), elbow: bend(shoulder, h2, UPPER, FORE, [(0.72 + 0.2 * behind) * way, -0.12 + 0.55 * behind, -0.6 + 0.45 * behind]) };
   });
   // Over the shoulder, with the chest a little open to that side
   const round = 2.1 * b.back * b.hand, open2 = 0.55 * b.back * b.hand;
   return {
-    hip, chest, neck, head, waist, across: b.back ? unit([across[0] * Math.cos(open2), across[1], across[2] - Math.sin(open2)]) : across, look: b.back ? [Math.sin(round), -0.04, Math.cos(round)] : [Math.sin(0.35 * yaw), -0.12 * (1 - tuck) - 0.12 * folds - 0.5 * b.spent, 1],
+    hip, chest, neck, head, waist, across: b.back ? unit([across[0] * Math.cos(open2), across[1], across[2] - Math.sin(open2)]) : across, look: b.back ? [Math.sin(round), -0.04, Math.cos(round)] : [Math.sin(0.35 * yaw), -0.12 * (1 - tuck) - 0.12 * folds - (0.3 + 0.1 * Math.sin(b.stroke / 2)) * heavy - 0.5 * b.spent, 1],
     feet: [legs[0].foot, legs[1].foot], skis: [legs[0].ski, legs[1].ski], knees: [knees[0], knees[1]],
     hands: [arms[0].hand, arms[1].hand], grips: [arms[0].hand, arms[1].hand], tips: [arms[0].tip, arms[1].tip], elbows: [arms[0].elbow, arms[1].elbow],
     butt: plus(hip, [0.15, -0.1, -0.175]), muzzle: plus(neck, [0.045, 0.24, -0.15]),
@@ -351,15 +356,17 @@ export interface Touch { feet: Pair; tips: Pair; head: Vec; look: Vec }
 /** Skis, poles, boots and the rifle go to `out`, the body to `figures`. `print`: where a number is on the sheet. */
 export function biathlete(b: Body, out: Shapes, figures: Figures, print: (value: number, nation: string) => number): Touch {
   const skis = () => placed(b, skating(b), false), j = b.flowers ? placed(b, honoured(b), false) : b.pose === "ski" ? skis() : b.ready >= 1 ? placed(b, shooting(b), true) : b.ready <= 0 ? skis() : mounting(b, skis());
-  const { suit, trim } = b, up: Vec = [0, 1, 0], { across: r, look } = j, legs = mixed(suit, DARK, 0.18), boots = pick(BOOTS, b.face, 3), slim = b.woman ? 0.93 : 1;
+  const { suit, trim } = b, up: Vec = [0, 1, 0], { across: r, look } = j, cut = cutOf(b.nation, trim), legs = mixed(suit, DARK, cut === 1 || cut === 4 ? 0.8 : 0.18), boots = pick(BOOTS, b.face, 3), slim = b.woman ? 0.93 : 1;
   const stick = (a: Vec, c: Vec, thick: number, color: Color, end = 1, high = thick) => out.add(a, c, thick, high, color, end);
   for (const i of [0, 1] as const) {
     const way = i ? 1 : -1, top = plus(j.hip, j.waist, 0.078 * way), knee = j.knees[i], foot = j.feet[i], ski = j.skis[i], side = (v: Vec): Vec => [v[0] * way, v[1] * way, v[2] * way];
-    figures.limb(b.close, plus(top, up, 0.03), knee, plus(foot, up, 0.0), side(j.waist), [0.104 * slim, 0.066, 0.05], 0.016, legs, trim, legs);
+    figures.limb(b.close, plus(top, up, 0.03), knee, plus(foot, up, 0.0), side(j.waist), [0.1 * slim, 0.06, 0.042], 0.021, legs, trim, legs, cut);
     // Boot and ski
-    const heel = plus(foot, ski, -0.06), toe = plus(foot, ski, 0.155);
-    stick([heel[0], heel[1] - 0.012, heel[2]], [toe[0], toe[1] - 0.032, toe[2]], 0.062, boots, 0.82, 0.056);
-    if (b.close) { const shaft = unit(minus(knee, foot)); stick(plus(foot, shaft, 0.03), plus(foot, shaft, 0.1), 0.066, boots, 1.04); }
+    const heel = plus(foot, ski, -0.06), toe = plus(foot, ski, 0.175);
+    if (b.close) {
+      figures.limb(true, plus(foot, unit(minus(knee, foot)), 0.135), [heel[0], heel[1] - 0.014, heel[2]], [toe[0], toe[1] - 0.034, toe[2]], side(j.waist), [0.053, 0.053, 0.037], 0.006, boots, trim, SOLE, 5);
+      if (!b.flowers) stick([toe[0], toe[1] - 0.06, toe[2]], plus([foot[0], foot[1] - 0.06, foot[2]], ski, 0.02), 0.027, SOLE, 1, 0.012); // the binding
+    } else stick([heel[0], heel[1] - 0.012, heel[2]], [toe[0], toe[1] - 0.032, toe[2]], 0.058, boots, 0.82, 0.054);
     const low: Vec = [foot[0], foot[1] - 0.068, foot[2]], tail = plus(low, ski, -0.74), tip = plus(low, ski, 0.92), nose = plus(plus(low, ski, 1.1), up, 0.085);
     if (b.flowers) { /* the skis are with the coaches */ }
     else if (!b.close) stick(tail, tip, 0.034, mixed(trim, DARK, 0.4), 1, 0.013);
@@ -371,8 +378,10 @@ export function biathlete(b: Body, out: Shapes, figures: Figures, print: (value:
     }
     // Arm and glove
     const shoulder = plus(plus(j.neck, r, 0.158 * slim * way), up, -0.052), elbow = j.elbows[i], hand = j.hands[i], fore = unit(minus(hand, elbow)), out2 = unit(plus(side(r), up, 0.35));
-    figures.limb(b.close, shoulder, elbow, hand, out2, [0.073 * slim, 0.053, 0.041], 0.006, suit, trim, DARK);
-    stick(plus(hand, fore, -0.035), plus(hand, fore, 0.045), 0.054, DARK, 1.04, 0.05);
+    figures.limb(b.close, shoulder, elbow, hand, out2, [0.07 * slim, 0.05, 0.034], 0.009, suit, trim, DARK, cut);
+    // The fingers close around the pole or the stock
+    if (b.close) { const along = unit(minus(j.tips[i], j.grips[i])), curl = b.plain ? fore : unit(plus(fore, along, b.pose === "ski" && !b.flowers ? 0.9 : 0)); figures.limb(true, plus(hand, fore, -0.065), plus(hand, fore, -0.005), plus(hand, curl, 0.062), out2, [0.037, 0.047, 0.036], 0.008, DARK, trim, DARK, 6); }
+    else stick(plus(hand, fore, -0.035), plus(hand, fore, 0.045), 0.05, DARK, 1.04, 0.047);
     if (b.flowers || (b.onePole && !i && b.pose === "ski")) continue;
     const grip = j.grips[i], end = j.tips[i], shaft = unit(minus(grip, end));
     stick(grip, end, 0.0125, i ? DARK : [0.16, 0.17, 0.2], 0.75);
@@ -380,10 +389,10 @@ export function biathlete(b: Body, out: Shapes, figures: Figures, print: (value:
   }
   // Hips, belly and chest are one piece, with the bib printed on it
   const v = unit(minus(j.neck, j.hip));
-  figures.torso(b.close, plus(j.hip, v, -0.085), j.chest, plus(j.neck, v, 0.03), j.waist, r, slim, b.bib, suit, trim, b.bib && b.close ? print(b.number, b.nation ?? "") : -1);
+  figures.torso(b.close, plus(j.hip, v, -0.085), j.chest, plus(j.neck, v, 0.03), j.waist, r, slim, b.bib, suit, trim, b.bib && b.close ? print(b.number, b.nation ?? "") : -1, cut);
   const face: Face = { skin: pick(SKINS, b.face, 1), hair: pick(HAIRS, b.face, 2), hat: suit, trim, lens: pick(LENSES, b.face, 5), band: (b.face * 53) % 1 < 0.42, glasses: b.plain ? 0 : b.pose === "ski" || b.ready < 0.6 ? 1 : 0 };
   // The head is larger than life
-  const crown = unit(plus(up, look, -0.12)), h = plus(plus(j.head, up, 0.034), look, 0.006), side = unit([look[2], 0, -look[0]]);
+  const crown = unit(plus(up, look, -0.12)), h = plus(plus(j.head, up, 0.026), look, 0.006), side = unit([look[2], 0, -look[0]]);
   stick(plus(j.neck, v, -0.02), plus(h, crown, -0.05), 0.054, face.skin);
   if (b.close) stick(plus(j.neck, v, 0.012), plus(j.neck, v, 0.035), 0.07, suit, 0.94);
   figures.skull(b.close, h, crown, look, HEAD, face);

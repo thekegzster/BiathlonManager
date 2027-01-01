@@ -26,7 +26,7 @@ export function athletePicture(name: string, nation: string, woman: boolean): st
   figures.clear();
   sticks.count = 0;
   paint.prints.next();
-  biathlete({ spot: { p: [0, 0, 0], fx: Math.sin(turn), fz: Math.cos(turn), grade: 0 }, pose: "ski", ready: 0, kick: 0, bolt: 0, facing: 1, stroke: 0, beat: 1, speed: 0, up: 0, tuck: 0, free: 0, lean: 0, touch: 0, back: 0, spent: 0, hand: 1, going: 0, effort: 0, own, suit, trim, bib: null, number: 0, face, woman, close: true, flowers: { up: 0, wave: 0 }, plain: true }, sticks, figures, () => -1);
+  biathlete({ spot: { p: [0, 0, 0], fx: Math.sin(turn), fz: Math.cos(turn), grade: 0 }, pose: "ski", ready: 0, kick: 0, bolt: 0, facing: 1, stroke: 0, beat: 1, speed: 0, up: 0, tuck: 0, free: 0, lean: 0, touch: 0, back: 0, spent: 0, hand: 1, going: 0, effort: 0, own, suit, trim, nation, bib: null, number: 0, face, woman, close: true, flowers: { up: 0, wave: 0 }, plain: true }, sticks, figures, () => -1);
   paint.refill(body, sticks);
   paint.people(figures);
   const all = () => { paint!.shapes(body, true); paint!.figures(); };
