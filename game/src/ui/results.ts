@@ -87,11 +87,10 @@ function teamPanel(results: Result[], events: RaceEvent[], type: string, nation:
   // On the range, with the penalties for the misses
   const range = new Map([...groupBy(events.filter((e) => e.checkpointType === "SHOOT" && home.has(e.fullName)), (e) => e.fullName)].map(([n, own]) => [n, sum(own.map((e) => e.segmentSeconds))]));
   // The place, and what they lost there on the best of all
-  const place = (times: number[], own: number) => { const lost = Math.round(own - Math.min(...times)); return html`<b>${ordinal(1 + count(times, (t) => t < own))}</b>${lost > 0 && html` <span class="bm-results-ath-lost">+${formatMS(lost)}</span>`}`; };
-  return section("Athletes", html`<div class="bm-results-ath-list">${(mine as SoloResult[]).map((r) => html`<div class="bm-results-ath-card"><div class="${cls("bm-results-ath-rank", medalClass(r.rank))}">#${r.rank}</div>
-    <div class="bm-results-ath-info"><div class="bm-results-ath-name">${nameWithPeek(r.fullName)}</div><div class="bm-results-ath-meta">
-      ${r.race_seconds != null && html`<span class="bm-results-ath-time">${formatHMS(r.race_seconds).replace(/^00:/, "")}</span><span class="bm-results-ath-sep">\u00b7</span>`}
-      <span class="bm-results-ath-time">${r.shooting}</span></div>${r.ski_seconds != null && range.has(r.fullName) && html`<div class="bm-results-ath-ranks"><span>Ski ${place(skied, r.ski_seconds)}</span><span>Shooting ${place([...range.values()], range.get(r.fullName)!)}</span></div>`}</div><div class="bm-results-ath-gap">${r.gap}</div></div>`)}</div>`);
+  const part = (label: string, times: number[], own: number) => { const lost = Math.round(own - Math.min(...times)); return html`<div><dt>${label}</dt><dd>${ordinal(1 + count(times, (t) => t < own))}${lost > 0 && html`<span>+${formatMS(lost)}</span>`}</dd></div>`; };
+  return section("Athletes", html`<div class="own-results">${(mine as SoloResult[]).map((r) => html`<div class="own-result"><div class="own-result__top"><b class="${cls("own-result__place", medalClass(r.rank) && `is-${medalClass(r.rank)}`)}">${r.rank}</b><span class="own-result__name">${nameWithPeek(r.fullName)}</span>
+      <span class="own-result__time">${r.race_seconds != null && html`<b>${formatHMS(r.race_seconds).replace(/^0?0:|^0(?=\d:)/, "")}</b>`}<span>${r.gap}</span></span></div>
+    <dl class="own-result__parts"><div><dt>Misses</dt><dd>${r.shooting}</dd></div>${r.ski_seconds != null && range.has(r.fullName) && html`${part("Ski", skied, r.ski_seconds)}${part("Shooting", [...range.values()], range.get(r.fullName)!)}`}</dl></div>`)}</div>`);
 }
 
 /** The whole screen. */

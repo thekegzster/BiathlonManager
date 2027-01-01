@@ -239,7 +239,7 @@ export interface Engine {
   /** Start numbers, by athlete or by nation in relays. */
   bibs?: Record<string, number>;
   /** Climbs the player skied. */
-  climbs?: { name: string; t: number; result: ClimbResult; dropped: string[] }[];
+  climbs?: { name: string; t: number; result: ClimbResult }[];
 }
 
 const ATTACK_DRAIN = 0.3; // away from a group the wind is hard enough on the legs
@@ -696,9 +696,9 @@ export function orderAthlete(race: Race, name: string, given: Order, now: number
 
     const part = ski.findIndex((e) => e.tEnd > now);
     if (given.climb && part >= 0) {
-      const { result, seconds, dropped } = given.climb, { drain, aim } = ski[part].cost!;
+      const { result, seconds } = given.climb, { drain, aim } = ski[part].cost!;
       keep(engine, ski[part], usualOf(ski[part]) - result.gain, { aim: aim + result.aim / BREATH[part % LAP_PARTS], drain: drain + result.legs * LAP_PARTS * draw.legsOver / draw.legsUsed[i] });
-      engine.climbs = [...engine.climbs ?? [], { name, t: now + seconds, result, dropped }];
+      engine.climbs = [...engine.climbs ?? [], { name, t: now + seconds, result }];
     }
     if (tactic === undefined || part < 0) return;
     const lap = ski[part].lap;

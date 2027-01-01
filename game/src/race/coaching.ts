@@ -230,9 +230,9 @@ export const stillWith = (events: Events, name: string, target: string, t: numbe
 
 /** For the live feed, at the end of the lap an order was for. */
 export function moveStory({ events, engine }: Race, nation: string): Story[] {
-  const hills = (engine.climbs ?? []).filter((c) => c.dropped.length || c.result.gain >= 2.5).flatMap(({ name, t, dropped }): Story[] => {
+  const hills = (engine.climbs ?? []).filter((c) => c.result.gain >= 2.5).flatMap(({ name, t }): Story[] => {
     const e = events.find((e) => e.fullName === name);
-    return e ? [{ t, id: e.id, nation, name, text: dropped.length ? `Drops ${surname(dropped[0])} on the big climb` : "Attacks on the big climb", tone: "good", own: true }] : [];
+    return e ? [{ t, id: e.id, nation, name, text: "Attacks on the big climb", tone: "good", own: true }] : [];
   });
   return [...hills, ...(engine.moves ?? []).flatMap(({ name, tactic, target, k, worked, wind }): Story[] => {
     const fresh = events.find((e) => e.fullName === name && e.checkpointIndex === wind);
