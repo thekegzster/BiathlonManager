@@ -602,6 +602,8 @@ function picture(dt: number): void {
       shot = next(f, course);
       cut = HOLD[shot] || 1;
       post = f.s + clamp(8 * f.speed, 34, 74);
+      // Not in the arch or the clock at the timing line, nor with the clock in front of it
+      for (const at of [0, timingAt(course)]) { const d = (post - at + course.long / 2) % course.long - course.long / 2; if (d > -3 && d < 14) post -= d + 3; }
       // Another place if there are trees in the way now or in a moment; right behind them it is always free
       const later = { ...f, s: f.s + 15, spot: course.at(f.s + 15, f.side) }, clear = () => !hidden(camera(f, course), course) && !hidden(camera(later, course), course);
       for (let i = 0; i < 5 && shot !== "home" && !PLACE(f) && !clear(); i++) { shot = next(f, course); if (i === 4) shot = "behind"; }

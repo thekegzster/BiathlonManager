@@ -2,7 +2,7 @@
 import { racePlace, stopView } from "../place_view.ts";
 import { courseTraits } from "../course.ts";
 import { ensureWeather, eventTitle, raceKey, raceWeather } from "../../career/calendar.ts";
-import { autoPicks, careerPools, careerStartlist, listOut, type Pools, recordRace, simulateCareerRace } from "../../career/career_race.ts";
+import { autoPicks, careerPools, careerStartlist, listOut, type Pools, recordRace, relayTeams, simulateCareerRace, teamSize } from "../../career/career_race.ts";
 import { coachGroups, readsSky, runsJob } from "../../career/coach_jobs.ts";
 import { isUnseen, unknownLast } from "../../career/potential.ts";
 import type { Career, Current, Entry, RaceInfo } from "../../career/types.ts";
@@ -41,6 +41,9 @@ interface Pending extends Pools {
   done: { results: Result[]; race: Race } | null;
   /** Who the others bring. */
   others: Pick<Starter, "fullName" | "nation">[];
+  /** Relays: the teams of the others, and everybody's bib. */
+  teams?: Starter[];
+  bibs: Map<string, number> | null;
 }
 let now: Pending | null = null;
 
@@ -50,22 +53,20 @@ export function prepareRace(info: RaceInfo): void {
   if (!pools) return notify("Run the sprint first.", "error");
   ensureWeather(st, info);
   const picks = Object.fromEntries(Object.entries(pools.pools).map(([g, p]) => [g, [...p!.default]]));
-  // The coach also names the relay teams, in running order
-  if (runsJob(st, "squads") && isTeamRace(info.race_type) && Object.values(pools.pools).every((p) => p!.cap > 0)) {
-    const team = autoPicks(st, info, pools.pools);
-    for (const g of Object.keys(picks)) picks[g] = team.filter((a) => a.gender === g).map((a) => a.fullName);
-  }
   // What was chosen before, unless the team has changed since
   const usual = JSON.stringify(picks), before = st.entries?.[raceKey(info)], list = listOut(st, info);
-  now = { ...pools, info, picks: structuredClone(before && (list || before.usual === usual) ? before.picks : picks), usual, list, wish: new Map(before?.wish), reads: before?.reads ?? (runsJob(st, "groups") ? readsSky(st) : true), done: null, others: othersIn(st, info) };
+  const teams = isTeamRace(info.race_type) ? relayTeams(st, info) : undefined, bibs = teams && new Map((list?.roster ?? teams).map((s) => [s.nation, s.team_order!]));
+  if (bibs && !bibs.has(st.nation)) bibs.set(st.nation, Math.max(0, ...bibs.values()) + 1);
+  now = { ...pools, info, picks: structuredClone(before && (list || before.usual === usual) ? before.picks : picks), usual, list, wish: new Map(before?.wish), reads: before?.reads ?? (runsJob(st, "groups") ? readsSky(st) : true), done: null, others: [], teams, bibs: bibs ?? null };
   remember();
+  now.others = othersIn(st, info);
   closeTeams();
   go("team_select");
 }
 /** Keeps the choices for when the player comes back to this race. */
 function remember(list = now!.list): void {
-  const { info, picks, usual, wish, reads } = now!;
-  (career().entries ??= {})[raceKey(info)] = { picks: structuredClone(picks), usual, wish: [...wish], reads, ...(list ? { list } : {}) };
+  const { info, picks, usual, wish, reads, teams } = now!;
+  (career().entries ??= {})[raceKey(info)] = { picks: structuredClone(picks), usual, wish: [...wish], reads, ...(list ? { list } : {}), ...(teams ? { teams } : {}) };
 }
 const pools = () => Object.entries(now!.pools).map(([g, p]) => ({ g: g as Gender, ...p! }));
 const picked = (): Current[] => pools().flatMap((p) => now!.picks[p.g].map((n) => p.athletes.find((a) => a.fullName === n)!));
@@ -110,8 +111,8 @@ function board(st: Career, { g, athletes, cap }: { g: Gender; athletes: Current[
 }
 /** Who is expected to win, and where the player's best is. */
 function favouritesPanel(st: Career): Html | false {
-  const { info, others } = now!, all = favourites(st, info, picked(), others);
-  return all.length > 0 && html`<aside class="favs"><h3>Favorites</h3>${all.map((f) => html`<div class="${cls("favs__row", f.nation === st.nation && "is-mine", f.place > 6 && "is-far")}" data-key="${f.fullName ?? f.nation}"><span class="favs__place">${f.place}</span>${f.fullName ? faceOf({ fullName: f.fullName, nation: f.nation, gender: info.gender as Gender }, "board__face") : flag(f.nation, 24)}
+  const { info, others, bibs } = now!, chosen = picked(), all = favourites(st, info, bibs && chosen.length < teamSize(info) ? autoPicks(st, info, now!.pools) : chosen, others);
+  return all.length > 0 && html`<aside class="favs"><h3>Favorites</h3>${all.map((f) => html`<div class="${cls("favs__row", f.nation === st.nation && "is-mine", f.place > 6 && "is-far")}" data-key="${f.fullName ?? f.nation}"><span class="${bibs ? "favs__bib" : "favs__place"}">${bibs?.get(f.nation) ?? f.place}</span>${f.fullName ? faceOf({ fullName: f.fullName, nation: f.nation, gender: info.gender as Gender }, "board__face") : flag(f.nation, 24)}
       <div class="favs__who">${f.fullName ? nameWithPeek(f.fullName) : html`<span>${countryName(f.nation)}</span>`}${f.fullName && html`<small>${flag(f.nation, 11)}${info.race_type === "PU" && (f.behind > 0 ? `+${formatMS(f.behind)}` : "Starts first")}</small>`}</div>${ratingBadge(f.rating)}</div>`)}</aside>`;
 }
 

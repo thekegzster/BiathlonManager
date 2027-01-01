@@ -849,9 +849,10 @@ interface TeamRow {
 /** Place and gap of these athletes: where they are now if the first across the line wins, otherwise at the last checkpoint they passed. */
 function placesNow(names: string[], t = now.time): Map<string, Place> {
   const out = new Map(latestPlaces(events(), names, t).map((p) => [p.fullName, p]));
-  if (firstWins()) for (const p of livePlaces(events(), t)) if (names.includes(p.fullName)) out.set(p.fullName, p);
+  const on = firstWins() ? livePlaces(events(), t) : []; // whoever has handed over keeps the place they did it in
+  for (const p of on) if (names.includes(p.fullName)) out.set(p.fullName, p);
   // Beside the picture the same places as on it
-  if (firstWins() && tracksideWorks()) for (const [n, p] of out) { const place = seenPlace(isTeam() ? p.id : n); if (place) out.set(n, { ...p, place, gap: place === 1 ? 0 : Math.max(0.1, p.gap) }); }
+  if (firstWins() && tracksideWorks()) for (const [n, p] of out) { if (!on.includes(p)) continue; const place = seenPlace(isTeam() ? p.id : n); if (place) out.set(n, { ...p, place, gap: place === 1 ? 0 : Math.max(0.1, p.gap) }); }
   const two = levelNow(), both = two ? livePlaces(events(), t).filter((p) => two.some((x) => x.name === p.fullName)) : [];
   if (two && both.length) for (const { name } of two) if (out.has(name)) out.set(name, { ...out.get(name)!, place: two[0].place, gap: Math.min(...both.map((p) => p.gap)) });
   return out;

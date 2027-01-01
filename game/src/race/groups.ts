@@ -14,7 +14,7 @@ export interface Skier {
   usual: number;
   legs: number;
   way: Way;
-  /** Told to hold: they let go before it gets too much. */
+  /** Told to hold: they stay with the others, let go before it gets too much, and leave the work and the attacks at the front of the race to them. */
   careful?: boolean;
   /** On an attack already. */
   away?: boolean;
@@ -46,6 +46,7 @@ const EASY = 0.008; // behind others the same effort goes that much further
 const CAREFUL = 0.7; // so much of what they could hold
 const PASS = 3; // a group that would be so much faster goes past the others
 const ATTACK = { own: 0.02, from: 0.012, more: 0.012, late: 0.09, before: 0.03, early: 0.006, hill: 2.2 }; // how much faster, and how often: on the last lap, on the one before, earlier
+const MANY = 3; // whoever holds goes along once so many are away
 const ANSWER = 0.45; // legs somebody needs to go along at once
 const KICK = 0.022; // what good legs are worth on the way to the line
 const HANG_ON = 0.65, CAUGHT = 0.022; // against the clock: how often somebody goes along with whoever catches them, and how much faster
@@ -66,10 +67,12 @@ export function skiTogether(field: readonly Skier[], s: Stretch): Run[] {
     // Those who come into this stretch together
     const here = [rest[0]];
     for (const i of rest.slice(1)) if (field[i].start - field[here[here.length - 1]].start <= LINK) here.push(i); else break;
-    const front = here.slice(0, FRONT).filter((i) => field[i].way === "group" || field[i].way === "attack"), by = sortBy(front.length ? front : here.slice(0, FRONT), alone);
+    const near = field.filter((x) => x.start < field[here[0]].start).length < FRONT; // at the front of the race
+    const front = here.slice(0, FRONT).filter((i) => field[i].way === "group" || field[i].way === "attack"), pull = front.filter((i) => !(near && field[i].careful)), by = sortBy(pull.length ? pull : front.length ? front : here.slice(0, FRONT), alone);
+    const holding = !pull.length && front.length > 0;
     const leaders = by.slice(0, Math.max(1, Math.round(by.length / 3))), usual = mean(leaders.map((i) => field[i].pace));
     // With nobody close ahead there is no hurry: they look at each other
-    const ahead = field[here[0]].start - Math.max(-Infinity, ...field.map((x) => x.start < field[here[0]].start - LINK ? x.start : -Infinity)), chases = ahead < CHASE.from && !s.home && mean(leaders.map((i) => field[i].legs)) > CHASE.legs + CHASE.lap * s.left;
+    const ahead = field[here[0]].start - Math.max(-Infinity, ...field.map((x) => x.start < field[here[0]].start - LINK ? x.start : -Infinity)), chases = !holding && ahead < CHASE.from && !s.home && mean(leaders.map((i) => field[i].legs)) > CHASE.legs + CHASE.lap * s.left;
     const ease = s.home ? 0 : chases ? -CHASE.by : s.left && by.length < 3 ? EASE.alone : s.left === 0 ? EASE.late : s.first ? EASE.first : EASE.usual, time = mean(leaders.map(alone)) + ease * usual;
 
     // Somebody has had enough of it
@@ -78,8 +81,8 @@ export function skiTogether(field: readonly Skier[], s: Stretch): Run[] {
       const end = Math.max(Math.min(alone(i), time - boost * usual), soonest(i)), with_ = [end];
       place(i, end, false, true);
       away.add(i);
-      for (const j of here) {
-        if (away.has(j) || field[j].way !== "group" || field[j].legs < ANSWER * (s.left ? 1 : 0.7) || field[j].luck < 0.35) continue;
+      for (const j of sortBy(here, (j) => field[j].careful ? 1 : 0)) {
+        if (away.has(j) || field[j].way !== "group" || (field[j].careful && with_.length < MANY) || field[j].legs < ANSWER * (s.left ? 1 : 0.7) || field[j].luck < 0.35) continue;
         const at = with_[with_.length - 1] + SPACE;
         if (soonest(j) > at) continue;
         place(j, at, true);
@@ -96,7 +99,7 @@ export function skiTogether(field: readonly Skier[], s: Stretch): Run[] {
     }
     if (!s.home && !away.size && by.length > 2) {
       const often = (s.left === 0 ? ATTACK.late : s.left === 1 ? ATTACK.before : ATTACK.early) * (s.climb ? ATTACK.hill : 1);
-      const bold = leaders.concat(by.slice(leaders.length, leaders.length + 1)).find((i) => field[i].way === "group" && field[i].legs > 0.3 && field[i].nerve < often * (0.5 + field[i].legs));
+      const bold = leaders.concat(by.slice(leaders.length, leaders.length + 1)).find((i) => field[i].way === "group" && !field[i].careful && field[i].legs > 0.3 && field[i].nerve < often * (0.5 + field[i].legs));
       if (bold !== undefined) attack(bold, ATTACK.from + ATTACK.more * field[bold].luck);
     }
 
@@ -118,7 +121,7 @@ export function skiTogether(field: readonly Skier[], s: Stretch): Run[] {
       ends.push(end);
     } else {
       // Nobody keeps their spot for long
-      const order = sortBy(left.map((i, k) => ({ i, k: k + 3 * (field[i].luck - 0.5) + (field[i].way === "easy" ? 3 : 0) })), (x) => x.k).map((x) => x.i);
+      const order = sortBy(left.map((i, k) => ({ i, k: k + 3 * (field[i].luck - 0.5) + (field[i].way === "easy" ? 3 : field[i].careful ? near ? 1.5 : 0.5 : 0) })), (x) => x.k).map((x) => x.i);
       const fast = left.length === mine.length ? time : left.length ? Math.max(time, Math.min(...left.map(alone))) : 0;
       for (const i of order) {
         const at = fast + ends.length * SPACE;

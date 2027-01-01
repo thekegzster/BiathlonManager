@@ -207,7 +207,7 @@ export interface Derived {
 function atTheLine({ events, engine }: Race, shoots: Shoot[], wins: boolean): RaceEvent[] {
   if (!tracksideWorks()) return events;
   const { raceType, athletes: [one] } = engine.draws[0]!, course = courseOf(now.venue_id, FORMATS[raceType].skiKm[one.gender as Gender]), at = rangeTimes(events, walkers(events, shoots, course, raceType, wins), course);
-  return events.map((e) => { const tEnd = at.get(passKey(e)); return tEnd === undefined ? e : { ...e, tEnd }; });
+  return events.map((e) => { const tEnd = at.get(passKey(e)); return tEnd === undefined ? e : { ...e, tEnd, ...wins && { raceTime: tEnd } }; }); // together, the places there are those they are seen to cross it in
 }
 const known = new WeakMap<Race, Derived>();
 export function derived(): Derived {

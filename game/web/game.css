@@ -2568,6 +2568,8 @@ button.zero-pad__do:disabled { opacity: 0.4; cursor: default; }
 .favs__row.is-far { margin-top: 8px; }
 @container (max-width: 920px) {
   .has-groups .board__nerves { display: none; }
+  .has-groups .board__title .duty--alone { gap: 4px; font-size: 12px; }
+  .has-groups .board__title .duty--alone button { padding-inline: 8px; }
   .board.has-groups .board__head, .board.has-groups .board__row { grid-template-columns: minmax(0, 1fr) var(--form,) 50px 42px 46px 54px repeat(3, minmax(58px, 84px)); gap: 0 4px; }
 }
 @container (max-width: 620px) {
@@ -2766,3 +2768,9 @@ button.zero-pad__do:disabled { opacity: 0.4; cursor: default; }
 :is(.bm-athrow__name, .relay-card__name) .form-chip { margin-left: 8px; }
 .relay-card__name:has(.form-chip) { display: flex; flex-wrap: wrap; align-items: center; }
 .relay-card__name .form-chip { margin-left: auto; }
+.favs__bib { flex: none; width: 26px; padding: 2px 0; font-size: 14px; font-weight: 800; color: #14181d; background: #f3f5f7; border-radius: 4px; text-align: center; font-variant-numeric: tabular-nums; }
+/* Who races where this week */
+.week-teams { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 28px; margin-top: 14px; }
+.week-teams h4 { margin: 10px 0 2px; font-size: 13px; font-weight: 600; color: var(--text-muted); }
+.week-teams__name { display: flex; align-items: center; gap: 8px; padding: 4px 0; font-weight: 600; }
+.week-teams__name > * { flex: none; white-space: nowrap; }

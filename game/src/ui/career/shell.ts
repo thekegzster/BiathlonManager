@@ -4,6 +4,7 @@ import { canEnter, nextOwnRace, simulateWeek } from "../../career/career_race.ts
 import { canSkip, jobCoach, runsJob } from "../../career/coach_jobs.ts";
 import { comebackStatus } from "../../career/comebacks.ts";
 import { mustName } from "../../career/champs_team.ts";
+import { confirmTeams } from "../../career/squads.ts";
 import { draftPlan, planReady } from "../../career/season_plan.ts";
 import { goalsStatus } from "../../career/goals.ts";
 import { weekGoals } from "../../career/week_goals.ts";
@@ -29,6 +30,7 @@ import { hq } from "./hq.ts";
 import { scouting } from "./scouting.ts";
 import { ceremony, homecoming, nextScene, openingScene } from "./champs.ts";
 import { nav, openTab, type Tab } from "./shared.ts";
+import { teamsDialog } from "./week_teams.ts";
 import { nobodyYet, remindPupils, staff, staffWaits } from "./staff.ts";
 import { results, standings } from "./tables.ts";
 import { myTeam, training } from "./team.ts";
@@ -154,6 +156,15 @@ const then = (work: (st: Career) => Promise<void>) => (): void => {
     render();
   });
 };
+/** Before the first race of a week the player confirms who races where; then `go` on. */
+let goOn: (() => void) | null = null;
+function teamsFirst(st: Career, go: () => void): boolean {
+  const ask = teamsDialog(st);
+  if (!ask) return false;
+  app.modal = ask;
+  goOn = go;
+  return true;
+}
 const advance = then(async (st) => {
   if (inSummer(st)) return openTab("HQ");
   if (inPreseason(st)) {
@@ -179,17 +190,37 @@ const advance = then(async (st) => {
   }
   // Races still to run this week come first; the rest goes on without the player's athletes
   const own = nextOwnRace(st);
-  if (own) return await startRace(st, own);
+  if (own) return teamsFirst(st, advance) ? undefined : await startRace(st, own);
   await runRaces(st);
   if (weekendWaits(st)) return lookBack(st, advance);
   if (seasonOver(st)) return go("season");
   if (nameFirst(st)) return;
   await moveOn(st, stopsAdvance);
 });
+const doSimulateWeek = then(async (st) => {
+  if (!nextPendingRace(st)) return notify("No races left this week.", "message", 2);
+  if (teamsFirst(st, () => doSimulateWeek())) return;
+  await runRaces(st);
+  openTab("HQ");
+  if (weekendWaits(st)) lookBack(st, seen);
+});
+const ownRace = (series: Series) => then(async (st) => {
+  const info = nextOwnRace(st, [series]);
+  if (info && !teamsFirst(st, () => ownRace(series))) await startRace(st, info);
+})();
 on({
   career_tab({ tab }) { openTab(tab as Tab); },
   career_save() { save(true); },
   advance,
+  teams_change() {
+    app.modal = null;
+    openTab("My Team");
+  },
+  teams_confirm() {
+    app.modal = null;
+    confirmTeams(career());
+    goOn?.();
+  },
   plan_ask() { app.modal = askPlan(career()); },
   plan_confirm() {
     const st = career();
@@ -210,21 +241,13 @@ on({
     await moveOn(st, () => false);
   }),
   // Let the rest of this week's races run without watching them
-  simulate_week: then(async (st) => {
-    if (!nextPendingRace(st)) return notify("No races left this week.", "message", 2);
-    await runRaces(st);
-    openTab("HQ");
-    if (weekendWaits(st)) lookBack(st, seen);
-  }),
-  own_race: (data) => then(async (st) => {
-    const info = nextOwnRace(st, [data.value as Series]);
-    if (info) await startRace(st, info);
-  })(),
+  simulate_week: () => doSimulateWeek(),
+  own_race: ({ value }) => ownRace(value as Series),
   jump_race({ value }) {
     const st = career(), race = st.calendar.races.find((r) => raceKey(raceInfo(r)) === value);
     if (!race || !canJump(st, race)) return;
     const weeks = race.week - st.week;
-    if (!weeks) return jump(race);
+    if (!weeks) return teamsFirst(st, () => jump(race)) ? undefined : jump(race);
     app.modal = dialog(`Skip to ${race.venue}?`, html`<p>${flag(race.country, 16)} ${raceTitle(race.race_type, race.gender)}, week ${race.week}</p><p>${weeks === 1 ? "The rest of this week goes" : `${weeks} weeks go`} by without you. Your teams race by themselves.</p>`,
       html`<button type="button" class="btn bm-btn bm-btn--ghost" data-do="modal_close">Cancel</button><button type="button" class="btn bm-btn bm-btn--primary" data-do="jump_now" data-value="${value}">Skip</button>`);
   },
@@ -234,8 +257,8 @@ on({
     if (race && canJump(st, race)) jump(race);
   },
   calendar_race({ value }) {
-    const [race] = pendingRaces(career(), value, career().week);
-    if (race) prepareRace(raceInfo(race));
+    const [race] = pendingRaces(career(), value, career().week), go = () => prepareRace(raceInfo(race));
+    if (race && !teamsFirst(career(), go)) go();
   },
 });
 /** Back at HQ after a weekend: what else there is to see comes now. */

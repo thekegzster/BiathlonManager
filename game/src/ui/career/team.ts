@@ -3,7 +3,7 @@
 import { projectedEnergy } from "../../career/career_race.ts";
 import { coachRests } from "../../career/coach_jobs.ts";
 import { unknownLast } from "../../career/potential.ts";
-import { GENDERS, moveTo, ownPlaces, ownTeam, SQUAD_KEYS, squadKeyOf, squadNames, SQUADS, trialOf } from "../../career/squads.ts";
+import { GENDERS, moveTo, ownPlaces, ownTeam, SQUAD_KEYS, squadKeyOf, squadNames, SQUADS, teamsLocked, trialOf } from "../../career/squads.ts";
 import { PLANS } from "../../career/blocks.ts";
 import { FOCUS, focusOf } from "../../career/season_plan.ts";
 import { getPlan, mustRest } from "../../career/training.ts";
@@ -49,7 +49,9 @@ draggable({
   done(item) {
     const { squad, gender } = item.parentElement!.dataset, before = (item.nextElementSibling as HTMLElement | null)?.dataset.name ?? null;
     const st = career(), g = gender as Gender, holder = trialOf(st, g), name = item.dataset.name!, was = squadKeyOf(st, name);
-    if (!moveTo(st, g, name, squad as Squad, before) && holder && was !== squad) notify(`${holder} won this World Cup spot and has to defend it first.`, "warning");
+    if (moveTo(st, g, name, squad as Squad, before) || was === squad) { /* there they are */ }
+    else if (teamsLocked(st)) notify("Your teams are set until this week's races are over.", "warning");
+    else if (holder) notify(`${holder} won this World Cup spot and has to defend it first.`, "warning");
     save();
   },
 });
