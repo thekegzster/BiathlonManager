@@ -3,7 +3,7 @@ import { courseTraits } from "../course.ts";
 import { DEPARTMENTS } from "../../career/budget.ts";
 import { CHAMPS, champsName, champsOn, eventName, JUNIOR, raceInfo, raceKey, seasonWeeks, SERIES, weeksToChamps } from "../../career/calendar.ts";
 import { nextOwnRace } from "../../career/career_race.ts";
-import { canSkip, coachRests } from "../../career/coach_jobs.ts";
+import { canSkip } from "../../career/coach_jobs.ts";
 import { comebackStatus } from "../../career/comebacks.ts";
 import { eventGoals, goalsStatus, goalStatus } from "../../career/goals.ts";
 import { isHost } from "../../career/hosting.ts";
@@ -20,14 +20,13 @@ import type { CalendarRace, Career, CheerLine, Current, Series } from "../../car
 import { weekGoals } from "../../career/week_goals.ts";
 import { trialGoal } from "../../career/chances.ts";
 import { spotLine } from "../../career/world.ts";
-import { getPlan, TIRED_BELOW } from "../../career/training.ts";
 import type { Gender } from "../../core/types.ts";
 import { count, groupBy, ordinal, range, round, sortBy, unique } from "../../core/util.ts";
 import { raceLabel, raceTitle } from "../../race/formats.ts";
 import { venue } from "../../race/venues.ts";
 import { on } from "../app.ts";
 import { cls, type Html, html } from "../html.ts";
-import { person, energyColor, flag, headshot, medalClass, moodFace, withInitials } from "../parts.ts";
+import { person, energyColor, flag, headshot, medalClass, moodFace, withInitials, formNumber, formColor } from "../parts.ts";
 import { nameWithPeek, peekDot } from "../peek.ts";
 import { duel } from "../rivals.ts";
 import { favouritesNow, nomination } from "./champs.ts";
@@ -123,28 +122,27 @@ function racedBy(st: Career): Map<string, { rank: number; key: string; text: str
   return out;
 }
 /** What there is to know about somebody this week, the most urgent first. */
-function news(st: Career, a: Current, away: boolean, rests: string[]): [tone: string, text: string][] {
-  const own = st.devs[a.fullName]?.form, form = own ? (own.ski * 2 + own.prone + own.stand) / 4 : 0, resting = rests.includes(a.fullName) || getPlan(st, a.fullName) === "rest", word = moodWord(a.mood), part = rebuildOf(st, a.fullName), out: [string, string][] = [];
+function news(st: Career, a: Current, away: boolean): [tone: string, text: string][] {
+  const word = moodWord(a.mood), part = rebuildOf(st, a.fullName), out: [string, string][] = [];
   if (a.setback) out.push([a.setback.level === 3 ? "bad" : "warn", `${a.setback.name}, ${numberOf(a.setback.weeks, "week")}`]);
   if (away) out.push(["warn", "Away this week"]);
-  if (a.energy < TIRED_BELOW) out.push([a.energy < TIRED_BELOW / 2 ? "bad" : "warn", `${a.energy < TIRED_BELOW / 2 ? "Worn out" : "Tired"}${resting && !a.setback ? ", resting" : ""}`]);
   if (word !== "Happy" && word !== "Content") out.push([word === "Unhappy" ? "warn" : "bad", word]);
   if (part) out.push(["busy", `Rebuilding, ${numberOf(REBUILD_WEEKS - part.weeks, "week")} left`]);
-  if (Math.abs(form) >= 1.2) out.push(form > 0 ? ["good", form >= 3.5 ? "In great form" : "In form"] : ["warn", "Out of form"]);
   return out;
 }
 function squad(st: Career): Html {
-  const team = new Map(ownTeam(st).map((a) => [a.fullName, a])), gone = awayNow(st), rests = coachRests(st);
+  const team = new Map(ownTeam(st).map((a) => [a.fullName, a])), gone = awayNow(st);
   if (!squadNames(st).length) return html`<div class="hq-none">Pick your squad in My Team</div>`;
   const raced = racedBy(st), tables = new Map(GENDERS.flatMap((g) => SQUAD_KEYS.map((key) => {
     const low = g.toLowerCase(), all = key === "wc" ? st.standings[`world_cup_${low}`] : key === "ibu" ? st.standings[`ibu_cup_${low}`] : key === "junior" ? juniorStandings(st, g) : [];
     return [`${g} ${key}`, new Map((all ?? []).filter((x) => x.points > 0).map((x, i) => [x.fullName, i + 1]))] as const;
   })));
   const row = (name: string, place: number | undefined, first: boolean) => {
-    const a = team.get(name)!, photo = headshot(name), races = raced.get(name) ?? [], energy = round(a.energy), [main, more] = news(st, a, gone.includes(name), rests);
+    const a = team.get(name)!, photo = headshot(name), races = raced.get(name) ?? [], energy = round(a.energy), [main, more] = news(st, a, gone.includes(name));
     return athlete(name, cls("hq-man", first && "is-first"), [
       html`<span class="hq-man__face">${photo ? html`<img src="${photo}" alt="" loading="lazy">` : person(a, "hq-man__bust")}</span>`,
-      html`<span class="hq-man__who"><span class="hq-man__name"><b>${name}</b>${peekDot(name)}</span><span class="hq-man__line"><span class="hq-man__news">${main ? html`<em class="is-${main[0]}">${main[1]}</em>` : html`<em>Ready</em>`}${more && html`<em class="is-${more[0]}">${more[1]}</em>`}${place && html`<span>${ordinal(place)} overall</span>`}</span>${races.length > 0 && html`<span class="hq-man__races">${races.slice(-LATEST).map((r) => html`<span class="${cls("hq-man__place", r.rank <= 3 && `is-${medalClass(r.rank)}`)}" role="link" tabindex="0" data-do="open_race" data-value="${r.key}" title="${r.text}">${r.rank}</span>`)}</span>`}</span></span>`,
+      html`<span class="hq-man__who"><span class="hq-man__name"><b>${name}</b>${peekDot(name)}</span><span class="hq-man__line"><span class="hq-man__news">${main && html`<em class="is-${main[0]}">${main[1]}</em>`}${more && html`<em class="is-${more[0]}">${more[1]}</em>`}${place && html`<span>${ordinal(place)} overall</span>`}</span>${races.length > 0 && html`<span class="hq-man__races">${races.slice(-LATEST).map((r) => html`<span class="${cls("hq-man__place", r.rank <= 3 && `is-${medalClass(r.rank)}`)}" role="link" tabindex="0" data-do="open_race" data-value="${r.key}" title="${r.text}">${r.rank}</span>`)}</span>`}</span></span>`,
+      html`<span class="hq-man__form" style="color:${formColor(a.form)}" role="img" aria-label="Form ${formNumber(a.form)}">${formNumber(a.form)}</span>`,
       html`<span class="hq-man__energy" style="--full:${energy}%;--tone:${energyColor(energy)}" role="img" aria-label="Energy ${energy}"><b>${energy}</b></span>`]);
   };
   return html`<div class="hq-squad__cols">${GENDERS.map((g) => {
@@ -154,7 +152,7 @@ function squad(st: Career): Html {
       if (!names.length) return false;
       const lead = first;
       first = false;
-      return html`<div class="hq-squad__group"><span>${SQUADS[key]}</span>${names.some((n) => raced.has(n)) && html`<span class="hq-squad__races">Last races</span>`}<span class="hq-squad__energy">Energy</span></div>${names.map((n, i) => row(n, places.get(n), lead && i === 0))}`;
+      return html`<div class="hq-squad__group"><span>${SQUADS[key]}</span>${names.some((n) => raced.has(n)) && html`<span class="hq-squad__races">Last races</span>`}<span class="hq-squad__form">Form</span><span class="hq-squad__energy">Energy</span></div>${names.map((n, i) => row(n, places.get(n), lead && i === 0))}`;
     })}</div>`;
   })}</div>`;
 }

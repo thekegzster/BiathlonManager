@@ -11,7 +11,7 @@ import { addScreen, go, notify, on } from "./app.ts";
 import { courseTraits } from "./course.ts";
 import { draggable } from "./drag.ts";
 import { cls, type Html, html } from "./html.ts";
-import { button, fitName, flag, flagPicks, formArrow, headshot, mainSkills, person, ratingBadge, searchBox, setbackChip, withInitials } from "./parts.ts";
+import { button, fitName, flag, flagPicks, formChip, headshot, mainSkills, person, ratingBadge, searchBox, setbackChip, withInitials } from "./parts.ts";
 import { peekDot } from "./peek.ts";
 import { playMoments } from "./race.ts";
 import { asCurrent, findAthlete, isQuick, loadRace, newRace, now, raceAthletes, startRace } from "./race_state.ts";
@@ -186,7 +186,7 @@ function myTeam(): Html {
 
 function shape(name: string): Html | false {
   const a = asCurrent(findAthlete(name));
-  return !!a && html`${a.nation === now.nation && formArrow(a.form)}${setbackChip(a.setback)}`;
+  return !!a && html`${a.nation === now.nation && !!now.career && formChip(a.form)}${setbackChip(a.setback)}`;
 }
 /** A relay startlist: one card per team, three to a row like the start grid. */
 const relayCards = () => html`<div class="bm-startlist-cards relay-grid">${sortBy([...groupBy(now.roster, (s) => s.team_order!)], ([bib]) => bib).map(([bib, team]) => html`<div class="${cls("relay-card", team[0].nation === now.nation && "is-own")}" data-key="${team[0].nation}">

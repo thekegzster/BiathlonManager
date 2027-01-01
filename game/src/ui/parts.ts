@@ -110,9 +110,15 @@ const skillChips = (values: Record<string, number>): Html =>
 // ---- How athletes are --------------------------------------------------------
 
 export const energyColor = (energy: number): string => round(energy) >= TIRED_BELOW ? "var(--green)" : round(energy) >= TIRED_BELOW / 2 ? "var(--yellow)" : "var(--red)";
-/** Current form; nothing when it's normal. */
-export function formArrow(form: number): Html | null {
-  if (Math.abs(form) < 1.2) return null;
+/** Form out of 100: 50 is an ordinary day. Most start the season lower and are at their best when it matters. */
+export const formNumber = (form: number): number => round(clamp(50 + 8 * form, 0, 100));
+const GOOD_FORM = 1.2;
+export const formColor = (form: number): string => form >= GOOD_FORM ? "var(--green)" : form <= -GOOD_FORM ? "var(--yellow)" : "var(--text)";
+/** In a list row, with its name. */
+export const formChip = (form: number): Html => html`<span class="skill-chip form-chip">Form<b style="color:${formColor(form)}">${formNumber(form)}</b></span>`;
+/** Whether skiing or shooting is better or worse than usual; nothing when it's normal. */
+function formArrow(form: number): Html | null {
+  if (Math.abs(form) < GOOD_FORM) return null;
   const arrow = form > 0 ? "\u25b2" : "\u25bc";
   return html`<span class="form-arrow form-arrow--${form > 0 ? "up" : "down"}">${Math.abs(form) >= 3.5 ? arrow + arrow : arrow}</span>`;
 }

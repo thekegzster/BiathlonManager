@@ -57,6 +57,7 @@ import { stageOpen } from "./stage.ts";
 import { aheadOf, chasedBy, filmClock, filmGlimpse, inPicture, type Photo, photoOn, photoTold, type Scene, seenPlace, type StagePlace, stopFilm, tracksideWorks, updateTrackside } from "./trackside/view.ts";
 import { flowers, replay } from "./replay.ts";
 import { dayHere, placeHere } from "./places.ts";
+import { decides } from "../race/deciding.ts";
 import { type TurningPoint, turningPoint } from "../race/turning_point.ts";
 import { crowdShots, crowdWatches, type HomeRace } from "../race/home_crowd.ts";
 
@@ -290,7 +291,7 @@ function atTheMat(e: RaceEvent): void {
   now.running = false;
   render();
   const plan = shotPlan(now.race!, name, at)!, race = homeRace();
-  shootYourself(plan, { nation: now.nation, place: placeAt(at), home: atHome(), passed: now.time - at,
+  shootYourself(plan, { nation: now.nation, place: placeAt(at), home: atHome(), passed: now.time - at, decides: decides(events(), plan.event, firstWins()),
     ...matOf(plan.event), watched: (t) => crowdWatches(race, t, name) === name, others: (from, to) => crowdShots(race, from, to, name).map((s) => s.hit) }, (shots, hits) => {
     if (hits.length) {
       const shot = { name, prone: plan.prone, hits };
@@ -314,7 +315,7 @@ function watchTheirs(e: RaceEvent): void {
   now.running = false;
   render();
   const plan = shotPlan(now.race!, name, at, false)!, race = homeRace();
-  atTheScope(plan, { nation: now.nation, place: placeAt(at), home: atHome(), mat: matOf(plan.event).mat,
+  atTheScope(plan, { nation: now.nation, place: placeAt(at), home: atHome(), mat: matOf(plan.event).mat, decides: decides(events(), plan.event, firstWins()),
     watched: (t) => crowdWatches(race, t, name) === name, others: (from, to) => crowdShots(race, from, to, name).map((s) => s.hit) }, now.auto.has(name), (own) => {
     now.race = orderAthlete(now.race!, name, { own }, at);
     now.time = Math.max(now.time, at + sum(own.times));
@@ -652,7 +653,9 @@ on({
     const team = coached(), i = team.indexOf(name);
     if (!zeroing() || i < 0) return;
     turned = name;
-    zeroYourself(shotPlan(now.race!, name, 0)!, { nation: now.nation, place: placeAt(0), mat: zeroMat(i, team.length) }, (zeroed) => {
+    const plan = shotPlan(now.race!, name, 0);
+    if (!plan) { shootForCoach(name); fireOn(); return; }
+    zeroYourself(plan, { nation: now.nation, place: placeAt(0), mat: zeroMat(i, team.length) }, (zeroed) => {
       if (zeroed) {
         const { shots, ...clicks } = zeroed;
         // What a coach had set for the wind goes: this is the player's zero now
@@ -676,12 +679,7 @@ on({
   /** Those who aren't zeroed yet shoot, and a coach sets their sights. The player can still push the shots, or do any of them again. */
   zero_coach() {
     if (!zeroing()) return;
-    for (const name of coached().filter((n) => !now.zeroed.has(n))) {
-      byCoach(name);
-      const plan = shotPlan(now.race!, name, 0)!, at = offAt(plan, LEVELS[settings.level], plan.zeroed), wide = CALM_GROUP * sigma(plan.pMiss);
-      now.zeroed.set(name, range(5).map(() => ({ x: at.x + normal(0, wide), y: at.y + normal(0, wide) })));
-      firing.set(name, 0);
-    }
+    for (const name of coached().filter((n) => !now.zeroed.has(n))) shootForCoach(name);
     fireOn();
   },
 });
@@ -722,6 +720,14 @@ const beforeStart = () => !!now.race && now.time === 0 && !now.running && !now.c
 const coachZeroes = () => !settings.zero || (!!now.career && runsJob(career(), "sights"));
 /** The shooting coach of a career sets the sights as well as they can. Without one the athletes do it themselves. */
 const zeroCoach = () => now.career ? jobCoach(career(), "sights") : undefined;
+/** They shoot, and a coach sets their sights. */
+function shootForCoach(name: string): void {
+  byCoach(name);
+  // As it stands a relay may be over for them before they ever shoot
+  const plan = shotPlan(now.race!, name, 0), at = plan ? offAt(plan, LEVELS[settings.level], plan.zeroed) : { x: 0, y: 0 }, wide = CALM_GROUP * sigma(plan?.pMiss ?? 0.2);
+  now.zeroed.set(name, range(5).map(() => ({ x: at.x + normal(0, wide), y: at.y + normal(0, wide) })));
+  firing.set(name, 0);
+}
 function byCoach(name: string): void {
   const clicks: { clickX: number; clickY: number; turn?: number } = zeroCoach() ? coachClicks(career(), now.race!.engine, name, forecastFor(name)) : zeroClicks(now.race!.engine, name);
   now.race = orderAthlete(now.race!, name, clicks, 0);

@@ -18,7 +18,7 @@ import { venue } from "../../race/venues.ts";
 import { hasStartGroups, RACE_PARTS, settleGroups, START_GROUPS, type Weather } from "../../race/weather.ts";
 import { addScreen, career, go, notify, on } from "../app.ts";
 import { cls, type Html, html } from "../html.ts";
-import { experienceOfAthlete, energyColor, faceOf, fitName, flag, formArrow, overallBadge, ratingBadge, setbackChip, snowSign, windFlag } from "../parts.ts";
+import { experienceOfAthlete, energyColor, faceOf, fitName, flag, formColor, formNumber, overallBadge, ratingBadge, setbackChip, snowSign, windFlag } from "../parts.ts";
 import { nameWithPeek, peekDot } from "../peek.ts";
 import { playMoments } from "../race.ts";
 import { newRace } from "../race_state.ts";
@@ -98,13 +98,13 @@ const sky = ({ says }: Weather, i: number): Html => html`<span class="lineup__we
 function board(st: Career, { g, athletes, cap }: { g: Gender; athletes: Current[]; cap: number }, split: boolean, weather: Weather | null): Html {
   const { info, list: out } = now!, { event, home, host } = stakesOf(info), counts = event > 0 || isTeamRace(info.race_type) || (home > 0 && host === st.nation); // where nerves matter most
   const picks = now!.picks[g], relay = isTeamRace(info.race_type) && info.race_type !== "SMX", when = weather && groups(st), note = hint(info, cap);
-  return html`<section class="${cls("board", weather && "has-groups", counts && "has-nerves")}"><div class="board__head"><div class="board__title">${split && html`<b>${g === "W" ? "Women" : "Men"}</b>`}${!out && cap > 0 && html`<b class="${picks.length === cap ? "is-full" : ""}">${picks.length} / ${cap}</b>`}${note && html`<span>${note}</span>`}${weather && !out && jobSwitch(st, "groups", true)}</div>
-      ${counts && html`<span class="board__nerves"></span>`}<span>Energy</span><span>Ski</span><span>Shoot</span><span>Overall</span>${weather && START_GROUPS.map((name, i) => html`<div class="board__group"><b>${name}</b>${sky(weather, i)}</div>`)}</div>
+  return html`<section class="${cls("board has-form", weather && "has-groups", counts && "has-nerves")}"><div class="board__head"><div class="board__title">${split && html`<b>${g === "W" ? "Women" : "Men"}</b>`}${!out && cap > 0 && html`<b class="${picks.length === cap ? "is-full" : ""}">${picks.length} / ${cap}</b>`}${note && html`<span>${note}</span>`}${weather && !out && jobSwitch(st, "groups", true)}</div>
+      ${counts && html`<span class="board__nerves"></span>`}<span>Form</span><span>Energy</span><span>Ski</span><span>Shoot</span><span>Overall</span>${weather && START_GROUPS.map((name, i) => html`<div class="board__group"><b>${name}</b>${sky(weather, i)}</div>`)}</div>
     <div class="board__rows">${unknownLast(st, athletes).map((a) => {
       const n = a.fullName, at = picks.indexOf(n), seen = !isUnseen(st, n);
       return html`<div class="${cls("board__row", at >= 0 && "is-in")}" data-key="${n}"><div class="board__who" data-do="team_pick" data-gender="${g}" data-name="${n}"><button type="button" class="board__mark" aria-pressed="${at >= 0 ? "true" : "false"}" aria-label="${n}">${at >= 0 && (relay ? at + 1 : "\u2713")}</button>${faceOf(a, "board__face")}
-          <div class="board__name"><span class="just-whole">${n}</span><span class="just-short">${fitName(n, 16)}</span>${formArrow(a.form)}${setbackChip(a.setback)}${peekDot(n)}</div></div>
-        ${counts && html`<span class="board__nerves">${experienceOfAthlete(st, n)}</span>`}<b class="board__energy" style="color:${energyColor(a.energy)};">${round(a.energy)}</b><span>${seen && ratingBadge(a.ski_rating)}</span><span>${seen && ratingBadge(shootingRating(a))}</span><span class="board__overall">${overallBadge(st, n, a.overall_rating)}</span>
+          <div class="board__name"><span class="just-whole">${n}</span><span class="just-short">${fitName(n, 16)}</span>${setbackChip(a.setback)}${peekDot(n)}</div></div>
+        ${counts && html`<span class="board__nerves">${experienceOfAthlete(st, n)}</span>`}<b class="board__energy" style="color:${formColor(a.form)};">${formNumber(a.form)}</b><b class="board__energy" style="color:${energyColor(a.energy)};">${round(a.energy)}</b><span>${seen && ratingBadge(a.ski_rating)}</span><span>${seen && ratingBadge(shootingRating(a))}</span><span class="board__overall">${overallBadge(st, n, a.overall_rating)}</span>
         ${when && START_GROUPS.map((name, i) => html`<button type="button" class="${cls("board__start", when.get(n) === i && "is-on")}" ${out && html`disabled`} aria-pressed="${when.get(n) === i ? "true" : "false"}" aria-label="${n}: ${name}" data-do="start_group" data-gender="${g}" data-name="${n}" data-group="${i}"><span>${name}</span></button>`)}</div>`;
     })}</div></section>`;
 }

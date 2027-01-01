@@ -12,6 +12,7 @@ import { drawReload, lowered, RELOAD_SOUNDS, ROUND_TAKEN } from "./reload.ts";
 import { crowded } from "./race_state.ts";
 import { settings } from "./settings.ts";
 import { windPush } from "./sight_pad.ts";
+import { lastShotNext } from "../race/deciding.ts";
 import { loop, play } from "./sound.ts";
 import { onTheSights } from "./range_air.ts";
 import { hint, hintSeen, openStage, type Stage } from "./stage.ts";
@@ -29,6 +30,8 @@ export interface About {
   home?: boolean;
   /** Seconds since they came to the range, which were seen from outside. */
   passed?: number;
+  /** The last shot here can decide something: the crowd waits for it. */
+  decides?: boolean;
   /** Whether the home crowd is with this athlete at that time of the race, and what else it sees happen from one time to another. */
   watched?: (t: number) => boolean;
   others?: (from: number, to: number) => boolean[];
@@ -89,6 +92,16 @@ export function shootYourself(given: ShotPlan, about: About, done: (shots: OwnSh
   const reload = () => wait > 0 ? 1 - wait / RELOAD_SEC : 1;
   /** Seconds since the last shot, with the reload. */
   const passed = () => since + (hits.length === 0 ? arrive : hits.length >= 5 ? RELOAD_SEC - wait : 0);
+  /** The crowd goes quiet before the shot that decides, and says what it thinks of it. */
+  let hushed = false;
+  function hush(): void {
+    const now = !!about.decides && ready && !over() && lastShotNext(hits, plan.spares > 0);
+    if (now === hushed) return;
+    hushed = now;
+    murmur?.(now ? 0.05 : 1.5);
+    const clean = hits.length === 5 && hits.every(Boolean); // has its own cheer
+    if (!now && !clean && crowded() && !about.watched?.(heard)) play(hits.at(-1) ? "cheer" : "groan", 0.6);
+  }
   function land(p: Point, seconds: number): void {
     const hit = isHit(p);
     shots.times.push(seconds);
@@ -147,6 +160,7 @@ export function shootYourself(given: ShotPlan, about: About, done: (shots: OwnSh
       for (const [when, sound] of RELOAD_SOUNDS) if (was < when && reload() >= when) play(sound);
       since = 0;
     }
+    hush();
     const beat = Math.floor((s.time - waited) * rifle.pulse / 60);
     if (beat > beats && !finished) {
       beats = beat;

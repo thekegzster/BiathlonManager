@@ -21,7 +21,9 @@ import { medalLines, medalTableView, nav, nobody, panel, thousands } from "./sha
 // ---- Standings ---------------------------------------------------------------
 
 const TABS = ["World Cup", "IBU Cup", "Junior Cup", "Nations Cup", "Championships"];
-const view = { tab: "World Cup", inner: "Men", season: null as string | null, series: "World Cup" as Series, race: null as string | null };
+/** What the Nations Cup is sorted by. */
+type By = "points" | "men" | "women";
+const view = { tab: "World Cup", inner: "Men", season: null as string | null, nations: "points" as By, series: "World Cup" as Series, race: null as string | null };
 export function standings(st: Career): Html {
   const cup = view.tab.endsWith("Cup") && view.tab !== "Nations Cup", inner = view.tab === JUNIOR ? ["Men", "Women"] : ["Men", "Women", "Relay"], chosen = inner.includes(view.inner) ? view.inner : "Men";
   return html`<div class="st"><div class="st__tabs">${textTabs(TABS, view.tab, "standings_tab", "st__series")}${cup && html`<div class="st__who" role="group" aria-label="Who">${inner.map((w) => html`<button type="button" data-do="standings_inner" data-tab="${w}" aria-pressed="${w === chosen ? "true" : "false"}">${w}</button>`)}</div>`}</div>
@@ -30,6 +32,7 @@ export function standings(st: Career): Html {
 on({
   standings_tab(_, el) { view.tab = (el as HTMLInputElement).value; },
   standings_inner({ tab }) { view.inner = tab; },
+  nations_by({ by }) { view.nations = view.nations === by ? "points" : by as By; },
 });
 const OWN_SHOWN = 6, RECENT = 5; // of the player's athletes, above the table; last races of everybody
 /** What a table shows before its first race. */
@@ -64,6 +67,7 @@ function cupTable(st: Career, series: string, who: string): Html {
     <b>${ordinal(s.rank)}</b><span class="own-strip__name">${nameWithPeek(s.fullName!, withInitials(s.fullName!, 16))}</span><span class="own-strip__points">${s.points} pts</span></button>`)}</div>`, all = html`${three}${strip}${table}`;
   return now.length ? all : lastSeason(st, all);
 }
+const sorter = ([by, label]: readonly [By, string]): Html => html`<span><button type="button" class="st-sort" data-do="nations_by" data-by="${by}" aria-pressed="${view.nations === by ? "true" : "false"}">${label}</button></span>`;
 function nations(st: Career): Html {
   const now = nationsCup(st.history), past = before(st), table = now.length ? now : past ? nationsCup(past) : [];
   if (!table.length) return nobody("No races yet");
@@ -71,8 +75,8 @@ function nations(st: Career): Html {
   const next = now.length ? placesNext(st) : st.world.nations, move = (a: number, b: number) => a !== b && html`<i class="move is-${a > b ? "up" : "down"}">${a > b ? "\u2191" : "\u2193"}</i>`;
   const spots = (nat: string) => (["M", "W"] as const).map((g) => { const n = nationSpots(nat, g, next); return html`<span>${g === "M" ? "Men" : "Women"} <b>${n || "\u2013"}</b>${move(n, nationSpots(nat, g, st.world.nations))}</span>`; });
   const shown = html`${bestThree(table.slice(0, 3).map((n) => ({ rank: n.rank, nation: n.nation, name: html`${countryName(n.nation)}`, points: n.points, wins: n.wins })), st.nation, new Set())}
-    <div class="st-list is-nations"><div class="st-row st-row--head"><span>Rank</span><span>Nation</span>${["Men", "Women", "Relays", "Wins", "Points", `World Cup spots ${now.length ? st.season + 1 : st.season}`].map((x) => html`<span>${x}</span>`)}</div>
-    ${table.map((n) => html`<div class="${cls("st-row", n.nation === st.nation && "is-own")}"><b class="${cls("st-row__place", medalClass(n.rank) && `is-${medalClass(n.rank)}`)}">${n.rank}</b><span class="st-row__who">${flag(n.nation, 15)}<span>${countryName(n.nation)}</span></span>${[n.men, n.women, n.relay].map((x) => html`<span>${thousands(x)}</span>`)}<span>${n.wins || "\u2013"}</span><b>${thousands(n.points)}</b><span class="st-row__spots">${spots(n.nation)}</span></div>`)}</div>`;
+    <div class="st-list is-nations"><div class="st-row st-row--head"><span>Rank</span><span>Nation</span>${([["men", "Men"], ["women", "Women"]] as const).map(sorter)}${["Relays", "Wins"].map((x) => html`<span>${x}</span>`)}${sorter(["points", "Points"])}${[`World Cup spots ${now.length ? st.season + 1 : st.season}`].map((x) => html`<span>${x}</span>`)}</div>
+    ${sortBy(table, (n) => -n[view.nations], (n) => n.rank).map((n) => html`<div data-key="${n.nation}" class="${cls("st-row", n.nation === st.nation && "is-own")}"><b class="${cls("st-row__place", medalClass(n.rank) && `is-${medalClass(n.rank)}`)}">${n.rank}</b><span class="st-row__who">${flag(n.nation, 15)}<span>${countryName(n.nation)}</span></span>${[n.men, n.women, n.relay].map((x) => html`<span>${thousands(x)}</span>`)}<span>${n.wins || "\u2013"}</span><b>${thousands(n.points)}</b><span class="st-row__spots">${spots(n.nation)}</span></div>`)}</div>`;
   return now.length ? shown : lastSeason(st, shown);
 }
 function championships(st: Career): Html {
