@@ -5,13 +5,13 @@ import { climbTime, hasClimb } from "./climb.ts";
 import { count, formatMS, groupBy, interpolate, ordinal, round, sortBy, sum, surname, unique } from "../core/util.ts";
 import type { Starter } from "../core/types.ts";
 import { FOLLOW } from "./follow.ts";
-import { FORMATS } from "./formats.ts";
+import { FORMATS, RANGE_AT } from "./formats.ts";
 import { lappedAt, lappedBy } from "./lapping.ts";
 import { spares } from "./results.ts";
 import { LAP_PARTS, type Move, type Race, type RaceEvent, RANGE_EXIT_SEC } from "./simulate.ts";
 
 export type Events = readonly RaceEvent[];
-export const RANGE_AT = 0.9; // where on the lap the range starts (0-1)
+export { RANGE_AT };
 const isShoot = (e: RaceEvent) => e.checkpointType === "SHOOT";
 const isRelay = (events: Events) => events[0]?.leg !== undefined;
 const isProne = (e: RaceEvent) => e.checkpointLabel.includes("prone");

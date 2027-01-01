@@ -241,7 +241,7 @@ export function moveStory({ events, engine }: Race, nation: string): Story[] {
     const at = events.filter((e) => e.checkpointIndex === k && !e.lapped), mine = at.find((e) => e.fullName === name), them = at.find((e) => e.id === target);
     if (!mine) return found;
     const line = (text: string, tone: Story["tone"]): Story[] => [...found, { t: mine.tEnd, id: mine.id, nation, name, text, tone, own: true }];
-    if (tactic === "Go now") return worked ? line("The attack sticks", "good") : line("The attack comes to nothing", "bad");
+    if (tactic === "Go now") return worked ? found : line("The attack comes to nothing", "bad");
     if (!them) return found;
     const who = mine.leg === undefined ? surname(target) : target, lost = mine.tEnd - them.tEnd, together = lost <= GROUP_GAP;
     if (tactic === "Catch") return together ? line(`Catches ${who}`, "good") : line(`Still ${round(lost)} s behind ${who}`, "bad");

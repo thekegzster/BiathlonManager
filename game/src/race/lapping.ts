@@ -3,6 +3,7 @@
 // team's later legs, have no events after that and so no finish.
 import { groupBy, sum } from "../core/util.ts";
 import type { RaceEvent } from "./simulate.ts";
+import { RANGE_AT } from "./formats.ts";
 import { LAP_PARTS } from "./simulate.ts";
 
 export function pullLapped(events: RaceEvent[]): RaceEvent[] {
@@ -11,17 +12,21 @@ export function pullLapped(events: RaceEvent[]): RaceEvent[] {
   const lapOf = (e: RaceEvent) => e.lap + (e.leg ? sum(legLaps.slice(0, e.leg - 1)) : 0);
   // The same points on every lap; the finish is another one than the range
   const pointOf = (e: RaceEvent) => e.checkpointType === "SHOOT" ? LAP_PARTS + 1 : e.part;
-  const first = new Map<number, number>();
+  // A lap that ends at the line goes on past the range: how much further they are than at the same point of another one
+  const home = new Set(events.filter((e) => e.isFinish && e.checkpointType !== "SHOOT").map((e) => e.leg ?? 1));
+  const further = (e: RaceEvent) => e.lap === e.laps && e.checkpointType !== "SHOOT" && home.has(e.leg ?? 1) ? (1 - RANGE_AT) * (e.part / LAP_PARTS) ** 2 : 0;
+  const first = new Map<number, number>(), more = new Map<number, number>();
   let laps = 0;
   for (const e of events) {
     const key = lapOf(e) * 10 + pointOf(e);
     first.set(key, Math.min(first.get(key) ?? Infinity, e.tEnd));
+    more.set(key, further(e));
     laps = Math.max(laps, lapOf(e));
   }
   /** How far the leader is behind them, a lap ahead. */
   const margin = (e: RaceEvent): number | null => {
-    const lap = lapOf(e), point = pointOf(e), next = first.get((lap + 1) * 10 + point);
-    return next === undefined || (lap + 1 === laps && point === LAP_PARTS) ? null : next - e.tEnd;
+    const lap = lapOf(e), point = pointOf(e), key = (lap + 1) * 10 + point, next = first.get(key);
+    return next === undefined || (lap + 1 === laps && point === LAP_PARTS) ? null : next - e.tEnd + (further(e) - more.get(key)!) * LAP_PARTS * e.segmentSeconds;
   };
 
   const drop = new Set<RaceEvent>();

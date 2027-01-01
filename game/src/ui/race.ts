@@ -54,7 +54,7 @@ import { zeroMat, zeroView } from "./zero_view.ts";
 import { play } from "./sound.ts";
 import { sprintYourself } from "./sprint_scene.ts";
 import { stageOpen } from "./stage.ts";
-import { aheadOf, chasedBy, filmClock, filmGlimpse, inPicture, type Photo, photoOn, photoTold, type Scene, seenPlace, type StagePlace, stopFilm, tracksideWorks, updateTrackside } from "./trackside/view.ts";
+import { aheadOf, chasedBy, filmClock, filmGlimpse, inPicture, type Photo, photoOn, photoTold, type Scene, seenPlace, type StagePlace, stopFilm, tagPlace, tracksideWorks, updateTrackside } from "./trackside/view.ts";
 import { flowers, replay } from "./replay.ts";
 import { dayHere, placeHere } from "./places.ts";
 import { decides } from "../race/deciding.ts";
@@ -297,6 +297,7 @@ function atTheMat(e: RaceEvent): void {
       const shot = { name, prone: plan.prone, hits };
       noteShots(settings.level, shot);
       now.byHand.push(shot);
+      if (hits.length >= 5) now.shownShots.add(shotKey(plan.event));
     }
     now.race = orderAthlete(now.race!, name, { own: shots }, at);
     now.time = Math.max(now.time, at + sum(shots.times));
@@ -318,6 +319,7 @@ function watchTheirs(e: RaceEvent): void {
   atTheScope(plan, { nation: now.nation, place: placeAt(at), home: atHome(), mat: matOf(plan.event).mat, decides: decides(events(), plan.event, firstWins()),
     watched: (t) => crowdWatches(race, t, name) === name, others: (from, to) => crowdShots(race, from, to, name).map((s) => s.hit) }, now.auto.has(name), (own) => {
     now.race = orderAthlete(now.race!, name, { own }, at);
+    now.shownShots.add(shotKey(plan.event));
     now.time = Math.max(now.time, at + sum(own.times));
     skipPast();
     now.running = true;
@@ -852,7 +854,7 @@ function placesNow(names: string[], t = now.time): Map<string, Place> {
   const on = firstWins() ? livePlaces(events(), t) : []; // whoever has handed over keeps the place they did it in
   for (const p of on) if (names.includes(p.fullName)) out.set(p.fullName, p);
   // Beside the picture the same places as on it
-  if (firstWins() && tracksideWorks()) for (const [n, p] of out) { if (!on.includes(p)) continue; const place = seenPlace(isTeam() ? p.id : n); if (place) out.set(n, { ...p, place, gap: place === 1 ? 0 : Math.max(0.1, p.gap) }); }
+  if (firstWins() && tracksideWorks()) for (const [n, p] of out) { if (!on.includes(p)) continue; const place = tagPlace(isTeam() ? p.id : n); if (place) out.set(n, { ...p, place, gap: place === 1 ? 0 : Math.max(0.1, p.gap) }); }
   const two = levelNow(), both = two ? livePlaces(events(), t).filter((p) => two.some((x) => x.name === p.fullName)) : [];
   if (two && both.length) for (const { name } of two) if (out.has(name)) out.set(name, { ...out.get(name)!, place: two[0].place, gap: Math.min(...both.map((p) => p.gap)) });
   return out;
@@ -987,10 +989,13 @@ function yourAthletes(team: TeamRow[]): Html {
 // ---- Range -------------------------------------------------------------------
 
 /** The player's athletes: big targets with every bullet, and the place they are heading for. */
+const shotKey = (s: Pick<RaceEvent, "fullName" | "checkpointIndex">) => `${s.fullName} ${s.checkpointIndex}`;
 function ownRange(active: OnRange[]): Html | false {
+  // Once it is gone it doesn't come back, also when the race goes faster
+  for (const s of derived().shoots) if (s.nation === now.nation && s.shootEnd < now.time && !active.some((a) => a.shoot === s)) now.shownShots.add(shotKey(s));
   // Nothing in front of whoever is about to shoot for the player
   const soon = new Set(arriving().map((e) => e.fullName));
-  const own = sortBy(active.filter((a) => a.shoot.nation === now.nation && !now.auto.has(a.shoot.fullName) && !soon.has(a.shoot.fullName)), (a) => a.shoot.tStart);
+  const own = sortBy(active.filter((a) => a.shoot.nation === now.nation && !now.auto.has(a.shoot.fullName) && !soon.has(a.shoot.fullName) && !now.shownShots.has(shotKey(a.shoot))), (a) => a.shoot.tStart);
   return own.length > 0 && html`<div class="${cls("big-ranges", own.length > 1 && "is-shared", own.length > 3 && "is-many")}">${own.map(({ shoot: s, fired, place }) => {
     const times = s.shotTimes!, hits = s.shotHits!, at = aimedAt(hits), all = fired === times.length, seconds = (i: number) => html`<span class="shot-time">${i < fired && html`${times[i].toFixed(1)}<span class="unit">sec</span>`}</span>`;
     // The whole shooting, from the mat to the last shot

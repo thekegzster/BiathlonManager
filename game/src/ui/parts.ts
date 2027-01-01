@@ -141,6 +141,8 @@ export const DOTS: Record<TargetState, string> = { pending: "dot", spare: "dot o
 export const sparesLeft = (fired: number): number => 3 - Math.max(0, fired - 5);
 export const spareRounds = (left: number): Html =>
   html`<span class="spares" role="img" aria-label="${left} spare rounds left">${range(3).map((i) => html`<i class="${cls("spare", i < left && "is-left")}"></i>`)}</span>`;
+/** A target the player shot at. Missed in a relay it stays open as long as there are spare rounds for it. */
+export const dotOf = (mine: boolean[], fired: number, spares: number): string => mine.includes(true) ? DOTS.hit : !mine.length ? DOTS.pending : fired < 5 + spares && spares ? DOTS.spare : DOTS.miss;
 export const missesText = (n: number): string => n === 1 ? "1 miss" : `${n} misses`;
 
 /** Shows where the wind blows and how hard. `side`: also says it, where two of them are compared. */

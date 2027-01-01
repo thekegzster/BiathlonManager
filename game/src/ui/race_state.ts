@@ -73,6 +73,8 @@ export interface RaceNow {
   /** Shootings the player does, by athlete: the number of the checkpoint. */
   taken: Map<string, number>;
   byHand: ByHand[];
+  /** Shootings of the player's athletes that were shown already. */
+  shownShots: Set<string>;
   /** Laps whose big climb was offered already. */
   climbed: Set<string>;
   /** What the coach said to those who want to go after their rival. */
@@ -111,7 +113,7 @@ export interface RaceNow {
 }
 const empty = (): RaceNow => ({
   career: null, league: null, race_type: "IN", gender: "M", venue_id: "OST", nation: "", roster: [], seed: null, picks: null, race: null, tab: "Setup", view: "race",
-  time: 0, running: false, speed: "auto", pace: 1, answered: new Set(), calls: [], taken: new Map(), byHand: [], climbed: new Set(), wishes: new Map(), clicks: new Map(), sights: "", zeroed: new Map(), leaned: new Map(), auto: new Set(), scope: new Set(), given: new Map(), standing: new Map(), chases: new Map(), moments: null, follow: "", viewer: "",
+  time: 0, running: false, speed: "auto", pace: 1, answered: new Set(), calls: [], taken: new Map(), byHand: [], shownShots: new Set(), climbed: new Set(), wishes: new Map(), clicks: new Map(), sights: "", zeroed: new Map(), leaned: new Map(), auto: new Set(), scope: new Set(), given: new Map(), standing: new Map(), chases: new Map(), moments: null, follow: "", viewer: "",
   drawer: false, drawerTab: "startlist", over: null, checkpoint: "live", focus: { k: 1, name: "" }, focusSince: -Infinity,
 });
 export let now: RaceNow = empty();

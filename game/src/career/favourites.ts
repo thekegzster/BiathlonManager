@@ -1,7 +1,7 @@
 // Who would win a race if everyone did what they can right now.
-import { groupBy, mean, sortBy } from "../core/util.ts";
+import { sortBy } from "../core/util.ts";
 import { isTeamRace } from "../race/formats.ts";
-import { autoPicks, careerPools, careerStartlist } from "./career_race.ts";
+import { autoPicks, careerPools, careerStartlist, teamsInOrder, teamSize } from "./career_race.ts";
 import { isUnseen } from "./potential.ts";
 import { availableAthletes } from "./training.ts";
 import type { Starter } from "../core/types.ts";
@@ -31,12 +31,12 @@ export function favourites(st: Career, info: RaceInfo, mine: (Who & { overall_ra
   const rating = new Map([...availableAthletes(st), ...mine].map((a) => [a.fullName, a.overall_rating])), known = [...others, ...mine].filter((a) => rating.has(a.fullName) && !isUnseen(st, a.fullName));
   let list: Omit<Favourite, "place">[];
   if (isTeamRace(info.race_type)) {
-    list = [...groupBy(known, (a) => a.nation)].map(([nation, team]) => ({ fullName: null, nation, rating: mean(team.map((a) => rating.get(a.fullName)!)), behind: 0 }));
+    list = teamsInOrder(st, info, mine.length === teamSize(info) ? [...others, ...mine] : others).flatMap((t) => t.rating === null ? [] : [{ fullName: null, nation: t.nation, rating: t.rating, behind: 0 }]);
   } else {
     const seed = new Map(careerPools(st, info)?.seed?.map((s) => [s.fullName, s.race_seconds])), first = Math.min(...seed.values());
     list = known.map((a) => ({ fullName: a.fullName, nation: a.nation, rating: rating.get(a.fullName)!, behind: seed.has(a.fullName) ? seed.get(a.fullName)! - first : 0 }));
   }
-  const order = sortBy(list, (f) => f.behind * PER_SECOND - f.rating).map((f, i) => ({ ...f, place: i + 1 })), own = order.find((f) => f.nation === st.nation);
+  const order = (isTeamRace(info.race_type) ? list : sortBy(list, (f) => f.behind * PER_SECOND - f.rating)).map((f, i) => ({ ...f, place: i + 1 })), own = order.find((f) => f.nation === st.nation);
   return [...order.slice(0, n), ...own && own.place > n ? [own] : []];
 }
 /** The same with the team the coach would send. */

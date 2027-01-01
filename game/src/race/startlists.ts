@@ -284,7 +284,7 @@ function relayLapSeconds(a: Athlete, raceType: RaceType): number {
   const format = FORMATS[raceType], misses = 5 * (2 - (a.prone ?? 0.7) - (a.stand ?? 0.7));
   return format.skiKm[a.gender] / a.skiSpeedKPH * 3600 + misses * (RELOAD_SEC + FALLBACK_SHOT_SEC) / format.laps;
 }
-const LAP_DANGER = 0.83; // expected to end up this share of a lap behind the best team
+const LAP_DANGER = 0.5; // expected to end up this share of a lap behind the best team
 
 /**
  * One team per nation that can fill every leg, picked by rating plus a little noise. Team bibs

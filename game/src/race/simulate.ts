@@ -8,7 +8,7 @@
 import type { Athlete, Gender, RaceType, Starter, Stance } from "../core/types.ts";
 import { normal, pickOne, random, uniform } from "../core/rng.ts";
 import { clamp, count, groupBy, last, round, sortBy, sum } from "../core/util.ts";
-import { FORMATS, isMassStart, isTeamRace, type RaceFormat, relayLegs, SMX_TURNS } from "./formats.ts";
+import { FORMATS, isMassStart, isTeamRace, RANGE_AT, type RaceFormat, relayLegs, SMX_TURNS } from "./formats.ts";
 import { breathless, drainOf, followPlan, FOLLOW, STRAIN } from "./follow.ts";
 import { type Run, skiAlone, type Skier, skiTogether, type Way } from "./groups.ts";
 import { type ClimbResult, DROP_SEC } from "./climb.ts";
@@ -300,6 +300,9 @@ export interface Race {
 const table = (rows: number, columns: number, value: (row: number, column: number) => number): number[][] =>
   Array.from({ length: rows }, (_, i) => Array.from({ length: columns }, (_, j) => value(i, j)));
 
+/** From the start to the range it is less than a lap, and from there to the finish as much more. */
+const wayOf = (lap: number, laps: number, starts = true, ends = true): number => 1 - (starts && lap === 0 ? 1 - RANGE_AT : 0) + (ends && lap === laps - 1 ? 1 - RANGE_AT : 0);
+
 /** How athletes ski a lap when nobody tells them. */
 function ownPace(used: number, last: boolean): keyof typeof TACTICS {
   // The last lap is pushed by those who feel they have the legs for it
@@ -356,7 +359,7 @@ export function drawField(all: Map<string, Athlete>, raceType: RaceType, names: 
   return {
     raceType, laps: format.laps, legsOver: format.laps, legsUsed, mine, rating: field.map((a) => a.overall_rating),
     athletes: field.map(({ fullName, nation, gender }) => ({ fullName, nation, gender })),
-    lapSec: table(n, format.laps, (i) => format.skiKm[field[i].gender] / Math.max(0.1, normal(speed[i], 0.5)) * 3600),
+    lapSec: table(n, format.laps, (i, lap) => wayOf(lap, format.laps, raceType !== "SMX", raceType !== "SMX") * format.skiKm[field[i].gender] / Math.max(0.1, normal(speed[i], 0.5)) * 3600),
     stages: format.shoots.map((stance) => ({
       pHit: field.map((a) => a[stance] ?? 0), quick: field.map((a) => a.shoot_speed_rating),
       times: table(n, shots, (i, shot) => shotTime(field[i], stance, shot)),
@@ -389,7 +392,7 @@ function drawTurns(all: Map<string, Athlete>, raceType: RaceType, roster: Starte
     const byShoot = (rows: number[][]) => rows.map((r) => r.slice(shot, shot + 2));
     const o = draw.orders;
     return {
-      ...draw, laps, legsOver: TURN_LAPS, stages: draw.stages.slice(shot, shot + 2), lapSec: byLap(draw.lapSec), luck: byLap(draw.luck), day: byPart(draw.day), nerve: byPart(draw.nerve),
+      ...draw, laps, legsOver: TURN_LAPS, stages: draw.stages.slice(shot, shot + 2), lapSec: byLap(draw.lapSec).map((own) => own.map((sec, lap) => sec * wayOf(lap, laps, turn === 0, turn === SMX_TURNS.length - 1))), luck: byLap(draw.luck), day: byPart(draw.day), nerve: byPart(draw.nerve),
       sightX: byShoot(draw.sightX), sightY: byShoot(draw.sightY),
       orders: { speed: byPart(o.speed), drain: byPart(o.drain), aim: byPart(o.aim), given: byPart(o.given), shoot: byShoot(o.shoot), clickX: byShoot(o.clickX), clickY: byShoot(o.clickY), turn: byShoot(o.turn), fuss: byShoot(o.fuss) },
     };
