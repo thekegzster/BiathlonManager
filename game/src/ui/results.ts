@@ -1,5 +1,6 @@
 // Final results: the table of everyone, and how the player's nation did.
 import type { RaceEvent } from "../race/simulate.ts";
+import { countryName } from "../core/data.ts";
 import { count, groupBy, formatHMS, formatMS, ordinal, sortBy, sum, toggle, unique } from "../core/util.ts";
 import { isTeamRace, raceLabel, raceTitle } from "../race/formats.ts";
 import { type Result, type SoloResult, spares, type TeamResult } from "../race/results.ts";
@@ -38,10 +39,10 @@ export function podium(results: Result[], nation: string, place?: StagePlace, ge
     if (!r) return "";
     const face = !isTeamResult(r) && headshot(r.fullName);
     return html`<div class="${cls("podium__one", `is-${medalClass(r.rank)}`, r.nation === nation && "is-own")}"><span class="podium__face">${face ? html`<img src="${face}" alt="">${flag(r.nation, 13)}` : flag(r.nation, 58)}</span>
-      <b class="podium__name">${isTeamResult(r) ? r.nation : nameWithPeek(r.fullName)}</b><span class="${cls("podium__sub", isTeamResult(r) && "is-team")}">${isTeamResult(r) ? unique(r.legs.map((l) => l.fullName)).map((n) => nameWithPeek(n, n.split(" ").at(-1))) : r.rank > 1 && r.gap}</span><span class="podium__step">${r.rank}</span></div>`;
+      <b class="podium__name">${isTeamResult(r) ? countryName(r.nation) : nameWithPeek(r.fullName)}</b><span class="${cls("podium__sub", isTeamResult(r) && "is-team")}">${isTeamResult(r) ? unique(r.legs.map((l) => l.fullName)).map((n) => nameWithPeek(n, n.split(" ").at(-1))) : r.rank > 1 && r.gap}</span><span class="podium__step">${r.rank}</span></div>`;
   };
   if (view) {
-    const plate = (r: Result | undefined) => r ? html`<div class="${cls("podium-plate", `is-${medalClass(r.rank)}`, r.nation === nation && "is-own")}"><b class="podium-plate__rank">${r.rank}</b>${flag(r.nation, 20)}<div><b>${isTeamResult(r) ? r.nation : nameWithPeek(r.fullName, fitName(r.fullName, 14))}</b>${isTeamResult(r) ? html`<span>${unique(r.legs.map((l) => l.fullName)).map((n) => n.split(" ").at(-1)).join(", ")}</span>` : html`<span>${r.rank > 1 ? r.gap : r.shooting}</span>`}</div></div>` : html`<div></div>`;
+    const plate = (r: Result | undefined) => r ? html`<div class="${cls("podium-plate", `is-${medalClass(r.rank)}`, r.nation === nation && "is-own")}"><b class="podium-plate__rank">${r.rank}</b>${flag(r.nation, 20)}<div><b>${isTeamResult(r) ? countryName(r.nation) : nameWithPeek(r.fullName, fitName(r.fullName, 14))}</b>${isTeamResult(r) ? html`<span>${unique(r.legs.map((l) => l.fullName)).map((n) => n.split(" ").at(-1)).join(", ")}</span>` : html`<span>${r.rank > 1 ? r.gap : r.shooting}</span>`}</div></div>` : html`<div></div>`;
     return html`<div class="podium-live"><div class="podium-live__view">${view}</div><div class="podium-live__plates">${plate(second)}${plate(first)}${plate(third)}</div></div>`;
   }
   return html`<div class="podium">${step(second)}${step(first)}${step(third)}</div>`;
@@ -55,11 +56,11 @@ export function resultsTable(results: Result[], nation: string, pick?: string): 
       cells: [r.rank, ...bibs ? [r.bib ?? ""] : [], flag(r.nation), nameWithPeek(r.fullName, fitName(r.fullName, 22)), r.shooting, r.total_misses, r.gap], highlight: r.nation === nation, style: pick && "is-link", more: pick ? html`data-do="${pick}" data-name="${r.fullName}"` : undefined,
     })), bibs ? "has-bibs" : "");
   }
-  return html`<div class="dataTables_wrapper"><table class="${cls("display dataTable relay-results", bibs && "has-bibs")}"><thead><tr>${columns("Rank", "Bib", place, "Team", "PL+ER", "Gap").map((c) => html`<th>${c}</th>`)}</tr></thead><tbody>
+  return html`<div class="dataTables_wrapper"><table class="${cls("display dataTable relay-results", bibs && "has-bibs")}"><thead><tr>${columns("Rank", "Bib", "", "Team", "PL+ER", "Gap").map((c) => html`<th>${c}</th>`)}</tr></thead><tbody>
     ${(results as TeamResult[]).map((r) => {
       const shown = open.includes(r.nation);
       return html`<tr data-key="${r.nation}" class="${cls(r.nation === nation && "highlight-row", shown && "is-open")}" data-do="results_team" data-nation="${r.nation}"><td>${r.rank}</td>${bibs && html`<td>${r.bib}</td>`}<td>${flag(r.nation)}</td>
-        <td><button type="button" class="team-toggle" aria-expanded="${String(shown)}">${r.nation}</button></td><td>${r.shooting}</td><td>${r.gap}</td></tr>
+        <td><button type="button" class="team-toggle" aria-expanded="${String(shown)}">${countryName(r.nation)}</button></td><td>${r.shooting}</td><td>${r.gap}</td></tr>
         ${shown && html`<tr data-key="${r.nation} legs"><td colspan="${bibs ? 6 : 5}">${legDetails(r)}</td></tr>`}`;
     })}</tbody></table></div>`;
 }

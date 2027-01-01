@@ -41,7 +41,7 @@ const before = (st: Career): History | undefined => st.past_seasons[st.season - 
 /** The best three, with their faces or flags. */
 interface Best { rank: number; nation: string; name: Html; person?: Parameters<typeof faceOf>[0]; points: number; wins: number }
 const bestThree = (three: Best[], own: string, here: Set<string>): Html => html`<div class="st-top">${three.map((b) => html`<div class="${cls("st-top__one", `is-${medalClass(b.rank) || "close"}`, b.nation === own && "is-own", !b.person && "is-team")}" ${b.person && here.has(b.person.fullName) && html`data-do="athlete" data-name="${b.person.fullName}" role="button" tabindex="0"`}>
-  <b class="st-top__place">${b.rank}</b><div class="st-top__who"><div class="st-top__name">${b.name}</div><div class="st-top__nation">${flag(b.nation, 14)}${b.nation}</div><div class="st-top__points"><b>${thousands(b.points)}</b> pts${b.wins > 0 && html`<span>${b.wins} ${b.wins === 1 ? "win" : "wins"}</span>`}</div></div>
+  <b class="st-top__place">${b.rank}</b><div class="st-top__who"><div class="st-top__name">${b.name}</div>${b.person && html`<div class="st-top__nation">${flag(b.nation, 14)}${b.nation}</div>`}<div class="st-top__points"><b>${thousands(b.points)}</b> pts${b.wins > 0 && html`<span>${b.wins} ${b.wins === 1 ? "win" : "wins"}</span>`}</div></div>
   ${b.person ? faceOf(b.person, "st-top__face") : html`<span class="st-top__flag">${flag(b.nation, 60)}</span>`}</div>`)}</div>`;
 /** The last places of everybody in a series, the latest at the end. */
 function recentPlaces(st: Career, series: string, g: Gender): Map<string, number[]> {
@@ -104,7 +104,7 @@ export function showRace(st: Career, key: string): void {
 /** How the player's nation did, under the race in the list. */
 function ownPlaces(results: Result[], nation: string): Html {
   const own = results.filter((r) => r.nation === nation);
-  return html`<div class="own-places">${!own.length && html`<div class="own-places__none">No starters</div>`}${own.map((r) => html`<div class="own-places__line"><span class="own-places__place">${r.rank}</span><span class="own-places__name">${"fullName" in r ? r.fullName : r.nation}</span><span>${r.gap}</span></div>`)}</div>`;
+  return html`<div class="own-places">${!own.length && html`<div class="own-places__none">No starters</div>`}${own.map((r) => html`<div class="own-places__line"><span class="own-places__place">${r.rank}</span><span class="own-places__name">${"fullName" in r ? r.fullName : countryName(r.nation)}</span><span>${r.gap}</span></div>`)}</div>`;
 }
 export function results(st: Career): Html {
   const h = seasonHistory(st), races = listed(h), past = sortBy(Object.keys(st.past_seasons), (s) => -s).filter((s) => st.past_seasons[s].history.races.length), seasons = [String(st.season), ...past], season = view.season ?? String(st.season);

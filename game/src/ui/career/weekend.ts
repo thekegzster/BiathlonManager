@@ -2,6 +2,7 @@
 import { SERIES, seriesTitle } from "../../career/calendar.ts";
 import { type Leader, lookedBack, ownBest, resultsOf, type Weekend, weekend } from "../../career/weekend.ts";
 import type { Career, RacedLine } from "../../career/types.ts";
+import { countryName } from "../../core/data.ts";
 import { groupBy, ordinal, sortBy, surname } from "../../core/util.ts";
 import { isTeamRace, raceLabel, raceTitle } from "../../race/formats.ts";
 import { venue } from "../../race/venues.ts";
@@ -34,7 +35,7 @@ const all = (st: Career): Weekend => {
 function raceLine(st: Career, race: RacedLine, on: boolean): Html {
   const first = resultsOf(st, race).find((r) => r.rank === 1), own = ownBest(st, race);
   return html`<button type="button" class="${cls("wkd-race", on && "is-on")}" aria-pressed="${String(on)}" data-do="weekend_race" data-value="${race.key}"><span class="wkd-race__what">${raceTitle(race.race_type, race.gender)}</span>
-    <span class="wkd-race__won">${first && html`${flag(first.nation, 14)}<b>${"fullName" in first ? fitName(first.fullName, 22) : first.nation}</b>`}</span>
+    <span class="wkd-race__won">${first && html`${flag(first.nation, 14)}<b>${"fullName" in first ? fitName(first.fullName, 22) : countryName(first.nation)}</b>`}</span>
     <span class="${cls("wkd-race__own", own && medalClass(own.rank) && `is-${medalClass(own.rank)}`)}">${own && html`${flag(st.nation, 11)}${ordinal(own.rank)}${"race" in own && !isTeamRace(race.race_type) && html`<span>${surname(own.names[0])}</span>`}`}</span></button>`;
 }
 const leaderLine = (st: Career, l: Leader) => html`<div class="${cls("wkd-bib", l.nation === st.nation && "is-mine")}"><i class="wkd-bib__bib" aria-hidden="true"></i><div><b>${flag(l.nation, 14)}${nameWithPeek(l.fullName)}</b>

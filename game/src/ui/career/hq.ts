@@ -1,4 +1,5 @@
 // Career HQ: this week's races on top, the squad and the season below.
+import { countryName } from "../../core/data.ts";
 import { courseTraits } from "../course.ts";
 import { DEPARTMENTS } from "../../career/budget.ts";
 import { CHAMPS, champsName, champsOn, eventName, JUNIOR, raceInfo, raceKey, seasonWeeks, SERIES, weeksToChamps } from "../../career/calendar.ts";
@@ -207,6 +208,6 @@ function latest(st: Career): Html | false {
   if (!last) return false;
   const results = st.history.results[last.key], own = results.findIndex((r) => r.nation === st.nation);
   return section(`${raceTitle(last.race_type, last.gender)}, ${venue(last.venue_id)?.name}`, press("open_race", last.key, "hq-latest", results.filter((_, i) => i < 3 || i === own).map((r) => (
-    html`<span class="${cls("hq-line", r.nation === st.nation && "is-mine")}"><span class="hq-line__place">${r.rank}</span>${flag(r.nation, 12)}<span class="hq-line__name">${"fullName" in r ? nameWithPeek(r.fullName) : r.nation}</span><span class="hq-line__right">${r.gap}</span></span>`
+    html`<span class="${cls("hq-line", r.nation === st.nation && "is-mine")}"><span class="hq-line__place">${r.rank}</span>${flag(r.nation, 12)}<span class="hq-line__name">${"fullName" in r ? nameWithPeek(r.fullName) : countryName(r.nation)}</span><span class="hq-line__right">${r.gap}</span></span>`
   ))));
 }

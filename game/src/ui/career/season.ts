@@ -78,9 +78,9 @@ function review(st: Career): Html {
   const champion = (g: Gender) => {
     const w = globes.find((x) => x.globe === "Overall" && x.gender === g), photo = w && headshot(w.fullName!);
     return !!w && html`<div class="${cls("champion", w.nation === nation && "is-mine")}">${photo ? html`<img class="champion__photo" src="${photo}" alt="">` : html`<div class="champion__photo">${flag(w.nation, 48)}</div>`}
-      <div class="champion__title">${g === "M" ? "Men's" : "Women's"} Overall</div><div class="champion__name">${w.fullName}</div><div class="champion__sub">${flag(w.nation, 14)} ${w.points} pts</div></div>`;
+      <div class="champion__title">${g === "M" ? "Men's" : "Women's"} Overall</div><div class="champion__name">${w.fullName}</div><div class="champion__sub">${photo && flag(w.nation, 14)} ${w.points} pts</div></div>`;
   };
-  const lines = globes.filter((g) => g.globe !== "Overall").map((g) => line(g.nation, g.fullName ?? g.nation, `${{ M: "Men's ", W: "Women's " }[g.gender] ?? ""}${g.globe}`, g.nation === nation)), [cup] = nationsCup(st.history);
+  const lines = globes.filter((g) => g.globe !== "Overall").map((g) => line(g.nation, g.fullName ?? countryName(g.nation), `${{ M: "Men's ", W: "Women's " }[g.gender] ?? ""}${g.globe}`, g.nation === nation)), [cup] = nationsCup(st.history);
   const ranks = ownRanks(st, ["World Cup", "IBU Cup", CHAMPS]), medal = (style: string, label: string, n: number) => html`<div class="sp-medal sp-medal--${style}"><div class="sp-medal__n">${n}</div><div class="sp-medal__lbl">${label}</div></div>`;
   const before = new Map(ownAthletes(st).map((a) => [a.fullName, a.overall_rating])), better = ownTeam(st).filter((a) => round(a.overall_rating) > round(before.get(a.fullName)!) && !isUnseen(st, a.fullName));
   const soFar = seasonSoFar(st, true), met = Object.keys(st.objectives).flatMap((n) => objectivesStatus(st, n, soFar)).filter((g) => g.level === "challenge" && (g.given || g.done));
@@ -122,7 +122,7 @@ function job(st: Career): Html {
 /** Another nation: what it says, who is there, and the terms. */
 function offerCard(st: Career, o: JobOffer): Html {
   const best = GENDERS.flatMap((g) => top(st.world.athletes.filter((a) => a.nation === o.nation && a.gender === g), 2, (a) => a.overall_rating)), spots = sum(GENDERS.map((g) => nationSpots(o.nation, g, st.world.nations)));
-  return option(`go|${o.nation}`, "offer", [html`<div class="offer__top">${flag(o.nation, 40)}<span class="offer__nation">${o.nation}</span></div><div class="offer__text">\u201c${o.text}\u201d</div>
+  return option(`go|${o.nation}`, "offer", [html`<div class="offer__top">${flag(o.nation, 40)}<span class="offer__nation">${countryName(o.nation)}</span></div><div class="offer__text">\u201c${o.text}\u201d</div>
     <div class="offer__team">${best.map((a) => html`<div class="offer__athlete">${picture({ face: a.fullName })}<span class="offer__name">${a.fullName}</span>${overallBadge(st, a.fullName, a.overall_rating)}</div>`)}</div>
     <div class="offer__terms"><span>${spots === 0 ? "IBU Cup" : "World Cup"}</span><span>${numberOf(o.years, "season")}</span>${coins(federationPay(st.world.nations, o.nation) + o.extra)}</div>`]);
 }
