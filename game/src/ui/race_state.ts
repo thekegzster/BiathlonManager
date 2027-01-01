@@ -87,8 +87,8 @@ export interface RaceNow {
   scope: Set<string>;
   /** The player's athletes who do everything themselves. */
   auto: Set<string>;
-  /** By athlete: the order that counts now, for their card. */
-  given: Map<string, { label: string; until: number; pace?: Pace; chosen?: boolean }>;
+  /** By athlete: the order that counts now, for their card; at the range until a time, on the track for a lap. */
+  given: Map<string, { label: string; until?: number; lap?: string; pace?: Pace; chosen?: boolean }>;
   /** By athlete: what the coach said last about skiing. */
   standing: Map<string, Standing>;
   /** Only the big moments of the race: which one it is, whether the player has begun it, and how many there were. */
