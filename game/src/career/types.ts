@@ -485,18 +485,11 @@ export interface Summer {
   /** The scrimmage, as far as it has been raced. */
   race: SummerRace[] | null;
 }
-export type RivalStyle = "hard" | "range" | "champs" | "talent" | "relay";
+/** What the player and another nation both want: a place in the Nations Cup, more World Cup places for the men or the women, or the first one. */
+export type Stake = { kind: "cup" } | { kind: "places" | "first"; gender: Gender };
 export interface RivalTeam {
   nation: string;
-  /** Last season's fight was a close one. */
-  close?: boolean;
-}
-export interface RivalCoach {
-  name: string;
-  gender: Gender;
-  born: number;
-  style: RivalStyle;
-  since: number;
+  stake?: Stake;
 }
 export type ChampsPrep = "altitude" | "home" | "range";
 /** The team for the championships of a season; see champs_team.ts. */
@@ -679,8 +672,8 @@ export interface Career {
   offseason: OffSeason | null;
   hosting?: Hosting;
   champs?: ChampsTeam;
-  /** The rival nations of `nation` this season, the main one first; see rival_teams.ts. */
-  rival_teams?: { nation: string; teams: RivalTeam[]; coaches: Record<string, RivalCoach> };
+  /** The teams to beat for `nation` this season, the main one first; see rival_teams.ts. */
+  rival_teams?: { nation: string; teams: RivalTeam[] };
   job: Job;
   record: SeasonRecord[];
   found: { fullName: string; nation: string; gender: string; season: number }[];

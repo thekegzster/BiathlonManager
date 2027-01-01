@@ -84,7 +84,7 @@ function twoGoals(st: Career): void {
 
 /** Not between two seasons: then they come with the next one. */
 function rivalNations(st: Career): void {
-  if (!st.rival_teams && !st.offseason?.team && !st.job.talks) chooseRivals(st);
+  if (!st.rival_teams?.teams.every((t) => t.stake) && !st.offseason?.team && !st.job.talks) chooseRivals(st);
 }
 
 /** The team once peaked at one venue, and the training was planned week by week. What is still open can be picked. */

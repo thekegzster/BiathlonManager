@@ -611,22 +611,27 @@ select.form-control option { background: var(--bg-panel); color: var(--text); }
 @media (prefers-reduced-motion: reduce) { .ceremony__pole .flag, .crowd__flag { animation: none; } }
 
 /* The rival nations */
-.rival-team { padding: 8px 0; }
-.rival-team + .rival-team { border-top: 1px solid var(--border); }
-.rival-team__top { display: flex; align-items: center; gap: 10px; }
-.rival-team__top .portrait { flex: none; width: 38px; height: 38px; border-radius: 50%; }
-.rival-team__who { flex: 1; min-width: 0; display: grid; font-size: 14px; line-height: 1.3; }
-.rival-team__who button { display: flex; align-items: center; gap: 7px; padding: 0; font-weight: 700; color: var(--text); background: none; border: 0; }
-.rival-team__who button:hover { color: var(--accent); }
-.rival-team__who span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: var(--text-muted); }
-.rival-team__score { font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text-muted); }
-.rival-team__score.is-up { color: var(--green); }
-.rival-team__score.is-down { color: var(--rival); }
-.rival-team__rounds { display: flex; flex-wrap: wrap; gap: 4px; margin: 7px 0 0 48px; }
-.rival-team__rounds i { width: 14px; height: 14px; background: var(--bg-panel); border: 1px solid var(--border-light); border-radius: 3px; }
-.rival-team__rounds i.is-won { background: var(--green); border-color: var(--green); }
-.rival-team__rounds i.is-lost { background: var(--rival); border-color: var(--rival); }
-.rival-team__rounds i.is-double { width: 31px; }
+.foe { padding: 10px 0 12px; }
+.foe + .foe { border-top: 1px solid var(--border); }
+.foe__top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; font-size: 13px; font-weight: 600; color: var(--text-dim); }
+.foe__team { display: flex; align-items: center; gap: 10px; padding: 4px 0; }
+.foe__face { flex: none; width: 36px; height: 36px; object-fit: cover; object-position: top; background: var(--bg-panel); border-radius: 50%; }
+.foe__who { flex: 1; min-width: 0; display: grid; justify-items: start; font-size: 12.5px; line-height: 1.35; color: var(--text-muted); }
+.foe__who button { display: flex; align-items: center; gap: 7px; max-width: 100%; padding: 0; font-size: 14px; font-weight: 600; text-align: left; color: var(--text); background: none; border: 0; }
+.foe__who button:hover { color: var(--accent); }
+.foe__team.is-own .foe__who button { font-weight: 800; }
+.foe__at { flex: none; font-size: 13px; color: var(--text-dim); white-space: nowrap; }
+.foe__points { flex: none; min-width: 50px; font-size: 17px; font-variant-numeric: tabular-nums; text-align: right; color: var(--text-dim); }
+.foe__points.is-ahead { color: var(--text); }
+.foe .is-up { color: var(--green); }
+.foe .is-down { color: var(--rival); }
+.foe__stops { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 8px; }
+.foe__stop { flex: 1 0 36px; display: grid; justify-items: center; gap: 4px; padding: 6px 1px 4px; font-size: 11px; font-variant-numeric: tabular-nums; color: var(--text-muted); background: none; border: 1px solid transparent; border-radius: 6px; }
+span.foe__stop img { opacity: 0.4; }
+button.foe__stop:hover, .foe__stop[aria-pressed="true"] { background: var(--bg-active); }
+.foe__stop.is-live { border-color: var(--yellow); }
+.foe__races { display: flex; flex-wrap: wrap; gap: 3px 14px; margin-top: 8px; font-size: 12.5px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.foe__venue { flex-basis: 100%; font-weight: 600; color: var(--text); }
 .staff-person__from { display: flex; align-items: center; gap: 6px; margin-top: 2px; font-size: 12.5px; color: var(--yellow); }
 .coach-news .portrait { width: 44px; height: 44px; border-radius: 50%; }
 

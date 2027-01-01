@@ -58,11 +58,11 @@ export function newCareer(saveName: string, playerName: string, nation: string):
   firstJuniors(st);
   ensureScouting(st);
   ensureRoots(st);
-  chooseRivals(st);
   settleSquads(st);
   st.job = newJob(st);
   st.first_strength = teamStrength(st);
   makeGoals(st);
+  chooseRivals(st);
   st.offseason!.summer = newSummer(st, 1); // a short one to begin with
   return st;
 }
@@ -187,9 +187,9 @@ export function leaveTeamDay(st: Career): boolean {
   closeTeamDay(st);
   ensureScouting(st);
   ensureRoots(st);
-  chooseRivals(st);
   st.first_strength ??= teamStrength(st);
   makeGoals(st);
+  chooseRivals(st);
   st.offseason!.summer = newSummer(st);
   return true;
 }

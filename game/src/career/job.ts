@@ -12,7 +12,7 @@ import { chance, pickOne, pickSome, shuffle } from "../core/rng.ts";
 import { clamp, count, groupBy, interpolate, mapValues, round, sortBy, sum, top } from "../core/util.ts";
 import { rivalPay } from "./budget.ts";
 import { stopRebuild } from "./rebuild.ts";
-import { fights, rivalTeams } from "./rival_teams.ts";
+import { fights } from "./rival_teams.ts";
 import { CHAMPS, champsName, weeksToChamps } from "./calendar.ts";
 import { bestPlaces, goalIdeas, goalsStatus, pickGoal } from "./goals.ts";
 import type { Season } from "./outlook.ts";
@@ -52,8 +52,8 @@ export function trustLines(st: Career, final = false): { label: string; change: 
     lines.push({ label: `${won === 0 ? "No medals" : numberOf(won, "medal")} at the ${champs}`, change: clamp(2 * (won - hoped), -8, 8) });
   }
   if (final) {
-    fights(st).forEach(({ won, lost }, i) => {
-      if (won !== lost) lines.push({ label: `${won > lost ? "Ahead of" : "Behind"} ${countryName(rivalTeams(st)[i].nation)}`, change: won > lost ? [5, 3][i] : [-3, -1][i] });
+    fights(st).forEach(({ nation, mine, theirs }, i) => {
+      if (mine !== theirs) lines.push({ label: `${mine > theirs ? "Ahead of" : "Behind"} ${countryName(nation)}`, change: mine > theirs ? [5, 3][i] : [-3, -1][i] });
     });
     const own = st.world.nations.filter((n) => n.nat === st.nation), high = (n: typeof own[number]) => bestOverall(st.standings, "ibu_cup", n) <= PROMOTION_PLACE;
     if (own.some((n) => n.wc_spots === 0 && high(n))) lines.push({ label: "Up to the World Cup", change: 12 });

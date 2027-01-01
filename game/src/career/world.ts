@@ -14,7 +14,7 @@ import { growAge, growthShare, lateBloom, lookAt, markUnseen, raisedPotential, w
 import { fillFields, worldCupTeam } from "../race/startlists.ts";
 import { SUMMER_WEEKS, rebuildWeeks } from "./rebuild.ts";
 import { ensureRoots, findGuest, findInvite } from "./recruits.ts";
-import { closeRivals, rivalTeams, wantAthlete } from "./rival_teams.ts";
+import { rivalTeams, wantAthlete } from "./rival_teams.ts";
 import { growProspects, leaveSport, nameProspects, shiftRatings } from "./scouting.ts";
 import { rememberAlumni, staffSummer } from "./staff.ts";
 import { forNews, openTeamDay, retirementChance, rivalTeamDay, talkedRound, yearsTalkedRound } from "./team_day.ts";
@@ -162,7 +162,6 @@ export function startNewSeason(st: Career, goalPay: number, challengePay: number
   rememberAlumni(st, retired);
   seasonBudgets(st, goalPay, challengePay, old, nations);
   staffSummer(st);
-  closeRivals(st);
   Object.assign(st, { skis: { today: null, past: [] }, previous_standings: st.standings, standings: {}, history: { races: [], results: {} }, goals: null, week_goals: [], objectives: {}, season_plan: newPlan(), plans: {}, trains: [], entries: {}, team_life: newTeamLife(), peaks: {} });
   openTeamDay(st, undecided);
   st.offseason.team!.guest = guest;

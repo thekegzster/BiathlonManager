@@ -46,6 +46,8 @@ export interface Season {
   nations: Map<string, number[]>;
   /** The nation's place in the Nations Cup, by run. */
   cup: number[];
+  /** Nations Cup points each nation can expect. */
+  expected?: Map<string, Record<"all" | "men" | "women", number>>;
 }
 
 /** Places of these values, 1 = lowest; the first of two equal ones comes first. Called very often. */
@@ -83,7 +85,7 @@ export function seasonOutlook(st: Career, runs = OUTLOOK_RUNS): Season {
     if (!table.has(n)) table.set(n, Array(runs).fill(0));
     return table.get(n)!;
   };
-  const cup = new Map(nations.map((n) => [n.nat, Array<number>(runs).fill(0)]));
+  const cup = new Map(nations.map((n) => [n.nat, Array<number>(runs).fill(0)])), parts = new Map(nations.map((n) => [n.nat, { all: 0, men: 0, women: 0 }]));
 
   for (const g of GENDERS) {
     for (const [series, full] of [["World Cup", false], ["IBU Cup", false], [CHAMPS, false], ["IBU Cup", true]] as const) {
@@ -112,8 +114,10 @@ export function seasonOutlook(st: Career, runs = OUTLOOK_RUNS): Season {
           if (series !== CHAMPS) ranks.forEach((p, i) => { total[i] += pointsFor(p); });
           if (series !== "IBU Cup") {
             for (const [n, own] of teams) {
-              const table = cup.get(n);
-              if (table) table[run] += bestSum(own, ranks);
+              const table = cup.get(n), won = bestSum(own, ranks);
+              if (!table) continue;
+              table[run] += won;
+              parts.get(n)![g === "M" ? "men" : "women"] += won / runs;
             }
           }
           for (const i of mine) {
@@ -129,6 +133,8 @@ export function seasonOutlook(st: Career, runs = OUTLOOK_RUNS): Season {
   }
   for (const r of st.calendar.races.filter((r) => isTeamRace(r.race_type))) outlookRelay(st, r, runs, cup, out.finishes);
   for (const n of nations) points(out.nations, n.nat);
+  for (const [n, part] of parts) part.all = mean(cup.get(n)!);
+  out.expected = parts;
   const tables = [...cup.entries()], own = tables.findIndex(([n]) => n === nation);
   out.cup = range(runs).map((run) => ranksOf(tables.map(([, p]) => -p[run]))[own]);
   return out;
