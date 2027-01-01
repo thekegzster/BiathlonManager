@@ -10,9 +10,10 @@ import { chanceOf, goalStatus, goalValues, seasonSoFar } from "./goals.ts";
 import { careerHistory } from "./history.ts";
 import { changeMood } from "./mood.ts";
 import type { Season } from "./outlook.ts";
+import { focusOf } from "./season_plan.ts";
 import { ownAthletes } from "./squads.ts";
 import { getDev } from "./training.ts";
-import type { Career, Consequence, Goal, Objective, ObjectiveLevel, Person, SeasonLine, Status } from "./types.ts";
+import type { Career, Goal, Objective, ObjectiveLevel, Person, SeasonLine, Status } from "./types.ts";
 
 interface Level {
   level: ObjectiveLevel;
@@ -32,10 +33,12 @@ export const OBJECTIVES: Level[] = [
   { level: "challenge", aim: 0.16, low: 0.08, high: 0.27, few: 1, mood: 28, skill: 0.7, pay: 1 },
 ];
 const levelOf = (level: ObjectiveLevel) => OBJECTIVES.find((o) => o.level === level)!;
-/** What reaching it does for the athlete. */
-function objectiveReward({ level, topic, names }: Objective): Consequence[] {
-  const { mood, skill } = levelOf(level), name = names!;
-  return [{ do: "mood", name, by: mood }, { do: "base", name, skills: topic === "shooting" ? ["prone", "stand"] : ["ski"], by: skill }];
+/** Cheers the athlete up and makes them better at what they train for this season. Goals about shooting are all for the shooting. */
+function reward(st: Career, name: string, { level, topic }: Objective): void {
+  const { mood, skill } = levelOf(level), focus = topic === "shooting" ? "shoot" : focusOf(st, name), { base } = getDev(st, name), share = focus === "both" ? skill / 2 : skill;
+  changeMood(st, name, mood);
+  if (focus !== "shoot") base.ski += share;
+  if (focus !== "ski") for (const s of ["prone", "stand"] as const) base[s] += share;
 }
 const SHOT_LADDER = range(19).map((i) => 60 + 2 * i);
 const PLACES = PLACE_LADDER.filter((p) => p !== 2);
@@ -178,10 +181,7 @@ export function settleObjectives(st: Career, who = Object.keys(st.objectives), f
       const goal = st.objectives[name][i];
       if (goal.given || !status.done || !(final || goal.kind === "finishes")) return;
       goal.given = true;
-      for (const e of objectiveReward(goal)) {
-        if (e.do === "mood") changeMood(st, name, e.by);
-        else if (e.do === "base") for (const s of e.skills) getDev(st, name).base[s] += e.by;
-      }
+      reward(st, name, goal);
     });
   }
 }
