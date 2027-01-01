@@ -4,7 +4,7 @@ import { countryTeams } from "../../career/career_race.ts";
 import { onTheWay } from "../../career/made.ts";
 import { careerHistory, flowerCeremonies, stagesOf } from "../../career/history.ts";
 import { UNHAPPY } from "../../career/mood.ts";
-import { objectiveReward, objectivesStatus } from "../../career/objectives.ts";
+import { objectivesStatus } from "../../career/objectives.ts";
 import { isUnseen } from "../../career/potential.ts";
 import { GENDERS, squadKeyOf, SQUADS } from "../../career/squads.ts";
 import { pastGlobes, racesOf } from "../../career/standings.ts";
@@ -23,7 +23,6 @@ import { byHandLine } from "../record.ts";
 import { on } from "../app.ts";
 import { cls, type Html, html } from "../html.ts";
 import { experienceOfAthlete, faceOf, fitName, flag, madeSoFar, medalClass, moodFace, nationButtons, overallBadge, potentialBadge, ratingBadge, searchBox, setbackChip, skillRatings, traitChips } from "../parts.ts";
-import { effects } from "./effects.ts";
 import { rebuildLine } from "./rebuild.ts";
 import { seasonChart } from "./season_chart.ts";
 import { medalDot, medalLines, nav, objectiveLine, press, unhappy } from "./shared.ts";
@@ -32,8 +31,7 @@ const look = { career: null as Career | null, country: "", typed: "" };
 export function biathletes(st: Career): Html {
   if (look.career !== st) Object.assign(look, { career: st, country: st.nation, typed: "" });
   const a = nav.athlete && st.world.athletes.find((x) => x.fullName === nav.athlete);
-  return html`<div class="bm-biathletes">${a && html`<div><button type="button" class="btn bm-btn bm-btn--sm" id="biathlete_back" data-do="athlete_back">\u2190 ${nav.back ?? "Teams"}</button></div>`}
-    <div class="bm-biathletes__search">${searchBox("find_athlete", "Search any athlete by name...", look.typed, look.typed ? st.world.athletes.map((x) => ({ name: x.fullName, nation: x.nation })) : [])}</div>
+  return html`<div class="bm-biathletes"><div class="bm-biathletes__top">${a && html`<button type="button" class="btn bm-btn" id="biathlete_back" data-do="athlete_back">\u2190 ${nav.back ?? "Teams"}</button>`}<div class="bm-biathletes__search">${searchBox("find_athlete", "Search any athlete by name...", look.typed, look.typed ? st.world.athletes.map((x) => ({ name: x.fullName, nation: x.nation })) : [])}</div></div>
     ${a ? html`<div data-key="${a.fullName}">${profile(st, currentAthletes(st, [a])[0])}</div>` : html`<div class="countries"><span class="no-profile" hidden></span><div class="bm-nation-list" id="country_list">${nationButtons(racing(st), "country_pick", look.country)}</div><div data-key="${look.country}">${country(st)}</div></div>`}</div>`;
 }
 on({
@@ -90,7 +88,7 @@ function profile(st: Career, a: Current): Html {
         <span class="${cls("bm-ath-header__level", own && `bm-ath-header__level--${squad === "wc" || squad === "ibu" ? squad : "none"}`)}">${squad ? SQUADS[squad] : own && "\u2014"}</span>${setbackChip(a.setback)}${pastGlobes(st, name).map((x) => html`<span class="globe-chip">${x}</span>`)}</div></div>
       <div class="bm-ath-header__status">${own && html`<div class="bm-ath-status">${status("Focus", FOCUS[focusOf(st, name)])}${status("Energy", energy, `bm-ath-status__val--${energy >= TIRED_BELOW ? "good" : energy >= TIRED_BELOW / 2 ? "warn" : "bad"}`)}${status("Mood", moodFace(a.mood))}${status("Experience", experienceOfAthlete(st, name))}</div>
         <div class="bm-ath-header__potential"><span>Potential</span>${potentialBadge(st, a)}</div>`}<div class="bm-ath-header__ovr">${overallBadge(st, name, a.overall_rating)}</div></div></div>
-    ${own && a.mood < UNHAPPY && unhappy(st, name)}${goals.length > 0 && html`<div class="ath-objectives"><div class="bm-ath-season__title">Objectives</div>${goals.map((o) => objectiveLine(o, false, effects(st, objectiveReward(o), name)))}</div>`}
+    ${own && a.mood < UNHAPPY && unhappy(st, name)}${goals.length > 0 && html`<div class="ath-objectives"><div class="bm-ath-season__title">Objectives</div>${goals.map((o) => objectiveLine(o))}</div>`}
     <div class="bm-ath-body"><div class="bm-ath-attrs"><div class="bm-ath-attrs__title">Ratings</div>${skillRatings(a, own, !isUnseen(st, name))}${own && (!!a.traits?.length || onTheWay(a).length > 0) && html`<div class="ath-made">${traitChips(a.traits ?? [])}${onTheWay(a).map((x) => madeSoFar(x.kind, x.points))}</div>`}${own && rebuildLine(st, name)}
         <div class="sp-medals ath-stats">${tile(stats.ski === null ? "\u2013" : ordinal(stats.ski), "Ski Percentile")}${tile(percentText(stats.prone), "Prone Shooting")}${tile(percentText(stats.stand), "Standing Shooting")}${tile(String(flowerCeremonies(st, name)), "Flower Ceremonies")}</div>${byHandLine(st, name)}${lastRaces(st, name)}</div>
       <div class="bm-ath-season"><div class="bm-ath-season__title">This Season</div>${cups}${seasonChart(st, racesRun(st, name), squad)}${own && st.rivals[name] && html`<div class="bm-ath-season__title">Rival</div>${duel(st, name, st.rivals[name])}`}${medals.length > 0 && html`<div class="bm-ath-season__title">Medals</div>${medalLines(medals, false)}`}</div></div>

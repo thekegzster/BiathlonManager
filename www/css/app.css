@@ -2458,7 +2458,6 @@ button.sheet__name:hover { color: var(--accent); }
 .series-tabs input { position: absolute; opacity: 0; pointer-events: none; }
 
 /* Athlete profile: back button and real-world numbers */
-#biathlete_back { margin-bottom: 10px; }
 .ath-stats { margin-top: 18px; }
 
 /* ================================================================

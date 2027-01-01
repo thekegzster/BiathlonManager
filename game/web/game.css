@@ -25,7 +25,9 @@ table.dataTable .dt-right:first-child { width: 56px; padding-right: 20px !import
 .search .option { display: flex; align-items: center; gap: 12px; padding: 9px 8px; border-radius: 6px; font-size: 14px; cursor: pointer; }
 .search .option:is(:hover, :focus-visible) { background: rgba(255, 255, 255, 0.07); outline: none; }
 .search .flag { flex: none; width: 27px; object-fit: cover; border-radius: 2px; }
-.bm-biathletes__search { max-width: 520px; }
+.bm-biathletes__top { display: flex; align-items: stretch; gap: 10px; }
+.bm-biathletes__top > .bm-btn { flex: none; }
+.bm-biathletes__search { flex: 1; max-width: 520px; }
 .startlist-bar .search .selectize-dropdown { left: auto; right: 0; }
 .search__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .search__name mark { padding: 0; background: none; color: var(--accent); font-weight: 700; }
@@ -2511,4 +2513,3 @@ button.zero-pad__do:disabled { opacity: 0.4; cursor: default; }
 .season-chart__stops { display: flex; }
 .season-chart__stops > span { flex: 1; display: flex; justify-content: center; min-height: 13px; }
 .season-chart__stops > .is-open { opacity: 0.5; }
-.objective .fx-rows { margin-top: 4px; }

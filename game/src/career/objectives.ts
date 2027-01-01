@@ -1,7 +1,7 @@
 // What the player's athletes want from their season. Everyone has three objectives: a likely one, a
 // good one, and a challenge that would be a very special season. They come from seasonOutlook()
 // like the team's goals, and from the athlete's own past seasons. Every one reached cheers the
-// athlete up. The first two also make them a little better for good, a challenge earns the team money.
+// athlete up and makes them a little better for good, a challenge also earns the team money. What the athlete gets isn't shown.
 import { pickOne } from "../core/rng.ts";
 import { count, groupBy, PLACE_LADDER, range, sortBy, sum, unique } from "../core/util.ts";
 import { CHAMPS, champsName, JUNIOR } from "./calendar.ts";
@@ -12,7 +12,7 @@ import { changeMood } from "./mood.ts";
 import type { Season } from "./outlook.ts";
 import { ownAthletes } from "./squads.ts";
 import { getDev } from "./training.ts";
-import type { Career, Consequence, Goal, Objective, ObjectiveLevel, Person, SeasonLine, Skill, Status } from "./types.ts";
+import type { Career, Consequence, Goal, Objective, ObjectiveLevel, Person, SeasonLine, Status } from "./types.ts";
 
 interface Level {
   level: ObjectiveLevel;
@@ -29,13 +29,13 @@ interface Level {
 export const OBJECTIVES: Level[] = [
   { level: "steady", aim: 0.5, low: 0.38, high: 0.62, few: 5, mood: 10, skill: 0.4, pay: 0 },
   { level: "good", aim: 0.28, low: 0.18, high: 0.38, few: 4, mood: 12, skill: 0.7, pay: 0 },
-  { level: "challenge", aim: 0.16, low: 0.08, high: 0.27, few: 1, mood: 28, skill: 0, pay: 1 },
+  { level: "challenge", aim: 0.16, low: 0.08, high: 0.27, few: 1, mood: 28, skill: 0.7, pay: 1 },
 ];
 const levelOf = (level: ObjectiveLevel) => OBJECTIVES.find((o) => o.level === level)!;
 /** What reaching it does for the athlete. */
-export function objectiveReward({ level, topic, names }: Objective): Consequence[] {
+function objectiveReward({ level, topic, names }: Objective): Consequence[] {
   const { mood, skill } = levelOf(level), name = names!;
-  return [{ do: "mood", name, by: mood }, ...skill ? [{ do: "base" as const, name, skills: (topic === "shooting" ? ["prone", "stand"] : ["ski"]) as Skill[], by: skill }] : []];
+  return [{ do: "mood", name, by: mood }, { do: "base", name, skills: topic === "shooting" ? ["prone", "stand"] : ["ski"], by: skill }];
 }
 const SHOT_LADDER = range(19).map((i) => 60 + 2 * i);
 const PLACES = PLACE_LADDER.filter((p) => p !== 2);
