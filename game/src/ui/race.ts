@@ -5,11 +5,13 @@ import { asItStands, onCourseFor, type Stands } from "../career/as_it_stands.ts"
 import { chaseLines, liveTable, stakes } from "../career/chase.ts";
 import { recordRace } from "../career/career_race.ts";
 import { coachClicks, jobCoach, runsJob } from "../career/coach_jobs.ts";
+import { isUnseen } from "../career/potential.ts";
 import { bibClass } from "../career/standings.ts";
 import { storeSummerRace } from "../career/summer.ts";
 import { countryName } from "../core/data.ts";
 import type { TraitId } from "../career/types.ts";
 import type { Gender, RaceType } from "../core/types.ts";
+import { skiOnTheDay } from "../core/ratings.ts";
 import { clamp, formatHMS, formatMS, formatTenths, groupBy, ordinal, range, round, sortBy, sum, surname, unique } from "../core/util.ts";
 import { aimWord, type Choice, othersAround, type Situation, situation, stillWith, worthAsking } from "../race/coaching.ts";
 import { type BigMoment, nextMoment } from "../race/big_moments.ts";
@@ -41,7 +43,7 @@ import { finishOf } from "./practice.ts";
 import { noteCareerShots, noteShots } from "./record.ts";
 import { type About, CLICK_TAKES, shootYourself } from "./range_scene.ts";
 import { atTheScope } from "./scope_scene.ts";
-import { peekDot } from "./peek.ts";
+import { peekDot, who as athleteNow } from "./peek.ts";
 import { closeTeams, resultsScreen } from "./results.ts";
 import { courseMap, finishScreen, rangeScreen, TICK_MS, updateLine, updateMap } from "./scenes.ts";
 import { duel } from "./rivals.ts";
@@ -746,6 +748,8 @@ interface TeamRow {
   where: string;
   shots: string;
   order: string;
+  /** Skiing rating, usually and today. */
+  ski: [number, number] | null;
   /** How good their day is, -5 to 5. */
   form: number;
   nerves: number;
@@ -763,6 +767,18 @@ function placesNow(names: string[], t = now.time): Map<string, Place> {
   // Beside the picture the same places as on it
   if (firstWins() && tracksideWorks()) for (const [n, p] of out) { const place = seenPlace(isTeam() ? p.id : n); if (place) out.set(n, { ...p, place, gap: place === 1 ? 0 : Math.max(0.1, p.gap) }); }
   return out;
+}
+/** Their skiing rating, usually and with the condition they are in today; nothing for a junior nobody has seen race. */
+const skiDays = new WeakMap<object, Map<string, [number, number] | null>>();
+function skiToday(name: string): [number, number] | null {
+  // Orders make a new race, but the day somebody has stays the same one
+  const race = now.race!, day = race.engine.draws.find((d) => d)!.form, known = skiDays.get(day) ?? new Map<string, [number, number] | null>();
+  skiDays.set(day, known);
+  if (!known.has(name)) {
+    const a = now.career && isUnseen(career(), name) ? undefined : athleteNow(name, !now.career);
+    known.set(name, a ? [round(a.ski_rating), round(skiOnTheDay(a.ski_rating, formToday(race, name)))] : null);
+  }
+  return known.get(name)!;
 }
 /** Whoever has finished is still on the course until they are seen to cross the line. */
 function teamRows(): TeamRow[] {
@@ -782,7 +798,7 @@ function rowsAt(t: number): TeamRow[] {
     const margin = firstWins() ? lapMargin(events(), front, isTeam() ? now.nation : name, t) : Infinity;
     return {
       name, status, place: places.get(name) ?? null, shooting, where: shooting ? "On the range" : !e ? "" : lap(e) === laps ? "Last lap" : `Lap ${lap(e)} of ${e.laps}`, shots: isTeam() ? `${misses}+${sum(shot.map(spares))}` : missesText(misses),
-      order: order && t < order.until ? order.label : "", form: formToday(now.race!, name), nerves: nervesNow(now.race!, name, t), legs: feel ? rounded(feel.legs) : null, target: feel ? rounded(feel.target) : null,
+      order: order && t < order.until ? order.label : "", form: formToday(now.race!, name), ski: skiToday(name), nerves: nervesNow(now.race!, name, t), legs: feel ? rounded(feel.legs) : null, target: feel ? rounded(feel.target) : null,
       aim: aim === null ? null : rounded(aim),
       // The leader is about to lap them; in steps of five seconds
       startsIn: isTeam() || !own.length ? null : Math.max(0, Math.min(...own.map((e) => e.tStart)) - (isPursuit() ? Math.min(t, lineClock()) : t)),
@@ -894,7 +910,7 @@ function yourAthletes(team: TeamRow[]): Html {
   return html`<div class="your-athletes-panel">${!inSummer() && !chasesHere().length && seasonLine()}${team.filter((a) => a.status === "On course" && !now.auto.has(a.name)).map((a) => html`<div class="${cls("ath-card", a.shooting && "is-shooting")}" ${link(a.name)}>
       <div class="ath-card__top"><span class="ath-card__name">${fitName(a.name, 16)}</span>${peekDot(a.name, !now.career)}${a.place && html`<span class="ath-card__gap">${gap(a.place)}</span><span class="ath-card__place">#${a.place.place}</span>`}${auto(a)}</div>${nervesTag(a)}${atTheirBest(a.name)}${rivalLine(a.name)}${stakeLine(a.name)}
       ${a.legs !== null && html`<div class="meters">${legsMeter(a.legs, a.target!)}${a.aim !== null && aimMeter(a.aim)}</div>`}${paceButtons(a.name)}${Number.isFinite(a.margin) && html`<div class="ath-card__danger">Leader ${a.margin} s behind, about to lap</div>`}
-      <div class="ath-card__where"><span>${a.where}</span><span>${a.shots}</span><span>Condition <b class="${a.form > 0 ? "is-up" : a.form < 0 ? "is-down" : ""}">${a.form > 0 ? "+" : a.form < 0 ? "\u2212" : ""}${Math.abs(a.form)}</b></span>${a.order && html`<span class="ath-card__order">${a.order}</span>`}${comingShoot(a.name) && html`<button type="button" class="ath-sights__open" aria-expanded="${String(now.sights === a.name)}" data-do="card_sights" data-name="${a.name}">Sights</button>`}</div>${cardSights(a.name)}</div>`)}
+      <div class="ath-card__where"><span>${a.where}</span><span>${a.shots}</span>${a.order && html`<span class="ath-card__order">${a.order}</span>`}${comingShoot(a.name) && html`<button type="button" class="ath-sights__open" aria-expanded="${String(now.sights === a.name)}" data-do="card_sights" data-name="${a.name}">Sights</button>`}</div><div class="ath-card__where"><span>Condition <b class="${a.form > 0 ? "is-up" : a.form < 0 ? "is-down" : ""}">${a.form > 0 ? "+" : a.form < 0 ? "\u2212" : ""}${Math.abs(a.form)}</b></span>${a.ski && html`<span>Skiing ${a.ski[0]}${a.form !== 0 && html` \u2192 <b class="${a.form > 0 ? "is-up" : "is-down"}">${a.ski[1]}</b>`}</span>`}</div>${cardSights(a.name)}</div>`)}
     ${next?.card}${team.filter((a) => a.status === "On course" && now.auto.has(a.name)).map((a) => line(a, "is-auto", a.place ? gap(a.place) : "", true))}${lines("Resting", "is-waiting", () => "Resting")}${lines("Lapped", "is-out", () => "Lapped")}${lines("Not started", "is-waiting", (a) => a.startsIn === null ? "Not started" : `Starts in ${formatMS(a.startsIn)}`)}${lines("Finished", "is-done", (a) => a.place ? gap(a.place) : "")}</div>`;
 }
 
