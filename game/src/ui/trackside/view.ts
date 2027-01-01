@@ -82,7 +82,7 @@ const CALM = 2, SCENE_SEC = 6.5;
 const LATE = 0.7; // the picture is this many seconds behind, so that it never has to wait
 const WHITE: Color = [0.95, 0.96, 0.98], BIBS: Record<string, Color> = { yellow: hex("#ffd21f"), red: hex("#e0322b") };
 
-let canvas: HTMLCanvasElement | null = null, held: HTMLCanvasElement | null = null, over: HTMLCanvasElement | null = null, card: HTMLElement | null = null, cost: HTMLElement | null = null, paint: Painter | null = null, broken = false;
+let canvas: HTMLCanvasElement | null = null, held: HTMLCanvasElement | null = null, over: HTMLCanvasElement | null = null, card: HTMLElement | null = null, arrival: HTMLElement | null = null, cost: HTMLElement | null = null, paint: Painter | null = null, broken = false;
 let scene: Scene | null = null, world: World | null = null, worldKey = "", look: Look, people: Walker[] = [], peopleOf: readonly RaceEvent[] | null = null, crowd: Fan[] = [];
 let women = new Set<string>(), clock = 0, rate = 0, last = 0, frame = 0, seconds = 0, air = 0, told = 0, shown = 0, fade = 0, fadeSec = 1;
 let focus = "", since = 0, shot: Shot = "behind", cut = 0, post = 0, count = 0, eye: Vec = [0, 0, 0], aim: Vec = [0, 0, 0], jump = true, stroke = new Map<string, number>(), zoomed = 45, began = 0;
@@ -100,6 +100,8 @@ export function tracksideWorks(): boolean {
   card.className = "watch__passed";
   cost = document.createElement("div");
   cost.className = "watch__loop";
+  arrival = document.createElement("div");
+  arrival.className = "watch__home";
   try {
     paint = Painter.on(canvas);
     if (paint) [many, fine, round, cubes, cloths, thin] = [paint.many("stick"), paint.many("fine"), paint.many("disc"), paint.many("box"), paint.many("sign"), paint.many("fine")];
@@ -187,6 +189,7 @@ function clean(): void {
   if (held) held.style.opacity = "0";
   card?.classList.remove("is-on");
   cost?.classList.remove("is-on");
+  arrival?.classList.remove("is-on");
 }
 /** Slowly around the stadium of a place, with nobody racing: behind the headquarters, the race setup and the menu. `wide`: from further away. */
 interface Flight { wide: boolean; turn: number; show?: Show }
@@ -248,7 +251,7 @@ export function stopHonours(): void {
 }
 /** A place with everything around the track, as it is now. True when it is another one than before. */
 function settle(box: HTMLElement, next: StagePlace): boolean {
-  if (canvas!.parentElement !== box) { box.replaceChildren(canvas!, held!, over!, card!, cost!); jump = true; }
+  if (canvas!.parentElement !== box) { box.replaceChildren(canvas!, held!, over!, card!, cost!, arrival!); jump = true; }
   const key = [next.venue, next.km, next.day, next.snow >= 0.3 ? next.snow >= 1.5 ? 2 : 1 : 0, next.home, next.team].join();
   if (key === worldKey) return false;
   const same = worldKey.startsWith([next.venue, next.km, next.day].join()), lying = same ? look.trees.load : 0;
@@ -318,7 +321,9 @@ function run(t: number): void {
   const { time, pace, running } = scene, montage = running && pace > CALM;
   shown = montage ? shown + dt : 0;
   const moment = montage ? worthSeeing(Math.max(clock + 5, time - 40), time) : null;
-  if (time - clock > (montage ? 8 : scene.coming ? 1.8 : 4 * CALM) && (!montage || shown > sceneSec || (moment !== null && sceneSec === SCENE_SEC && shown > 2) || !focus)) {
+  // Nobody is left just before the line, or before their time was there to read
+  const arriving = !scene.coming && people.some((p) => p.name === focus && p.nation === scene!.nation && !p.to && clock > p.end - 8 && clock < p.end + 3.5);
+  if (!arriving && time - clock > (montage ? 8 : scene.coming ? 1.8 : 4 * CALM) && (!montage || shown > sceneSec || (moment !== null && sceneSec === SCENE_SEC && shown > 2) || !focus)) {
     hold(0.7);
     sceneSec = moment !== null ? 10 : SCENE_SEC;
     clock = Math.max(clock, moment ?? time - (montage ? 1 : LATE));
@@ -839,20 +844,64 @@ function penalty(f: Now | null): void {
   const rows = nearLoop(f), own = rows.find((r) => r.mine)?.place ?? 0;
   if (costOf === f.walker.id && own > stood) lostAt = seconds;
   [costAt, costOf, stood] = [seconds, f.walker.id, own];
-  while (cost!.children.length > rows.length) cost!.lastElementChild!.remove();
+  fill(cost!, rows);
+  cost!.classList.toggle("is-on", rows.length > 1);
+}
+function fill(box: HTMLElement, rows: Near[]): void {
+  while (box.children.length > rows.length) box.lastElementChild!.remove();
   rows.forEach((r, i) => {
-    let row = cost!.children[i] as HTMLElement | undefined;
-    if (!row) { row = document.createElement("div"); row.append(document.createElement("b"), new Image(), document.createElement("span"), document.createElement("em")); cost!.append(row); }
+    let row = box.children[i] as HTMLElement | undefined;
+    if (!row) { row = document.createElement("div"); row.append(document.createElement("b"), new Image(), document.createElement("span"), document.createElement("em")); box.append(row); }
     const [place, flag, who, gap] = row.children as unknown as [HTMLElement, HTMLImageElement, HTMLElement, HTMLElement], src = flagFile(r.nation);
     for (const [el, text] of [[place, String(r.place)], [who, r.name], [gap, r.gap]] as const) if (el.textContent !== text) el.textContent = text;
     if (flag.getAttribute("src") !== src) { flag.src = src; flag.alt = ""; }
     row.className = [r.mine && "is-mine", r.mine && seconds - lostAt < 1.4 && "is-lost", r.close && "is-close"].filter(Boolean).join(" ");
   });
-  cost!.classList.toggle("is-on", rows.length > 1);
+}
+/** On the way to the line: their time runs, and against the clock the times to beat go by. It stays for a moment when they are there. */
+const HOME = { from: 40, stays: 6 };
+let homeAt = -9, homeOf = "", homePlace = 0;
+function comingHome(f: Now | null): boolean {
+  const w = f?.walker, s = scene!, e = w && !film && !w.to && f.piece?.kind !== "loop" && f.pose === "ski" && clock > w.end - HOME.from && clock < w.end + HOME.stays ? s.events.findLast((e) => e.fullName === w.name && e.isFinish && !e.lapped) : undefined;
+  if (!w || !e) { arrival!.classList.remove("is-on"); homeOf = ""; return false; }
+  if (homeOf === w.id && Math.abs(seconds - homeAt) < 0.07) return true;
+  const there = clock >= w.end, time = e.raceTime - Math.max(0, w.end - clock), clockText = (x: number) => `${Math.floor(x / 60)}:${(Math.floor(10 * (x % 60)) / 10).toFixed(1).padStart(4, "0")}`, gapText = (x: number, sign: string) => `${sign}${x < 60 ? Math.max(0, x).toFixed(1) : clockText(x)}`;
+  const done = sortBy(s.events.filter((o) => o.checkpointIndex === e.checkpointIndex && o !== e && !o.lapped && o.tEnd <= clock), (o) => o.raceTime), rows: Near[] = [], label = (o: { nation: string; name: string }) => s.team ? o.nation : surname(o.name);
+  let lead: number | null = null, place = 0;
+  if (!s.together) {
+    place = done.filter((o) => o.raceTime < time).length + 1;
+    lead = done.length ? time - done[0].raceTime : null;
+    const before = done[place - 2], after = done[place - 1], row = (o: RaceEvent, at: number, gap: string, close = false) => ({ nation: o.nation, name: surname(o.fullName), place: at, gap, close });
+    if (before) rows.push(row(before, place - 1, gapText(time - before.raceTime, "+")));
+    rows.push({ nation: w.nation, name: label(w), place, gap: "", mine: true });
+    if (after) rows.push(row(after, place + 1, gapText(after.raceTime - time, "\u2212"), !there && after.raceTime - time < 5));
+  } else {
+    const order = line.includes(w) ? line : [], i = order.indexOf(w), before = there ? undefined : order[i - 1], after = there ? undefined : order[i + 1], at = (x: Walker) => whereIs(x, clock, world!.course, 0)?.s;
+    place = there ? done.filter((o) => o.raceTime < e.raceTime).length + 1 : i + 1;
+    if (!place) { arrival!.classList.remove("is-on"); return false; }
+    lead = done.length && place > 1 ? time - done[0].raceTime : null;
+    const [mine, theirs] = [at(w), after && after.leg === w.leg ? at(after) : undefined], ahead = before && mine !== undefined ? sinceThere(before, mine, clock, world!.course) : null, behind = theirs !== undefined ? sinceThere(w, theirs, clock, world!.course) : null;
+    if (before && before.leg === w.leg && ahead !== null) rows.push({ nation: before.nation, name: label(before), place: i, gap: gapText(ahead, "+"), close: ahead < 2 });
+    rows.push({ nation: w.nation, name: label(w), place, gap: "", mine: true });
+    if (after && behind !== null) rows.push({ nation: after.nation, name: label(after), place: i + 2, gap: gapText(behind, "\u2212"), close: behind < 2 });
+  }
+  if (homeOf === w.id && place > homePlace) lostAt = seconds;
+  [homeAt, homeOf, homePlace] = [seconds, w.id, place];
+  if (!arrival!.children.length) arrival!.append(...["b", "strong", "div"].map((tag) => document.createElement(tag)));
+  const [run, gap, list] = arrival!.children as unknown as HTMLElement[], g = lead === null ? there || !done.length ? place === 1 && there ? "First" : "" : "" : gapText(Math.abs(lead), lead > 0 ? "+" : "\u2212");
+  run.textContent = clockText(time);
+  gap.textContent = g;
+  gap.className = lead === null ? "" : lead > 0 ? "is-behind" : "is-ahead";
+  list.className = "watch__home-rows";
+  fill(list, rows);
+  arrival!.classList.toggle("is-there", there);
+  arrival!.classList.add("is-on");
+  return true;
 }
 /** When the one in the picture passes a checkpoint: their place there, for a few seconds. */
 let passer = "", passedAt = 0, until = 0;
 function passing(f: Now | null): void {
+  if (comingHome(f)) { card!.classList.remove("is-on"); [passer, passedAt] = [f!.walker.name, clock]; return; }
   const name = f?.walker.name ?? "", from = name === passer ? passedAt : clock;
   // Not on top of the penalty loop: it comes when they are out of it
   if (f?.piece?.kind === "loop") { card!.classList.remove("is-on"); [passer, passedAt] = [name, from]; return; }

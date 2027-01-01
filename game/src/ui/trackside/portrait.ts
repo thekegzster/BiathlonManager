@@ -30,7 +30,7 @@ export function athletePicture(name: string, nation: string, woman: boolean): st
   paint.refill(body, sticks);
   paint.people(figures);
   const all = () => { paint!.shapes(body, true); paint!.figures(); };
-  paint.shadows(LIGHT, up, 3, all);
+  paint.shadows(LIGHT, up, 3, () => {}); // from this close they would only be stains on the chest
   paint.begin(WIDE, HIGH, { eye: [0, up[1] + 0.12, 3.4], to: up, zoom: 12.4 }, LIGHT);
   all();
   // A short address, so that the page stays small

@@ -92,7 +92,7 @@ select.form-control option { background: var(--bg-panel); color: var(--text); }
 @keyframes stage-in { from { opacity: 0; } }
 .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .stage__back { position: absolute; inset: 0; }
-.stage__back :is(.watch__passed, .watch__loop) { display: none; }
+.stage__back :is(.watch__passed, .watch__loop, .watch__home) { display: none; }
 .stage--range { cursor: none; }
 .stage__hud { position: absolute; inset: 0; pointer-events: none; font-variant-numeric: tabular-nums; }
 .stage__hud > * { position: absolute; }
@@ -1629,7 +1629,7 @@ button.face-off__side:hover { border-color: var(--accent); }
 .watch__chase b { min-width: 50px; margin-left: 8px; text-align: right; font-variant-numeric: tabular-nums; color: #fff; }
 .watch__chase b.is-ahead { color: #7fdc9b; }
 .watch__chase em { margin-right: 7px; font-style: normal; font-weight: 500; color: #b6c2d2; }
-.watch:has(.watch__chase) :is(.watch__passed, .watch__loop) { bottom: 90px; }
+.watch:has(.watch__chase) :is(.watch__passed, .watch__loop, .watch__home) { bottom: 90px; }
 .watch__passed { position: absolute; left: 10px; bottom: 54px; z-index: 4; display: flex; align-items: center; gap: 12px; padding: 7px 16px 7px 13px; color: #fff; white-space: nowrap; background: rgba(12, 16, 24, 0.82); border-left: 3px solid #b6c2d2; border-radius: 6px; opacity: 0; transform: translateX(-14px); transition: opacity 0.35s, transform 0.35s; pointer-events: none; }
 .watch__loop { position: absolute; left: 10px; bottom: 54px; z-index: 4; min-width: 216px; padding: 5px 0; font-size: 13px; color: #fff; white-space: nowrap; background: rgba(12, 16, 24, 0.82); border-radius: 6px; opacity: 0; transform: translateX(-14px); transition: opacity 0.35s, transform 0.35s; pointer-events: none; }
 .watch__loop.is-on { opacity: 1; transform: none; }
@@ -2086,12 +2086,12 @@ button.local__name:hover, button.local__name:focus-visible { text-decoration: un
   .is-big .race-col:has(.zero-room) .sky { display: none; }
   .is-big .watch__who { left: calc(var(--side) + 24px); bottom: 12px; max-width: calc(100% - 2 * var(--side) - 48px); background: var(--glass); }
   .is-big .watch__chase { left: calc(var(--side) + 24px); bottom: 52px; }
-  .is-big :is(.watch__passed, .watch__loop) { left: calc(var(--side) + 24px); bottom: 58px; }
+  .is-big :is(.watch__passed, .watch__loop, .watch__home) { left: calc(var(--side) + 24px); bottom: 58px; }
   .is-big .watch:has(.watch__chase) .watch__passed { bottom: 94px; }
   .is-big .race-col:has(:is(#coach_call, #own_range) > *) .watch__chase { display: none; }
   .is-big .watch__loop { top: 98px; bottom: auto; } /* clear of the targets */
   .is-big .race-col:has(#coach_call > *) .watch__passed { top: 84px; bottom: auto; }
-  .is-big .race-col:has(#coach_call > *):has(#own_range > *) :is(.watch__passed, .watch__loop) { display: none; }
+  .is-big .race-col:has(#coach_call > *):has(#own_range > *) :is(.watch__passed, .watch__loop, .watch__home) { display: none; }
   .is-big .watch.is-track .course { right: auto; left: 12px; bottom: 12px; width: var(--side); height: var(--map); background: var(--glass); border-radius: 8px; }
   .is-big .race-drawer { z-index: 12; }
   .is-big .race-col__body { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.25) transparent; }
@@ -2103,7 +2103,7 @@ button.local__name:hover, button.local__name:focus-visible { text-decoration: un
 .place-view { position: absolute; inset: 0; overflow: hidden; opacity: 0; transition: opacity 0.9s; }
 .place-view.is-there { opacity: 1; }
 .place-view canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
-.place-view canvas + canvas, .place-view :is(.watch__passed, .watch__loop) { display: none; }
+.place-view canvas + canvas, .place-view :is(.watch__passed, .watch__loop, .watch__home) { display: none; }
 .hq-week.has-view { position: relative; overflow: hidden; }
 .hq-week.has-view::before { content: ""; position: absolute; z-index: 1; inset: 0; background: linear-gradient(90deg, color-mix(in srgb, var(--nation) 94%, #000) 0, color-mix(in srgb, var(--nation) 80%, transparent) 330px, rgba(10, 14, 22, 0.12) 62%); pointer-events: none; }
 .hq-week.has-view > .hq-event { position: relative; z-index: 2; }
@@ -2614,3 +2614,45 @@ button.zero-pad__do:disabled { opacity: 0.4; cursor: default; }
   .favs, .board__rows { overflow: visible; }
 }
 @media (max-width: 760px) { .lineup__boards.is-split { grid-template-columns: 1fr; grid-template-rows: none; } .lineup__sky { display: none; } }
+
+/* ---- Live standings beside the race ---- */
+.board-live__none { padding: 10px 14px; font-size: 13px; color: var(--text-muted); }
+.board-live__row { display: grid; grid-template-columns: 21px 20px minmax(0, 1fr) auto auto minmax(42px, auto); align-items: center; gap: 0 6px; min-height: 29px; padding: 0 8px 0 7px; font-size: 13.5px; color: #dfe6ef; cursor: pointer; border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
+.board-live__row:hover { background-color: rgba(255, 255, 255, 0.08); }
+.board-live__place { font-weight: 700; color: var(--text-muted); text-align: right; font-variant-numeric: tabular-nums; }
+.is-top > .board-live__place { color: #fff; }
+.board-live__row img { width: 20px; height: 13px; object-fit: cover; border-radius: 1px; }
+.board-live__name { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.board-live__name small { font-size: 12px; font-weight: 500; color: var(--text-muted); }
+.board-live__row i { font-size: 10.5px; font-style: normal; font-weight: 700; }
+.board-live__row i.is-up { color: var(--green); }
+.board-live__row i.is-down { color: var(--red); }
+.board-live__shots { font-size: 11.5px; letter-spacing: -0.02em; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.board-live__gap { font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+.board-live__gap.is-range { font-size: 12px; font-weight: 500; color: var(--yellow); }
+.board-live__row.is-own { color: #fff; background-color: color-mix(in srgb, var(--nation) 42%, #111824); }
+.board-live__row.is-own .board-live__name { font-weight: 750; }
+.board-live__row.is-own :is(.board-live__place, .board-live__shots, small) { color: inherit; }
+/* Theirs is always in sight, also when it is further down */
+.board-live__row.is-star { position: sticky; z-index: 2; top: 0; bottom: 0; box-shadow: inset 3px 0 var(--accent); }
+.board-live__row.is-fresh { animation: came-in 1.6s ease-out; }
+.board-live__row.is-last-home { border-bottom: 2px solid rgba(255, 255, 255, 0.45); }
+.board-live__row.is-gone { cursor: default; opacity: 0.55; }
+@keyframes came-in { from { box-shadow: inset 0 0 0 40px rgba(255, 255, 255, 0.28); } }
+/* ---- Coming to the line, as on television ---- */
+.watch__home { position: absolute; left: 10px; bottom: 54px; z-index: 4; display: grid; grid-template-columns: auto auto; justify-content: space-between; align-items: center; min-width: 268px; overflow: hidden; color: #fff; white-space: nowrap; background: rgba(12, 16, 24, 0.86); border-radius: 6px; opacity: 0; transform: translateY(8px); transition: opacity 0.3s, transform 0.3s; pointer-events: none; }
+.watch__home.is-on { opacity: 1; transform: none; }
+.watch__home > b { padding: 8px 14px; font-size: 27px; font-weight: 750; line-height: 1; font-variant-numeric: tabular-nums; }
+.watch__home > strong { align-self: stretch; display: flex; align-items: center; padding: 0 14px; font-size: 18px; font-weight: 750; font-variant-numeric: tabular-nums; }
+.watch__home > strong:empty { display: none; }
+.watch__home > strong.is-ahead { background: #1d8a4e; }
+.watch__home > strong.is-behind { background: #c0362f; }
+.watch__home-rows { grid-column: 1 / -1; padding: 3px 0; font-size: 14px; border-top: 1px solid rgba(255, 255, 255, 0.14); }
+.watch__home-rows > div { display: grid; grid-template-columns: 22px 20px minmax(0, 1fr) auto; align-items: center; gap: 9px; padding: 4px 14px 4px 10px; color: #c3cddb; transition: background 0.5s; }
+.watch__home-rows b { text-align: right; font-variant-numeric: tabular-nums; }
+.watch__home-rows img { width: 20px; height: 13px; object-fit: cover; border-radius: 1px; }
+.watch__home-rows em { font-style: normal; font-weight: 650; font-variant-numeric: tabular-nums; }
+.watch__home-rows .is-mine { font-size: 15.5px; font-weight: 700; color: #fff; background: rgba(255, 255, 255, 0.13); }
+.watch__home-rows .is-lost { background: rgba(214, 58, 50, 0.62); transition: none; }
+.watch__home-rows .is-close em { color: var(--yellow); }
+@media (min-width: 1001px) { .is-big .race-col:has(:is(#coach_call, #own_range) > *) .watch__home { top: 98px; bottom: auto; } }

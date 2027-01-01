@@ -406,6 +406,7 @@ export function biathlete(b: Body, out: Shapes, figures: Figures, print: (value:
     bouquet(j.hands[1], r, [b.spot.fx, 0, b.spot.fz], b.face, out);
     return { feet: j.feet, tips: j.tips, head: h, look };
   }
+  if (b.plain) return { feet: j.feet, tips: j.tips, head: h, look };
   // The rifle, on the back or at the shoulder; it is always as long
   const line = unit(minus(j.muzzle, j.butt)), on = (d: number, x = 0): Vec => plus(plus(j.butt, line, d), up, x), stock = pick(STOCKS, b.face, 7);
   stick(on(0), on(0.2, -0.012), 0.027, stock, 0.85, 0.058);

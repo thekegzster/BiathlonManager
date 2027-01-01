@@ -158,6 +158,7 @@ export const weeksToChamps = (st: Career, week = st.week): number => st.calendar
 export const champsOn = (st: Career): boolean => [0, -1].includes(weeksToChamps(st));
 export const racesThisWeek = (st: Career): CalendarRace[] => st.calendar.races.filter((r) => r.week === st.week);
 export const juniorWeek = (st: Career): boolean => racesThisWeek(st).some((r) => r.series === JUNIOR);
+export const juniorWorldsWeek = (st: Career): boolean => racesThisWeek(st).some((r) => r.series === JUNIOR && r.round === JUNIOR_WORLDS);
 
 /** The next race of a round, or null once it is complete. */
 export function nextRaceNo(st: Career, series: string, round: number): number | null {
