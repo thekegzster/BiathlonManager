@@ -1238,7 +1238,7 @@ function sceneAt(time: number): Scene {
   const colors = new Map(leaders ? [[leaders.yellow, "yellow"], [leaders.red, "red"]].flatMap(([n, c]) => n ? [[n, c!]] : []) as [string, string][] : []);
   return {
     events: events(), seen: d.seen, shoots: d.shoots, type: engine.draws[0]!.raceType, ...placeAt(time), time, pace: now.pace, running: now.running,
-    byes: lastRaces(), photo: photoDue(), nation: now.nation, follow: comingIn(time) || photoOf(time) || now.follow || byeOf(time), coming: !!comingIn(time), starts: startsUntil(), together: firstWins(), places: placesNow(unique(coursePositions(events(), time).map((p) => p.fullName))), bibs: colors, numbers: engine.bibs, known: new Set([...rivalsToFollow(events(), now.nation, d.favourites, firstWins(), time), ...foesHere()]), ghost: pace ? { id: pace.pace.id, of: who, events: pace.pace.events, label: pace.label } : null,
+    byes: lastRaces(), photo: photoDue(), nation: now.nation, follow: comingIn(time) || photoOf(time) || now.follow || byeOf(time), coming: !!comingIn(time), alone: new Set([...now.auto].filter((n) => !now.scope.has(n))), starts: startsUntil(), together: firstWins(), places: placesNow(unique(coursePositions(events(), time).map((p) => p.fullName))), bibs: colors, numbers: engine.bibs, known: new Set([...rivalsToFollow(events(), now.nation, d.favourites, firstWins(), time), ...foesHere()]), ghost: pace ? { id: pace.pace.id, of: who, events: pace.pace.events, label: pace.label } : null,
   };
 }
 function mapFlags(rivals: string[]): void {

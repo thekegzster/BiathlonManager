@@ -50,7 +50,7 @@ The user plays it a lot and sends requests from what they see, often with a scre
 - Every own athlete has Recover / Hold / Attack / Auto. Picking a pace takes them off Auto.
 - After each shooting the panel with targets and shot times shows once, on Auto as well, then goes and doesn't come back.
 - Shooting starts within 3 seconds of the athlete being in position on the mat. Coming into the range is a normal part of the race screen, never a skippable clip.
-- The view stays on an athlete until 1–2 s past the timing line after shooting, unless another own athlete has to shoot.
+- The view stays on an athlete until 1–2 s past the timing line after shooting, unless another own athlete has to shoot. It never cuts to an athlete on Auto for their shooting, unless the scope is on for them.
 - Don't show whole penalty loops in big moments. Misses in the replay are plain flat black circles.
 - Live feed: no favourites who are out of it, nobody "dropped", nothing before it is seen in the picture. Live places change slowly.
 - Once all own athletes have finished, the race ends after 5–10 s. Time trials don't slow down for the top athletes.

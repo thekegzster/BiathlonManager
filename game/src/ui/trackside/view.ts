@@ -40,6 +40,8 @@ export interface Scene {
   nation: string;
   /** Whom to follow, if the player has picked somebody. */
   follow: string;
+  /** The player's athletes who are left to themselves: the picture doesn't go to them for their shooting. */
+  alone?: ReadonlySet<string>;
   /** They come to the range to shoot for the player: the picture may not be behind. */
   coming?: boolean;
   /** The same events, with the time after a shooting taken at the timing line. */
@@ -418,11 +420,11 @@ function keepUp(ms: number): void {
 let sceneSec = SCENE_SEC;
 /** Just before the first shot of the player's athletes, or before their finish, if there was one in that time: nobody wants to miss it. */
 function worthSeeing(from: number, to: number): number | null {
-  const { nation, follow, post } = scene!;
+  const { nation, follow, post, alone } = scene!;
   // At the line whoever crosses it, and on the range whoever shoots
   if (post) return people.flatMap((p) => post === "finish" ? p.end - 5 : p.pieces.flatMap(({ shot }) => shot ? shot.tStart + 3 : [])).filter((t) => t > from && t < to - 2).reduce<number | null>((a, t) => a === null || t > a ? t : a, null);
   const mine = people.filter((p) => follow ? p.name === follow : p.nation === nation);
-  const at = mine.flatMap((p) => [p.end - (p.to ? 6.2 : 6.5), ...p.pieces.flatMap(({ shot, kind, t0 }) => shot ? shot.tStart + shot.shotTimes![0] - 3 : kind === "halt" ? t0 - 4 : [])]).filter((t) => t > from && t < to - 2);
+  const at = mine.flatMap((p) => [p.end - (p.to ? 6.2 : 6.5), ...p.pieces.flatMap(({ shot, kind, t0 }) => shot ? !follow && alone?.has(p.name) ? [] : shot.tStart + shot.shotTimes![0] - 3 : kind === "halt" ? t0 - 4 : [])]).filter((t) => t > from && t < to - 2);
   return at.length ? Math.max(...at) : null;
 }
 /** Keeps the last picture on top of the next one and lets it fade. */
@@ -439,7 +441,7 @@ function hold(sec: number): void {
 
 /** The one of the player's athletes it is about: whoever shoots, comes to the line, or is in front. */
 function whom(out: Now[]): string {
-  const { nation, follow } = scene!, there = new Map(out.map((o) => [o.walker.name, o]));
+  const { nation, follow, alone } = scene!, there = new Map(out.map((o) => [o.walker.name, o]));
   // With the touch it goes on with the next one
   const over = there.get(focus)?.walker;
   if (over?.to && clock > over.end + 0.05 && !film) return over.to.name;
@@ -447,10 +449,12 @@ function whom(out: Now[]): string {
   const going = out.filter((o) => clock >= o.walker.start && !(o.walker.to && clock > o.walker.end)), mine = (going.length ? going : out).filter((o) => o.walker.nation === nation && clock <= o.walker.end + 4), all = mine.length ? mine : out.filter((o) => clock <= o.walker.end + 4);
   const now = all.find((o) => o.walker.name === focus);
   // They are seen until their time is taken, also when the picture comes back from the player's own shooting
-  const off = now ?? mine.find((o) => o.pose === "ski" && leaving(o.walker, 0));
+  const off = now ?? mine.find((o) => o.pose === "ski" && !alone?.has(o.walker.name) && leaving(o.walker, 0));
   if (off && off.pose === "ski" && leaving(off.walker, 0)) return off.walker.name;
-  const urgent = (o: Now) => o.pose !== "ski" || o.piece?.kind === "halt" || o.walker.end - clock < 14 ? 0 : o.piece?.kind === "loop" ? 0.5 : 1, rank = (o: Now) => placeOf(o.walker) ?? 99;
-  const [best] = sortBy(all, urgent, (o) => o.pose !== "ski" ? -(o.shot?.tStart ?? 0) : rank(o));
+  // Shooting on their own, from just before the range until over the timing line: no reason to go there, and none to leave
+  const apart = (o: Now) => !!alone?.has(o.walker.name) && (o.pose !== "ski" || o.piece?.kind === "loop" || leaving(o.walker, 0) || o.walker.pieces.some((p) => p.kind === "mat" && p.t0 > clock && p.t0 < clock + 20));
+  const urgent = (o: Now) => apart(o) ? o === now ? 1 : 1.5 : o.pose !== "ski" || o.piece?.kind === "halt" || o.walker.end - clock < 14 ? 0 : o.piece?.kind === "loop" ? 0.5 : 1, rank = (o: Now) => placeOf(o.walker) ?? 99;
+  const [best] = sortBy(all, urgent, (o) => o.pose !== "ski" && !apart(o) ? -(o.shot?.tStart ?? 0) : rank(o));
   if (now && (seconds - since < 12 || !best) && (urgent(now) === 0 || !best || urgent(best) >= urgent(now))) return focus;
   return best?.walker.name ?? out[0]?.walker.name ?? "";
 }
