@@ -540,7 +540,7 @@ select.form-control option { background: var(--bg-panel); color: var(--text); }
 @container (min-width: 720px) { .training__cols { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 /* Without room for it all in one line, what they work on goes under the name */
 @container (max-width: 660px) {
-  .tr-row:not(.tr-row--tag) { grid-template-columns: minmax(0, 1fr) 32px 32px 62px 70px; gap: 2px 5px; padding-inline: 10px; }
+  .tr-row:not(.tr-row--tag) { grid-template-columns: minmax(0, 1fr) 44px 30px 62px 70px; gap: 2px 5px; padding-inline: 10px; }
   .tr-row:not(.tr-row--tag) > :not(.tr-name):not(.tr-focus__tag):not(.tr-focus__again) { grid-row: 1 / span 2; }
   .tr-row:not(.tr-row--tag) > .tr-focus__tag, .tr-row:not(.tr-row--tag) > .tr-focus__again { grid-area: 2 / 1; font-size: 12px; }
   .tr-row--head:not(.tr-row--tag) > .tr-name { grid-row: 1 / span 2; }
@@ -761,6 +761,7 @@ button.plan__stop:hover, button.plan__stop:focus-visible { border-color: var(--t
 .tr-focus__again { justify-self: start; margin-left: -8px; padding: 4px 8px; color: inherit; text-align: left; background: none; border: 0; border-radius: 5px; }
 .tr-focus__again:hover, .tr-focus__again:focus-visible { background: rgba(255,255,255,0.09); }
 .tr-focus__tag { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.tr-week > .tr-rest:only-child { margin-left: auto; }
 .tr-week { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .tr-week__now { font-weight: 600; white-space: nowrap; color: color-mix(in srgb, var(--plan) 55%, #fff); }
 .tr-rest { width: 78px; padding: 4px 0; font-size: 12px; font-weight: 600; color: var(--text-muted); background: none; border: 1px solid var(--border-light); border-radius: 6px; }
@@ -2147,6 +2148,7 @@ button.local__name:hover, button.local__name:focus-visible { text-decoration: un
 .podium-plate > div > * { display: block; }
 .podium-plate > div > b { font-size: 14px; }
 .podium-plate > div > span { font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.podium-plate i { margin-left: 8px; font-style: normal; }
 .podium-plate__rank { font-size: 22px; font-weight: 800; }
 .podium-plate.is-own { background: var(--accent-dim); }
 

@@ -17,7 +17,7 @@ const whose = (g: Gender) => g === "M" ? "Men's" : "Women's";
 
 function title(st: Career, stake: Stake, when: When): string {
   if (stake.kind === "cup") return st.goals?.find((g) => g.kind === "nations")?.label ?? "Nations Cup";
-  return stake.kind === "places" ? `${whose(stake.gender)} World Cup places${when === "before" ? "" : " next winter"}` : `${whose(stake.gender)} first World Cup place: top ${PROMOTION_PLACE} in the IBU Cup`;
+  return stake.kind === "places" ? `${whose(stake.gender)} World Cup spots${when === "before" ? "" : " next winter"}` : `${whose(stake.gender)} first World Cup spot: top ${PROMOTION_PLACE} in the IBU Cup`;
 }
 /** Where a nation stands in what it is about. */
 function standing(st: Career, stake: Stake, raced: boolean): (nation: string) => Html | string | false {
@@ -28,7 +28,7 @@ function standing(st: Career, stake: Stake, raced: boolean): (nation: string) =>
   const { gender } = stake;
   if (stake.kind === "first") return (nat) => { const best = bestOverall(st.standings, "ibu_cup", { nat, gender, spots: 0, wc_spots: 0 }); return best < Infinity && html`<span class="${cls(best <= PROMOTION_PLACE && "is-up")}">${ordinal(best)}</span>`; };
   const next = raced ? placesNext(st) : st.world.nations;
-  return (n) => { const places = nationSpots(n, gender, next), was = nationSpots(n, gender, st.world.nations); return html`${numberOf(places, "place")}${places !== was && html`<i class="move is-${places > was ? "up" : "down"}">${places > was ? "\u2191" : "\u2193"}</i>`}`; };
+  return (n) => { const places = nationSpots(n, gender, next), was = nationSpots(n, gender, st.world.nations); return html`${numberOf(places, "spot")}${places !== was && html`<i class="move is-${places > was ? "up" : "down"}">${places > was ? "\u2191" : "\u2193"}</i>`}`; };
 }
 /** How much better or worse than them, by weekend. */
 const weekends = ({ stops }: Fight): Html => html`<div class="foe__stops">${stops.map((s) => html`<span class="${cls("foe__stop", s.by === null && "is-later", s.by !== null && !s.done && "is-live")}" title="${s.venue}">${flag(s.country, 15)}<b class="${tone(s.by)}">${s.by === null ? "\u2013" : signed(s.by)}</b></span>`)}</div>`;

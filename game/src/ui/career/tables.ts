@@ -1,5 +1,5 @@
 // Standings and results: every table of the career.
-import { champsName, JUNIOR, SERIES } from "../../career/calendar.ts";
+import { CHAMPS, champsName, JUNIOR } from "../../career/calendar.ts";
 import { realStandings } from "../../career/history.ts";
 import { juniorStandings, nationsCup, racesOf, seasonMedals, soloOf } from "../../career/standings.ts";
 import type { Career, History, RacedLine, Series } from "../../career/types.ts";
@@ -41,7 +41,7 @@ const before = (st: Career): History | undefined => st.past_seasons[st.season - 
 /** The best three, with their faces or flags. */
 interface Best { rank: number; nation: string; name: Html; person?: Parameters<typeof faceOf>[0]; points: number; wins: number }
 const bestThree = (three: Best[], own: string, here: Set<string>): Html => html`<div class="st-top">${three.map((b) => html`<div class="${cls("st-top__one", `is-${medalClass(b.rank) || "close"}`, b.nation === own && "is-own", !b.person && "is-team")}" ${b.person && here.has(b.person.fullName) && html`data-do="athlete" data-name="${b.person.fullName}" role="button" tabindex="0"`}>
-  <b class="st-top__place">${b.rank}</b><div class="st-top__who"><div class="st-top__name">${b.name}</div>${b.person && html`<div class="st-top__nation">${flag(b.nation, 14)}${b.nation}</div>`}<div class="st-top__points"><b>${thousands(b.points)}</b> pts${b.wins > 0 && html`<span>${b.wins} ${b.wins === 1 ? "win" : "wins"}</span>`}</div></div>
+  <b class="st-top__place">${b.rank}</b><div class="st-top__who"><div class="st-top__name">${b.name}</div>${b.person && html`<div class="st-top__nation">${flag(b.nation, 14)}${countryName(b.nation)}</div>`}<div class="st-top__points"><b>${thousands(b.points)}</b> pts${b.wins > 0 && html`<span>${b.wins} ${b.wins === 1 ? "win" : "wins"}</span>`}</div></div>
   ${b.person ? faceOf(b.person, "st-top__face") : html`<span class="st-top__flag">${flag(b.nation, 60)}</span>`}</div>`)}</div>`;
 /** The last places of everybody in a series, the latest at the end. */
 function recentPlaces(st: Career, series: string, g: Gender): Map<string, number[]> {
@@ -90,6 +90,8 @@ function championships(st: Career): Html {
 const seasonHistory = (st: Career): History => view.season && view.season !== String(st.season) ? st.past_seasons[view.season]?.history ?? st.history : st.history;
 /** Latest event first, its races in the order they were held. */
 const listed = (h: History): RacedLine[] => { const all = h.races.filter((r) => r.series === view.series); return unique(all.map((r) => r.round)).sort((a, b) => b - a).flatMap((n) => all.filter((r) => r.round === n)); };
+/** As on the standings page. */
+const ORDER: Series[] = ["World Cup", "IBU Cup", JUNIOR, CHAMPS];
 let scrollTo = false;
 /** Opens a race of this season from another tab. */
 export function showRace(st: Career, key: string): void {
@@ -111,7 +113,7 @@ export function results(st: Career): Html {
   // The clicked race, or the latest one
   const shown = races.find((r) => r.key === view.race) ?? races.filter((r) => r.round === races[0].round).at(-1);
   return html`<div class="race-results"><div class="race-list">${seasons.length > 1 && html`<div class="form-group"><select class="form-control" data-change="results_season">${seasons.map((s) => html`<option value="${s}" ${s === season && html`selected`}>${s}</option>`)}</select></div>`}
-      ${textTabs(SERIES, view.series, "results_series")}${!races.length && nobody("No races yet")}
+      ${textTabs(ORDER, view.series, "results_series")}${!races.length && nobody("No races yet")}
       ${unique(races.map((r) => r.round)).map((n) => {
         const own = races.filter((r) => r.round === n), v = venue(own[0].venue_id);
         return html`<div class="race-list__event">${flag(v?.country, 14)}${v?.name}</div>${own.map((r) => html`<button type="button" class="${cls("race-list__race", r === shown && "is-selected")}" data-do="results_race" data-value="${r.key}"><span>${raceTitle(r.race_type, r.gender)}</span>${flag(h.results[r.key][0].nation, 12)}</button>

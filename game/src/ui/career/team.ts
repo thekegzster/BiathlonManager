@@ -62,7 +62,7 @@ const focusTag = (st: Career, name: string) => { const f = focusOf(st, name); re
 /** This week, and a week off for those who could train. */
 function weekCell(st: Career, a: Current, byCoach: boolean): Html {
   const plan = byCoach ? "rest" : getPlan(st, a.fullName), off = byCoach || a.fullName in st.plans, must = mustRest(st, a.fullName);
-  return html`<div class="tr-week"><span class="tr-week__now is-${plan}">${must ? a.setback ? "Not fit" : "Too tired" : byCoach ? "Coach: rest" : PLANS[plan].label}</span>${must || (plan === "rest" && !off) ? html`<span></span>` : press("training_rest", a.fullName, cls("tr-rest", off && "is-picked"), off ? "Resting" : "Give rest", html`aria-pressed="${String(off)}" aria-label="A week of rest for ${a.fullName}"`)}</div>`;
+  return html`<div class="tr-week">${(must || !off) && html`<span class="tr-week__now is-${plan}">${must ? a.setback ? "Not fit" : PLANS.rest.label : PLANS[plan].label}</span>`}${must || (plan === "rest" && !off) ? html`<span></span>` : press("training_rest", a.fullName, cls("tr-rest", off && "is-picked"), off ? byCoach ? "Coach: resting" : "Resting" : "Give rest", html`aria-pressed="${String(off)}" aria-label="A week of rest for ${a.fullName}"`)}</div>`;
 }
 export function training(st: Career): Html {
   const setup = planSetup(st);

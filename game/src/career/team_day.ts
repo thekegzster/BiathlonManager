@@ -34,7 +34,7 @@ const LAST_TIME = ["You talked me round last year. I meant it then, too.", "We h
 
 /** What the player can offer. `suits`: the reason it answers best. */
 export const OFFERS: Record<string, { label: string; suits: string; yes: string }> = {
-  place: { label: "A World Cup place", suits: "place", yes: "Then I'll train like it's my first season." },
+  place: { label: "A World Cup spot", suits: "place", yes: "Then I'll train like it's my first season." },
   light: { label: "A lighter winter", suits: "body", yes: "Fewer camps, more sleep. I can do that." },
   pay: { label: "A better contract", suits: "life", yes: "All right. My family will be pleased, too." },
 };

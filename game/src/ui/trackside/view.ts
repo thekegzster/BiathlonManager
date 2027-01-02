@@ -21,7 +21,7 @@ import { listen, type Skier } from "./hearing.ts";
 import { makeRoom } from "./roomy.ts";
 import { startCamera, startLanes } from "./gates.ts";
 import { type Honours, honoursCamera, honoursEnd, placesOf, theStand } from "./podium.ts";
-import { build, type Fan, fanFlag, fans, type Look, lookOf, POLE, targetAt, targetGap, type World } from "./scene.ts";
+import { build, type Fan, fanFlag, fans, fanSign, flagOf, type Look, lookOf, POLE, targetAt, targetGap, type World } from "./scene.ts";
 import { type Cut, front, type Take, takeFrom } from "./show.ts";
 import { type Posters, Signs } from "./stadium.ts";
 
@@ -783,10 +783,20 @@ function holdsBreath(here: boolean): boolean {
   waiting = now ?? null;
   return !!now;
 }
+/** The names on the signs in the crowd: some of those who race at home. */
+let heroes: { of: readonly RaceEvent[]; home: string; names: string[] } | null = null;
+function cheeredFor({ events, home }: Scene): string[] {
+  if (heroes?.of !== events || heroes.home !== home) heroes = { of: events, home, names: [...new Set(events.filter((e) => e.nation === home).map((e) => surname(e.fullName)))].slice(0, 6) };
+  return heroes.names;
+}
 /** What moves around them: flags in the crowd, the wind, and snow in the air. */
 function around(dt: number, away: (p: Vec) => number): void {
-  const wave = paint!.posters.flag(scene!.home);
-  for (const c of crowd) if (c.flag && away(c.p) < 90) fanFlag(c, air, wave, sticks, banners);
+  const { posters } = paint!, { home } = scene!, cheered = cheeredFor(scene!), [main] = flagColors(home);
+  for (const c of crowd) {
+    if (!(c.flag || c.sign) || away(c.p) > 90) continue;
+    if (c.flag) fanFlag(c, air, posters.flag(flagOf(c, home)), sticks, banners);
+    else if (cheered.length) fanSign(c, air, posters.words(cheered[c.seed % cheered.length], c.seed % 3 ? "#1b2433" : main, "#f6f4ee", 3.2), sticks, blocks, banners);
+  }
   weather(dt, away);
   moving(world!.live, air, blown, (p) => away(p) < 330, sticks);
   drift(dt);

@@ -130,12 +130,14 @@ export function nobodyYet(st: Career): boolean {
 const TONES = ["full", "less", "thin"];
 const toneOf = (n: number) => TONES[ATTENTION.indexOf(attention(n))];
 const attentionLine = (n: number): Html => n ? html`<span class="attention is-${toneOf(n)}">${attention(n).label}</span>` : html`<span class="attention is-open">Nobody yet</span>`;
+/** They start out neither happy nor unhappy with each other. */
+const bondFace = (st: Career, job: PupilJob, name: string): number => bond(st, job, name) + 6;
 /** Whom the coach works with in person: the more there are, the less it does for each. */
 function pupils(st: Career, job: PupilJob): Html {
   const names = pupilsOf(st, job);
   return html`<div class="pupils"><div class="pupils__head"><span>Works closely with</span>${attentionLine(names.length)}</div><div class="pupils__places">${range(PUPILS, 1).map((i) => {
     const n = names[i - 1];
-    return n ? html`<button type="button" class="pupil" data-key="${n}" data-do="pupil_set" data-job="${job}" data-value="${n}" title="Stop working with ${n}">${picture({ face: n })}<span class="pupil__name">${surname(n)}</span>${peekDot(n)}${moodFace(bond(st, job, n))}</button>`
+    return n ? html`<button type="button" class="pupil" data-key="${n}" data-do="pupil_set" data-job="${job}" data-value="${n}" title="Stop working with ${n}">${picture({ face: n })}<span class="pupil__name">${surname(n)}</span>${peekDot(n)}${moodFace(bondFace(st, job, n))}</button>`
       : html`<button type="button" class="pupil is-empty is-${toneOf(i)}" data-key="free${i}" data-do="pupil_pick" data-job="${job}" aria-label="Add an athlete">+</button>`;
   })}</div></div>`;
 }
@@ -145,7 +147,7 @@ function pickPupil(job: PupilJob): void {
     const row = (a: Current) => {
       const on = names.includes(a.fullName), can = trainsWith(st, job, a.fullName), f = st.season_plan.focus[a.fullName];
       return html`<button type="button" class="${cls("pupil-choice", on && "is-picked")}" data-key="${a.fullName}" data-do="pupil_set" data-job="${job}" data-value="${a.fullName}" aria-pressed="${String(on)}" ${(!can || (!on && names.length >= PUPILS)) && html`disabled`}>${picture({ face: a.fullName })}<span class="pupil__name">${a.fullName}${f && html`<em><i class="tr-dot is-${f}"></i>${FOCUS[f]}</em>`}</span><i>${a.age}</i>${peekDot(a.fullName)}
-        ${job === "ski_coach" ? ratingBadge(a.ski_rating) : ratingBadge(shootingRating(a))}${moodFace(on ? bond(st, job, a.fullName) : getMood(st, a.fullName))}</button>`;
+        ${job === "ski_coach" ? ratingBadge(a.ski_rating) : ratingBadge(shootingRating(a))}${moodFace(on ? bondFace(st, job, a.fullName) : getMood(st, a.fullName))}</button>`;
     };
     return dialog(DEPARTMENTS[job], html`<div class="pupils__head"><span>Works closely with ${names.length} / ${PUPILS}</span>${attentionLine(names.length)}</div><div class="pupil-list">${GENDERS.map((g) => html`<div>${team.filter((a) => a.gender === g).map(row)}</div>`)}</div>`,
       html`<button type="button" class="btn btn-default" data-do="modal_close">Done</button>`, "menu-modal pupil-modal")();

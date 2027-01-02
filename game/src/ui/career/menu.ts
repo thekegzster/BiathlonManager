@@ -80,5 +80,5 @@ addScreen("career_setup", () => {
       <div class="career-maker__form">${text("Your name", "new_player", form.player)}${text("Career name", "new_save", form.save, ownName())}${flagPicks("World Cup nations", NATIONS.filter(inWorldCup), "career_nation", nation)}${flagPicks("IBU Cup nations", NATIONS.filter((n) => !inWorldCup(n)), "career_nation", nation)}</div>
       <div class="career-maker__show"><div class="career-maker__nation" data-key="${nation}">${flag(nation, 84)}<div><b>${countryName(nation)}</b><span>${inWorldCup(nation) ? "World Cup" : "IBU Cup"}</span></div></div>
         <div class="career-maker__squads" data-key="${nation} squads">${(["M", "W"] as const).map((g) => html`<div><div class="bm-roster__title">${g === "M" ? "Men" : "Women"}</div><div class="bm-roster__squad">${squad(g)}</div></div>`)}</div></div>
-      <div class="bm-actions">${button("Back", "home")}${button("Start Career \u2192", "career_start", "bm-btn--primary bm-btn--lg")}</div></div></div></div>`;
+      <div class="bm-actions">${button("\u2190 Back", "home")}${button("Start Career \u2192", "career_start", "bm-btn--primary bm-btn--lg")}</div></div></div></div>`;
 });

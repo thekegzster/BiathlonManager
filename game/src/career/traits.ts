@@ -36,7 +36,7 @@ export function drawTraits(): TraitId[] {
 }
 
 const STORIES = [
-  "Skis to school. Eight kilometres, both ways.", "Grew up on a farm at the end of the road.", "Learned to shoot from a grandmother who still wins at the village fair.", "Played ice hockey until two winters ago.",
+  "Skis to school. Eight kilometers, both ways.", "Grew up on a farm at the end of the road.", "Learned to shoot from a grandmother who still wins at the village fair.", "Played ice hockey until two winters ago.",
   "Three older brothers, and none of them was ever faster.", "Works in the sports shop to pay for wax.", "Trains with a headlamp, because the club has no lights.", "Built a shooting range behind the barn.",
   "Has had the same coach since the age of six.", "Moved here from the city, for the snow.", "Ran cross-country first, and hated the summers.", "Shares one rifle with a sister.",
   "Drives the snow groomer at five in the morning.", "Wanted to be a ski jumper until the first jump.", "The club has four members. Two are family.", "Keeps every start number on the bedroom wall.",

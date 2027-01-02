@@ -6,10 +6,10 @@ import { champsAfter } from "./calendar.ts";
 import type { Career, Focus, Plan } from "./types.ts";
 
 export const PLANS: Record<Plan, { label: string; energy: number }> = {
-  ski: { label: "Hard training", energy: -11 }, range: { label: "Hard training", energy: -7 }, sharp: { label: "Sharpening", energy: 6 }, rest: { label: "Rest", energy: 30 },
+  ski: { label: "Hard training", energy: -5 }, range: { label: "Hard training", energy: -3 }, sharp: { label: "Sharpening", energy: 10 }, rest: { label: "Rest", energy: 30 },
 };
-/** With less energy than this an athlete takes the week off; hard weeks go on for longer. */
-export const restBelow = (plan: Plan): number => plan === "ski" ? 42 : 62;
+/** With less energy than this an athlete takes the week off, so that a full weekend of races after it leaves them fresh. */
+export const restBelow = (plan: Plan): number => plan === "ski" ? 70 : 68;
 
 /** Sessions of a week, by what they are for; about one was all there used to be. */
 interface Work { ski: number; shoot: number; speed: number }

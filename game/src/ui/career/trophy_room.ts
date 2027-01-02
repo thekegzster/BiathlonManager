@@ -22,7 +22,7 @@ function wonRaces(st: Career, record: SeasonRecord[]) {
   return sortBy(seasons.flatMap(({ season, history }) => {
     const nation = record.find((r) => r.season === season)?.nation;
     return !nation ? [] : history.races.flatMap(({ key, series, race_type, venue_id }) => { const [first] = history.results[key] ?? []; return first?.nation === nation ? [{ season, series, race_type, venue_id, nation, bib: first.bib, name: "fullName" in first ? first.fullName : null }] : []; });
-  }), (w) => /ibu|junior/.test(w.series) ? 1 : 0, (w) => -w.season).map((w) => ({ ...w, team: isTeamRace(w.race_type) }));
+  }), (w) => /ibu|junior/i.test(w.series) ? 1 : 0, (w) => -w.season).map((w) => ({ ...w, team: isTeamRace(w.race_type) }));
 }
 export function trophyRoom(st: Career, record: SeasonRecord[]): Html {
   const globes = sortBy(record.flatMap((r) => r.globes.map((g) => ({ ...g, season: r.season }))), (g) => g.globe === "Overall" ? 0 : 1, (g) => -g.season);
