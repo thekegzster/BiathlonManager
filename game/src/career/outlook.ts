@@ -143,7 +143,7 @@ export function seasonOutlook(st: Career, runs = OUTLOOK_RUNS): Season {
 function outlookRelay(st: Career, race: CalendarRace, runs: number, cup: Map<string, number[]>, finishes: Finish[]): void {
   const { series, round, race_type, gender } = race, legs = relayLegs(race_type, gender === "X" ? "M" : gender as Gender), size = sum(legs.map(([, n]) => n));
   const { nations, athletes } = st.world, strong = new Set(nations.filter((n) => n.wc_spots > 1).map((n) => n.nat + n.gender));
-  const pool = series === "IBU Cup" ? outlookField(athletes, nations, series, st.nation) : athletes.filter((a) => strong.has(a.nation + a.gender));
+  const pool = series === "IBU Cup" ? outlookField(athletes, nations, series, st.nation) : athletes.filter((a) => strong.has(a.nation + a.gender) || (race_type === "SMX" && series === "World Cup" && nations.some((n) => n.nat === a.nation && n.wc_spots > 0)));
   const teams = [...groupBy(pool, (a) => a.nation)].map(([nation, own]) => ({ nation, all: legs.flatMap(([g, n]) => top(own.filter((a) => a.gender === g), n, (a) => a.overall_rating)) }))
     .filter((t) => t.all.length === size).map((t) => ({ nation: t.nation, seconds: mean(t.all.map((a) => 3600 * 7.5 / a.skiSpeedKPH + 25 * 1.2 * 5 * (2 - a.prone - a.stand))) }));
   for (let run = 0; run < runs; run++) {

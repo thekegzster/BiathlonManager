@@ -15,7 +15,7 @@ import { type Course, courseOf, onMat, type Spot, timingAt, type Vec } from "./c
 import { type Camera, type Color, hex, Painter, project, Shapes, Specks } from "./draw.ts";
 import { Figures } from "./figure.ts";
 import { moving } from "./landmarks.ts";
-import { byMat, ease, clearOf, driveAt, type Now, orderOnTrack, sinceThere, tiredAt, whereIs, type Walker, walkers } from "./paths.ts";
+import { byMat, ease, clearOf, driveAt, type Now, orderOnTrack, rangePlace, sinceThere, tiredAt, whereIs, type Walker, walkers } from "./paths.ts";
 import { biathlete, type Body, cadence, type Touch } from "./people.ts";
 import { listen, type Skier } from "./hearing.ts";
 import { makeRoom } from "./roomy.ts";
@@ -190,10 +190,13 @@ const SETTLED = 15; // seconds
 function placeOf(w: Walker): number | undefined {
   if (film) return undefined; // a replay is of another moment
   const s = scene!;
-  return s.together ? order.get(s.team ? w.nation : w.name) : s.places.get(w.name)?.place;
+  return s.together ? rangePlace(w, people, clock, world!.course) ?? order.get(s.team ? w.nation : w.name) : s.places.get(w.name)?.place;
 }
 /** The same for the lists beside the picture. Not when it is behind the race. */
 export const seenPlace = (who: string): number | undefined => scene?.together && scene.pace <= CALM && Math.abs(scene.time - clock) < 3 ? order.get(who) : undefined;
+
+/** The number beside their name on the picture: on the range it stays what it was on the way in. */
+export const tagPlace = (who: string): number | undefined => { const live = seenPlace(who), w = live === undefined ? undefined : line.find((w) => (scene!.team ? w.nation : w.name) === who); return (w && placeOf(w)) ?? live; };
 
 /** Nothing is left of the picture before. */
 function clean(): void {
@@ -461,6 +464,8 @@ function next(f: Now, course: Course): Shot {
   if (f.piece?.kind === "halt" || snapped(f)) return "front";
   if (finishing(f.walker)) return "home";
   if (f.walker.end - clock < 16 && home < 140) return "front";
+  // From the timing line until the finish arch is behind them: on the track, where neither its posts nor the clock get in the way
+  if (s > timingAt(course) - 10 || (s < 10 && f.s > course.long)) return shot === "front" ? "behind" : "front";
   // Whoever they chase should be in the picture as well
   const by = f.walker.name === scene!.ghost?.of ? chasedBy() : null, far = by === null ? Infinity : by * f.speed;
   const order: Shot[] = far > 1 && far < IN_REACH ? ["behind", "sky"] : far < -1 && far > -IN_REACH ? ["front", "low"] : up ? ["front", "post", "beside", "low", "behind"] : ["behind", "post", "front", "beside", "post", "sky", "low"];
@@ -506,8 +511,8 @@ function camera(f: Now, course: Course): Camera {
       const { p } = course.at(post, 5 * way), d = Math.hypot(p[0] - x, p[2] - z), near = clamp(1.6 - d / 22, 0, 1);
       return { eye: [p[0], p[1] + (count % 4 > 1 ? 4.2 : 1.9), p[2]], to: [x + gx * (1 - near), y + 1 + gy * (1 - near), z + gz * (1 - near)], zoom: clamp((330 + 14 * group) / (d + 3), 6.5, 44) };
     }
-    // Behind the timing line and above it, looking back to whoever comes: the line lies in the middle, in front of them
-    case "clock": { const { p } = course.at(timingAt(course) + 16, -targets * 4.4), line = course.at(timingAt(course)).p, d = Math.hypot(p[0] - x, p[2] - z); return { eye: [p[0], p[1] + 3.9, p[2]], to: [mix(x, line[0], 0.86), mix(y + 0.9, line[1], 0.86), mix(z, line[2], 0.86)], zoom: clamp(16 + d / 6, 19, 28) }; }
+    // In front of them out of the range, so that the timing line goes past below and never lies across the picture
+    case "clock": return { eye: at(11.5, clamp(side * 0.4 - targets * 1.6, -3, 3), 1.7), to: at(-0.8, side, 0.98), zoom: 25 };
     case "mat": return { eye: at(-2.7, course.mats.side - targets * 4.9, 2), to: at(0.5, course.mats.side + targets * 6, 0.35), zoom: 38 };
     case "face": return { eye: at(2.7, course.mats.side + targets * 3.1, f.pose === "prone" ? 0.75 : 1.35), to: at(-0.1, course.mats.side - targets * 0.35, f.pose === "prone" ? 0.32 : 1.05), zoom: 38 };
     case "sky": {

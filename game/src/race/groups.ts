@@ -14,7 +14,7 @@ export interface Skier {
   usual: number;
   legs: number;
   way: Way;
-  /** Told to hold: they stay with the others, let go before it gets too much, and leave the work and the attacks at the front of the race to them. */
+  /** Told to hold: they stay with the others as long as they can, and leave the work and the attacks at the front of the race to them. */
   careful?: boolean;
   /** On an attack already. */
   away?: boolean;
@@ -40,10 +40,9 @@ const SPACE = 0.42; // seconds from one to the next in a group
 const LINK = 3; // so close at the start of a stretch they ski together
 const FRONT = 8; // so many at the front have a say in the pace
 const HOLD = 0.034, HILL = 0.72, FLAT = 1.1; // how much faster than alone somebody can go behind others
-const EASE = { first: 0.015, usual: 0.019, late: 0.005, alone: 0.007 }; // nobody wants to do all the work, until it counts; and nobody in front alone in the wind
+const EASE = { first: 0.024, usual: 0.019, late: 0.005, alone: 0.007 }; // nobody wants to do all the work, until it counts; and nobody in front alone in the wind
 const CHASE = { from: 28, by: 0.012, legs: 0.3, lap: 0.12 }; // seconds to the next ones ahead that are worth a chase, how much faster it is, and the legs it takes
 const EASY = 0.008; // behind others the same effort goes that much further
-const CAREFUL = 0.7; // so much of what they could hold
 const PASS = 3; // a group that would be so much faster goes past the others
 const ATTACK = { own: 0.02, from: 0.012, more: 0.012, late: 0.09, before: 0.03, early: 0.006, hill: 2.2 }; // how much faster, and how often: on the last lap, on the one before, earlier
 const MANY = 3; // whoever holds goes along once so many are away
@@ -55,7 +54,7 @@ interface Group { ends: number[]; head: number; tail: number; away: boolean; alo
 
 export function skiTogether(field: readonly Skier[], s: Stretch): Run[] {
   const out: Run[] = field.map((x) => ({ seconds: x.pace, sheltered: false, attacked: false })), groups: Group[] = [];
-  const reach = field.map((x) => x.way === "easy" ? x.pace * (1 - EASY) : Math.min(x.pace, x.usual * (1 - HOLD * (x.careful ? CAREFUL : 1) * (s.climb ? HILL : FLAT) * punch(x.legs) * (0.5 + x.luck))));
+  const reach = field.map((x) => x.way === "easy" ? x.pace * (1 - EASY) : Math.min(x.pace, x.usual * (1 - HOLD * (s.climb ? HILL : FLAT) * punch(x.legs) * (0.5 + x.luck))));
   const soonest = (i: number) => field[i].start + reach[i], alone = (i: number) => field[i].start + field[i].pace;
   const place = (i: number, end: number, sheltered: boolean, attacked = false) => { out[i] = { seconds: end - field[i].start, sheltered, attacked }; };
   const add = (ends: number[], away = false) => { groups.push({ ends, head: ends[0], tail: ends[ends.length - 1], away, alone: ends.length < 2 }); groups.sort((a, b) => a.tail - b.tail); };
@@ -121,7 +120,7 @@ export function skiTogether(field: readonly Skier[], s: Stretch): Run[] {
       ends.push(end);
     } else {
       // Nobody keeps their spot for long
-      const order = sortBy(left.map((i, k) => ({ i, k: k + 3 * (field[i].luck - 0.5) + (field[i].way === "easy" ? 3 : field[i].careful ? near ? 1.5 : 0.5 : 0) })), (x) => x.k).map((x) => x.i);
+      const order = sortBy(left.map((i, k) => ({ i, k: k + 3 * (field[i].luck - 0.5) + (field[i].way === "easy" ? 3 : field[i].careful && near ? 0.8 : 0) })), (x) => x.k).map((x) => x.i);
       const fast = left.length === mine.length ? time : left.length ? Math.max(time, Math.min(...left.map(alone))) : 0;
       for (const i of order) {
         const at = fast + ends.length * SPACE;

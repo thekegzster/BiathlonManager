@@ -6,7 +6,7 @@ import { callClick, doneShooting, isHit, watchOn, watchThem } from "../race/aimi
 import { aimedAt } from "../race/live.ts";
 import type { OwnShots, ShotPlan } from "../race/simulate.ts";
 import { cls, html } from "./html.ts";
-import { DOTS, flag, spareRounds, sparesLeft, windFlag } from "./parts.ts";
+import { dotOf, flag, spareRounds, sparesLeft, windFlag } from "./parts.ts";
 import { crowded } from "./race_state.ts";
 import type { About } from "./range_scene.ts";
 import { lastShotNext } from "../race/deciding.ts";
@@ -140,7 +140,7 @@ export function atTheScope(plan: ShotPlan, about: About, alone: boolean, done: (
     });
     const { clicks, late } = w, called = clicks + late, fired = all.length, missed = 5 - all.filter(Boolean).length, off = finished > 0;
     s.hud(html`<div class="stage__who">${flag(about.nation, 20)}<b>${event.fullName}</b><span>${prone ? "Prone" : "Standing"} \u00b7 Mat ${about.mat}</span></div><div class="stage__clock">${formatHMS(clock)}</div>
-      <div class="stage__shots">${[0, 1, 2, 3, 4].map((i) => { const own = at.flatMap((t, k) => t === i ? [all[k]] : []); return html`<span class="${own.includes(true) ? DOTS.hit : own.length ? DOTS.miss : DOTS.pending}"></span>`; })}${plan.spares > 0 && spareRounds(sparesLeft(fired))}</div>
+      <div class="stage__shots">${[0, 1, 2, 3, 4].map((i) => { const own = at.flatMap((t, k) => t === i ? [all[k]] : []); return html`<span class="${dotOf(own, all.length, plan.spares)}"></span>`; })}${plan.spares > 0 && spareRounds(sparesLeft(fired))}</div>
       <div class="scope__call" style="left:${round(px)}px;top:${round(py + r * 1.5 + 18)}px"><button type="button" data-scope="left" aria-label="One click left" ${off && html`disabled`}>\u25c0</button><b class="${cls(said.left > 0 && "is-late")}">${said.left > 0 ? said.text : called ? `${Math.abs(called)} ${called < 0 ? "left" : "right"}` : "No clicks"}</b><button type="button" data-scope="right" aria-label="One click right" ${off && html`disabled`}>\u25b6</button></div>
       <div class="stage__flag">${windFlag(plan.wind, true)}</div>
       ${!fired && hint("scope", "When the shots land on one side, push them to the other")}${off ? html`<div class="stage__result" style="left:${round(cx)}px;top:${round(cy + R * 0.52)}px"><b>${missed === 0 ? "Clean" : `${5 - missed} / 5`}</b><span>${sum(w.shots.times).toFixed(1)} s</span></div>` : html`<button type="button" class="stage__leave" data-scope="leave">Step away</button>`}`);

@@ -37,6 +37,7 @@ export const SMX_TURNS = [2, 2, 2, 3];
 
 export const isMassStart = (type: string): boolean => type === "MS" || type === "M6" || type === "SS";
 /** Relays are scored by nation instead of by athlete. */
+export const RANGE_AT = 0.9; // where on the lap the range starts (0-1)
 export const isTeamRace = (type: string): boolean => type === "RL" || type === "MX" || type === "SMX";
 /** Largest field allowed. */
 export const fieldCap = (type: string): number => type === "MS" ? 30 : type === "M6" ? 60 : Infinity;

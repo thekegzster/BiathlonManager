@@ -5,7 +5,7 @@ import { aloneShot, bullet, isHit, LEVELS, offAt, inGusts, type Point, swayAt, t
 import { aimedAt, type Shoot, targetStates } from "../race/live.ts";
 import { MIN_SHOT_SEC, type OwnShots, RELOAD_SEC, type ShotPlan } from "../race/simulate.ts";
 import { cls, html } from "./html.ts";
-import { DOTS, flag, nervesStyle, nervesWord, PRONE_RING, spareRounds, sparesLeft, windFlag } from "./parts.ts";
+import { dotOf, DOTS, flag, nervesStyle, nervesWord, PRONE_RING, spareRounds, sparesLeft, windFlag } from "./parts.ts";
 import { shownWind } from "../race/wind.ts";
 import { drawButts, gapOf, matBeside } from "./range_view.ts";
 import { drawReload, lowered, RELOAD_SOUNDS, ROUND_TAKEN } from "./reload.ts";
@@ -250,7 +250,7 @@ export function shootYourself(given: ShotPlan, about: About, done: (shots: OwnSh
       <div class="stage__pulse" style="--beat:${(60 / rifle.pulse).toFixed(2)}s"><svg viewBox="0 0 24 22" aria-hidden="true"><path d="M12 21C5 15 1 11 1 6.6 1 3.4 3.4 1 6.4 1 8.700 1 10.800 2.300 12 4.300 13.200 2.300 15.300 1 17.600 1 20.600 1 23 3.400 23 6.600 23 11 19 15 12 21Z"/></svg><b>${pulse}</b>${nervesWord(event.nerves ?? 0) && html`<span class="nerves ${nervesStyle(event.nerves!)}">${nervesWord(event.nerves!)}</span>`}</div>
       <div class="stage__shots">${[0, 1, 2, 3, 4].map((i) => {
         const mine = aimedAt(hits).flatMap((t, k) => t === i ? [hits[k]] : []);
-        return html`<span class="${mine.includes(true) ? DOTS.hit : mine.length ? DOTS.miss : DOTS.pending}"></span>`;
+        return html`<span class="${dotOf(mine, hits.length, plan.spares)}"></span>`;
       })}${plan.spares > 0 && spareRounds(sparesLeft(hits.length) - (!finished && hits.length >= 5 && reload() >= ROUND_TAKEN ? 1 : 0))}</div>${ready && !finished && html`<div class="stage__push">${push()}${windFlag(shownWind(given.wind))}</div>`}
       ${beside.map((e) => e && race >= e.tStart && html`<div class="${cls("stage__rival", matBeside(about.place, about.mat, 1) > about.mat === e.mat > about.mat ? "is-right" : "is-left", race > e.shootEnd + 1 && "is-gone")}">${flag(e.nation, 20)}<b>${surname(e.fullName)}</b><div>${targetStates(e, race).map((t) => html`<span class="${DOTS[t]}"></span>`)}</div></div>`)}
       ${ready && live < 0.6 && !hits.length && hint("aim", "The arrows show where your shots are pushed. Aim to the other side")}${finished > 0 && html`<div class="stage__result"><b>${missed === 0 ? "Clean" : `${5 - missed} / 5`}</b><span>${total.toFixed(1)} s</span></div>`}

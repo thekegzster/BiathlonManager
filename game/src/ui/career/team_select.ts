@@ -2,7 +2,7 @@
 import { racePlace, stopView } from "../place_view.ts";
 import { courseTraits } from "../course.ts";
 import { ensureWeather, eventTitle, raceKey, raceWeather } from "../../career/calendar.ts";
-import { autoPicks, careerPools, careerStartlist, listOut, type Pools, recordRace, relayTeams, simulateCareerRace, teamSize } from "../../career/career_race.ts";
+import { autoPicks, careerPools, careerStartlist, listOut, type Pools, recordRace, relayTeams, sendsSecond, simulateCareerRace, teamSize } from "../../career/career_race.ts";
 import { coachGroups, readsSky, runsJob } from "../../career/coach_jobs.ts";
 import { isUnseen, unknownLast } from "../../career/potential.ts";
 import type { Career, Current, Entry, RaceInfo } from "../../career/types.ts";
@@ -10,7 +10,7 @@ import { countryName } from "../../core/data.ts";
 import { shootingRating } from "../../core/ratings.ts";
 import { favourites, othersIn } from "../../career/favourites.ts";
 import type { Gender, Starter } from "../../core/types.ts";
-import { formatMS, round, toggle, unique } from "../../core/util.ts";
+import { formatMS, round, sortBy, toggle, unique } from "../../core/util.ts";
 import { isMassStart, isTeamRace, raceTitle } from "../../race/formats.ts";
 import type { Result } from "../../race/results.ts";
 import type { Race } from "../../race/simulate.ts";
@@ -41,7 +41,7 @@ interface Pending extends Pools {
   done: { results: Result[]; race: Race } | null;
   /** Who the others bring. */
   others: Pick<Starter, "fullName" | "nation">[];
-  /** Relays: the teams of the others, and everybody's bib. */
+  /** Relays: the teams of the others, and the bibs once the startlist is out. Before that they follow from who is in the teams. */
   teams?: Starter[];
   bibs: Map<string, number> | null;
 }
@@ -55,9 +55,8 @@ export function prepareRace(info: RaceInfo): void {
   const picks = Object.fromEntries(Object.entries(pools.pools).map(([g, p]) => [g, [...p!.default]]));
   // What was chosen before, unless the team has changed since
   const usual = JSON.stringify(picks), before = st.entries?.[raceKey(info)], list = listOut(st, info);
-  const teams = isTeamRace(info.race_type) ? relayTeams(st, info) : undefined, bibs = teams && new Map((list?.roster ?? teams).map((s) => [s.nation, s.team_order!]));
-  if (bibs && !bibs.has(st.nation)) bibs.set(st.nation, Math.max(0, ...bibs.values()) + 1);
-  now = { ...pools, info, picks: structuredClone(before && (list || before.usual === usual) ? before.picks : picks), usual, list, wish: new Map(before?.wish), reads: before?.reads ?? (runsJob(st, "groups") ? readsSky(st) : true), done: null, others: [], teams, bibs: bibs ?? null };
+  const teams = isTeamRace(info.race_type) ? relayTeams(st, info) : undefined, bibs = teams && list ? new Map(list.roster.map((s) => [s.nation, s.team_order!])) : null;
+  now = { ...pools, info, picks: structuredClone(before && (list || before.usual === usual) ? before.picks : picks), usual, list, wish: new Map(before?.wish), reads: before?.reads ?? (runsJob(st, "groups") ? readsSky(st) : true), done: null, others: [], teams, bibs };
   remember();
   now.others = othersIn(st, info);
   closeTeams();
@@ -85,12 +84,14 @@ addScreen("team_select", () => {
   const v = venue(info.venue_id)!, all = pools(), title = raceTitle(info.race_type, info.gender), weather = raceWeather(st, info), view = stopView(st, info), top = (action: string, label: string, style = "") => html`<button type="button" class="btn bm-topbtn ${style}" data-do="${action}">${label}</button>`;
   const grouped = !!weather && hasStartGroups(info.race_type);
   return html`<div class="mode-shell"><div class="mode-topbar"><div class="mode-topbar__left">${top("team_back", "\u2190 Back")}</div><div class="mode-topbar__center"><div class="bm-topbar__title">${v.name}  \u2014  ${title}</div></div>
-      <div class="mode-topbar__right">${top("team_simulate", "Simulate")}${top("team_moments", "Big Moments")}${top("team_race", "Full Race \u2192", "is-main is-go")}${settingsButton()}</div></div>
+      <div class="mode-topbar__right">${all.every((p) => p.cap > 0) && all.some((p) => sendsSecond(st, info, p.g)) && top("team_sit_out", "Don't Race")}${top("team_simulate", "Simulate")}${top("team_moments", "Big Moments")}${top("team_race", "Full Race \u2192", "is-main is-go")}${settingsButton()}</div></div>
     <div class="lineup"><div class="${cls("bm-teamselect__raceinfo", view && "has-view")}">${view}<div class="bm-teamselect__raceinfo-flag">${flag(v.country, 28)}</div><div class="bm-teamselect__raceinfo-text"><div class="bm-teamselect__raceinfo-venue">${v.name}</div><div class="bm-teamselect__raceinfo-meta">${eventTitle(info, st.season)}  \u2022  ${title}</div>${courseTraits(v.venue_id)}</div>
         ${weather && !grouped && html`<div class="lineup__sky" role="group" aria-label="Forecast">${RACE_PARTS.map((name, i) => html`<div><span>${name}</span>${sky(weather, i)}</div>`)}</div>`}</div>
       <div class="lineup__main"><div class="${cls("lineup__boards", all.length > 1 && "is-split")}">${all.map((p) => board(st, p, all.length > 1, grouped ? weather : null))}</div>${favouritesPanel(st)}</div></div></div>`;
 });
-function hint({ race_type }: RaceInfo, cap: number): string {
+function hint(st: Career, info: RaceInfo, cap: number, g: Gender): string {
+  const { race_type } = info;
+  if (cap && sendsSecond(st, info, g)) return "Misses this week's IBU Cup relays";
   if (cap === 0) return isMassStart(race_type) ? "Nobody qualified" : "You have no athletes for this race";
   return race_type === "PU" || isMassStart(race_type) ? "qualified" : race_type === "SMX" || !isTeamRace(race_type) ? "" : "In running order";
 }
@@ -98,7 +99,7 @@ const sky = ({ says }: Weather, i: number): Html => html`<span class="lineup__we
 /** The athletes to choose from: in a relay with the leg they run, before a sprint or individual with the group they start in. */
 function board(st: Career, { g, athletes, cap }: { g: Gender; athletes: Current[]; cap: number }, split: boolean, weather: Weather | null): Html {
   const { info, list: out } = now!, { event, home, host } = stakesOf(info), counts = event > 0 || isTeamRace(info.race_type) || (home > 0 && host === st.nation); // where nerves matter most
-  const picks = now!.picks[g], relay = isTeamRace(info.race_type) && info.race_type !== "SMX", when = weather && groups(st), note = hint(info, cap);
+  const picks = now!.picks[g], relay = isTeamRace(info.race_type) && info.race_type !== "SMX", when = weather && groups(st), note = hint(st, info, cap, g);
   return html`<section class="${cls("board has-form", weather && "has-groups", counts && "has-nerves")}"><div class="board__head"><div class="board__title">${split && html`<b>${g === "W" ? "Women" : "Men"}</b>`}${!out && cap > 0 && html`<b class="${picks.length === cap ? "is-full" : ""}">${picks.length} / ${cap}</b>`}${note && html`<span>${note}</span>`}${weather && !out && jobSwitch(st, "groups", true)}</div>
       ${counts && html`<span class="board__nerves"></span>`}<span>Form</span><span>Energy</span><span>Ski</span><span>Shoot</span><span>Overall</span>${weather && START_GROUPS.map((name, i) => html`<div class="board__group"><b>${name}</b>${sky(weather, i)}</div>`)}</div>
     <div class="board__rows">${unknownLast(st, athletes).map((a) => {
@@ -111,8 +112,8 @@ function board(st: Career, { g, athletes, cap }: { g: Gender; athletes: Current[
 }
 /** Who is expected to win, and where the player's best is. */
 function favouritesPanel(st: Career): Html | false {
-  const { info, others, bibs } = now!, chosen = picked(), all = favourites(st, info, bibs && chosen.length < teamSize(info) ? autoPicks(st, info, now!.pools) : chosen, others);
-  return all.length > 0 && html`<aside class="favs"><h3>Favorites</h3>${all.map((f) => html`<div class="${cls("favs__row", f.nation === st.nation && "is-mine", f.place > 6 && "is-far")}" data-key="${f.fullName ?? f.nation}"><span class="${bibs ? "favs__bib" : "favs__place"}">${bibs?.get(f.nation) ?? f.place}</span>${f.fullName ? faceOf({ fullName: f.fullName, nation: f.nation, gender: info.gender as Gender }, "board__face") : flag(f.nation, 24)}
+  const { info, others, bibs } = now!, relay = isTeamRace(info.race_type), chosen = picked(), found = favourites(st, info, relay && chosen.length < teamSize(info) ? autoPicks(st, info, now!.pools) : chosen, others).map((f) => ({ ...f, place: bibs?.get(f.nation) ?? f.place })), all = sortBy(found, (f) => f.place);
+  return all.length > 0 && html`<aside class="favs"><h3>Favorites</h3>${all.map((f) => html`<div class="${cls("favs__row", f.nation === st.nation && "is-mine", f.place > 6 && "is-far")}" data-key="${f.fullName ?? f.nation}"><span class="${relay ? "favs__bib" : "favs__place"}">${f.place}</span>${f.fullName ? faceOf({ fullName: f.fullName, nation: f.nation, gender: info.gender as Gender }, "board__face") : flag(f.nation, 24)}
       <div class="favs__who">${f.fullName ? nameWithPeek(f.fullName) : html`<span>${countryName(f.nation)}</span>`}${f.fullName && html`<small>${flag(f.nation, 11)}${info.race_type === "PU" && (f.behind > 0 ? `+${formatMS(f.behind)}` : "Starts first")}</small>`}</div>${ratingBadge(f.rating)}</div>`)}</aside>`;
 }
 
@@ -160,6 +161,14 @@ on({
   /** Over to the race screens. */
   team_race() { toTheRace(); },
   team_moments() { if (toTheRace()) playMoments(); },
+  /** The race goes on without them. */
+  team_sit_out() {
+    const st = career(), { info } = now!, { race, results } = simulateCareerRace(st, info, []);
+    recordRace(st, results, info, unique(race.events.map((e) => e.fullName)));
+    save();
+    openTab("HQ");
+    go("career");
+  },
   team_simulate() {
     if (!ready()) return;
     const st = career(), { info, seed } = now!, done = simulateCareerRace(st, info, picked(), seed, groups(st));

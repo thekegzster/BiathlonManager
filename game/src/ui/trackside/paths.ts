@@ -328,6 +328,27 @@ export function rangeTimes(events: readonly RaceEvent[], people: Walker[], cours
   }
   return out;
 }
+const visits = new WeakMap<Walker, Map<number, { from: number; to: number }>>();
+/** When they are on the range at the end of this lap: from its start to the timing line behind it. */
+function visit(w: Walker, lap: number, course: Course): { from: number; to: number } | null {
+  let own = visits.get(w);
+  if (!own) visits.set(w, own = new Map());
+  if (!own.has(lap)) {
+    const mat = w.pieces.find((p) => p.kind === "mat" && Math.floor(p.s0 / course.long) === lap);
+    if (!mat) return null;
+    const line = lap * course.long + timingAt(course), away = w.pieces.find((p) => p.kind === "ski" && p.t0 >= mat.t1 && p.s0 < line && p.s1 >= line);
+    own.set(lap, { from: mat.t0 - (sinceThere(w, (lap + RANGE_AT) * course.long, mat.t0, course) ?? 0), to: away ? away.t1 - (sinceThere(w, line, away.t1, course) ?? 0) : w.end });
+  }
+  return own.get(lap)!;
+}
+/** The place somebody came to the range in, until they are over the timing line; null when they aren't there. */
+export function rangePlace(w: Walker, all: readonly Walker[], t: number, course: Course): number | null {
+  const mat = w.pieces.find((p) => p.kind === "mat" && t < p.t1 + 200 && t > p.t0 - 60), laps = mat ? w.pieces.flatMap((p) => p.kind === "mat" ? Math.floor(p.s0 / course.long) : []) : [];
+  const lap = laps.find((l) => { const v = visit(w, l, course)!; return t >= v.from && t < v.to; });
+  if (lap === undefined) return null;
+  const { from } = visit(w, lap, course)!;
+  return all.filter((x) => x !== w && x.leg === w.leg && (visit(x, lap, course)?.from ?? Infinity) < from).length + 1;
+}
 /** Seconds since `w` was where `s` is; null if that was before they started. */
 export function sinceThere(w: Walker, s: number, t: number, course: Course): number | null {
   const at = (x: number) => whereIs(w, x, course, 0)?.s ?? 0;

@@ -59,7 +59,7 @@ export function athletePanel(a: Athlete, st: Career | null, events: RaceEvent[] 
     return s && html`<div class="ath-row"><span class="ath-row__name">${label}</span><span class="ath-row__note">${s.points} pts</span><span class="ath-row__place">${ordinal(s.rank)}</span></div>`;
   };
   return html`<div class="bio-wrap"><div class="bio-header">${face && html`<div class="bio-headshot-wrap"><img src="${face}" class="bio-headshot" alt=""></div>`}
-      <div class="bio-header__info"><div class="bio-header__name-row">${flag(a.nation, 20)}<div class="bio-name">${a.fullName}</div></div><div class="bio-sub">${a.nation} \u2022 ${a.gender === "M" ? "Men" : "Women"}</div></div>
+      <div class="bio-header__info"><div class="bio-header__name-row">${flag(a.nation, 20)}<div class="bio-name">${a.fullName}</div></div><div class="bio-sub">${a.gender === "M" ? "Men" : "Women"}</div></div>
       ${overallBadge(st, a.fullName, a.overall_rating)}</div>
     ${passed.length > 0 && html`<div class="ath-part"><h4>This race</h4>${passed.map((p) => html`<div class="ath-row"><span class="ath-row__name">${p.name}</span>${p.misses !== null && html`<span class="ath-row__note">${missesText(p.misses)}</span>`}
       <span class="ath-row__note">${p.place === 1 ? "Leader" : `+${formatMS(p.gap)}`}</span><span class="ath-row__place">${ordinal(p.place)}</span></div>`)}</div>`}

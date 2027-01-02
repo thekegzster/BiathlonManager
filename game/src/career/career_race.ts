@@ -4,9 +4,9 @@ import { noteSkis } from "./wax.ts";
 import type { Athlete, Gender, Starter } from "../core/types.ts";
 import type { RaceType } from "../core/types.ts";
 import { nationSpots } from "../core/data.ts";
-import { groupBy, hash, round, sortBy, sum, without } from "../core/util.ts";
+import { groupBy, hash, mean, round, sortBy, sum, without } from "../core/util.ts";
 import { fieldCap, isMassStart, isTeamRace, relayLegs } from "../race/formats.ts";
-import { computeResults, type Result, type SoloResult, sprintTop60 } from "../race/results.ts";
+import { computeResults, type Result, type SoloResult, sprintTop60, type TeamResult } from "../race/results.ts";
 import { type Race, runRace, type SeedLine } from "../race/simulate.ts";
 import {
   buildField, buildRelayStartlist, IBU_SPOTS, massStartField, type PastResults, pursuitRoster, seasonWorth, seedStartlist, selectionScore, setRelayTeam, worldCupAthletes, worldCupTeam,
@@ -21,11 +21,11 @@ import { HOST_PLACES, isHost } from "./hosting.ts";
 import { raceComebacks } from "./comebacks.ts";
 import { awayNow, raceMoods, relayPromise } from "./mood.ts";
 import { settleObjectives } from "./objectives.ts";
-import { unknownLast } from "./potential.ts";
+import { isUnseen, unknownLast } from "./potential.ts";
 import { raceRivals, type Wish } from "./rivals.ts";
 import { noteRecords, recordBook } from "./records.ts";
 import { CHAMPS_SPOTS, champsSpots, GENDERS, isJunior, JUNIOR_SPOTS, juniorTeams, ownAthletes, ownSpots, ownTeam, skipsForChamps, squadFor, squadNames, squadOf, trialOf } from "./squads.ts";
-import { addToStandings, eventPoints, raceMedals, soloOf, standingsKey } from "./standings.ts";
+import { addToStandings, eventPoints, raceMedals, soloOf, standingsKey, teamsOf } from "./standings.ts";
 import { energyOf } from "./blocks.ts";
 import { focusOf } from "./season_plan.ts";
 import { champsAllowed, champsTeam } from "./champs_team.ts";
@@ -45,6 +45,14 @@ const sprintOf = (st: Career, info: RaceInfo) => st.history.results[raceKey(info
 const bestFirst = <T extends Athlete>(from: T[]) => sortBy(from, (a) => -a.overall_rating, (a) => a.fullName);
 export const teamSize = (info: RaceInfo): number => sum(relayLegs(info.race_type).map(([, n]) => n));
 
+/** World Cup single mixed relays are also for countries with World Cup places for only one gender; the other one comes from the IBU Cup. */
+const halfTeams = (info: RaceInfo): boolean => info.series === "World Cup" && info.race_type === "SMX";
+export const sendsSecond = (st: Career, info: RaceInfo, g: Gender): boolean => halfTeams(info) && !isHost(st, info) && ownSpots(st, g) === 0 && GENDERS.some((x) => ownSpots(st, x) > 0);
+/** Who can't be in this relay any more: nobody is in one of both series in the same week. */
+function relayedElsewhere(st: Career, info: RaceInfo): Set<string> {
+  if (!halfTeams(info) && !(info.series === "IBU Cup" && isTeamRace(info.race_type))) return new Set();
+  return new Set(st.history.races.filter((r) => r.week === st.week && r.series !== info.series && (r.series === "IBU Cup" || halfTeams(r))).flatMap((r) => teamsOf(st.history.results[r.key] ?? []).flatMap((t) => t.legs.map((l) => l.fullName))));
+}
 /** Only the squads of a series race in it. If they are too few for a relay, the others help out, those of the best squad first. */
 function entitled(squads: Squads, from: Current[], squad: string[], need: number): Current[] {
   let out = from.filter((a) => squad.includes(a.fullName));
@@ -64,11 +72,12 @@ export function careerPools(st: Career, info: RaceInfo, open = false, team = own
     seed = sprintTop60(sprint);
   }
   const relay = isTeamRace(info.race_type), legs = relay ? relayLegs(info.race_type, info.gender === "X" ? "M" : info.gender) : null;
-  const genders = info.gender === "X" ? legs!.map(([g]) => g) : [info.gender], resting = info.series === CHAMPS && champsTeam(st) ? [] : squadOf(st, "practice"), gone = awayNow(st), key = squadFor(info.series);
+  const genders = info.gender === "X" ? legs!.map(([g]) => g) : [info.gender], resting = info.series === CHAMPS && champsTeam(st) ? [] : squadOf(st, "practice"), gone = [...awayNow(st), ...relay ? relayedElsewhere(st, info) : []], series = squadFor(info.series);
   const qualified = isMassStart(info.race_type) && !open ? new Set(massStartQualifiers(st, info).map((a) => a.fullName)) : null, best = bestFirst(team);
 
   const pools: Pools["pools"] = {};
   for (const g of genders) {
+    const key = sendsSecond(st, info, g) ? "ibu" : series;
     let athletes = best.filter((a) => a.gender === g && !a.out && !gone.includes(a.fullName) && (info.series !== JUNIOR || isJunior(a)));
     const named = info.series === CHAMPS ? champsAllowed(st, g, athletes) : null;
     if (named) athletes = athletes.filter((a) => named.has(a.fullName));
@@ -95,7 +104,7 @@ export function careerPools(st: Career, info: RaceInfo, open = false, team = own
     // The host is never alone at the start
     if (host) spots = Math.max(spots, HOST_PLACES);
     // A single World Cup place is for one athlete, not a relay team
-    if (key === "wc" && relay && spots === 1) spots = 0;
+    if (key === "wc" && relay && spots === 1 && !halfTeams(info)) spots = 0;
     let cap = spots === 0 ? 0 : relay ? need : spots;
     // A relay needs a full team; otherwise enter as many as are available
     if (relay && athletes.length < cap) cap = 0;
@@ -160,6 +169,7 @@ function raceThrough(st: Career): void {
     if (!race) continue;
     const picks = autoPicks(st, info, race.pools), relay = isTeamRace(info.race_type);
     if (relay && picks.length < teamSize(info)) continue;
+    if (halfTeams(info)) noteRelay(st, info, picks);
     for (const n of [...picks.map((a) => a.fullName), ...(info.race_type === "PU" ? missedPursuit(st, info) : [])]) addEnergy(st, n, RACE_ENERGY);
     if (relay) continue;
     // Later races look at who started. That everyone makes the pursuit and the mass start is fine
@@ -172,6 +182,12 @@ function raceThrough(st: Career): void {
   }
 }
 
+/** Looking ahead: whoever is in this one isn't in the others. */
+function noteRelay(st: Career, info: RaceInfo, picks: Current[]): void {
+  const key = raceKey(info);
+  st.history.results[key] = [{ rank: 1, nation: st.nation, shooting: "", penalty_loops: 0, extra_rounds: 0, gap: "", finish_time_abs: null, legs: picks.map((a) => ({ fullName: a.fullName }) as TeamResult["legs"][number]) }];
+  st.history.races.push({ ...info, week: st.week, key });
+}
 /** Athletes who raced the sprint but didn't make its pursuit. They train that day instead, which costs them as much energy as the race. */
 const missedPursuit = (st: Career, info: RaceInfo): string[] => without((sprintOf(st, info) ?? []).filter((r) => r.rank > 60).map((r) => r.fullName), ...squadOf(st, "practice"));
 /** The same for a mass start: who would have started if everyone could. */
@@ -272,13 +288,24 @@ export function listOut(st: Career, info: RaceInfo): Entry["list"] {
   const entry = st.entries?.[raceKey(info)], pools = entry?.list && careerPools(st, info)?.pools;
   return pools && Object.entries(entry!.picks).every(([g, names]) => names.every((n) => pools[g as Gender]?.athletes.some((a) => a.fullName === n))) ? entry!.list : undefined;
 }
+/** Relay teams in the order of their bibs: by this season's relay standings, and by strength before the first relay. Nobody talks about juniors they haven't seen race. */
+export function teamsInOrder(st: Career, info: RaceInfo, starters: readonly { fullName: string; nation: string }[], ratings = new Map([...availableAthletes(st), ...ownTeam(st)].map((a) => [a.fullName, a.overall_rating]))): { nation: string; rating: number | null }[] {
+  const teams = [...groupBy(starters, (s) => s.nation)].map(([nation, team]) => {
+    const known = team.flatMap((a) => isUnseen(st, a.fullName) ? [] : ratings.get(a.fullName) ?? []);
+    return { nation, rating: known.length ? mean(known) : null };
+  });
+  const place = new Map((st.standings[standingsKey(info)] ?? []).map((s) => [s.nation, s.rank]));
+  return sortBy(teams, (t) => place.get(t.nation) ?? Infinity, (t) => -(t.rating ?? 0), (t) => t.nation);
+}
 /** The relay teams of the others with their bibs. Once the player has looked at the race they stay as they are. */
 export function relayTeams(st: Career, info: RaceInfo, athletes = availableAthletes(st)): Starter[] {
   const seen = st.entries?.[raceKey(info)]?.teams;
   if (seen) return structuredClone(seen);
   const { nations } = st.world, standings = (info.round !== 1 ? st.standings : st.previous_standings)[standingsKey(info)] ?? [];
   if (info.series === "World Cup") { const skip = skipsForChamps(st, athletes); athletes = athletes.filter((a) => !skip.has(a.fullName)); }
-  return buildRelayStartlist(info.series === "IBU Cup" ? secondTeams(st, athletes, info) : worldCupAthletes(athletes, nations.filter((n) => n.wc_spots > 1)), info.race_type as RaceType, info.gender as Gender, standings);
+  const gone = relayedElsewhere(st, info), some = new Set(nations.filter((n) => n.wc_spots > 0).map((n) => n.nat));
+  athletes = athletes.filter((a) => !gone.has(a.fullName));
+  return buildRelayStartlist(info.series === "IBU Cup" ? secondTeams(st, athletes, info) : halfTeams(info) ? athletes.filter((a) => some.has(a.nation)) : worldCupAthletes(athletes, nations.filter((n) => n.wc_spots > 1)), info.race_type as RaceType, info.gender as Gender, standings);
 }
 type Pick = { fullName: string; nation: string; gender: Gender };
 /** Startlist for a career race: the one that is out, or the player's picks plus the other nations' teams. `groups`: when the picks start. */
@@ -288,7 +315,8 @@ export function careerStartlist(st: Career, info: RaceInfo, picks: Pick[], seed:
   const { nation } = st, type = info.race_type as RaceType, g = info.gender as Gender, { nations } = st.world, chosen = new Set(picks.map((p) => p.fullName));
   if (isTeamRace(type)) {
     const roster = relayTeams(st, info);
-    return picks.length === teamSize(info) ? setRelayTeam(roster, nation, picks) : roster.filter((s) => s.nation !== nation);
+    const all = picks.length === teamSize(info) ? setRelayTeam(roster, nation, picks) : roster.filter((s) => s.nation !== nation), bib = new Map(teamsInOrder(st, info, all).map((t, i) => [t.nation, i + 1]));
+    return sortBy(all.map((s) => ({ ...s, team_order: bib.get(s.nation)! })), (s) => s.team_order, (s) => s.leg).map((s, i) => ({ ...s, order: i + 1 }));
   }
   let athletes = availableAthletes(st);
   if (info.series === "World Cup" && type !== "PU") {

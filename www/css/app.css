@@ -1940,16 +1940,6 @@ table.dataTable tbody tr.highlight-row.highlight-row:hover > td { background: co
   gap: 8px;
   margin-top: 7px;
 }
-.bm-ath-header__nat {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 1.2px;
-  color: var(--text-muted);
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  padding: 2px 8px;
-  border-radius: 4px;
-}
 /* Assignment / level badge — base */
 .bm-ath-header__level {
   font-size: 11px;
