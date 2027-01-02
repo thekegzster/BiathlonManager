@@ -76,11 +76,11 @@ function drawStops(): { wc: Stop[]; ibu: Stop[] } {
   };
 }
 
-/** The kinds of races of every round. Outside of the first and last one, six races make a round. */
-function drawProgramme(massStart: string): string[][] {
+/** The kinds of races of every round: six races, but fewer in the last one. `opening`: the first round has every kind. */
+function drawProgramme(massStart: string, opening: boolean): string[][] {
   let individuals = 0, mixed = 0, sprintAlone = false;
   return range(ROUNDS, 1).map((round) => {
-    if (round === 1) return ["SP", "PU", "IN", "RL", "MX", "SMX"];
+    if (round === 1 && opening) return ["SP", "PU", "IN", "RL", "MX", "SMX"];
     if (round === ROUNDS) return ["SP", "PU", massStart];
     const withMixed = mixed < 2 && chance(0.25), pairs = withMixed ? 2 : 3;
     const events = !sprintAlone && chance(0.15) ? ["SP"] : ["SP", "PU"];
@@ -130,7 +130,7 @@ export function newCalendar(season: number, given?: string): Calendar {
   const { wc, ibu } = drawStops();
   if (given) giveRound(wc, ibu, given);
   const weekOf = (round: number) => round > CHAMPS_AFTER ? round + CHAMPS_WEEKS : round;
-  const tour = (stops: Stop[], massStart: string) => drawProgramme(massStart).flatMap((events, i) =>
+  const tour = (stops: Stop[], massStart: string, opening: boolean) => drawProgramme(massStart, opening).flatMap((events, i) =>
     events.flatMap((type): [string, Gender | "X"][] => type === "MX" || type === "SMX" ? [[type, "X"]] : [[type, "M"], [type, "W"]])
       .map(([type, g], no) => race(stops[i], weekOf(i + 1), no + 1, type, g)));
 
@@ -138,7 +138,7 @@ export function newCalendar(season: number, given?: string): Calendar {
   const host = stopAt(CHAMPS, CHAMPS_ROUND, venue(CHAMPS_HOSTS[season] ?? "") ?? pickOne(free));
   const champs = CHAMPS_PROGRAMME.map(([week, type, g], i) => race(host, CHAMPS_AFTER + week, i + 1, type, g));
 
-  const races = [...tour(wc, "MS"), ...tour(ibu, "M6"), ...champs];
+  const races = [...tour(wc, "MS", true), ...tour(ibu, "M6", false), ...champs];
   const unused = venues.filter((v) => !races.some((r) => r.venue_id === v.venue_id));
   const places = shuffle(unused.length >= JUNIOR_EVENTS.length ? unused : venues);
   const junior = JUNIOR_EVENTS.map((e, i) => ({ ...e, stop: stopAt(JUNIOR, e.round, places[i]) }));
