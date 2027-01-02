@@ -38,7 +38,7 @@ export const seriesTitle = (series: string, season: number): string => series ==
 export const eventName = (info: { series: string; round: number }, season: number): string | null =>
   info.series === CHAMPS ? champsName(season) : info.series === JUNIOR ? info.round === JUNIOR_WORLDS ? "Junior World Championships" : null : null;
 export const eventTitle = (info: { series: string; round: number }, season: number): string =>
-  eventName(info, season) ?? `${info.series}  \u2022  Round ${info.round}`;
+  eventName(info, season) ?? `${info.series} ${info.round}`;
 
 // ---- Making a season ---------------------------------------------------------
 

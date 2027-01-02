@@ -29,7 +29,7 @@ export const PLOTS: Record<StoryKind, Plot> = {
     who: (ctx) => racing(ctx).filter((a) => a.age <= 32 && a.prone_form + a.stand_form < 1),
     parts: [
       (a) => moment(a, "I don't trust my rifle any more. Every shot feels like the first one of my life.",
-        option("Back to paper targets", "Ten metres, no clock. Like when I was twelve.", form(a, -1, SHOOTING), energy(a, -6), by(1)),
+        option("Back to paper targets", "Ten meters, no clock. Like when I was twelve.", form(a, -1, SHOOTING), energy(a, -6), by(1)),
         option("Shoot through it", "", perhaps(0.5, [form(a, 1.5, SHOOTING), by(1)], [mood(a, -6), by(-1)], "Two clean ones today. Maybe it was nothing.", "Four misses. Again."))),
       (a) => moment(a, "The others have stopped asking how it went. That's worse than the questions.",
         option("Tell them how it is", "", perhaps(0.65, [mood(a, 10), by(1)], [mood(a, -5), by(-1)], "Three of them have been through the same. Three!", "Now everybody is so careful around me.")),

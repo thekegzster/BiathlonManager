@@ -15,7 +15,7 @@ import { mountains } from "./peaks.ts";
 import { FAN, type Posters, Signs, type Spot4 } from "./stadium.ts";
 
 /** `way`: where they look; `calm`: they are at work. */
-export interface Fan { p: Vec; seed: number; coat: Color; flag: boolean; way: [x: number, z: number]; calm?: boolean; /** They call something to everybody who comes past. */ calls?: boolean }
+export interface Fan { p: Vec; seed: number; coat: Color; flag: boolean; /** They hold up the name of somebody from there. */ sign?: boolean; way: [x: number, z: number]; calm?: boolean; /** They call something to everybody who comes past. */ calls?: boolean }
 export interface Look { place: Place; light: Light; summer: boolean; /** Brown hills, and snow only where they made it. */ dry: boolean; trees: { dark: Color; light: Color; frost: Color; load: number } }
 
 const unit = (v: Vec): Vec => { const l = Math.hypot(...v); return v.map((x) => x / l) as Vec; };
@@ -47,13 +47,31 @@ export function fans(c: Course, home: string[], many: number, loud = false): Fan
   const out: Fan[] = [], coats = [...COATS, ...home.flatMap((x) => [hex(x), hex(x)])];
   const put = (s: number, side: number, up: number, i: number) => {
     const { p, fx, fz } = c.at(s, side), y = up || c.ground(p[0], p[2]), k = side > 0 ? 1 : -1, turn = 0.7 * (scatter(i + 21) - 0.5);
-    out.push({ p: [p[0], up ? p[1] + up : Math.max(y, p[1] - 0.4), p[2]], seed: i % 9973, coat: coats[Math.floor(scatter(i + 3) * coats.length)], flag: scatter(i + 11) < 0.07, way: [fz * k + fx * turn, -fx * k + fz * turn] });
+    out.push({ p: [p[0], up ? p[1] + up : Math.max(y, p[1] - 0.4), p[2]], seed: i % 9973, coat: coats[Math.floor(scatter(i + 3) * coats.length)], flag: scatter(i + 11) < 0.07, sign: scatter(i + 17) < 0.01, way: [fz * k + fx * turn, -fx * k + fz * turn] });
   };
   let i = 0;
   const from = standFrom(c), aisle = (s: number) => (s - from) % AISLE.every < AISLE.wide;
   for (let s = from; s < standTo(c); s += 0.62) for (let row = 0; row < rowsOf(loud); row++) if (scatter(++i) < 0.9 * many && !aisle(s)) put(s + 0.2 * scatter(i + 31), -c.side * (ROW.first + ROW.deep * row), ROW.floor + ROW.high * row, i);
   for (let s = c.climb.from + 0.25 * (c.climb.to - c.climb.from); s < c.climb.to + 8; s += 0.8) for (const way of [-1, 1]) for (let row = 0; row < (loud ? 5 : 3); row++) if (scatter(++i) < (0.75 - (loud ? 0.1 : 0.2) * row) * many * (loud ? 1 : 0.45 + 0.55 * Math.sin(s / 13) ** 2)) put(s, way * (5.4 + 0.9 * row + 0.3 * scatter(i)), 0, i);
   return out;
+}
+/** Who comes over the border for a race. */
+const NEXT_DOOR: Record<string, string> = {
+  AUT: "GER ITA SLO CZE SUI", CAN: "USA", CHN: "KAZ KOR MGL", CZE: "GER POL SVK AUT", EST: "LAT FIN", FIN: "SWE NOR EST", FRA: "SUI ITA GER BEL", GER: "AUT CZE FRA SUI POL", ITA: "AUT SLO SUI FRA", KOR: "JPN",
+  LAT: "EST LTU", NOR: "SWE FIN DEN", POL: "CZE SVK GER UKR LTU", SLO: "AUT ITA CRO", SUI: "FRA ITA GER AUT", SVK: "CZE POL AUT UKR", SWE: "NOR FIN DEN", USA: "CAN",
+};
+/** Most wave the flag of the country, some their own from next door. */
+export function flagOf({ seed }: Fan, home: string): string {
+  const near = NEXT_DOOR[home]?.split(" ");
+  return near && scatter(seed + 5) < 0.28 ? near[Math.floor(scatter(seed + 6) * near.length)] : home;
+}
+/** A piece of cardboard above the head, with a name on it. */
+export function fanSign({ p: [x, y, z], seed, way: [fx, fz] }: Fan, t: number, spot: Spot4, sticks: Shapes, boxes: Shapes, signs: Signs): void {
+  const l = Math.hypot(fx, fz), to: [number, number] = [fx / l, fz / l], up = y + 2.02 + 0.05 * Math.sin(t * 2.1 + seed), lean = 0.03 * Math.sin(t * 1.3 + seed), at = (along: number, high: number): Vec => [x - to[1] * along + 0.2 * to[0], high, z + to[0] * along + 0.2 * to[1]];
+  for (const k of [-0.2, 0.2]) sticks.add(at(k, y + 1.25), at(k, up - 0.3), 0.016, 0.016, [0.75, 0.62, 0.44]);
+  const a = at(-0.55, up + lean), b = at(0.55, up - lean), low = (p: Vec): Vec => [p[0], p[1] - 0.17, p[2]];
+  boxes.add(low(a), low(b), 0.012, 0.185, [0.93, 0.93, 0.9]);
+  poster(signs, a, b, 0.34, spot, 0.02, to);
 }
 /** The flag somebody in the crowd waves. */
 export function fanFlag({ p: [x, y, z], seed, way: [fx, fz] }: Fan, t: number, spot: Spot4, sticks: Shapes, signs: Signs): void {
@@ -356,11 +374,11 @@ export function build(paint: Painter, course: Course, look: Look, colors: string
   for (const [text, k] of [["Finish", -1], ["Start \u00b7 Finish", 1]] as const) { const { fx, fz } = at(0); poster(signs, lift(mixed(l, r, 0.24), 5.02), lift(mixed(l, r, 0.76), 5.02), 0.84, posters.words(text, "#ffffff", strong, 5.6), 0.32, [fx * k, fz * k]); }
   for (let x = -ROAD, k = 0; x < ROAD; x += 0.5, k++) for (let j = 0; j < 2; j++) { const q = at(0.35 * j - 0.2, x + 0.25).p, e = at(0.35 * j + 0.15, x + 0.25).p; boxes.add(lift(q, 0.035), lift(e, 0.035), 0.25, 0.006, (k + j) % 2 ? dark : white); }
   if (relay) swapZone(course, boxes, sticks, staff, lift);
-  // The timing line after the range: red across the track, with the light barrier and a clock beside it
+  // The timing line after the range: red across the track, with the light barrier, and a clock in front of the crowd, out of the way of the cameras
   const timing = timingAt(course), red = hex("#d8231f");
   for (let x = -ROAD; x < ROAD; x += 1) boxes.add(lift(at(timing, x).p, 0.036), lift(at(timing, Math.min(ROAD, x + 1)).p, 0.036), 0.34, 0.007, red);
   for (const k of [-1, 1]) { const p = at(timing, k * (ROAD + 0.35)).p; boxes.add(p, lift(p, 0.95), 0.2, 0.2, red); boxes.add(lift(p, 0.95), lift(p, 1.08), 0.24, 0.24, white); }
-  { const a = at(timing, side * (ROAD + 0.8)).p, b = at(timing, side * (ROAD + 2.6)).p, { fx, fz } = at(timing); for (const p of [a, b]) sticks.add(p, lift(p, 2.5), 0.04, 0.04, dark); for (const k of [-1, 1]) poster(signs, lift(a, 2.2), lift(b, 2.2), 0.62, posters.words("Time", "#ffffff", "#d8231f", 2.9), 0.12, [fx * k, fz * k]); }
+  { const a = at(timing, -side * (ROAD + 0.8)).p, b = at(timing, -side * (ROAD + 2.6)).p, { fx, fz } = at(timing); for (const p of [a, b]) sticks.add(p, lift(p, 2.5), 0.04, 0.04, dark); for (const k of [-1, 1]) poster(signs, lift(a, 2.2), lift(b, 2.2), 0.62, posters.words("Time", "#ffffff", "#d8231f", 2.9), 0.12, [fx * k, fz * k]); }
   // Poles along the edge, closer together in the bends
   for (let s = 20; s < long - 10; s += 12) for (const way of [-1, 1]) {
     if (s > mats.from - 30 && way === side) continue;

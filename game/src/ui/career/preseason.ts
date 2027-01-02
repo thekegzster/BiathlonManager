@@ -7,6 +7,7 @@ import { hallOfFame } from "../../career/records.ts";
 import { ownAthletes, squadOf } from "../../career/squads.ts";
 import { freeCoaches, openJobs } from "../../career/staff.ts";
 import type { Career, NewsAthlete } from "../../career/types.ts";
+import { countryName } from "../../core/data.ts";
 import { round, sortBy } from "../../core/util.ts";
 import { type Html, html } from "../html.ts";
 import { peekDot } from "../peek.ts";
@@ -29,7 +30,7 @@ export function preseason(st: Career): Html {
   });
   const places = news.places ?? [], moves = news.moves.filter((m) => m.nation !== st.nation || !places.some((p) => p.gender === m.gender));
   return html`<div class="preseason">${hostPanel(st)}${planLink(st)}<div class="season-grid"><div>${staffLink(st)}${rivalPanel(st)}${panel("New Athletes", juniors.length ? juniors : nobody())}</div>
-    <div>${goals}${places.length + moves.length > 0 && panel("World Cup Spots", places.map((p) => line(st.nation, `${st.nation} ${p.gender === "M" ? "men" : "women"}`, html`${p.now !== p.was && html`<span class="move is-${p.now > p.was ? "up" : "down"}">${p.was} \u2192 </span>`}<b>${p.now}</b>`, true)), moves.map((m) => line(m.nation, `${m.nation} ${m.gender === "M" ? "men" : "women"}`, html`<span class="move is-${m.up ? "up" : "down"}">${m.up ? "\u2191 World Cup" : "\u2193 IBU Cup"}</span>`, m.nation === st.nation)))}
+    <div>${goals}${places.length + moves.length > 0 && panel("World Cup Spots", places.map((p) => line(st.nation, `${countryName(st.nation)} ${p.gender === "M" ? "men" : "women"}`, html`${p.now !== p.was && html`<span class="move is-${p.now > p.was ? "up" : "down"}">${p.was} \u2192 </span>`}<b>${p.now}</b>`, true)), moves.map((m) => line(m.nation, `${countryName(m.nation)} ${m.gender === "M" ? "men" : "women"}`, html`<span class="move is-${m.up ? "up" : "down"}">${m.up ? "\u2191 World Cup" : "\u2193 IBU Cup"}</span>`, m.nation === st.nation)))}
       ${panel("Retired From Your Team", aged(news.retired))}${panel("Retired Stars", aged(news.stars.slice(0, 8)))}</div></div></div>`;
 }
 /** The challenges of the World Cup team, or of the best there are. */

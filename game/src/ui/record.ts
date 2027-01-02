@@ -35,8 +35,9 @@ export function noteCareerShots(st: Career, shots: ByHand[]): void {
 }
 const words = (t: Tally): string => (["prone", "stand"] as const).flatMap((s) => t[s][1] ? [`${s === "prone" ? "Prone" : "Standing"} ${round(100 * t[s][0] / t[s][1])}%`] : []).join(" \u00b7 ");
 export const recordAt = (level: Level): string => { const t = load()[level]; return t ? words(t) : ""; };
-/** A line for the page of an athlete. */
-export function byHandLine(st: Career | null, name: string): Html | false {
+/** A line for the page of an athlete, unless it only says again what is there for the `season`. */
+export function byHandLine(st: Career | null, name: string, season: { prone: number | null; stand: number | null }): Html | false {
   const t = st?.by_hand?.season === st?.season ? st?.by_hand?.athletes[name] : undefined;
-  return !!t && html`<div class="ath-row by-hand"><span class="ath-row__name">With you shooting</span><span class="ath-row__place">${words(t)}</span></div>`;
+  const same = !!t && (["prone", "stand"] as const).every((s) => t[s][1] ? round(100 * t[s][0] / t[s][1]) === round(100 * (season[s] ?? 0)) : season[s] === null);
+  return !!t && !same && html`<div class="ath-row by-hand"><span class="ath-row__name">With you shooting</span><span class="ath-row__place">${words(t)}</span></div>`;
 }

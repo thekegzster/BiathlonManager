@@ -3,6 +3,7 @@ import { unknownLast } from "../../career/potential.ts";
 import { careerRecord } from "../../career/job.ts";
 import { BOOK_START, hallOfFame, RECORD_KINDS, recordBook, recordList, RECORDS, recordText } from "../../career/records.ts";
 import type { Career, NewRecord, SeasonRecord } from "../../career/types.ts";
+import { countryName } from "../../core/data.ts";
 import { ordinal, sortBy } from "../../core/util.ts";
 import { on } from "../app.ts";
 import { cls, type Html, html } from "../html.ts";
@@ -49,7 +50,7 @@ const since = html`<div class="book__since">Since ${BOOK_START}</div>`;
 const brokenLine = (r: NewRecord) => html`<div class="legend">${picture({ face: r.name })}<div class="legend__name">${r.name}<div class="legend__n">${recordText(r)}</div></div><span class="legend__n">${r.season}</span></div>`;
 function book(st: Career): Html {
   const g = view.gender === "Men" ? "M" : "W", nation = view.scope === "World" ? null : st.nation, all = recordBook(st), news = st.records.filter((r) => r.gender === g && (!nation || r.nation === nation));
-  return html`<div class="book-tabs">${textTabs(["Men", "Women"], view.gender, "book_gender")}${textTabs(["World", st.nation], nation ?? "World", "book_scope")}</div><div><div class="book">${RECORD_KINDS.map((what) => {
+  return html`<div class="book-tabs">${textTabs(["Men", "Women"], view.gender, "book_gender")}${textTabs(["World", st.nation], nation ?? "World", "book_scope", "", { [st.nation]: countryName(st.nation) })}</div><div><div class="book">${RECORD_KINDS.map((what) => {
     const rows = recordList(all, what, g, nation);
     return section(RECORDS[what], rows.length ? rows.map((r) => {
       const style = cls("book__line", r.active && "is-active", r.nation === st.nation && "is-mine"), inside = html`<span class="book__place">${r.place}</span>${bookFlag(r.nation)}<span class="book__name">${r.fullName}</span><span class="book__value">${thousands(r.value)}</span>`;

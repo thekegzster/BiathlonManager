@@ -4,7 +4,7 @@ import { venue } from "../../race/venues.ts";
 import { raceLabel } from "../../race/formats.ts";
 import type { SoloResult } from "../../race/results.ts";
 import { ordinal, range, unique } from "../../core/util.ts";
-import { JUNIOR } from "../../career/calendar.ts";
+import { CHAMPS, JUNIOR } from "../../career/calendar.ts";
 import type { Career } from "../../career/types.ts";
 import { cls, type Html, html } from "../html.ts";
 import { flag, medalClass } from "../parts.ts";
@@ -19,7 +19,7 @@ export function seasonChart(st: Career, runs: Run[], squad?: string | null): Htm
   const planned = st.calendar.races, count = Math.max(...planned.map((r) => r.week), ...runs.map((r) => weeks.get(r.key)!.week), 1);
   // Where they raced, or where their cup is
   const stops = range(count).map((i) => {
-    const own = runs.filter((r) => weeks.get(r.key)!.week === i + 1), at = own.length ? weeks.get(own[0].key)!.venue_id : planned.find((r) => r.week === i + 1 && r.series === series)?.venue_id;
+    const own = runs.filter((r) => weeks.get(r.key)!.week === i + 1), at = own.length ? weeks.get(own[0].key)!.venue_id : planned.find((r) => r.week === i + 1 && r.series === series)?.venue_id ?? (series === "World Cup" ? planned.find((r) => r.week === i + 1 && r.series === CHAMPS)?.venue_id : undefined);
     return { own, place: at ? venue(at) : undefined };
   });
   const worst = Math.max(...runs.map((r) => r.me.rank), 0), low = Math.max(LOWEST, LINES.find((l) => l >= worst) ?? worst);

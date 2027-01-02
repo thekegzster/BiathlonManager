@@ -19,7 +19,7 @@ import { waxName } from "./wax.ts";
 const COACH_SKILLS = { teaching: "Teaching", juniors: "Juniors", heart: "Motivation", planning: "Planning" };
 export const JOB_SKILLS: Record<CoachJob, Record<string, string>> = {
   ski_coach: COACH_SKILLS, shooting_coach: COACH_SKILLS, medical: { prevention: "Prevention", recovery: "Recovery" },
-  wax: { glide: "Glide", fresh: "Fresh snow", steady: "Consistency" }, juniors: { eye: "Eye", network: "Contacts", judgement: "Judgement" },
+  wax: { glide: "Glide", fresh: "Fresh snow", steady: "Consistency" }, juniors: { eye: "Eye", network: "Contacts", judgement: "Judgment" },
 };
 type Traits = Record<string, { label: string; skills?: Record<string, number> }>;
 const COACH_TRAITS: Traits = {

@@ -392,6 +392,7 @@ select.form-control option { background: var(--bg-panel); color: var(--text); }
 .ath-card__rival { display: flex; align-items: center; gap: 6px; margin-top: 3px; font-size: 12px; color: var(--rival); }
 .ath-card__where { flex-wrap: wrap; row-gap: 5px; }
 .ath-card__where > span { white-space: nowrap; }
+.ath-card__form { margin-left: auto; }
 .ath-card__where + .ath-card__where { margin-top: 4px; }
 .ath-card__where b { color: var(--text); font-variant-numeric: tabular-nums; }
 .ath-card__where b.is-up { color: var(--green); }
@@ -540,7 +541,7 @@ select.form-control option { background: var(--bg-panel); color: var(--text); }
 @container (min-width: 720px) { .training__cols { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 /* Without room for it all in one line, what they work on goes under the name */
 @container (max-width: 660px) {
-  .tr-row:not(.tr-row--tag) { grid-template-columns: minmax(0, 1fr) 32px 32px 62px 70px; gap: 2px 5px; padding-inline: 10px; }
+  .tr-row:not(.tr-row--tag) { grid-template-columns: minmax(0, 1fr) 44px 30px 62px 70px; gap: 2px 5px; padding-inline: 10px; }
   .tr-row:not(.tr-row--tag) > :not(.tr-name):not(.tr-focus__tag):not(.tr-focus__again) { grid-row: 1 / span 2; }
   .tr-row:not(.tr-row--tag) > .tr-focus__tag, .tr-row:not(.tr-row--tag) > .tr-focus__again { grid-area: 2 / 1; font-size: 12px; }
   .tr-row--head:not(.tr-row--tag) > .tr-name { grid-row: 1 / span 2; }
@@ -761,6 +762,7 @@ button.plan__stop:hover, button.plan__stop:focus-visible { border-color: var(--t
 .tr-focus__again { justify-self: start; margin-left: -8px; padding: 4px 8px; color: inherit; text-align: left; background: none; border: 0; border-radius: 5px; }
 .tr-focus__again:hover, .tr-focus__again:focus-visible { background: rgba(255,255,255,0.09); }
 .tr-focus__tag { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.tr-week > .tr-rest:only-child { margin-left: auto; }
 .tr-week { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .tr-week__now { font-weight: 600; white-space: nowrap; color: color-mix(in srgb, var(--plan) 55%, #fff); }
 .tr-rest { width: 78px; padding: 4px 0; font-size: 12px; font-weight: 600; color: var(--text-muted); background: none; border: 1px solid var(--border-light); border-radius: 6px; }
@@ -856,10 +858,9 @@ button.plan__stop:hover, button.plan__stop:focus-visible { border-color: var(--t
 /* Places on the skis and on the range, next to the result */
 
 /* Athletes who do everything themselves */
-.ath-auto { align-self: center; flex: none; padding: 1px 8px; font-size: 11px; font-weight: 600; color: var(--text-dim); background: none; border: 1px solid var(--border-light); border-radius: 10px; }
+.ath-auto { align-self: center; flex: none; padding: 2px 8px; font-size: 12px; font-weight: 600; color: #b9c3d0; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 4px; }
 .ath-auto:hover { color: var(--text); }
-.ath-auto[aria-pressed="true"] { color: var(--bg-deep, #0d1220); background: var(--text-muted); border-color: var(--text-muted); }
-.ath-line.is-auto .ath-line__name { color: var(--text); }
+.ath-auto.is-on { color: var(--text); background: rgba(110, 160, 230, 0.2); border-color: #8fb4e8; }
 
 /* A click on the startlist opens the athlete */
 .bm-athrow[data-do], .relay-card__athlete { cursor: pointer; }
@@ -1397,12 +1398,13 @@ button.plan__stop:hover, button.plan__stop:focus-visible { border-color: var(--t
 .bm-results-leg-head div:last-child { text-align: right; }
 
 /* Pace buttons on the athlete cards */
-.pace-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin: 8px 0 6px; }
-.pace-btn { padding: 4px 2px; font: inherit; font-size: 12px; font-weight: 600; color: var(--text-dim); background: none; border: 1px solid var(--border); border-radius: 4px; }
+.pace-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin: 8px 0 6px; }
+.pace-btn { padding: 4px 2px; font: inherit; font-size: 12px; font-weight: 600; color: #b9c3d0; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 4px; }
 .pace-btn:hover { color: var(--text); border-color: var(--accent); }
 .pace-btn.is-on { color: var(--text); background: var(--bg-active); border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
 .pace-btn.is-on.is-push { border-color: #d99a6c; }
 .pace-btn.is-on.is-save { border-color: var(--green); }
+.pace-btn.is-on.is-auto { border-color: #8fb4e8; background: rgba(110, 160, 230, 0.2); }
 
 /* The question before the athlete takes over on the range */
 .stage__ask { inset: 0; display: grid; place-items: center; background: rgba(6, 9, 14, 0.55); pointer-events: auto; cursor: default; }
@@ -1791,7 +1793,7 @@ button.face-off__side:hover { border-color: var(--accent); }
 .replay__skip:hover, .replay__skip:focus-visible { background: rgba(40, 52, 70, 0.95); }
 
 /* The coach at the scope */
-.ath-scope { display: grid; place-items: center; align-self: center; flex: none; width: 24px; height: 20px; margin-left: auto; padding: 0; background: none; border: 1px solid var(--border-light); border-radius: 10px; }
+.ath-scope { display: grid; place-items: center; align-self: center; flex: none; width: 26px; height: 24px; margin-left: auto; padding: 0; background: none; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 4px; }
 .ath-scope svg { width: 14px; height: 14px; fill: none; stroke: var(--text-dim); stroke-width: 1.8; }
 .ath-scope:hover svg { stroke: var(--text); }
 .ath-scope[aria-pressed="true"] { background: var(--text-muted); border-color: var(--text-muted); }
@@ -2147,6 +2149,7 @@ button.local__name:hover, button.local__name:focus-visible { text-decoration: un
 .podium-plate > div > * { display: block; }
 .podium-plate > div > b { font-size: 14px; }
 .podium-plate > div > span { font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.podium-plate i { margin-left: 8px; font-style: normal; }
 .podium-plate__rank { font-size: 22px; font-weight: 800; }
 .podium-plate.is-own { background: var(--accent-dim); }
 
@@ -2271,8 +2274,7 @@ button.local__name:hover, button.local__name:focus-visible { text-decoration: un
 }
 
 /* The sights on the card of an athlete */
-.ath-sights__open { margin: -2px 0 -2px auto; padding: 1px 9px; font-size: 11px; font-weight: 600; color: var(--text-dim); background: none; border: 1px solid var(--border-light); border-radius: 10px; cursor: pointer; }
-.ath-card__order + .ath-sights__open { margin-left: 0; }
+.ath-sights__open { margin-left: auto; padding: 2px 9px; font-size: 12px; font-weight: 600; color: #b9c3d0; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 4px; cursor: pointer; }
 .ath-sights__open:hover, .ath-sights__open:focus-visible { color: var(--text); }
 .ath-sights__open[aria-expanded="true"] { color: var(--bg-deep, #0d1220); background: var(--text-muted); border-color: var(--text-muted); }
 .ath-sights { display: flex; align-items: center; gap: 14px; margin-top: 8px; cursor: default; }
@@ -2490,13 +2492,13 @@ button.zero-pad__do:disabled { opacity: 0.4; cursor: default; }
   .is-big .ath-card.is-open .ath-card__more { transition-delay: 0s; }
   .is-big .ath-card__more > div { display: block; min-height: 0; overflow: hidden; }
   .is-big .ath-card:not(.is-open, .next-out, :hover, :focus-within) .ath-card__more { grid-template-rows: 0fr; }
-  .is-big .ath-card:not(.is-open, .next-out) .ath-card__top { align-items: center; gap: 8px; }
-  .is-big .ath-card:not(.is-open, .next-out) :is(.ath-card__gap, .ath-auto, .ath-scope) { display: none; }
+  .is-big .ath-card:not(.is-open, .next-out) .ath-card__top { align-items: center; gap: 7px; }
+  .is-big .ath-card:not(.is-open, .next-out) .ath-card__top > :is(.ath-card__gap, .ath-scope, .peek-btn) { display: none; }
   .is-big .ath-card:not(.is-open, .next-out) .ath-card__place { order: -1; min-width: 29px; }
   .is-big .ath-card:not(.is-open) :is(.ath-card__legs, .is-slim, .just-slim) { display: block; }
   .is-big .ath-card:not(.is-open) .just-full { display: none; }
-  .is-big .just-slim { overflow: hidden; text-overflow: ellipsis; }
-  .is-big .ath-card:not(.is-open) .is-slim { display: grid; grid-template-columns: repeat(3, 24px); gap: 3px; margin: 0; }
+  .is-big .just-slim { overflow: hidden; text-overflow: ellipsis; font-size: 13.5px; }
+  .is-big .ath-card:not(.is-open) .is-slim { display: grid; grid-template-columns: repeat(3, 21px) 35px; gap: 3px; margin: 0; }
   .is-big .is-slim .pace-btn { padding: 1px 0; line-height: 19px; }
   .is-big .ath-card:not(.is-open) .ath-card__more .pace-row { display: none; } /* they are in the line above */
 }

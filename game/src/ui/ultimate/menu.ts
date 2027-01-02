@@ -86,8 +86,8 @@ addScreen("ult_new", () => {
   const swatches = (i: 0 | 1, label: string) => html`<div class="form-group"><span class="control-label">${label}</span><div class="swatches">${COLORS.map((c) => html`<button type="button" class="${cls("swatch", form.colors[i] === c && "is-chosen")}" style="background:${c}" aria-label="${c}" data-do="ult_color" data-i="${i}" data-color="${c}"></button>`)}</div></div>`;
   return html`<div class="bm-career"><div class="bm-career__header"><div class="bm-h1">Create Your Team</div></div><div class="bm-career__body"><div class="bm-panel bm-panel--right ult-maker"><div class="ult-maker__form">${text("Your name", "ult_player", form.player)}${text("Team name", "ult_name", form.name, html`maxlength="26"`)}${text("Short name", "ult_code", form.code, html`maxlength="3" style="width:90px;"`)}
       <div class="form-group"><span class="control-label">Home</span>${venuePicker("ult_venue", form.home)}</div>
-      ${swatches(0, "Main colour")}${swatches(1, "Second colour")}
+      ${swatches(0, "Main color")}${swatches(1, "Second color")}
       <div class="form-group"><span class="control-label">Symbol</span><div class="symbols">${SYMBOLS.map((s) => html`<button type="button" class="${cls("symbol", form.symbol === s && "is-chosen")}" aria-label="${s}" data-do="ult_symbol" data-symbol="${s}">${raw(`<svg viewBox="8 8 48 48" fill="currentColor" stroke="currentColor" stroke-width="0">${SYMBOL_PATHS[s].replace('fill="none"', 'fill="none" stroke="currentColor"')}</svg>`)}</button>`)}</div></div></div>
       <div class="ult-maker__show"><div class="ult-maker__crest" data-key="${form.colors.join()} ${form.symbol}">${flag(MINE, 230)}</div><b>${form.name || "Your team"}</b><span>${form.code}</span><span>${venue(form.home)!.name}</span></div>
-      <div class="bm-actions">${button("Back", "home")}${button("Create Team \u2192", "ult_create", "bm-btn--primary bm-btn--lg")}</div></div></div></div>`;
+      <div class="bm-actions">${button("\u2190 Back", "home")}${button("Create Team \u2192", "ult_create", "bm-btn--primary bm-btn--lg")}</div></div></div></div>`;
 });

@@ -1851,7 +1851,7 @@ table.dataTable tbody tr.highlight-row.highlight-row:hover > td { background: co
 .bm-nation__flagwrap { flex-shrink: 0; }
 .bm-flag { width: 24px; height: auto; border-radius: 2px; }
 .bm-nation__meta { flex: 1; min-width: 0; }
-.bm-nation__code { font-size: 13px; font-weight: 700; }
+.bm-nation__code { font-size: 13px; font-weight: 600; line-height: 1.25; }
 
 /* ================================================================
    BIATHLETES TAB
@@ -1866,7 +1866,7 @@ table.dataTable tbody tr.highlight-row.highlight-row:hover > td { background: co
 .bm-biathletes__search .form-group { margin: 0; }
 
 /* The teams of the countries, while no profile is open */
-.countries { flex: 1; min-height: 0; display: none; grid-template-columns: 150px minmax(0, 1fr); gap: 28px; }
+.countries { flex: 1; min-height: 0; display: none; grid-template-columns: 186px minmax(0, 1fr); gap: 24px; }
 .bm-biathletes:has(.no-profile) .countries { display: grid; }
 .countries .bm-nation-list { max-height: calc(100vh - 210px); }
 .country-head { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
@@ -2355,7 +2355,7 @@ button.sheet__name:hover { color: var(--accent); }
 #leaderboard b.lb-focus { font-weight: 800; color: var(--accent); }
 
 .ath-card__where { display: flex; gap: 12px; font-size: 12px; color: var(--text-muted); }
-.ath-card__order { margin-left: auto; font-weight: 700; color: var(--accent); }
+.ath-card__order { font-weight: 700; color: var(--accent); }
 .rival-range { padding: 6px; }
 /* Everyone on the range in an interval start: one line each */
 .rival-range.is-compact .range-row { flex-direction: row; align-items: center; padding: 4px 10px; margin-bottom: 3px; }
@@ -2462,7 +2462,7 @@ button.sheet__name:hover { color: var(--accent); }
 
 .spot-chip { margin-left: 10px; padding: 1px 7px; font-size: 11px; font-weight: 700; color: var(--green); border: 1px solid var(--green); border-radius: 4px; }
 .hq-spot { display: flex; justify-content: space-between; margin-top: 6px; padding-top: 6px; font-size: 12px; font-weight: 600; color: var(--green); border-top: 1px solid var(--green); }
-.move { font-weight: 700; }
+.move { margin-left: 4px; font-weight: 700; }
 .move.is-up { color: var(--green); }
 .move.is-down { color: var(--text-muted); }
 

@@ -23,7 +23,7 @@ import { venuePicker } from "./venue_picker.ts";
 export const quick = { gender: "M" as Gender, nation: "", type: "SP", venue: "OST" };
 let typed = "";
 const bestFirst = (from: readonly Athlete[]) => sortBy(from, (a) => -a.overall_rating, (a) => a.fullName);
-const teamName = (g: string, nation: string) => `${nation} ${g === "M" ? "Men" : "Women"}`;
+const teamName = (g: string, nation: string) => `${countryName(nation)} ${g === "M" ? "Men" : "Women"}`;
 
 /** One athlete where a team or a nation is chosen. */
 export function squadCard(a: Athlete): Html {
@@ -58,7 +58,7 @@ addScreen("team", () => {
         <div class="form-group"><span class="control-label">Race</span><div class="plain-picks is-list">${RACE_TYPES.map((t) => pick(RACE_LABELS[t], t === type, "team_type", t, !types.includes(t)))}</div></div></div>
       <div class="career-maker__show"><div class="career-maker__nation" data-key="${nation}">${flag(nation, 84)}<div><b>${countryName(nation)}</b><span>${mixed ? "Mixed team" : `${gender === "M" ? "Men" : "Women"}, ${nationSpots(nation, gender) ? "World Cup" : "IBU Cup"}`}</span></div></div>
         <div class="race-maker__squads" data-key="${nation} ${mixed ? "X" : gender}">${mixed ? (["W", "M"] as const).map((g) => html`<div class="bm-roster__title">${g === "M" ? "Men" : "Women"}</div>${squad(g)}`) : squad(gender)}</div></div>
-      <div class="bm-actions">${button("Back", "home")}${button("Choose Athletes \u2192", "team_continue", "bm-btn--primary bm-btn--lg")}</div></div></div></div>`;
+      <div class="bm-actions">${button("\u2190 Back", "home")}${button("Choose Athletes \u2192", "team_continue", "bm-btn--primary bm-btn--lg")}</div></div></div></div>`;
 });
 on({
   home_quick() {
@@ -190,7 +190,7 @@ function shape(name: string): Html | false {
 }
 /** A relay startlist: one card per team, three to a row like the start grid. */
 const relayCards = () => html`<div class="bm-startlist-cards relay-grid">${sortBy([...groupBy(now.roster, (s) => s.team_order!)], ([bib]) => bib).map(([bib, team]) => html`<div class="${cls("relay-card", team[0].nation === now.nation && "is-own")}" data-key="${team[0].nation}">
-  <div class="relay-card__head"><span class="relay-card__bib">${bib}</span>${flag(team[0].nation, 40)}<span class="relay-card__nation">${team[0].nation}</span></div>
+  <div class="relay-card__head"><span class="relay-card__bib">${bib}</span>${flag(team[0].nation, 40)}<span class="relay-card__nation">${countryName(team[0].nation)}</span></div>
   ${sortBy(team, (s) => s.leg).map((s) => html`<div class="relay-card__athlete" role="button" tabindex="0" data-do="open_biathlete" data-name="${s.fullName}"><span class="relay-card__leg">${s.leg}</span><span class="relay-card__name">${fitName(s.fullName, shape(s.fullName) ? 16 : 20)}${shape(s.fullName)}</span>${ratingBadge(findAthlete(s.fullName)?.overall_rating)}</div>`)}</div>`)}</div>`;
 
 function startlistCards(): Html {
@@ -200,7 +200,7 @@ function startlistCards(): Html {
   return html`<div class="bm-startlist-cards">${now.roster.map((s) => {
     const a = all.get(s.fullName)!;
     return html`<div class="${cls("bm-athrow", s.nation === now.nation && "is-highlight")}" data-key="${s.fullName}" role="button" tabindex="0" data-do="open_biathlete" data-name="${s.fullName}"><div class="bm-athrow__left"><span class="bm-athrow__bib">${s.order}</span><div class="bm-athrow__flag">${flag(s.nation, 18)}</div>
-      <div class="bm-athrow__namewrap"><div class="bm-athrow__name">${s.fullName}${shape(s.fullName)}</div><div class="bm-athrow__sub">${s.nation}</div></div></div>
+      <div class="bm-athrow__namewrap"><div class="bm-athrow__name">${s.fullName}${shape(s.fullName)}</div><div class="bm-athrow__sub">${countryName(s.nation)}</div></div></div>
       <div class="bm-athrow__right">${now.seed && html`<span class="bm-pill">${formatGap(s.order, times.get(s.fullName)! - first)}</span>`}${mainSkills(a)}${ratingBadge(a.overall_rating)}
         ${isQuick() && html`<button class="bm-athrow__remove" type="button" title="Remove from startlist" data-do="remove_athlete" data-name="${s.fullName}">\u00d7</button>`}</div></div>`;
   })}</div>`;

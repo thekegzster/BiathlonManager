@@ -19,8 +19,8 @@ import type { Season } from "./outlook.ts";
 import { fillRegions, hasRegions, newScouting, scoutTryouts } from "./scouting.ts";
 import { nextSeason } from "./season.ts";
 import { GENDERS, noSquads, settleSquads } from "./squads.ts";
-import { countsForNations, medalTable, pointsFor, racesOf, seasonGlobes, seasonMedals, soloOf } from "./standings.ts";
-import type { Career, Goal, Job, JobOffer, SeasonRecord, Talks } from "./types.ts";
+import { medalTable, pointsFor, racesOf, seasonGlobes, seasonMedals, soloOf } from "./standings.ts";
+import type { Career, Goal, History, Job, JobOffer, SeasonRecord, Talks } from "./types.ts";
 import { weekGoals, weekGoalTrust } from "./week_goals.ts";
 import { bestOverall, KEEP_PLACE, PROMOTION_PLACE } from "./world.ts";
 
@@ -57,7 +57,7 @@ export function trustLines(st: Career, final = false): { label: string; change: 
     });
     const own = st.world.nations.filter((n) => n.nat === st.nation), high = (n: typeof own[number]) => bestOverall(st.standings, "ibu_cup", n) <= PROMOTION_PLACE;
     if (own.some((n) => n.holds || (n.wc_spots === 0 && high(n)))) lines.push({ label: "Up to the World Cup", change: 12 });
-    if (own.some((n) => n.wc_spots === 1 && !n.holds && bestOverall(st.standings, "world_cup", n) > KEEP_PLACE && !high(n))) lines.push({ label: "World Cup place lost", change: -6 });
+    if (own.some((n) => n.wc_spots === 1 && !n.holds && bestOverall(st.standings, "world_cup", n) > KEEP_PLACE && !high(n))) lines.push({ label: "World Cup spot lost", change: -6 });
   }
   return lines.filter((l) => l.change !== 0);
 }
@@ -185,30 +185,39 @@ function moveTo(st: Career, nation: string): void {
 
 // ---- Looking back ------------------------------------------------------------
 
-/** A season in numbers: World Cup and championships, relays too. */
-export function seasonRecord(st: Career): SeasonRecord {
-  const races = racesOf(st.history).filter((r) => countsForNations(r.series)), ranks = races.flatMap((r) => r.results.filter((x) => x.nation === st.nation).map((x) => x.rank));
+/** What a nation won in all the series, relays too, and the places of its athletes in the World Cup. */
+function success(history: History, nation: string): Pick<SeasonRecord, "wins" | "podiums" | "athletes"> {
+  const races = racesOf(history), ranks = races.flatMap((r) => r.results.filter((x) => x.nation === nation).map((x) => x.rank));
   const lines = new Map<string, { fullName: string; nation: string; gender: string; wins: number; podiums: number; points: number }>();
   for (const r of races) {
     for (const x of soloOf(r.results)) {
       const l = lines.get(x.fullName) ?? { fullName: x.fullName, nation: x.nation, gender: r.gender, wins: 0, podiums: 0, points: 0 };
       l.wins += x.rank === 1 ? 1 : 0;
       l.podiums += x.rank <= 3 ? 1 : 0;
-      l.points += r.series === CHAMPS ? 0 : pointsFor(x.rank);
+      l.points += r.series === "World Cup" ? pointsFor(x.rank) : 0;
       lines.set(x.fullName, l);
     }
   }
-  const all = [...lines.values()], medals = medalTable(seasonMedals(st).filter((m) => m.nation === st.nation))[0], goals = goalsStatus(st);
+  const all = [...lines.values()];
   return {
-    season: st.season, nation: st.nation, wins: count(ranks, (r) => r === 1), podiums: count(ranks, (r) => r <= 3), medals: medals ? [medals.gold, medals.silver, medals.bronze] : [0, 0, 0],
-    globes: seasonGlobes(st).filter((g) => g.nation === st.nation), goals: [count(goals, (g) => g.done), goals.length],
-    athletes: all.filter((l) => l.nation === st.nation && (l.points > 0 || l.podiums > 0)).map(({ fullName, gender, wins, podiums, points }) => (
+    wins: count(ranks, (r) => r === 1), podiums: count(ranks, (r) => r <= 3),
+    athletes: all.filter((l) => l.nation === nation && (l.points > 0 || l.podiums > 0)).map(({ fullName, gender, wins, podiums, points }) => (
       { fullName, gender, wins, podiums, place: points > 0 ? 1 + count(all, (x) => x.gender === gender && x.points > points) : null }
     )),
   };
 }
+/** A season in numbers. */
+export function seasonRecord(st: Career): SeasonRecord {
+  const medals = medalTable(seasonMedals(st).filter((m) => m.nation === st.nation))[0], goals = goalsStatus(st);
+  return {
+    season: st.season, nation: st.nation, ...success(st.history, st.nation), medals: medals ? [medals.gold, medals.silver, medals.bronze] : [0, 0, 0],
+    globes: seasonGlobes(st).filter((g) => g.nation === st.nation), goals: [count(goals, (g) => g.done), goals.length],
+  };
+}
 /** Everything the player has done, the running season included. */
 export function careerRecord(st: Career): SeasonRecord[] {
+  // Older careers only kept what was won in the World Cup
+  const past = st.record.map((r) => { const h = st.past_seasons[r.season]?.history; return h?.races.length ? { ...r, ...success(h, r.nation) } : r; });
   // Globes are only won at the end
-  return st.offseason || st.job.talks || !st.history.races.length ? st.record : [...st.record, { ...seasonRecord(st), globes: [], running: true }];
+  return st.offseason || st.job.talks || !st.history.races.length ? past : [...past, { ...seasonRecord(st), globes: [], running: true }];
 }

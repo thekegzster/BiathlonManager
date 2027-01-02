@@ -132,7 +132,7 @@ function sendCoach(st: Career, nations: string[]): void {
 
 // ---- Two passports -----------------------------------------------------------
 
-const WANTED_QUOTES = ["They called me. I'd have a place there from the first race. What do I tell them?", "My grandmother would love to see me in their colours. But I like it here.", "They made me an offer. A good one. I wanted you to hear it from me."];
+const WANTED_QUOTES = ["They called me. I'd have a place there from the first race. What do I tell them?", "My grandmother would love to see me in their colors. But I like it here.", "They made me an offer. A good one. I wanted you to hear it from me."];
 /** Who of the player's team a rival would like to have. `leaving`: they think about stopping. */
 export function wantAthlete(st: Career, leaving: string[]): void {
   const day = st.offseason?.team, nations = rivalTeams(st).map((r) => r.nation);

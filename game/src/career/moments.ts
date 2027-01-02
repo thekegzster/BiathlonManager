@@ -263,7 +263,7 @@ const MOMENTS: Record<string, (ctx: Context) => Found> = {
   only_a_shooter(ctx) {
     const a = anyOf(ctx.fit.filter((a) => (a.prone_rating + a.stand_rating) / 2 > a.ski_rating + 6 && a.energy >= 60))?.fullName;
     return a ? moment(a, say("I hit everything and they still beat me. I have to ski more.", "Ten out of ten, and I was a minute behind. It's my legs."),
-      option("More kilometres", "See you at dawn.", base(a, 1, "ski"), base(a, -0.5, SHOOTING), energy(a, -18)),
+      option("More kilometers", "See you at dawn.", base(a, 1, "ski"), base(a, -0.5, SHOOTING), energy(a, -18)),
       option("Shooting is your weapon", "Then let them miss.", form(a, 1.8, SHOOTING), mood(a, 2))) : null;
   },
   new_technique(ctx) {
