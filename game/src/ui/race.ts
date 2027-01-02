@@ -155,17 +155,19 @@ const HOME_SEC = 5, SEEN_SEC = 12; // for the rest of the field; at most until t
 let homeAt: { race: unknown; at: number; pace: number } | null = null;
 const GLIDE_SEC = 3.6; // of watching the last one let it run after the line
 
-const COMING_SEC = 8, SETTLED_SEC = 1; // of watching them ski in before they are down; before their first shot, on the mat
+const COMING_SEC = 8, ON_MAT_SEC = 2.4; // of watching them ski in before they are down; and on the mat before the shooting starts
 const LATE_SEC = 1.5;
 /** Whose arrival is being watched, or was last. */
 let filmed: { key: string; race: unknown } | null = null;
+/** When they are down on their mat, or stand on it. */
 const downOf = (e: RaceEvent): number => {
   const { venue, km } = placeAt(e.tStart), mat = derived().shoots.find((s) => s.fullName === e.fullName && s.startOffset === e.startOffset && s.checkpointIndex === e.checkpointIndex)?.mat;
-  return Math.min(settledAt(e), downAt(e, mat ?? MATS, courseOf(venue, km)));
+  return downAt(e, mat ?? MATS, courseOf(venue, km));
 };
 /** From when they are seen coming to the range. */
 const seenFrom = (e: RaceEvent): number => downOf(e) - COMING_SEC;
-const settledAt = (e: RaceEvent) => e.tStart + Math.max(4, e.shotTimes![0] - SETTLED_SEC);
+/** When the player takes over: soon after that, however long their first shot takes. */
+const settledAt = (e: RaceEvent) => downOf(e) + ON_MAT_SEC;
 /** The shootings the player does or watches next, the first one in front. */
 const arriving = (): RaceEvent[] => {
   const scope = now.moments ? 0 : now.scope.size;
@@ -179,7 +181,7 @@ function comeIn(e: RaceEvent, key: string): void {
   came = { key, race: now.race!.engine.wind };
   if (!box) return;
   coming = box;
-  filmGlimpse(box, sceneAt, { name: e.fullName, from: down - COMING_SEC, turn: down - 1.5, to: Math.min(settledAt(e), down + 4) + 0.2, first: "front", second: "mat", held: () => !now.running }, stopComing);
+  filmGlimpse(box, sceneAt, { name: e.fullName, from: down - COMING_SEC, turn: down - 1.5, to: settledAt(e) + 0.2, first: "front", second: "mat", held: () => !now.running }, stopComing);
   render();
 }
 function stopComing(): void {
@@ -290,15 +292,15 @@ function atTheMat(e: RaceEvent): void {
   now.time = Math.max(now.time, settledAt(e));
   now.running = false;
   render();
-  const plan = shotPlan(now.race!, name, at)!, race = homeRace();
+  const plan = shotPlan(now.race!, name, at)!, race = homeRace(), opened = performance.now();
   shootYourself(plan, { nation: now.nation, place: placeAt(at), home: atHome(), passed: now.time - at, decides: decides(events(), plan.event, firstWins()),
     ...matOf(plan.event), watched: (t) => crowdWatches(race, t, name) === name, others: (from, to) => crowdShots(race, from, to, name).map((s) => s.hit) }, (shots, hits) => {
     if (hits.length) {
       const shot = { name, prone: plan.prone, hits };
       noteShots(settings.level, shot);
       now.byHand.push(shot);
-      if (hits.length >= 5) now.shownShots.add(shotKey(plan.event));
     }
+    showShots(plan.event, opened);
     now.race = orderAthlete(now.race!, name, { own: shots }, at);
     now.time = Math.max(now.time, at + sum(shots.times));
     // Teammates who came to the range in the meantime shot on their own
@@ -315,11 +317,11 @@ function watchTheirs(e: RaceEvent): void {
   now.time = settledAt(e);
   now.running = false;
   render();
-  const plan = shotPlan(now.race!, name, at, false)!, race = homeRace();
+  const plan = shotPlan(now.race!, name, at, false)!, race = homeRace(), opened = performance.now();
   atTheScope(plan, { nation: now.nation, place: placeAt(at), home: atHome(), mat: matOf(plan.event).mat, decides: decides(events(), plan.event, firstWins()),
     watched: (t) => crowdWatches(race, t, name) === name, others: (from, to) => crowdShots(race, from, to, name).map((s) => s.hit) }, now.auto.has(name), (own) => {
     now.race = orderAthlete(now.race!, name, { own }, at);
-    now.shownShots.add(shotKey(plan.event));
+    showShots(plan.event, opened);
     now.time = Math.max(now.time, at + sum(own.times));
     skipPast();
     now.running = true;
@@ -990,12 +992,23 @@ function yourAthletes(team: TeamRow[]): Html {
 
 /** The player's athletes: big targets with every bullet, and the place they are heading for. */
 const shotKey = (s: Pick<RaceEvent, "fullName" | "checkpointIndex">) => `${s.fullName} ${s.checkpointIndex}`;
-function ownRange(active: OnRange[]): Html | false {
+/** Shootings the player has just done or watched, and until when they are at least shown: the race can be far on by then. */
+const justShot = new Map<string, number>(), SHOTS_SEEN = 6000;
+function showShots(e: RaceEvent, opened: number): void {
+  const t = performance.now();
+  // Those of a teammate who shot right before were hidden behind this one
+  for (const [key, until] of justShot) if (until > opened) justShot.set(key, t + SHOTS_SEEN); else justShot.delete(key);
+  justShot.set(shotKey(e), t + SHOTS_SEEN);
+  now.shownShots.delete(shotKey(e));
+}
+const stillShown = (s: RaceEvent) => s.nation === now.nation && (justShot.get(shotKey(s)) ?? 0) > performance.now();
+function ownRange(onRange: OnRange[]): Html | false {
+  const active = derived().shoots.some((s) => stillShown(s) && !onRange.some((a) => a.shoot === s)) ? rangeNow(derived().shoots, now.time, (s) => stillShown(s) ? Infinity : hangTime(now.pace)) : onRange;
   // Once it is gone it doesn't come back, also when the race goes faster
   for (const s of derived().shoots) if (s.nation === now.nation && s.shootEnd < now.time && !active.some((a) => a.shoot === s)) now.shownShots.add(shotKey(s));
   // Nothing in front of whoever is about to shoot for the player
-  const soon = new Set(arriving().map((e) => e.fullName));
-  const own = sortBy(active.filter((a) => a.shoot.nation === now.nation && !now.auto.has(a.shoot.fullName) && !soon.has(a.shoot.fullName) && !now.shownShots.has(shotKey(a.shoot))), (a) => a.shoot.tStart);
+  const soon = new Set(arriving().map(shotKey));
+  const own = sortBy(active.filter((a) => a.shoot.nation === now.nation && !now.auto.has(a.shoot.fullName) && !soon.has(shotKey(a.shoot)) && !now.shownShots.has(shotKey(a.shoot))), (a) => a.shoot.tStart);
   return own.length > 0 && html`<div class="${cls("big-ranges", own.length > 1 && "is-shared", own.length > 3 && "is-many")}">${own.map(({ shoot: s, fired, place }) => {
     const times = s.shotTimes!, hits = s.shotHits!, at = aimedAt(hits), all = fired === times.length, seconds = (i: number) => html`<span class="shot-time">${i < fired && html`${times[i].toFixed(1)}<span class="unit">sec</span>`}</span>`;
     // The whole shooting, from the mat to the last shot

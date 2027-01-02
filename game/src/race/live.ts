@@ -363,7 +363,7 @@ export interface OnRange {
 }
 
 /** Athletes on the range at time `t` (and `linger` seconds after). */
-export function rangeNow(shoots: Shoot[], t: number, linger = hangTime(1)): OnRange[] {
+export function rangeNow(shoots: Shoot[], t: number, linger: number | ((s: Shoot) => number) = hangTime(1)): OnRange[] {
   const leaves = (s: Shoot) => {
     if (s.tEnd <= t) return s.raceTime;
     const fired = firedBy(s, t), down = count(s.shotHits!.slice(0, fired), (h) => h);
@@ -372,7 +372,7 @@ export function rangeNow(shoots: Shoot[], t: number, linger = hangTime(1)): OnRa
     return s.raceTime - s.segmentSeconds + (s.shootEnd - s.tStart) + owed * (s.tEnd - s.shootEnd) / Math.max(1, s.misses!);
   };
   const there = shoots.filter((s) => s.tStart <= t), all = groupBy(there.map((s) => ({ k: s.checkpointIndex, leaves: leaves(s) })), (x) => x.k);
-  return there.filter((s) => t <= s.shootEnd + linger).map((shoot) => {
+  return there.filter((s) => t <= s.shootEnd + (typeof linger === "number" ? linger : linger(s))).map((shoot) => {
     const mine = leaves(shoot);
     return { shoot, fired: firedBy(shoot, t), place: count(all.get(shoot.checkpointIndex)!, (x) => x.leaves < mine) + 1 };
   });
