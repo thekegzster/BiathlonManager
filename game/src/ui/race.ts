@@ -493,6 +493,7 @@ on({
     const a = findAthlete(name);
     if (a) app.modal = dialog("Athlete", html`<div class="bm-bio bm-bio--compact">${athletePanel(a, app.career, null, 0)}</div>`, button("Close", "modal_close"));
   },
+  range_stage(_, el) { const { value } = el as HTMLSelectElement; now.rangeStage = value === "live" ? "live" : +value; },
   race_checkpoint(_, el) { const { value } = el as HTMLSelectElement; now.checkpoint = value === "live" ? "live" : +value; },
 });
 
@@ -984,7 +985,7 @@ function yourAthletes(team: TeamRow[]): Html {
   const line = (a: TeamRow, style: string, note: string, more: boolean) =>
     html`<div class="ath-line ${style}" ${link(a.name)}><span class="ath-line__name">${a.name}</span><span class="ath-line__note">${note}</span>${style === "is-done" && a.place && html`<span class="ath-card__place">#${a.place.place}</span>`}${more && html`${scope(a)}${autoButton(a.name)}`}</div>`;
   return html`<div class="your-athletes-panel">${!inSummer() && !chasesHere().length && seasonLine()}${team.filter((a) => a.status === "On course").map((a) => html`<div class="${cls("ath-card", a.shooting && "is-shooting", (a.name === seen || now.sights === a.name) && "is-open")}" ${link(a.name)}>
-      <div class="ath-card__top"><span class="ath-card__name"><span class="just-full">${fitName(a.name, 16)}</span><span class="just-slim">${surname(a.name)}</span></span>${peekDot(a.name, !now.career)}${a.place && html`<span class="ath-card__gap">${gap(a.place)}</span><span class="ath-card__place">#${a.place.place}</span>`}${scope(a)}${a.legs !== null && html`<span class="${cls("ath-card__legs", legsWord(a.legs) && `is-${legsWord(a.legs).toLowerCase()}`)}" title="Legs">${percent(a.legs)}</span>`}${paceButtons(a.name, true)}</div>${Number.isFinite(a.margin) && html`<div class="ath-card__danger">Leader ${a.margin} s behind, about to lap</div>`}<div class="ath-card__more"><div>${nervesTag(a)}${rivalLine(a.name)}${stakeLine(a.name)}
+      <div class="ath-card__top"><span class="ath-card__name"><span class="just-full">${fitName(a.name, 16)}</span><span class="${cls("just-slim", surname(a.name).length > 8 && "is-long")}">${surname(a.name)}</span></span>${peekDot(a.name, !now.career)}${a.place && html`<span class="ath-card__gap">${gap(a.place)}</span><span class="ath-card__place">#${a.place.place}</span>`}${scope(a)}${a.legs !== null && html`<span class="${cls("ath-card__legs", legsWord(a.legs) && `is-${legsWord(a.legs).toLowerCase()}`)}" title="Legs">${percent(a.legs)}</span>`}${paceButtons(a.name, true)}</div>${Number.isFinite(a.margin) && html`<div class="ath-card__danger">Leader ${a.margin} s behind, about to lap</div>`}<div class="ath-card__more"><div>${nervesTag(a)}${rivalLine(a.name)}${stakeLine(a.name)}
       ${a.legs !== null && html`<div class="meters">${legsMeter(a.legs, a.target!)}${a.aim !== null && aimMeter(a.aim)}</div>`}${paceButtons(a.name)}
       <div class="ath-card__where"><span>${a.where}</span>${a.shots && html`<b>${a.shots}</b>`}<span class="ath-card__form">Condition <b class="${a.form > 0 ? "is-up" : a.form < 0 ? "is-down" : ""}">${a.form > 0 ? "+" : a.form < 0 ? "\u2212" : ""}${Math.abs(a.form)}</b></span></div>${(a.order || sighted(a.name)) && html`<div class="ath-card__where">${a.order && html`<span class="ath-card__order">${a.order}</span>`}${sighted(a.name) && html`<button type="button" class="ath-sights__open" aria-expanded="${String(now.sights === a.name)}" data-do="card_sights" data-name="${a.name}">Sights</button>`}</div>`}${cardSights(a.name)}</div></div></div>`)}
     ${next?.card}${lines("Resting", "is-waiting", () => "Resting")}${lines("Lapped", "is-out", () => "Lapped")}${lines("Not started", "is-waiting", (a) => a.startsIn === null ? "Not started" : `Starts in ${formatMS(a.startsIn)}`)}${lines("Finished", "is-done", (a) => a.place ? gap(a.place) : "")}</div>`;
@@ -1040,7 +1041,25 @@ function wholeRange(active: OnRange[]): Html {
   return rangeScreen(`${venue(now.venue_id)!.name} range`, windFlag(wind()), [...on].map(([mat, { shoot: s, fired, place }]) => ({
     mat, who: s.fullName, name: s.short, nation: s.nation, own: s.nation === now.nation, prone: isProne(s),
     dots: targetStates(s, now.time).map((d) => DOTS[d]), spares: isTeam() ? sparesLeft(fired) : null, place: fired >= s.shotTimes!.length ? ordinal(place) : "",
-  })));
+  })), rangeBoard());
+}
+const STAGE_OPEN = 10; // athletes through a shooting before its standings take over, where they start one by one
+/** Sped up, the picture falls behind and the mats do not: the standings go with the mats. */
+const rangeClock = () => now.pace > 2 ? now.time : seenTime();
+/** The shootings somebody is through by now, and the one to show. */
+function rangeStages(): { stops: RaceEvent[]; k: number } {
+  const t = rangeClock(), through = groupBy(derived().seen.filter((e) => e.checkpointType === "SHOOT" && e.tEnd <= t && !e.lapped), (e) => e.checkpointIndex);
+  const stops = sortBy([...through.values()].map(([e]) => e), (e) => e.checkpointIndex), open = stops.filter((e) => firstWins() || through.get(e.checkpointIndex)!.length >= STAGE_OPEN);
+  return { stops, k: now.rangeStage === "live" ? (open.at(-1) ?? stops[0])?.checkpointIndex ?? 0 : now.rangeStage };
+}
+/** Beside the mats: the standings after a shooting, with everybody who is over the timing line. */
+function rangeBoard(): Html | false {
+  const { stops, k } = rangeStages();
+  if (!stops.length) return false;
+  const rows = checkpointOrder(k, rangeClock()), own = rows.filter((r) => r.nation === now.nation);
+  const name = (e: RaceEvent) => checkpointName(events(), e.checkpointIndex).replace(/After (.)/, (_, x: string) => x.toUpperCase());
+  return html`<div class="range-board post-cover"><div class="range-board__top"><b>${name(stops.find((e) => e.checkpointIndex === k) ?? stops[0])}</b>${stops.length > 1 && html`<select class="form-control" aria-label="Shooting" data-change="range_stage"><option value="live" ${now.rangeStage === "live" && html`selected`}>Live</option>${stops.map((e) => html`<option value="${e.checkpointIndex}" ${e.checkpointIndex === now.rangeStage && html`selected`}>${name(e)}</option>`)}</select>`}</div>
+    <div class="range-board__rows">${boardRows(rows, own.find((r) => r.fresh) ?? own[0])}</div></div>`;
 }
 
 // ---- Standings ---------------------------------------------------------------
@@ -1079,8 +1098,8 @@ function shotsOf(id: string, k: number, t: number): string {
   return !isTeam() ? own.map((e) => e.misses ?? 0).join("+") : own.length ? `${sum(own.map((e) => e.misses ?? 0))}+${sum(own.map(spares))}` : "";
 }
 /** The times at a point of the course, once they are seen to get there. */
-function checkpointOrder(k: number): Standing[] {
-  const ev = derived().seen, t = seenTime(), came = new Map(ev.filter((e) => e.checkpointIndex === k).map((e) => [e.fullName, e.tEnd]));
+function checkpointOrder(k: number, t = seenTime()): Standing[] {
+  const ev = derived().seen, came = new Map(ev.filter((e) => e.checkpointIndex === k).map((e) => [e.fullName, e.tEnd]));
   return leaderboardAt(ev, k, t).map((l) => ({
     id: l.id, who: l.fullName, nation: l.nation, place: l.place, name: l.label, runner: isTeam() && l.label === l.nation ? surname(l.fullName) : undefined, shots: isTeam() ? l.total : shotsOf(l.id, k, t),
     gap: l.place === 1 ? formatMS(l.raceTime) : `+${formatMS(l.gap)}`, moved: k > 1 ? l.moved : 0, fresh: !isOver() && t - (came.get(l.fullName) ?? 0) < 6 * Math.max(1, now.pace),
@@ -1091,12 +1110,17 @@ function leaderboard(): Html {
   if (!rows.length && now.checkpoint === "live") return html`<div class="board-live__none is-waiting"></div>`;
   if (!rows.length) return html`<div class="board-live__none">${isTeam() ? "No teams yet" : "No athletes yet"}</div>`;
   // The lapped come last
-  const gone = onCourse() || k === last ? [...lappedBy(ev, t)].filter((id) => !rows.some((r) => r.id === id)) : [], twice = groupBy(rows, (r) => surname(r.name)), star = rows.find((r) => r.who === now.focus.name) ?? rows.find((r) => r.nation === now.nation);
+  const gone = onCourse() || k === last ? [...lappedBy(ev, t)].filter((id) => !rows.some((r) => r.id === id)) : [], star = now.checkpoint === "live" ? rows.find((r) => r.who === now.focus.name) ?? rows.find((r) => r.nation === now.nation) : undefined;
+  return boardRows(rows, star, gone.map((id) => ({ id, nation: nationOf.get(id)! })));
+}
+/** `star`: stays in sight however far down they are. */
+function boardRows(rows: Standing[], star?: Standing, gone: { id: string; nation: string }[] = []): Html {
+  const twice = groupBy(rows, (r) => surname(r.name));
   const short = (n: string) => n.length === 3 ? n : (twice.get(surname(n))?.length ?? 0) > 1 ? `${n[0]}. ${surname(n)}` : surname(n);
-  return html`<div class="board-live">${rows.map((r, i) => html`<div class="${cls("board-live__row", r.nation === now.nation && "is-own", now.checkpoint === "live" && r === star && "is-star", r.fresh && "is-fresh", r.home && !rows[i + 1]?.home && "is-last-home", r.place <= 3 && "is-top")}" data-key="${r.id} ${isTeam() ? "" : r.who}" role="button" tabindex="0" data-do="view_athlete" data-name="${r.who}">
+  return html`<div class="board-live">${rows.map((r, i) => html`<div class="${cls("board-live__row", r.nation === now.nation && "is-own", r === star && "is-star", r.fresh && "is-fresh", r.home && !rows[i + 1]?.home && "is-last-home", r.place <= 3 && "is-top")}" data-key="${r.id} ${isTeam() ? "" : r.who}" role="button" tabindex="0" data-do="view_athlete" data-name="${r.who}">
       <b class="board-live__place">${r.place}</b><img src="${flagFile(r.nation)}" alt=""><span class="board-live__name">${short(r.name)}${r.runner && html` <small>${r.runner}</small>`}</span>
       <i class="${r.moved ? r.moved > 0 ? "is-up" : "is-down" : ""}">${!!r.moved && `${r.moved > 0 ? "\u25b2" : "\u25bc"}${Math.abs(r.moved)}`}</i><span class="board-live__shots">${r.shots}</span><span class="${cls("board-live__gap", r.gap === "Range" && "is-range")}">${r.gap}</span></div>`)}
-    ${gone.map((id) => html`<div class="${cls("board-live__row is-gone", nationOf.get(id) === now.nation && "is-own")}" data-key="${id} gone"><b class="board-live__place"></b><img src="${flagFile(nationOf.get(id)!)}" alt=""><span class="board-live__name">${short(id)}</span><i></i><span></span><span class="board-live__gap">LAP</span></div>`)}</div>`;
+    ${gone.map(({ id, nation }) => html`<div class="${cls("board-live__row is-gone", nation === now.nation && "is-own")}" data-key="${id} gone"><b class="board-live__place"></b><img src="${flagFile(nation)}" alt=""><span class="board-live__name">${short(id)}</span><i></i><span></span><span class="board-live__gap">LAP</span></div>`)}</div>`;
 }
 function startlist(): Html {
   const st = statusAt(now.race!, now.time), line = (s: typeof st[number], cells: (Html | string | null)[]) => ({ cells, highlight: s.nation === now.nation, more: html`data-do="view_athlete" data-name="${s.fullName}"` });
@@ -1214,7 +1238,7 @@ function sceneAt(time: number): Scene {
   const colors = new Map(leaders ? [[leaders.yellow, "yellow"], [leaders.red, "red"]].flatMap(([n, c]) => n ? [[n, c!]] : []) as [string, string][] : []);
   return {
     events: events(), seen: d.seen, shoots: d.shoots, type: engine.draws[0]!.raceType, ...placeAt(time), time, pace: now.pace, running: now.running,
-    byes: lastRaces(), photo: photoDue(), nation: now.nation, follow: comingIn(time) || photoOf(time) || now.follow || byeOf(time), coming: !!comingIn(time), starts: startsUntil(), together: firstWins(), places: placesNow(unique(coursePositions(events(), time).map((p) => p.fullName))), bibs: colors, numbers: engine.bibs, known: new Set([...rivalsToFollow(events(), now.nation, d.favourites, firstWins(), time), ...foesHere()]), ghost: pace ? { id: pace.pace.id, of: who, events: pace.pace.events, label: pace.label } : null,
+    byes: lastRaces(), photo: photoDue(), nation: now.nation, follow: comingIn(time) || photoOf(time) || now.follow || byeOf(time), coming: !!comingIn(time), alone: new Set([...now.auto].filter((n) => !now.scope.has(n))), starts: startsUntil(), together: firstWins(), places: placesNow(unique(coursePositions(events(), time).map((p) => p.fullName))), bibs: colors, numbers: engine.bibs, known: new Set([...rivalsToFollow(events(), now.nation, d.favourites, firstWins(), time), ...foesHere()]), ghost: pace ? { id: pace.pace.id, of: who, events: pace.pace.events, label: pace.label } : null,
   };
 }
 function mapFlags(rivals: string[]): void {

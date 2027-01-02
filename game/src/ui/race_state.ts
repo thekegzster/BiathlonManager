@@ -107,6 +107,8 @@ export interface RaceNow {
   drawerTab: "startlist" | "athlete";
   over: "range" | "finish" | null;
   checkpoint: "live" | number;
+  /** The shooting whose standings show over the whole range. */
+  rangeStage: "live" | number;
   focus: { k: number; name: string };
   /** When the live standings moved on to it. */
   focusSince: number;
@@ -114,7 +116,7 @@ export interface RaceNow {
 const empty = (): RaceNow => ({
   career: null, league: null, race_type: "IN", gender: "M", venue_id: "OST", nation: "", roster: [], seed: null, picks: null, race: null, tab: "Setup", view: "race",
   time: 0, running: false, speed: "auto", pace: 1, answered: new Set(), calls: [], taken: new Map(), byHand: [], shownShots: new Set(), climbed: new Set(), wishes: new Map(), clicks: new Map(), sights: "", zeroed: new Map(), leaned: new Map(), auto: new Set(), scope: new Set(), given: new Map(), standing: new Map(), chases: new Map(), moments: null, follow: "", viewer: "",
-  drawer: false, drawerTab: "startlist", over: null, checkpoint: "live", focus: { k: 1, name: "" }, focusSince: -Infinity,
+  drawer: false, drawerTab: "startlist", over: null, checkpoint: "live", rangeStage: "live", focus: { k: 1, name: "" }, focusSince: -Infinity,
 });
 export let now: RaceNow = empty();
 /** On roller skis, before the season. */

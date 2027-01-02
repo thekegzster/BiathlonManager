@@ -27,7 +27,7 @@ import { change, coachStrip, jobSwitch, numberOf, press } from "./shared.ts";
 const cardName = (name: string) => { const at = name.lastIndexOf(" "); return html`${at > 0 && html`<span>${name.slice(0, at)}</span>`}<b>${name.slice(at + 1)}</b>`; };
 /** Someone ill or injured has that across the card. */
 const card = (st: Career, a: Current) => html`<div class="rank-list-item" data-key="${a.fullName}" data-name="${a.fullName}"><div class="mt-card" data-name="${a.fullName}" tabindex="0" role="button" aria-label="${a.fullName}" data-do="athlete">
-  <div class="mt-card__top"><span class="mt-card__photo">${faceOf(a, "mt-card__face")}</span><div class="mt-card__name">${cardName(a.fullName)}</div><div class="mt-card__side">${overallBadge(st, a.fullName, a.overall_rating)}<span>${peekDot(a.fullName)}${moodFace(a.mood)}</span></div></div>
+  <div class="mt-card__top"><span class="mt-card__photo">${faceOf(a, "mt-card__face")}</span><div class="mt-card__name">${cardName(a.fullName)}<div class="mt-card__form">Form<b style="color:${formColor(a.form)}">${formNumber(a.form)}</b></div></div><div class="mt-card__side">${overallBadge(st, a.fullName, a.overall_rating)}<span>${peekDot(a.fullName)}${moodFace(a.mood)}</span></div></div>
   ${a.setback && html`<div class="mt-ill mt-ill--${a.setback.level}"><span>${a.setback.name}</span><span>${numberOf(a.setback.weeks, "week")}</span></div>`}</div></div>`;
 export function myTeam(st: Career): Html {
   const team = new Map(ownTeam(st).map((a) => [a.fullName, a]));

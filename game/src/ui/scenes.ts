@@ -190,14 +190,14 @@ export interface MatNow {
   spares: number | null;
   place: string;
 }
-export function rangeScreen(title: string, wind: Html, mats: MatNow[]): Html {
+export function rangeScreen(title: string, wind: Html, mats: MatNow[], standings: Html | false): Html {
   const on = new Map(mats.map((m) => [m.mat, m]));
   return post("range", title, wind, html`<div class="lanes post-cover">${range(MATS, 1).map((i) => {
     const m = on.get(i);
     return m ? html`<div class="${cls("lane is-taken", m.own && "is-own")}" role="button" tabindex="0" data-do="view_athlete" data-name="${m.who}" title="${m.who}"><div class="lane__top"><i>${i}</i><img alt="" src="${flagFile(m.nation)}"><em>${m.place || (m.prone ? "P" : "S")}</em></div><div class="lane__name">${m.name}</div>
       <div class="lane__dots">${m.dots.map((d) => html`<span class="${d}"></span>`)}</div>${m.spares !== null && html`<div class="lane__spares">${range(3).map((k) => html`<i class="${cls("spare", k < m.spares! && "is-left")}"></i>`)}</div>`}</div>`
       : html`<div class="lane"><div class="lane__top"><i>${i}</i></div></div>`;
-  })}</div>`);
+  })}</div>${standings}`);
 }
 
 export const finishScreen = (title: string, board: Html): Html => post("finish", title, false, html`<div class="line-next post-cover" id="line_next" data-own></div><div class="finish-board post-cover">${board}</div>`);

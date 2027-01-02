@@ -2,7 +2,7 @@
 import { countryName } from "../../core/data.ts";
 import { seriesTitle } from "../../career/calendar.ts";
 import { countryTeams } from "../../career/career_race.ts";
-import { allSeasons, flowerCeremonies, shotsIn } from "../../career/history.ts";
+import { allSeasons, flowerCeremonies } from "../../career/history.ts";
 import { UNHAPPY } from "../../career/mood.ts";
 import { trialGoal } from "../../career/chances.ts";
 import { objectivesStatus } from "../../career/objectives.ts";
@@ -87,7 +87,7 @@ function profile(st: Career, a: Current): Html {
       <button type="button" class="bm-ath-header__flag" aria-label="Teams of ${a.nation}" data-do="country_open" data-nation="${a.nation}">${flag(a.nation, 30)}</button>
       <div class="bm-ath-header__info"><div class="bm-ath-header__name">${name}</div><div class="bm-ath-header__sub">${flag(st.roots[name], 14)}${a.age !== null && html`<span>Age ${a.age}</span>`}
         <span class="${cls("bm-ath-header__level", own && `bm-ath-header__level--${squad === "wc" || squad === "ibu" ? squad : "none"}`)}">${squad ? SQUADS[squad] : own && "\u2014"}</span>${setbackChip(a.setback)}${pastGlobes(st, name).map((x) => html`<span class="globe-chip">${x}</span>`)}</div></div>
-      <div class="bm-ath-header__status"><div class="bm-ath-status">${own && status("Focus", FOCUS[focusOf(st, name)])}${status("Form", html`<span style="color:${formColor(a.form)}">${formNumber(a.form)}</span>`)}${own && html`${status("Energy", energy, `bm-ath-status__val--${energy >= TIRED_BELOW ? "good" : energy >= TIRED_BELOW / 2 ? "warn" : "bad"}`)}${status("Mood", moodFace(a.mood))}${status("Experience", experienceOfAthlete(st, name))}`}</div>
+      <div class="bm-ath-header__status"><div class="bm-ath-status">${own && html`${status("Focus", FOCUS[focusOf(st, name)])}${status("Form", html`<span style="color:${formColor(a.form)}">${formNumber(a.form)}</span>`)}${status("Energy", energy, `bm-ath-status__val--${energy >= TIRED_BELOW ? "good" : energy >= TIRED_BELOW / 2 ? "warn" : "bad"}`)}${status("Mood", moodFace(a.mood))}${status("Experience", experienceOfAthlete(st, name))}`}</div>
         ${own && html`<div class="bm-ath-header__potential"><span>Potential</span>${potentialBadge(st, a)}</div>`}<div class="bm-ath-header__ovr">${overallBadge(st, name, a.overall_rating)}</div></div></div>
     ${own && a.mood < UNHAPPY && unhappy(st, name)}${goals.length > 0 && html`<div class="ath-objectives"><div class="bm-ath-season__title">Objectives</div>${spot && html`<div class="objective is-spot"><div class="goal__text"><div class="goal__label">${spot.label}</div></div><span class="goal__now">${spot.now}</span></div>`}${goals.map((o) => objectiveLine(o))}</div>`}
     <div class="bm-ath-body"><div class="bm-ath-attrs"><div class="bm-ath-attrs__title">Ratings</div>${skillRatings(a, own, !isUnseen(st, name))}${own && rebuildLine(st, name)}
@@ -97,10 +97,12 @@ function profile(st: Career, a: Current): Html {
 }
 /** Every race of this season with their result in it, the latest at the end. */
 const racesRun = (st: Career, name: string) => racesOf(st.history).flatMap((r) => { const me = (r.results as SoloResult[]).find((x) => x.fullName === name); return me ? [{ ...r, me }] : []; });
-/** What they missed lying down and standing, like 1+2. */
-function proneAndStanding(results: Result[], type: string, a: Current): string {
-  const all = shotsIn(results, type, a.fullName, a.nation), missed = (stance: string) => sum(all.filter((s) => s.stance === stance).map((s) => s.shots - s.hits));
-  return `${missed("prone")}+${missed("stand")}`;
+/** Their misses at every shooting, like 0+1+0+2; in relays the penalty loops and spare rounds of their own legs. */
+function shootingOf(results: Result[], a: Current): string {
+  const me = soloOf(results).find((r) => r.fullName === a.fullName);
+  if (me) return me.shooting;
+  const stages = teamsOf(results).flatMap((t) => t.nation === a.nation ? t.legs : []).filter((l) => l.fullName === a.fullName && l.shooting).flatMap((l) => l.shooting.split("  ").map((s) => s.split("+").map(Number)));
+  return `${sum(stages.map(([loops]) => loops))}+${sum(stages.map(([, extra]) => extra))}`;
 }
 /** The season by venue, the latest on top: every race there with the place, their misses and the gap; in relays those of the team. */
 function raceList(st: Career, a: Current): Html {
@@ -111,7 +113,7 @@ function raceList(st: Career, a: Current): Html {
   const stops = [...groupBy(runs, (r) => `${r.series}|${r.round}`).values()].reverse();
   return html`<div class="bm-ath-results"><div class="bm-ath-results__title">Races This Season</div>${!stops.length && html`<div class="bm-ath-results__none">No races yet</div>`}${stops.map((races) => {
     const [{ key, series }] = races, v = venue(raced.get(key)!.venue_id);
-    return html`<div class="ath-stop"><div class="ath-stop__where">${flag(v?.country, 24)}<div><b>${v?.name}</b><span>${seriesTitle(series, st.season)}</span></div></div><div class="ath-stop__races">${races.map(({ key, race_type, results, rank, gap }) => { const missed = proneAndStanding(results, race_type, a); return press("open_race", key, cls("ath-race", rank <= 3 && `is-${medalClass(rank)}`), html`<span class="ath-race__type">${raceLabel(race_type)}</span><b>${ordinal(rank)}</b>
+    return html`<div class="ath-stop"><div class="ath-stop__where">${flag(v?.country, 24)}<div><b>${v?.name}</b><span>${seriesTitle(series, st.season)}</span></div></div><div class="ath-stop__races">${races.map(({ key, race_type, results, rank, gap }) => { const missed = shootingOf(results, a); return press("open_race", key, cls("ath-race", rank <= 3 && `is-${medalClass(rank)}`), html`<span class="ath-race__type">${raceLabel(race_type)}</span><b>${ordinal(rank)}</b>
       <span class="ath-race__more"><span aria-label="Misses ${missed}">${missed}</span><span>${rank === 1 ? "Winner" : gap}</span></span>`); })}</div></div>`;
   })}</div>`;
 }
