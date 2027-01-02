@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "dev",
+      "runtimeExecutable": "C:/Program Files/RStudio/resources/app/bin/quarto/bin/tools/x86_64/deno.exe",
+      "runtimeArgs": ["run", "-A", "--no-check", "C:/Users/charl/OneDrive/Documents/Personal_Projects/BiathlonManager/BiathlonManager/game/tools/test/dev.ts", "8019"],
+      "port": 8019
+    }
+  ]
+}
