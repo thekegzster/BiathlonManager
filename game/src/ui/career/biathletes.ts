@@ -2,7 +2,7 @@
 import { countryName } from "../../core/data.ts";
 import { seriesTitle } from "../../career/calendar.ts";
 import { countryTeams } from "../../career/career_race.ts";
-import { allSeasons, flowerCeremonies, shotsIn } from "../../career/history.ts";
+import { allSeasons, flowerCeremonies } from "../../career/history.ts";
 import { UNHAPPY } from "../../career/mood.ts";
 import { trialGoal } from "../../career/chances.ts";
 import { objectivesStatus } from "../../career/objectives.ts";
@@ -97,10 +97,12 @@ function profile(st: Career, a: Current): Html {
 }
 /** Every race of this season with their result in it, the latest at the end. */
 const racesRun = (st: Career, name: string) => racesOf(st.history).flatMap((r) => { const me = (r.results as SoloResult[]).find((x) => x.fullName === name); return me ? [{ ...r, me }] : []; });
-/** What they missed lying down and standing, like 1+2. */
-function proneAndStanding(results: Result[], type: string, a: Current): string {
-  const all = shotsIn(results, type, a.fullName, a.nation), missed = (stance: string) => sum(all.filter((s) => s.stance === stance).map((s) => s.shots - s.hits));
-  return `${missed("prone")}+${missed("stand")}`;
+/** Their misses at every shooting, like 0+1+0+2; in relays the penalty loops and spare rounds of their own legs. */
+function shootingOf(results: Result[], a: Current): string {
+  const me = soloOf(results).find((r) => r.fullName === a.fullName);
+  if (me) return me.shooting;
+  const stages = teamsOf(results).flatMap((t) => t.nation === a.nation ? t.legs : []).filter((l) => l.fullName === a.fullName && l.shooting).flatMap((l) => l.shooting.split("  ").map((s) => s.split("+").map(Number)));
+  return `${sum(stages.map(([loops]) => loops))}+${sum(stages.map(([, extra]) => extra))}`;
 }
 /** The season by venue, the latest on top: every race there with the place, their misses and the gap; in relays those of the team. */
 function raceList(st: Career, a: Current): Html {
@@ -111,7 +113,7 @@ function raceList(st: Career, a: Current): Html {
   const stops = [...groupBy(runs, (r) => `${r.series}|${r.round}`).values()].reverse();
   return html`<div class="bm-ath-results"><div class="bm-ath-results__title">Races This Season</div>${!stops.length && html`<div class="bm-ath-results__none">No races yet</div>`}${stops.map((races) => {
     const [{ key, series }] = races, v = venue(raced.get(key)!.venue_id);
-    return html`<div class="ath-stop"><div class="ath-stop__where">${flag(v?.country, 24)}<div><b>${v?.name}</b><span>${seriesTitle(series, st.season)}</span></div></div><div class="ath-stop__races">${races.map(({ key, race_type, results, rank, gap }) => { const missed = proneAndStanding(results, race_type, a); return press("open_race", key, cls("ath-race", rank <= 3 && `is-${medalClass(rank)}`), html`<span class="ath-race__type">${raceLabel(race_type)}</span><b>${ordinal(rank)}</b>
+    return html`<div class="ath-stop"><div class="ath-stop__where">${flag(v?.country, 24)}<div><b>${v?.name}</b><span>${seriesTitle(series, st.season)}</span></div></div><div class="ath-stop__races">${races.map(({ key, race_type, results, rank, gap }) => { const missed = shootingOf(results, a); return press("open_race", key, cls("ath-race", rank <= 3 && `is-${medalClass(rank)}`), html`<span class="ath-race__type">${raceLabel(race_type)}</span><b>${ordinal(rank)}</b>
       <span class="ath-race__more"><span aria-label="Misses ${missed}">${missed}</span><span>${rank === 1 ? "Winner" : gap}</span></span>`); })}</div></div>`;
   })}</div>`;
 }
